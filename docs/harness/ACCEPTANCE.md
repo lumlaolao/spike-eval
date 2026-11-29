@@ -42,7 +42,9 @@ Per stage, alone on the same build, wall / CPU in s (`/tmp/acc5-base-serial`, be
 34, nativerefuse 30 / 49, answertool 10 / 18, turnchat 10 / 18, rules 28 / 48, lines 20 / 55, scoring 36 / 93. With C1
 (after): lookahead 12 / 13, nativetool 23 / 25, answertool 11 / 12, turnchat 11 / 12, gaming 131 / 56.
 
-The parent reads each child's exit status and requires a PASS or FAIL line for every stage it handed the child,
+The parent reads each child's exit status, as the child wrote it to `OUT/part-<unit>.rc` (`join_rc`: bash's `wait` can
+return 127 for a child whose status it already dropped, which failed a run whose commander child had passed; wait's
+own status counts only when no file was written), and requires a PASS or FAIL line for every stage it handed the child,
 so a child that dies part way fails the run instead of leaving only the PASS lines it wrote before it died.
 
 | Stage | What it proves | What would make it fail |

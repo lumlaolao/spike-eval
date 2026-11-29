@@ -102,6 +102,47 @@ class JavatestsEnvironmentTest(unittest.TestCase):
         self.assertIn("KEEP_ME=1", out, "every other variable still reaches the JVM")
 
 
+def join_function():
+    """The script's `join_rc` function, cut out of it."""
+    with open(SCRIPT, encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    start = next(i for i, l in enumerate(lines) if l.startswith("join_rc() {"))
+    end = next(i for i in range(start, len(lines)) if lines[i] == "}")
+    return "\n".join(lines[start:end + 1])
+
+
+class PoolJoinTest(unittest.TestCase):
+    """A pool child's status is the one it wrote: a `wait` that lost a finished child's status (127, its PID reused)
+    must not fail a child whose log says PASS, and a child that wrote nothing keeps wait's status."""
+
+    def join(self, rc_text, wait_status):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        part = os.path.join(d, "part-commander")
+        if rc_text is not None:
+            with open(part + ".rc", "w") as f:
+                f.write(rc_text)
+        script = "wait() { return %d; }\n%s\njoin_rc 4242 %s\n" % (wait_status, join_function(), part)
+        return subprocess.run(["bash", "-c", script], check=True, stdout=subprocess.PIPE,
+                              universal_newlines=True).stdout.strip()
+
+    def test_a_wait_that_lost_the_status_reads_the_childs_own_file(self):
+        self.assertEqual(self.join("0\n", 127), "0")
+        self.assertEqual(self.join("1\n", 127), "1")
+
+    def test_a_child_that_wrote_no_file_keeps_waits_status(self):
+        self.assertEqual(self.join(None, 137), "137")
+        self.assertEqual(self.join("", 3), "3")
+
+    def test_every_pool_child_and_the_early_pytests_child_write_their_status(self):
+        with open(SCRIPT, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn('echo $? >"$part.rc" ) &', text)
+        self.assertIn('echo $? >"$OUT/part-pytests.rc" ) &', text)
+        self.assertIn('rc="$(join_rc "$pid" "$part")"', text)
+        self.assertNotIn('wait "$pid"; rc=$?', text)
+
+
 def stage_text(name):
     """The script's `name` stage, `if has_stage <name>; then` through its closing `fi`."""
     with open(SCRIPT, encoding="utf-8") as f:
