@@ -44,6 +44,15 @@ final class DecisionsBridge implements LLMBridge {
      *  v3 (2026-11-07, #417): a repeatable-mode answer under a weighted cap (that budget, {@code Spec.budget}) keeps the
      *  surer counts while they fit, so it is not composed over the budget and refused. */
     static final String VERSION = "decisions-bridge-v3";
+    /** The named ways to ask, each reproducible under its own version (a probe row names the one it was built with,
+     *  eval/jev_probe.py). v3 is the request above. */
+    static final List<String> VARIANTS = List.of("v3");
+
+    /** The bridge version a variant's requests are stamped with. */
+    static String versionOf(String variant) {
+        if (!VARIANTS.contains(variant)) throw new IllegalArgumentException("no Decisions variant " + variant + " (" + VARIANTS + ")");
+        return "decisions-bridge-" + variant;
+    }
     /** The most values a number, a division or a mode's count is listed as. A wider one is not asked (no answer,
      *  logged). docs/harness/MODEL-LIMITS.md. */
     static final int MAX_LISTED = 40;
@@ -112,17 +121,12 @@ final class DecisionsBridge implements LLMBridge {
     @Override public NativeTools.Turn chat(String messagesJson, String toolsJson, boolean allowCalls, AnswerTool.Spec spec) {
         transportFailure = false;
         if (spec == null) return chat(messagesJson, toolsJson, allowCalls);
-        Composed q = compose(spec);
+        Request r = request(preamble, messagesJson, spec);
+        Composed q = r.composed;
         if (q.refusal != null) { noAnswer(spec.kind + " (" + q.refusal + ")"); return null; }
         long t0 = System.currentTimeMillis();
-        // The docs send `state` as an object or an array (hub.md, tutorial.md); the game is one text field of it.
-        JsonObject state = new JsonObject();
-        state.addProperty("game", state(messagesJson));
-        JsonObject body = new JsonObject();
-        body.addProperty("model", model);
-        body.add("state", state);
-        body.add("questions", q.questions);
-        int stateBytes = state.toString().getBytes(StandardCharsets.UTF_8).length;
+        JsonObject body = r.body(model);
+        int stateBytes = r.state.toString().getBytes(StandardCharsets.UTF_8).length;
         JsonObject resp = send(body.toString());
         totalMs += System.currentTimeMillis() - t0;
         if (resp == null) return null;
@@ -152,9 +156,37 @@ final class DecisionsBridge implements LLMBridge {
                 + LLMBridge.NO_ANSWER);
     }
 
+    /** One ask as a Decisions request: its state and its questions (or why it cannot be asked). The probe
+     *  (JevProbe) builds the same request without sending it. */
+    static final class Request {
+        final JsonElement state;
+        final Composed composed;
+        Request(JsonElement state, Composed composed) { this.state = state; this.composed = composed; }
+        JsonObject body(String model) {
+            JsonObject body = new JsonObject();
+            body.addProperty("model", model);
+            body.add("state", state);
+            body.add("questions", composed.questions);
+            return body;
+        }
+    }
+
+    /** The request of a named variant (DecisionsBridge.VARIANTS). */
+    static Request request(String variant, String preamble, String messagesJson, AnswerTool.Spec spec) {
+        versionOf(variant);
+        return request(preamble, messagesJson, spec);
+    }
+
+    static Request request(String preamble, String messagesJson, AnswerTool.Spec spec) {
+        // The docs send `state` as an object or an array (hub.md, tutorial.md); the game is one text field of it.
+        JsonObject state = new JsonObject();
+        state.addProperty("game", stateText(preamble, messagesJson));
+        return new Request(state, compose(spec));
+    }
+
     /** The game text: the system preamble, then each message's text in order (the decision, and on a correction round
      *  the harness's reason the last answer was refused). */
-    private String state(String messagesJson) {
+    static String stateText(String preamble, String messagesJson) {
         StringBuilder b = new StringBuilder(preamble == null ? "" : preamble);
         try {
             for (JsonElement m : JsonParser.parseString(messagesJson).getAsJsonArray()) {
@@ -175,6 +207,10 @@ final class DecisionsBridge implements LLMBridge {
     static final class Composed {
         final JsonObject questions = new JsonObject();
         Function<JsonObject, JsonObject> read;
+        /** The inverse of {@link #read}: from an `answer` call's arguments, the answer each question would need to give
+         *  for the decision to come out that way (a choice's key as a string, a noul's yes as a boolean); null when the
+         *  arguments cannot be composed from these questions. The probe's label (JevProbe). */
+        Function<JsonObject, JsonObject> expect;
         String refusal;
         static Composed refused(String why) { Composed c = new Composed(); c.refusal = why; return c; }
     }
@@ -189,6 +225,7 @@ final class DecisionsBridge implements LLMBridge {
                 if (s.labels.size() != s.n) return Composed.refused("its options have no labels");
                 c.questions.add("decision", choiceQuestion(SITUATION + " Which option should the player take?", s.labels, false));
                 c.read = a -> args("option", new JsonPrimitive(choiceOf(a, "decision", 1, s.n)));
+                c.expect = x -> keyed("decision", Integer.toString(x.get("option").getAsInt()));
                 return c;
             }
             case MANY: {
@@ -201,6 +238,10 @@ final class DecisionsBridge implements LLMBridge {
                     c.read = a -> {
                         int k = choiceOf(a, "decision", s.min == 0 ? 0 : 1, s.n);
                         return args("options", ints(k > 0 ? Collections.singletonList(k) : Collections.emptyList()));
+                    };
+                    c.expect = x -> {
+                        JsonArray o = x.getAsJsonArray("options");
+                        return o.size() > 1 ? null : keyed("decision", o.size() == 0 ? "0" : o.get(0).getAsString());
                     };
                     return c;
                 }
@@ -217,6 +258,12 @@ final class DecisionsBridge implements LLMBridge {
                     double[] p = new double[s.n];
                     for (int i = 1; i <= s.n; i++) p[i - 1] = noulOf(a, "option" + i);
                     return args("options", ints(topPicks(p, s.min, max, s.cancel)));
+                };
+                c.expect = x -> {
+                    List<Integer> picked = intsOf(x.getAsJsonArray("options"));
+                    JsonObject e = new JsonObject();
+                    for (int i = 1; i <= s.n; i++) e.addProperty("option" + i, picked.contains(i));
+                    return e;
                 };
                 return c;
             }
@@ -243,6 +290,13 @@ final class DecisionsBridge implements LLMBridge {
                     }
                     return args("options", ints(repeatPicks(counts, sure, s.min, s.max, s.weights, s.budget)));
                 };
+                c.expect = x -> {
+                    int[] counts = new int[s.n];
+                    for (int i : intsOf(x.getAsJsonArray("options"))) counts[i - 1]++;
+                    JsonObject e = new JsonObject();
+                    for (int i = 1; i <= s.n; i++) e.addProperty("count" + i, Integer.toString(counts[i - 1]));
+                    return e;
+                };
                 return c;
             }
             case KEEP: {
@@ -251,6 +305,11 @@ final class DecisionsBridge implements LLMBridge {
                 crit.addProperty("false", "Mulligan: shuffle it away and draw a new hand.");
                 c.questions.add("keep", question("noul", GAME + "the player's opening hand. Should the player keep this hand?", crit));
                 c.read = a -> args("keep", new JsonPrimitive(noulOf(a, "keep") >= 0.5));
+                c.expect = x -> {
+                    JsonObject e = new JsonObject();
+                    e.addProperty("keep", x.get("keep").getAsBoolean());
+                    return e;
+                };
                 return c;
             }
             case NUMBER: {
@@ -262,6 +321,7 @@ final class DecisionsBridge implements LLMBridge {
                 c.questions.add("decision", question("choice", GAME + "a decision that asks for a number from " + s.min
                         + " through " + s.max + ". Which number?", crit));
                 c.read = a -> args("number", new JsonPrimitive(choiceOf(a, "decision", s.min, s.max)));
+                c.expect = x -> keyed("decision", Integer.toString(x.get("number").getAsInt()));
                 return c;
             }
             case BLOCKS: {
@@ -308,6 +368,23 @@ final class DecisionsBridge implements LLMBridge {
                     }
                     return args("blocks", blocks);
                 };
+                c.expect = x -> {
+                    JsonObject e = new JsonObject();
+                    for (int b = 1; b <= s.n; b++) {
+                        List<Integer> ats = new ArrayList<>();
+                        for (JsonElement pe : x.getAsJsonArray("blocks")) {
+                            JsonObject pair = pe.getAsJsonObject();
+                            if (pair.get("blocker").getAsInt() == b) ats.add(pair.get("attacker").getAsInt());
+                        }
+                        if (s.blockLimit(b) > 1) {
+                            for (int at = 1; at <= s.m; at++) e.addProperty("block" + b + "_" + at, ats.contains(at));
+                        } else {
+                            if (ats.size() > 1) return null;
+                            e.addProperty("blocker" + b, ats.isEmpty() ? "0" : Integer.toString(ats.get(0)));
+                        }
+                    }
+                    return e;
+                };
                 return c;
             }
             case ALLOC: {
@@ -327,6 +404,15 @@ final class DecisionsBridge implements LLMBridge {
                     JsonArray am = new JsonArray();
                     for (int x : splits.get(choiceOf(a, "decision", 1, splits.size()) - 1)) am.add(x);
                     return args("amounts", am);
+                };
+                c.expect = x -> {
+                    List<Integer> want = intsOf(x.getAsJsonArray("amounts"));
+                    for (int i = 0; i < splits.size(); i++) {
+                        List<Integer> sp = new ArrayList<>();
+                        for (int v : splits.get(i)) sp.add(v);
+                        if (sp.equals(want)) return keyed("decision", Integer.toString(i + 1));
+                    }
+                    return null;
                 };
                 return c;
             }
@@ -396,6 +482,19 @@ final class DecisionsBridge implements LLMBridge {
         double p = v.getAsDouble();
         if (!(p >= 0 && p <= 1)) throw new IllegalArgumentException("noul " + p + " is not a probability");
         return p;
+    }
+
+    private static List<Integer> intsOf(JsonArray a) {
+        List<Integer> out = new ArrayList<>();
+        for (JsonElement e : a) out.add(e.getAsInt());
+        return out;
+    }
+
+    /** One question's expected choice key. */
+    private static JsonObject keyed(String question, String key) {
+        JsonObject e = new JsonObject();
+        e.addProperty(question, key);
+        return e;
     }
 
     private static JsonArray ints(List<Integer> xs) {

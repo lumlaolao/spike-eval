@@ -44,6 +44,10 @@ STAMPS = (
     ("DecisionsBridge.java", "VERSION", "(`decisions_bridge_version_a` / `_b`; puzzle row `decisions_bridge_version`)",
      "the typed questions a `jev:` decision-model seat is asked and how its answers become `answer` calls "
      "(on a game line or puzzle row only where a `jev:` seat plays)."),
+    ("JevProbe.java", "VERSION", "(probe rows, `eval/jev_probe.py`)",
+     "the offline probe set's rows: the request a `jev:` seat would send for each ask of a solving line, per bridge "
+     "variant, and the answer each question needs for the line's move (recording only, off unless JEV_PROBE_OUT is "
+     "set: no seat is sent anything new, so it is not a condition and does not move HARNESS_EPOCH)."),
     ("ClaudeCliBridge.java", "VERSION", "(`claude_cli_bridge_version_a` / `_b`; puzzle row `claude_cli_bridge_version`)",
      "how a `claude-cli:` seat runs the Claude Code CLI (argv, isolation, the answer schema, one process per turn) and "
      "how its structured output becomes `answer` and `set_plan` calls (only where such a seat plays)."),
