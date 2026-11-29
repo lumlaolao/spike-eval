@@ -73,6 +73,11 @@
 #   scoring    end to end: one open puzzle on the loopback model through puzzle_solve.py, scored as a pilot by
 #              puzzle_score.py; one mirror panel cell (random pilot) through run_batch.py --panel, scored by
 #              panel_score.py with no version, condition, deck-pin or gate problem
+#   jev        a jev: seat (DecisionsBridge) on the loopback Decisions server (eval/fake_decisions_server.py,
+#              seeded random answers): one open puzzle through puzzle_solve.py and one short game against the
+#              floor seat; every request reached the stub whole (state and typed questions, no key), every
+#              asked decision came back as an `answer` call, the bridge version is stamped on both rows, and
+#              every decision the bridge did not ask is counted with its reason
 #
 # SCRIPTING RULES (a broken gate reports PASS, which is worse than no gate): absolute paths; no `declare -A`
 # (macOS bash 3.2); never `grep -c X f || echo 0`; assert the build under test is the build that ran.
@@ -94,7 +99,7 @@ JAVA="$JAVA_HOME/bin/java"; JAVAC="$JAVA_HOME/bin/javac"
 export JAVA_HOME JAVA
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 OUT="${OUT:-$REPO/runs/harness-acceptance/$STAMP}"
-ALL_STAGES="preflight classpath compile javatests surfaces pytests canary commander gaming faketool faithful lookahead nativetool nativerefuse answertool cacheorder turnchat rules lines scoring"
+ALL_STAGES="preflight classpath compile javatests surfaces pytests canary commander gaming faketool faithful lookahead nativetool nativerefuse answertool cacheorder turnchat rules lines scoring jev"
 STAGES="${STAGES:-$ALL_STAGES}"
 EXPECTED="$REPO/eval/harness_acceptance.expected"
 OVERLAY="$REPO/forge-overlay/forge-gui-desktop/src"
@@ -296,7 +301,7 @@ if [ -z "${ACC_CHILD:-}" ] && [ "$ACCEPTANCE_JOBS" -gt 1 ]; then
   # Without a build the units are not started: each stage then runs below, in this process, and fails on it.
   POOL_UNITS=""
   [ -f "$CLASSES/forge/spike/LlmSpikeGui.class" ] && [ -f "$CP_FILE" ] && \
-    POOL_UNITS="javatests+surfaces commander gaming scoring canary faketool nativerefuse rules faithful lines nativetool lookahead answertool cacheorder turnchat"
+    POOL_UNITS="javatests+surfaces commander gaming scoring canary faketool nativerefuse rules faithful lines jev nativetool lookahead answertool cacheorder turnchat"
   POOL_SIZE="${ACCEPTANCE_POOL:-$ACCEPTANCE_JOBS}"
   case "$POOL_SIZE" in ''|*[!0-9]*|0) fail parallel "ACCEPTANCE_POOL='$POOL_SIZE' must be a number >= 1"; POOL_SIZE=1;; esac
   JOBS="$EARLY_JOBS"; RUNNING="$EARLY_PIDS"
@@ -531,7 +536,7 @@ fi
 play() { # $1 tag  $2 seed  $3.. extra env (VAR=value)
   local tag="$1" seed="$2"; shift 2
   local dir="$OUT/$tag" jit=""; rm -rf "$dir"; mkdir -p "$dir"
-  case "$tag" in lookahead|nativetool|answertool|cacheorder|turnchat|gaming-*) jit="$ACC_C1" ;; esac   # the short games (ACC_C1)
+  case "$tag" in lookahead|nativetool|answertool|cacheorder|turnchat|jev-game|gaming-*) jit="$ACC_C1" ;; esac   # the short games (ACC_C1)
   ( cd "$FORGE/forge-gui-desktop" && env GAME_SEED="$seed" EVAL_OUT="$dir" DECK_A="$DECK_A_FILE" DECK_B="$DECK_B_FILE" \
       GAME_CAP_MS="$GAME_CAP_MS" "$@" "$JAVA" $ACC_JVM $jit $ADDOPENS -Xmx4096m -Dio.netty.tryReflectionSetAccessible=true \
       -Dfile.encoding=UTF-8 -Djava.util.Arrays.useLegacyMergeSort=true -Dsun.java2d.d3d=false -Dapple.awt.UIElement=true \
@@ -1480,6 +1485,88 @@ print(("FAIL " if problems else "PASS ")+"; ".join(problems+facts))
 EOF
 )"
         case "$VERDICT" in PASS*) pass scoring "${VERDICT#PASS }";; *) fail scoring "${VERDICT#FAIL }";; esac
+      fi
+    fi
+  fi
+fi
+
+# ---------------------------------------------------------------- jev (Decisions bridge on loopback)
+# A jev: seat end to end with no model: eval/fake_decisions_server.py answers in the Decisions API shapes with seeded
+# random probabilities and records each request whole. Fails if: the puzzle launcher or the game does not run the seat
+# on the stub; a request carries a key, is refused, or lacks a state or typed questions; an asked decision is not
+# answered by the `answer` call; a decision falls back to the Forge AI, reads text or is lost to a dead bridge; the
+# game line or the puzzle row lacks the bridge version (pinned by literal: move it WITH DecisionsBridge.VERSION); or a
+# [JEV-NO-ANSWER] line names a transport or malformed-answer failure (the stub always answers). The decisions the
+# bridge does not ask are counted with their reasons in the PASS line.
+if has_stage jev; then
+  if [ ! -f "$CLASSES/forge/spike/DecisionsBridge.class" ]; then fail jev "no compiled classes"; else
+    dir="$OUT/jev"; rm -rf "$dir"; mkdir -p "$dir"
+    : > "$dir/requests.jsonl"
+    python3 "$REPO/eval/fake_decisions_server.py" --port 0 --policy random --seed 7 \
+        --log "$dir/requests.jsonl" >"$dir/server.out" 2>&1 &
+    FAKE_PID=$!
+    PORT=""; for i in 1 2 3 4 5 6 7 8 9 10; do PORT="$(awk '/^LISTENING/{print $2}' "$dir/server.out" 2>/dev/null)"; [ -n "$PORT" ] && break; sleep 0.5; done
+    if [ -z "$PORT" ]; then fail jev "fake decisions server did not start"; kill $FAKE_PID 2>/dev/null; else
+      say "jev: one open puzzle and one short game with a jev: seat on the loopback Decisions server"
+      ( cd "$REPO" && env -u OPENROUTER_ALLOW_EGRESS -u OPENROUTER_API_KEY OPENROUTER_BASE_URL="http://127.0.0.1:$PORT/v1" \
+          python3 eval/puzzles/puzzle_solve.py --suite eval/suites/puzzles-forge-builtin-v1.json --split open --ids forge-PP20 \
+          --k 1 --model jev:fake/harness-model --budget-usd 0.01 --out "$dir/puzzle" --build "${ACC_BUILD:-$OUT}" --forge "$FORGE" -j 1 ) \
+          >"$dir/puzzle_solve.log" 2>&1; PRC=$?
+      NPUZ="$(wc -l < "$dir/requests.jsonl" | tr -d ' ')"
+      play jev-game 42 CONTROLLER_A=llm CONTROLLER_B=floor SMART_MODEL=jev:fake/harness-model FAST_MODEL=jev:fake/harness-model \
+          OPENROUTER_BASE_URL="http://127.0.0.1:$PORT/v1" ANSWER_TOOL=1 CONTEXT_PROFILE=v4-faithful \
+          MULLIGAN_HEURISTIC=0 SMART_BUDGET=150 FAST_BUDGET=150 GAME_CAP_MS=180000
+      kill $FAKE_PID 2>/dev/null; wait $FAKE_PID 2>/dev/null
+      if ! check_build_loaded "$OUT/jev-game"; then fail jev "JVM did not load LlmSpikeGui from $CLASSES"; else
+        ( cd "$REPO" && python3 eval/defect_analyzer.py "$OUT/jev-game" --json "$OUT/jev-game/defects.json" ) >"$OUT/jev-game/defects.txt" 2>&1; ARC=$?
+        VERDICT="$(cd "$REPO/eval" && python3 - "$dir" "$OUT/jev-game" "$PRC" "$NPUZ" "$ARC" <<'EOF'
+import collections,glob,json,re,sys
+import match_review
+d,gd,prc,npuz,arc=sys.argv[1],sys.argv[2],int(sys.argv[3]),int(sys.argv[4]),int(sys.argv[5]); problems=[]
+PIN="decisions-bridge-v3"
+reqs=[json.loads(l) for l in open(d+"/requests.jsonl") if l.strip()]
+if any(r.get("has_authorization") for r in reqs): problems.append("authorization header sent to loopback")
+if any(r.get("status")!=200 for r in reqs): problems.append("%d requests refused by the stub, e.g. %s"%(sum(r.get("status")!=200 for r in reqs),next(r.get("error") for r in reqs if r.get("status")!=200)))
+if any(not r.get("state") or not r.get("questions") for r in reqs): problems.append("a request without a state or questions")
+if any(r.get("model")!="fake/harness-model" for r in reqs): problems.append("a request named another model")
+if npuz<1: problems.append("the puzzle seat never asked the stub")
+if len(reqs)-npuz<10: problems.append("only %d game requests"%(len(reqs)-npuz))
+if prc!=0: problems.append("puzzle_solve rc=%d"%prc)
+prow=[json.loads(l) for f in glob.glob(d+"/puzzle/**/puzzle-results.jsonl",recursive=True)+glob.glob(d+"/puzzle/puzzle-results.jsonl") for l in open(f) if l.strip()]
+if not prow: problems.append("no puzzle result row")
+elif prow[-1].get("decisions_bridge_version")!=PIN: problems.append("puzzle row decisions_bridge_version=%r (move this pin WITH DecisionsBridge.VERSION)"%prow[-1].get("decisions_bridge_version"))
+rows=[]
+for f in glob.glob(gd+"/game-*.jsonl"):
+    for line in open(f):
+        try: rows.append(json.loads(line))
+        except Exception: pass
+game=next((r for r in rows if r.get("t")=="game"),None)
+if not game: problems.append("no game line")
+elif game.get("decisions_bridge_version_a")!=PIN: problems.append("decisions_bridge_version_a=%r (move this pin WITH DecisionsBridge.VERSION)"%game.get("decisions_bridge_version_a"))
+dec=[r for r in rows if r.get("t")=="decision"]
+model=[r for r in dec if r.get("tier") in ("smart","fast")]
+via=collections.Counter(r.get("answer_via") for r in model)
+if len(model)<10: problems.append("only %d model decisions"%len(model))
+if any(r.get("tier")=="ai" for r in dec): problems.append("a decision fell back to the Forge AI")
+lost=[r for r in dec if match_review.LOST.search(str(r.get("fallback") or "")) or r.get("answer_via")=="lost"]
+log=open(gd+"/game.log",errors="replace").read()
+answered=len(re.findall(r"\[JEV [^\]]*\] "+re.escape(PIN)+r" \S+ -> answer ",log))
+if answered<10: problems.append("only %d [JEV] answers stamped %s in the game log"%(answered,PIN))
+noans=re.findall(r"\[JEV-NO-ANSWER\] (.*)",log)
+bad=[n for n in noans if re.search(r"HTTP |no response within|malformed|error:",n)]
+if bad: problems.append("%d no-answers from transport or a malformed answer, e.g. %s"%(len(bad),bad[0][:160]))
+unasked=collections.Counter(re.sub(r": not put to a decision model.*","",n) for n in noans if n not in bad)
+if len(lost)>sum(unasked.values()): problems.append("%d LOST decisions but only %d unasked"%(len(lost),sum(unasked.values())))
+if "[FALLBACK->AI]" in log: problems.append("[FALLBACK->AI] in log")
+if "[TEXT-PARSE]" in log: problems.append("[TEXT-PARSE] in log")
+if game and game.get("bridge_down_decisions_a"): problems.append("bridge_down_decisions_a=%r for a stub that answered"%game.get("bridge_down_decisions_a"))
+if arc!=0: problems.append("defect_analyzer rc=%d"%arc)
+facts="puzzle_requests=%d game_requests=%d model_decisions=%d via=%s jev_answers=%d unasked=%s winner=%s turns=%s"%(
+    npuz,len(reqs)-npuz,len(model),dict(via),answered,dict(unasked) or "none",game and game.get("winner"),game and game.get("turns"))
+print(("FAIL "+"; ".join(problems)+" | "+facts) if problems else "PASS "+facts)
+EOF
+)"
+        case "$VERDICT" in PASS*) pass jev "${VERDICT#PASS }";; *) fail jev "${VERDICT#FAIL }";; esac
       fi
     fi
   fi
