@@ -210,11 +210,21 @@ ACC_JVM=""; [ "$ACCEPTANCE_JOBS" -gt 1 ] && ACC_JVM="-XX:ActiveProcessorCount=1"
 # "Timing"). A JIT flag changes no outcome; the --add-opens and -D flags stay the launchers' own.
 ACC_C1=""; [ "$ACCEPTANCE_JOBS" -gt 1 ] && ACC_C1="-XX:TieredStopAtLevel=1"; export ACC_C1
 EARLY_JOBS=""; EARLY_PIDS=""
+# A pool child's exit status, as the child itself wrote it to <part>.rc. `wait` alone is not enough: when bash has
+# already dropped a finished child's status (its PID reused among the many short processes a run starts), `wait`
+# returns 127 for a child that passed (an acceptance run failed "part-commander exited 127" on a PASS log). Wait's
+# own status counts only when the child wrote no file (it was killed before its last line).
+# It sets JOIN_RC instead of printing: called inside $( ), `wait` would run in a subshell whose children these are not,
+# return at once, and the join would read the parts before they finish.
+join_rc() { # $1 pid  $2 part dir -> JOIN_RC
+  wait "$1"; JOIN_RC=$?
+  if [ -s "$2.rc" ]; then JOIN_RC="$(cat "$2.rc")"; fi
+}
 if [ -z "${ACC_CHILD:-}" ] && [ "$ACCEPTANCE_JOBS" -gt 1 ]; then
   rm -rf "$OUT"/part-* "$OUT"/part[0-9]*
   if has_stage pytests; then
     say "parallel: part-pytests runs pytests (beside the build)"
-    ACC_CHILD=1 STAGES=pytests OUT="$OUT/part-pytests" bash "$0" >"$OUT/part-pytests.log" 2>&1 &
+    ( ACC_CHILD=1 STAGES=pytests OUT="$OUT/part-pytests" bash "$0" >"$OUT/part-pytests.log" 2>&1; echo $? >"$OUT/part-pytests.rc" ) &
     EARLY_PIDS="$!"; EARLY_JOBS="$!:$OUT/part-pytests:pytests"
   fi
 fi
@@ -315,8 +325,8 @@ if [ -z "${ACC_CHILD:-}" ] && [ "$ACCEPTANCE_JOBS" -gt 1 ]; then
     done
     name="$(echo "$unit" | sed 's/+.*//')"; part="$OUT/part-$name"
     say "parallel: part-$name runs$picked"
-    ACC_CHILD=1 STAGES="${picked# }" ACC_BUILD="$OUT" OUT="$part" HARNESS_CLASSPATH_FILE="$CP_FILE" \
-      bash "$0" >"$part.log" 2>&1 &
+    ( ACC_CHILD=1 STAGES="${picked# }" ACC_BUILD="$OUT" OUT="$part" HARNESS_CLASSPATH_FILE="$CP_FILE" \
+      bash "$0" >"$part.log" 2>&1; echo $? >"$part.rc" ) &
     RUNNING="$RUNNING $!"; JOBS="$JOBS $!:$part:$(echo $picked | tr ' ' ',')"
   done
   # A child that died part way (killed, out of memory, an unset variable) has written PASS lines for the stages
@@ -324,7 +334,7 @@ if [ -z "${ACC_CHILD:-}" ] && [ "$ACCEPTANCE_JOBS" -gt 1 ]; then
   # missing line fails the run, never passes it in silence.
   for job in $JOBS; do
     pid="${job%%:*}"; rest="${job#*:}"; part="${rest%%:*}"; asked="${rest#*:}"
-    wait "$pid"; rc=$?
+    join_rc "$pid" "$part"; rc="$JOIN_RC"
     [ -f "$part/summary.txt" ] && tee -a "$SUMMARY" < "$part/summary.txt"
     grep -q '^FAIL' "$part/summary.txt" 2>/dev/null && FAILED=1
     for s in $(echo "$asked" | tr ',' ' '); do
