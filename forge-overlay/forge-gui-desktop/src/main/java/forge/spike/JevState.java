@@ -71,6 +71,9 @@ final class JevState {
         try {
             for (JsonElement e : JsonParser.parseString(messagesJson).getAsJsonArray()) {
                 JsonElement c = e.isJsonObject() ? e.getAsJsonObject().get("content") : null;
+                // The bridge's own preview results go into the criteria (DecisionsBridge.withPreviews), not the state.
+                JsonElement id = e.isJsonObject() ? e.getAsJsonObject().get("tool_call_id") : null;
+                if (id != null && id.isJsonPrimitive() && id.getAsString().startsWith(DecisionsBridge.PREVIEW_ID)) continue;
                 if (c != null && c.isJsonPrimitive()) texts.add(c.getAsString());
             }
         } catch (RuntimeException e) {

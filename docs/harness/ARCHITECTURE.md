@@ -1071,9 +1071,18 @@ in order, 5), each a `noul` per option. Every one maps; none is a `CARD`, `NUMBE
 6 splice and counter-type rows at `tier=auto` were never asked).
 
 What Jev cannot do, by construction:
-- **No lookups.** It cannot call `inspect`, the memory tools, `rules_lookup` or `simulate`, so a `jev:` seat with
-  `MEMORY_TOOLS=1` or `LOOKAHEAD=1` is refused when it is built, and `run_batch.py` (`--memory-tools`, `--lookahead`)
-  and `puzzle_solve.py` (`--memory-tools`) refuse those flags for it before anything runs.
+- **No lookups.** It cannot call `inspect`, the memory tools or `rules_lookup`, so a `jev:` seat with
+  `MEMORY_TOOLS=1` is refused when it is built, and `run_batch.py` and `puzzle_solve.py` (`--memory-tools`) refuse the
+  flag for it before anything runs. `LOOKAHEAD=1` (`--lookahead`) is not a lookup Jev makes: it is the **"Jev +
+  previews" lane** (J4, 2026-11-29; refused under `JEV_VARIANT=v3`). At a decision that offers `simulate` (a priority
+  menu, a target of a play being aimed), the bridge first calls `simulate` itself for every option but PASS, at most
+  `ContextMemory.TOOLS_PER_ASK` (16) of them, through the seat's own tool and budget; then each option's criterion
+  carries its preview as `result_if_taken` (PASS: "nothing of yours resolves now"; an option past the budget says the
+  preview did not run), the state carries the disclosure `previews_note` (Forge chose any targets, costs and other
+  choices; hidden cards were dealt at random; one possible outcome, not a certainty), and the preview results stay
+  out of the state. It is its own condition, stamped `+previews` on the bridge version: other seats choose when to
+  preview, this one previews every option (the `greedy:` floor is the precedent). The probe set does not cover it
+  (a preview needs the engine).
 - **No text answer.** Without the answer tool (`ANSWER_TOOL=0` or `NATIVE_TOOLS=0`) every decision would be a text
   ask it cannot take and would be lost, so such a seat is refused when built, and `run_batch.py` refuses
   `--text-answers` and `--text-tools` for it.

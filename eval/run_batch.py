@@ -874,7 +874,10 @@ def lane_refusals(args):
     lanes = sorted({cost_report.lane_of(m) for m in (args.smart_a, args.fast_a, args.smart_b, args.fast_b)} - {None})
     out = []
     for lane in lanes:
-        flags = [("--memory-tools", args.memory_tools, no_lookup), ("--lookahead", args.lookahead, no_lookup),
+        # A jev: seat with --lookahead is the "Jev + previews" lane (DecisionsBridge.PREVIEWS): the bridge previews
+        # each option itself, stamped "+previews" on its version; a claude-cli: seat has no such lane.
+        flags = [("--memory-tools", args.memory_tools, no_lookup),
+                 ("--lookahead", args.lookahead and lane != cost_report.DECISIONS_PREFIX, no_lookup),
                  ("--text-answers", args.text_answers, no_text), ("--text-tools", args.text_tools, no_text)]
         if lane == cost_report.CLI_PREFIX:
             flags += [("--one-chat", args.one_chat, no_chat), ("--turn-chat", args.turn_chat, no_chat)]

@@ -66,8 +66,21 @@ final class DecisionsBridge implements LLMBridge {
      *  from v4, each switch moved from its default (JevAsk.Config.suffix). */
     static String condition() {
         String v = variantFromEnv();
-        return versionOf(v) + ("v3".equals(v) ? "" : JevAsk.Config.fromEnv().suffix());
+        return versionOf(v) + ("v3".equals(v) ? "" : JevAsk.Config.fromEnv().suffix())
+                + ("1".equals(System.getenv("LOOKAHEAD")) ? PREVIEWS : "");
     }
+
+    /** The "Jev + previews" lane (J4): a jev: seat with LOOKAHEAD=1. Before Jev is asked a menu that offers `simulate`,
+     *  the bridge previews each option through the seat's own tool, and each option's criterion carries the preview
+     *  (`result_if_taken`) with the disclosure of how it was made. Its own condition, stamped "+previews". */
+    static final String PREVIEWS = "+previews";
+    /** The disclosure every previewed request carries (state field `previews_note`). */
+    static final String PREVIEWS_NOTE = "Each option's result_if_taken is the Forge engine's preview of taking that option "
+            + "on a copy of the game: the engine chose any targets, costs and other choices the option needed, and the "
+            + "cards hidden from the player (the opponent's hand, both libraries) were dealt at random, so it is one "
+            + "possible outcome, not a certainty. A preview that did not run says so; it does not mean the option is illegal.";
+    /** Call ids of the bridge's own preview calls, so their results are read as previews and left out of the state. */
+    static final String PREVIEW_ID = "jevpv";
 
     /** The bridge version a variant's requests are stamped with. */
     static String versionOf(String variant) {
@@ -122,7 +135,12 @@ final class DecisionsBridge implements LLMBridge {
     }
 
     /** This bridge's condition (the game line's stamp is {@link #condition()}, read from the same environment). */
-    String conditionOf() { return versionOf(variant) + ("v3".equals(variant) ? "" : config.suffix()); }
+    String conditionOf() { return versionOf(variant) + ("v3".equals(variant) ? "" : config.suffix()) + (previews ? PREVIEWS : ""); }
+
+    String variant() { return variant; }
+
+    /** Set by the factory for a seat with LOOKAHEAD=1 (or by a test). */
+    boolean previews = false;
 
     static boolean isSpec(String spec) { return spec != null && spec.startsWith(PREFIX); }
 
@@ -158,7 +176,12 @@ final class DecisionsBridge implements LLMBridge {
     @Override public NativeTools.Turn chat(String messagesJson, String toolsJson, boolean allowCalls, AnswerTool.Spec spec) {
         transportFailure = false;
         if (spec == null) return chat(messagesJson, toolsJson, allowCalls);
+        if (previews) {
+            NativeTools.Turn pv = previewCalls(messagesJson, toolsJson, allowCalls, spec);
+            if (pv != null) return pv;
+        }
         Request r = request(variant, preamble, messagesJson, spec, config, memory.forAsk(messagesJson));
+        if (previews) withPreviews(r, spec, previewResults(messagesJson));
         if (r.composed.refusal != null) { noAnswer(spec.kind + " (" + r.composed.refusal + ")"); return null; }
         long t0 = System.currentTimeMillis();
         int[] requests = {0};
@@ -201,6 +224,54 @@ final class DecisionsBridge implements LLMBridge {
     }
 
     private int lastStateBytes = 0;
+
+    /** The preview calls for a menu that offers `simulate`, once per ask (none yet answered), PASS last; null when
+     *  there is nothing to preview. At most ContextMemory.TOOLS_PER_ASK: the seat's tool budget refuses more. */
+    static NativeTools.Turn previewCalls(String messagesJson, String toolsJson, boolean allowCalls, AnswerTool.Spec spec) {
+        if (!allowCalls || spec.kind != AnswerTool.Kind.ONE || toolsJson == null || !toolsJson.contains("\"" + NativeTools.SIMULATE + "\"")
+                || messagesJson.contains("\"" + PREVIEW_ID) || spec.labels.size() != spec.n) return null;
+        int pass = JevAsk.passOption(spec.labels);
+        List<NativeTools.Call> calls = new ArrayList<>();
+        for (int i = 1; i <= spec.n && calls.size() < ContextMemory.TOOLS_PER_ASK; i++)
+            if (i != pass) calls.add(new NativeTools.Call(PREVIEW_ID + i, NativeTools.SIMULATE, "{\"option\":" + i + "}"));
+        return calls.isEmpty() ? null : NativeTools.Turn.ofCalls(calls);
+    }
+
+    /** Option number -> the text of its preview, from the tool results of the bridge's own preview calls. */
+    static java.util.Map<Integer, String> previewResults(String messagesJson) {
+        java.util.Map<Integer, String> out = new java.util.TreeMap<>();
+        try {
+            for (JsonElement m : JsonParser.parseString(messagesJson).getAsJsonArray()) {
+                JsonObject o = m.getAsJsonObject();
+                if (!o.has("tool_call_id")) continue;
+                String id = o.get("tool_call_id").getAsString();
+                if (id.startsWith(PREVIEW_ID) && o.get("content").isJsonPrimitive())
+                    out.put(Integer.parseInt(id.substring(PREVIEW_ID.length())), o.get("content").getAsString());
+            }
+        } catch (RuntimeException ignore) {
+            // no previews: the options go out without them
+        }
+        return out;
+    }
+
+    /** Adds each option's preview to every criterion keyed by that option, and the disclosure to the state. */
+    static void withPreviews(Request r, AnswerTool.Spec spec, java.util.Map<Integer, String> previews) {
+        if (r.composed.refusal != null || spec.kind != AnswerTool.Kind.ONE || !r.state.isJsonObject()) return;
+        List<String> keys = JevAsk.slugs(spec.labels);
+        int pass = JevAsk.passOption(spec.labels);
+        for (java.util.Map.Entry<String, JsonElement> q : r.composed.questions.entrySet()) {
+            JsonElement crit = q.getValue().getAsJsonObject().get("criteria");
+            if (crit == null || !crit.isJsonObject()) continue;
+            for (int i = 1; i <= keys.size(); i++) {
+                JsonElement c = crit.getAsJsonObject().get(keys.get(i - 1));
+                if (c == null || !c.isJsonObject()) continue;
+                String text = i == pass ? "Passing priority: nothing of yours resolves now; the game moves on."
+                        : previews.getOrDefault(i, "The preview did not run for this option (the tool budget of the ask was spent).");
+                c.getAsJsonObject().addProperty("result_if_taken", text);
+            }
+        }
+        r.state.getAsJsonObject().addProperty("previews_note", PREVIEWS_NOTE);
+    }
 
     private void noAnswer(String why) {
         System.out.println("[JEV " + label + "] [JEV-NO-ANSWER] " + why + ": not put to a decision model -> "

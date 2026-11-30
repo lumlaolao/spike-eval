@@ -304,4 +304,41 @@ public class DecisionsV4Test {
         Assert.assertNotEquals(new ArrayList<>(bodies.get(0).getAsJsonObject("questions").getAsJsonObject("move")
                 .getAsJsonObject("criteria").keySet()), List.of("a", "b", "c", "d"), "seed 3 keeps the order");
     }
+
+    /** The "Jev + previews" lane: the bridge previews each action through the seat's own `simulate`, then each
+     *  option's criterion carries its preview, the state says how previews are made, and the results stay out of it. */
+    @Test
+    public void thePreviewsLaneCarriesEachOptionsResultWithItsDisclosure() {
+        DecisionsBridge b = bridge(JevAsk.Config.defaults());
+        b.previews = true;
+        Assert.assertEquals(b.conditionOf(), "decisions-bridge-v4+previews");
+        AnswerTool.Spec spec = AnswerTool.Spec.one(2).labels(List.of(
+                "CAST Lava Spike @4 {R} [Lava Spike deals 3 damage to target player or planeswalker.]", "PASS (do nothing)"));
+        String tools = "[{\"type\":\"function\",\"function\":{\"name\":\"simulate\"}}]";
+        NativeTools.Turn first = b.chat(messages(USER), tools, true, spec);
+        Assert.assertEquals(first.calls.size(), 1, "PASS is not previewed");
+        Assert.assertEquals(first.calls.get(0).name, NativeTools.SIMULATE);
+        Assert.assertEquals(bodies.size(), 0, "nothing is sent before the previews");
+        String msgs = "[" + NativeTools.message("user", USER) + "," + first.messageJson + ",{\"role\":\"tool\",\"tool_call_id\":\""
+                + first.calls.get(0).id + "\",\"content\":\"PREVIEW: Rival life 7 -> 4\"}]";
+        reply = q -> { JsonObject a = new JsonObject(); a.add("move", choice("cast_lava_spike")); return a; };
+        only(b.chat(msgs, tools, true, spec));
+        JsonObject req = bodies.get(0);
+        JsonObject crit = req.getAsJsonObject("questions").getAsJsonObject("move").getAsJsonObject("criteria");
+        Assert.assertEquals(crit.getAsJsonObject("cast_lava_spike").get("result_if_taken").getAsString(), "PREVIEW: Rival life 7 -> 4");
+        Assert.assertTrue(crit.getAsJsonObject("pass").get("result_if_taken").getAsString().startsWith("Passing priority"));
+        JsonObject st = req.getAsJsonObject("state");
+        Assert.assertTrue(st.get("previews_note").getAsString().contains("dealt at random"));
+        Assert.assertFalse(st.toString().contains("Rival life 7 -> 4"), "a preview result in the state: " + st);
+        Assert.assertFalse(st.getAsJsonObject("decision").has("rejected_last"));
+    }
+
+    @Test
+    public void lookaheadMakesAJevSeatThePreviewsLane() {
+        LLMBridge b = LlmSpikeGui.LLMBridgeFactory.decisions("Seat/smart", DecisionsBridge.PREFIX + "typesafe/jev-1.14", "p",
+                base, null, null, false, true, true);
+        Assert.assertTrue(((DecisionsBridge) b).previews);
+        Assert.assertFalse(((DecisionsBridge) LlmSpikeGui.LLMBridgeFactory.decisions("Seat/smart",
+                DecisionsBridge.PREFIX + "typesafe/jev-1.14", "p", base, null, null, false, false, true)).previews);
+    }
 }
