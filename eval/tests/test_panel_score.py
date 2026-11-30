@@ -267,6 +267,15 @@ class TestMirrorPanel(unittest.TestCase):
             self.score()
         self.assertIn("development lane", str(cm.exception))
 
+    def test_a_cell_the_jev_search_lane_played_is_refused(self):
+        # The harness picked the moves from Jev's evaluations (owner, 2026-11-29): exploratory only, never a score.
+        panel_run(self.root, "mirror", skip=("lands",))
+        write_block(self.root / "lands", DOC["deck_pool"][10]["sha12"], results(4),
+                    decisions_bridge_version_a="decisions-bridge-v4+previews+search=d1w3g0.85")
+        with self.assertRaises(ps.PanelError) as cm:
+            self.score()
+        self.assertIn("Jev + search", str(cm.exception))
+
     def test_a_pilot_on_the_bare_cli_lane_is_refused_even_unstamped(self):
         panel_run(self.root, "mirror", skip=("lands",))
         write_block(self.root / "lands", DOC["deck_pool"][10]["sha12"], results(4), smart_a="opus")

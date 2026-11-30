@@ -1062,6 +1062,21 @@ gate with the move is the harness's, stamped like `topPicks`. The thresholds are
 moved. The probe (`eval/jev_probe.py`) labels the gates from the line's move (acting or passing), so the variants can
 be compared on the same solving lines.
 
+**"Jev + search"** (J5, `JevSearch.java`; exploratory only, never a score, off unless `JEV_SEARCH=1`): the harness
+picks the move from Jev's evaluations, an exception to "no heuristics decide for the model" the owner approved for
+this lane alone (2026-11-29), so it is stamped `+search=d<depth>w<width>g<gate>` on the bridge version,
+`run_batch.py` refuses it without `--exploratory` or in a panel (and without `--lookahead`, whose `simulate` plays
+its lines), the JVM refuses it without `LOOKAHEAD=1` or under v3, and `panel_score.py` and `puzzle_score.py` refuse a
+row that carries it. As decision-models-in-games' LookaheadPlayer: at a menu that offers `simulate`, the v4 move
+choice first; when its top probability is at `JEV_SEARCH_GATE` (0.85) or above, that is the answer. Otherwise the
+`JEV_SEARCH_WIDTH` (3) likeliest first moves (and under `JEV_SEARCH_DEPTH` 2 each followed by the width likeliest
+second moves, as `simulate` lines, within the seat's 16-call tool budget) are played on copies by the seat's own tool,
+and one packed request asks one `score` per resulting position (`positions.position_k`: the line and its preview;
+five levels that describe situations, no numbers; the preview disclosure as `positions_note`). A first move is worth
+its best line; the best first move is the answer, the choice's probability breaking ties; PASS, when among the
+likeliest, is scored on the current position. Not built: `PuzzleSearch` hosting Jev as prior and leaf value (it needs
+a bridge that renders the seat's ask at the search frontier; `docs/harness/JEV.md`).
+
 The three puzzles of the first Jev run (`eval/suites/puzzles-hard-gen2-v1.json`: `hard-splice2-325cd33e0a57`,
 `hard-hoofdrain-60c5afda2f25`, `hard-drain2-0ab6f6ae05d9`) asked Luna these decision types
 (`runs/puzzles/hard-gen2-luna/<id>/game-*.jsonl`, 122 decision rows, 116 of them asked): play, target and

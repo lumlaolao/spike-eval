@@ -885,6 +885,19 @@ def lane_refusals(args):
     return out
 
 
+def jev_search_refusal(args, environ):
+    """Why JEV_SEARCH=1 (the "Jev + search" lane, DecisionsBridge/JevSearch) cannot run with this batch, or None: the
+    harness picks the move from Jev's evaluations there, so it is exploratory only, never a cited run or a panel
+    (owner, 2026-11-29), and it plays its lines with `simulate` (--lookahead)."""
+    if environ.get("JEV_SEARCH") != "1":
+        return None
+    if getattr(args, "panel", None) or not getattr(args, "exploratory", False):
+        return "JEV_SEARCH=1 is the exploratory \"Jev + search\" lane, never a cited run or a panel: pass --exploratory"
+    if not getattr(args, "lookahead", False):
+        return "JEV_SEARCH=1 plays its lines with `simulate`: pass --lookahead"
+    return None
+
+
 def ai_profile_refusal(args):
     """Why --ai-profile-a / -b cannot run with this batch, or None. The benchmark's opponent stays Forge's compiled
     defaults, so a profile is exploratory and never a panel; it belongs to a Forge AI seat (the JVM refuses a name
@@ -1869,7 +1882,8 @@ def main(argv=None):
                          "the lookup tools on, so --rules-tool alone records rules_tool=1 for games that never had it")
     if args.one_tier and args.two_tier:
         raise SystemExit("run_batch: --one-tier and --two-tier contradict each other")
-    refusal = propose_refusal(args) or ai_profile_refusal(args) or multiplayer_refusal(args)
+    refusal = (propose_refusal(args) or ai_profile_refusal(args) or multiplayer_refusal(args)
+               or jev_search_refusal(args, os.environ))
     if refusal:
         raise SystemExit("run_batch: " + refusal)
     if args.panel and placed(args):

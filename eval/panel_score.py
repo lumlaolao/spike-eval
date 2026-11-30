@@ -158,6 +158,8 @@ def read_block(run_dir, expected_deck_sha=None, expected_b=None, expected_a=None
                        for i in ("a", "b") for t in ("smart", "fast"))):
             problems.append("a development lane (%s) played here; it is never part of a benchmark score"
                             % (g.get("dev_lane") or "claude-cli"))
+        if any("+search=" in str(g.get("decisions_bridge_version_" + i) or "") for i in ("a", "b")):
+            problems.append("a jev: seat on the \"Jev + search\" lane played here; it is exploratory only, never a score")
         if g.get("ai_profile_a", "") or g.get("ai_profile_b", ""):
             problems.append("a Forge AI profile (ai_profile_a=%r, ai_profile_b=%r) played here; the benchmark's "
                             "opponent is the compiled defaults" % (g.get("ai_profile_a", ""), g.get("ai_profile_b", "")))
