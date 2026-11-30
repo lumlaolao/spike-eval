@@ -433,8 +433,8 @@ EOF
     elif [ "$OWN_N" != "$OWN_EXP" ]; then
       fail javatests "ownership count $OWN_N != pinned $OWN_EXP (update harness_acceptance.expected AND ControllerOwnershipTest deliberately)"
     # The jev: seat's question version, by literal value, from a loopback answer DecisionsBridgeTest drew through it.
-    elif ! grep -qF "] decisions-bridge-v3 ONE -> answer" "$OUT/javatests.log"; then
-      fail javatests "no [JEV] answer stamped decisions-bridge-v3 (move this pin WITH DecisionsBridge.VERSION)"
+    elif ! grep -qF "] decisions-bridge-v4 ONE -> answer" "$OUT/javatests.log"; then
+      fail javatests "no [JEV] answer stamped decisions-bridge-v4 (move this pin WITH DecisionsBridge.VERSION)"
     # The claude-cli: seat's bridge version, by literal value, from a fake-CLI answer ClaudeCliBridgeTest drew through it.
     elif ! grep -qF "] claude-cli-bridge-v2 -> TOOL CALL answer" "$OUT/javatests.log"; then
       fail javatests "no [CLAUDE-CLI] answer stamped claude-cli-bridge-v2 (move this pin WITH ClaudeCliBridge.VERSION)"
@@ -1523,7 +1523,7 @@ if has_stage jev; then
 import collections,glob,json,re,sys
 import match_review
 d,gd,prc,npuz,arc=sys.argv[1],sys.argv[2],int(sys.argv[3]),int(sys.argv[4]),int(sys.argv[5]); problems=[]
-PIN="decisions-bridge-v3"
+PIN="decisions-bridge-v4"
 reqs=[json.loads(l) for l in open(d+"/requests.jsonl") if l.strip()]
 if any(r.get("has_authorization") for r in reqs): problems.append("authorization header sent to loopback")
 if any(r.get("status")!=200 for r in reqs): problems.append("%d requests refused by the stub, e.g. %s"%(sum(r.get("status")!=200 for r in reqs),next(r.get("error") for r in reqs if r.get("status")!=200)))
@@ -1553,7 +1553,8 @@ log=open(gd+"/game.log",errors="replace").read()
 answered=len(re.findall(r"\[JEV [^\]]*\] "+re.escape(PIN)+r" \S+ -> answer ",log))
 if answered<10: problems.append("only %d [JEV] answers stamped %s in the game log"%(answered,PIN))
 noans=re.findall(r"\[JEV-NO-ANSWER\] (.*)",log)
-bad=[n for n in noans if re.search(r"HTTP |no response within|malformed|error:",n)]
+bad=[n for n in noans if re.search(r"HTTP |no response within|malformed|unreadable|more than \d+ requests|error:",n)]
+if "[JEV-REFUSAL]" in log: problems.append("a [JEV-REFUSAL] from a stub that never refuses")
 if bad: problems.append("%d no-answers from transport or a malformed answer, e.g. %s"%(len(bad),bad[0][:160]))
 unasked=collections.Counter(re.sub(r": not put to a decision model.*","",n) for n in noans if n not in bad)
 if len(lost)>sum(unasked.values()): problems.append("%d LOST decisions but only %d unasked"%(len(lost),sum(unasked.values())))
@@ -1565,13 +1566,19 @@ if arc!=0: problems.append("defect_analyzer rc=%d"%arc)
 # labels it with the answer the seat took: a drift between the two would score a later probe run on other requests.
 probe=[json.loads(l) for l in open(gd+"/probe.jsonl") if l.strip()] if glob.glob(gd+"/probe.jsonl") else []
 if any(p.get("version")!="jev-probe-v1" for p in probe): problems.append("probe rows not stamped jev-probe-v1 (move this pin WITH JevProbe.VERSION)")
-built=[dict(q,kind=p.get("kind")) for p in probe if p.get("variant")=="v3" for q in p.get("requests") or []]
-game_reqs=reqs[npuz:]
-if len(built)!=len(game_reqs): problems.append("%d probe requests for %d game requests"%(len(built),len(game_reqs)))
-elif any(b["state"]!=g["state"] or b["questions"]!=g["questions"] for b,g in zip(built,game_reqs)): problems.append("a probe request differs from the request the seat sent")
-# A repeatable mode count is clamped to the decision when read (repeatPicks), so its label may differ from the raw choice.
-mislabel=[1 for b,g in zip(built,game_reqs) if b["kind"]!="MANY_REPEAT" for k,v in (b.get("expected") or {}).items() if isinstance(v,str) and g["answers"][k].get("choice")!=v]
-if mislabel or any(b.get("expected") is None for b in built): problems.append("%d probe labels are not the choice the seat took"%(len(mislabel)+sum(b.get("expected") is None for b in built)))
+# Each probe row first request is one the seat sent, in order; a later request of a decision follows the line, not the stub.
+firsts=[dict(p["requests"][0],kind=p.get("kind"),n=len(p["requests"])) for p in probe if p.get("variant")==PIN[len("decisions-bridge-"):] and p.get("requests")]
+game_reqs=reqs[npuz:]; at=0; matched=[]
+for b in firsts:
+    while at<len(game_reqs) and (game_reqs[at]["state"]!=b["state"] or game_reqs[at]["questions"]!=b["questions"]): at+=1
+    if at==len(game_reqs): break
+    matched.append((b,game_reqs[at])); at+=1
+if len(matched)!=len(firsts) or not firsts: problems.append("%d of %d probe requests are requests the seat sent, in order"%(len(matched),len(firsts)))
+# A one-request decision: its label is the stub choice, except where the reader combines answers (a repeatable count
+# is clamped, positions are assigned greedily).
+single=[(b,g) for b,g in matched if b["n"]==1 and b["kind"]!="MANY_REPEAT" and not any(k.startswith("position_") for k in b["questions"])]
+mislabel=[1 for b,g in single for k,v in (b.get("expected") or {}).items() if isinstance(v,str) and g["answers"][k].get("choice")!=v]
+if mislabel or any(b.get("expected") is None for b,g in single): problems.append("%d probe labels are not the choice the seat took"%(len(mislabel)+sum(b.get("expected") is None for b,g in single)))
 facts="probe_rows=%d puzzle_requests=%d game_requests=%d model_decisions=%d via=%s jev_answers=%d unasked=%s winner=%s turns=%s"%(
     len(probe),npuz,len(reqs)-npuz,len(model),dict(via),answered,dict(unasked) or "none",game and game.get("winner"),game and game.get("turns"))
 print(("FAIL "+"; ".join(problems)+" | "+facts) if problems else "PASS "+facts)

@@ -333,6 +333,11 @@ final class AnswerTool {
         int[] weights;
         int budget = -1;
         Spec budget(int[] w, int b) { this.weights = w == null ? null : w.clone(); this.budget = b; return this; }
+        /** CARD: every name the site would accept, each {name, rules text}, for a bridge that asks over a closed list
+         *  (DecisionsBridge v4's funnel). Read only by that bridge, never put in the `answer` schema; computed when
+         *  asked. Null at a site that lists none. */
+        java.util.function.Supplier<List<String[]>> cardNames;
+        Spec cardNames(java.util.function.Supplier<List<String[]>> names) { this.cardNames = names; return this; }
         Spec labels(List<String> l) { this.labels = new ArrayList<>(l); return this; }
     }
 

@@ -88,7 +88,7 @@ public class DecisionsBridgeTest {
     @Test(timeOut = 20000)
     public void everyTimedOutCallStopsAtTheDeadlineNeverTheRequestsOwnTimeout() {
         DecisionsBridge b = new DecisionsBridge("Seat/smart", "typesafe/jev-1.14", "p",
-                base.replace("/api/v1", "/slow/api/v1"), 100, null, null);
+                base.replace("/api/v1", "/slow/api/v1"), 100, null, null).asking("v3", JevAsk.Config.defaults());
         for (int i = 0; i < 40; i++) {
             Assert.assertNull(b.chat(messages(USER), "[]", true,
                     AnswerTool.Spec.one(2).labels(List.of("CAST Lava Spike", "PASS"))));
@@ -99,7 +99,9 @@ public class DecisionsBridgeTest {
     private DecisionsBridge bridge() { return bridge(null); }
 
     private DecisionsBridge bridge(String apiKey) {
-        return new DecisionsBridge("Seat/smart", "typesafe/jev-1.14", "PREAMBLE: you pilot the seat.", base, 5000, apiKey, null);
+        // v3's request shapes, pinned here; v4's are DecisionsV4Test's.
+        return new DecisionsBridge("Seat/smart", "typesafe/jev-1.14", "PREAMBLE: you pilot the seat.", base, 5000, apiKey, null)
+                .asking("v3", JevAsk.Config.defaults());
     }
 
     private static final String USER = "== Turn 3 MAIN1 ==\nDECISION: Choose ONE action:\n  1) CAST Lava Spike\n  2) PASS";
@@ -572,7 +574,7 @@ public class DecisionsBridgeTest {
     /** A jev: seat answers through `answer` (the stamp and the preamble say so); it gets no native lookups. */
     @Test
     public void aJevSeatAnswersThroughTheAnswerToolWithoutLookups() {
-        Assert.assertEquals(DecisionsBridge.VERSION, "decisions-bridge-v3", "move this pin WITH DecisionsBridge.VERSION");
+        Assert.assertEquals(DecisionsBridge.VERSION, "decisions-bridge-v4", "move this pin WITH DecisionsBridge.VERSION");
         String spec = DecisionsBridge.PREFIX + "typesafe/jev-1.14";
         Assert.assertTrue(AnswerTool.usedBy(spec));
         Assert.assertFalse(NativeTools.usedBy(spec));

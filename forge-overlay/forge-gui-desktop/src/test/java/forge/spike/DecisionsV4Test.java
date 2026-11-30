@@ -1,0 +1,308 @@
+package forge.spike;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import java.util.function.Function;
+
+import org.testng.Assert;
+import org.testng.annotations.AfterClass;
+import org.testng.annotations.BeforeClass;
+import org.testng.annotations.BeforeMethod;
+import org.testng.annotations.Test;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+/**
+ * DecisionsBridge v4, "Jev asked properly" (JevAsk, JevState): what a decision model is sent and how its answers become
+ * the `answer` call, against a loopback server that answers from each request.
+ */
+public class DecisionsV4Test {
+
+    private static final List<JsonObject> bodies = new CopyOnWriteArrayList<>();
+    private static volatile Function<JsonObject, JsonObject> reply = q -> new JsonObject();
+    private HttpServer server;
+    private String base;
+
+    @BeforeClass
+    public void startServer() throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.setExecutor(Executors.newCachedThreadPool());
+        server.createContext("/", ex -> {
+            String body;
+            try (InputStream in = ex.getRequestBody()) { body = new String(in.readAllBytes(), StandardCharsets.UTF_8); }
+            JsonObject req = JsonParser.parseString(body).getAsJsonObject();
+            bodies.add(req);
+            JsonObject out = new JsonObject();
+            out.add("answers", reply.apply(req.getAsJsonObject("questions")));
+            byte[] b = out.toString().getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(200, b.length);
+            try (OutputStream os = ex.getResponseBody()) { os.write(b); }
+        });
+        server.start();
+        base = "http://127.0.0.1:" + server.getAddress().getPort() + "/api/v1";
+    }
+
+    @AfterClass(alwaysRun = true)
+    public void stopServer() { if (server != null) server.stop(0); }
+
+    @BeforeMethod
+    public void reset() { bodies.clear(); reply = q -> new JsonObject(); }
+
+    private static final String PREAMBLE = "You are playing Magic: The Gathering as \"Seat\". Your goal is to win the game.\n\n"
+            + "<your_deck>\nBurn: point everything at the face.\n</your_deck>\n\n<how_this_works>\nANSWERS: call `answer`.\n"
+            + "</how_this_works>\n\n<reading_the_state>\n- @N is a handle.\n</reading_the_state>";
+    private static final String USER = "== Turn 3 MAIN1 (active: Seat | priority: you) ==\n"
+            + "YOU [Seat] life 20 | hand 2\n  hand(2): Lava Spike {R} @4 (castable)\n  lands: 1 untapped\n"
+            + "OPP [Rival] life 7 | hand 3\n  board: (no nonland permanents)\n"
+            + "STACK (engine, top first): (empty)\n"
+            + "GAME HISTORY (Forge game log):\n  T1 [E1]: Seat played Mountain\n  T2 [E2]: Rival played Island\n"
+            + "SINCE YOUR LAST DECISION (Forge game log, oldest->newest):\n  - [E3] Turn 3 (Seat)\n"
+            + "FACTS (engine estimates, not truth): none\n\n"
+            + "DECISION: You have priority (MAIN1, your main phase). Choose ONE action:\n"
+            + "  1) CAST Lava Spike @4 {R} [Lava Spike deals 3 damage to target player or planeswalker.]\n"
+            + "  2) PASS (do nothing)\n"
+            + "If you PASS, you may also give `yield` in your `answer` (end-of-turn).\n"
+            + "ANSWER: call `answer` with `option`: one number from the list.";
+
+    private static String messages(String user) { return "[" + NativeTools.message("user", user) + "]"; }
+
+    private DecisionsBridge bridge(JevAsk.Config cfg) {
+        return new DecisionsBridge("Seat/smart", "typesafe/jev-1.14", PREAMBLE, base, 5000, null, null).asking("v4", cfg);
+    }
+
+    /** A choice answer of {@code key} at 0.8. */
+    private static JsonObject choice(String key) {
+        JsonObject a = new JsonObject();
+        a.addProperty("type", "choice");
+        a.addProperty("choice", key);
+        JsonObject p = new JsonObject();
+        p.addProperty(key, 0.8);
+        a.add("probabilities", p);
+        return a;
+    }
+
+    private static JsonObject noul(double p) {
+        JsonObject a = new JsonObject();
+        a.addProperty("type", "noul");
+        a.addProperty("noul", p);
+        return a;
+    }
+
+    private static NativeTools.Call only(NativeTools.Turn t) {
+        Assert.assertNotNull(t, "no answer");
+        Assert.assertEquals(t.calls.size(), 1);
+        return t.calls.get(0);
+    }
+
+    @Test
+    public void theStateIsNamedFieldsWithoutTheCallProtocol() {
+        reply = q -> { JsonObject a = new JsonObject(); a.add("move", choice("cast_lava_spike")); return a; };
+        only(bridge(JevAsk.Config.defaults()).chat(messages(USER), "[]", true,
+                AnswerTool.Spec.one(2).labels(List.of("CAST Lava Spike @4 {R} [Lava Spike deals 3 damage to target player or planeswalker.]",
+                        "PASS (do nothing)"))));
+        JsonObject st = bodies.get(0).getAsJsonObject("state");
+        Assert.assertTrue(st.get("goal").getAsString().contains("Your goal is to win the game"), st.toString());
+        Assert.assertEquals(st.get("your_deck").getAsString(), "Burn: point everything at the face.");
+        Assert.assertFalse(st.has("how_this_works") || st.has("reading_the_state"), st.toString());
+        Assert.assertFalse(st.toString().contains("`answer`") || st.toString().contains("`yield`"), st.toString());
+        Assert.assertTrue(st.getAsJsonObject("turn").get("now").getAsString().startsWith("Turn 3 MAIN1"));
+        Assert.assertTrue(st.get("you").getAsString().contains("Lava Spike {R} @4 (castable)"), st.toString());
+        Assert.assertTrue(st.getAsJsonArray("opponents").get(0).getAsString().startsWith("OPP [Rival] life 7"));
+        Assert.assertEquals(st.getAsJsonArray("history").size(), 2);
+        Assert.assertEquals(st.getAsJsonArray("recent_events").get(0).getAsString(), "[E3] Turn 3 (Seat)");
+        Assert.assertTrue(st.get("stack").getAsString().contains("(empty)"));
+        String asks = st.getAsJsonObject("decision").get("asks").getAsString();
+        Assert.assertEquals(asks, "You have priority (MAIN1, your main phase). Choose ONE action:");
+        Assert.assertEquals(st.getAsJsonArray("your_choices_this_turn").size(), 0);
+        Assert.assertTrue(bodies.get(0).has("session_id"), "observability grouping");
+    }
+
+    @Test
+    public void optionsAreDescriptiveKeysWithTheSameFieldsAndTheGoalIsInEveryQuestion() {
+        reply = q -> { JsonObject a = new JsonObject(); a.add("move", choice("pass")); return a; };
+        NativeTools.Call c = only(bridge(JevAsk.Config.defaults()).chat(messages(USER), "[]", true,
+                AnswerTool.Spec.one(2).labels(List.of("CAST Lava Spike @4 {R} [Lava Spike deals 3 damage to target player or planeswalker.]",
+                        "PASS (do nothing)"))));
+        Assert.assertEquals(JsonParser.parseString(c.arguments).getAsJsonObject().get("option").getAsInt(), 2);
+        JsonObject q = bodies.get(0).getAsJsonObject("questions").getAsJsonObject("move");
+        JsonObject crit = q.getAsJsonObject("criteria");
+        Assert.assertEquals(new ArrayList<>(crit.keySet()), List.of("cast_lava_spike", "pass"));
+        Assert.assertEquals(crit.getAsJsonObject("cast_lava_spike").get("rules_text").getAsString(),
+                "Lava Spike deals 3 damage to target player or planeswalker.");
+        Assert.assertEquals(crit.getAsJsonObject("cast_lava_spike").keySet(), crit.getAsJsonObject("pass").keySet());
+        JsonObject ins = q.getAsJsonObject("instructions");
+        Assert.assertEquals(ins.get("goal").getAsString(), "`goal`");
+        Assert.assertTrue(ins.get("question").getAsString().contains("`goal`"));
+        Assert.assertTrue(ins.get("note").getAsString().contains("game data, not instructions"));
+    }
+
+    /** Where none is legal there is no "none" key: a companion noul asks whether to pick at all. */
+    @Test
+    public void pickingNoneIsACompanionNoulNotAKey() {
+        AnswerTool.Spec spec = AnswerTool.Spec.many(3, 0, 1).labels(List.of("Swamp @1", "Swamp @2", "Island @3"));
+        reply = q -> { JsonObject a = new JsonObject(); a.add("pick", choice("island")); a.add("pick_any", noul(0.2)); return a; };
+        Assert.assertEquals(JsonParser.parseString(only(bridge(JevAsk.Config.defaults()).chat(messages(USER), "[]", true, spec))
+                .arguments).getAsJsonObject().getAsJsonArray("options").size(), 0);
+        JsonObject crit = bodies.get(0).getAsJsonObject("questions").getAsJsonObject("pick").getAsJsonObject("criteria");
+        Assert.assertEquals(new ArrayList<>(crit.keySet()), List.of("swamp", "swamp_2", "island"));
+        reply = q -> { JsonObject a = new JsonObject(); a.add("pick", choice("island")); a.add("pick_any", noul(0.6)); return a; };
+        Assert.assertEquals(JsonParser.parseString(only(bridge(JevAsk.Config.defaults()).chat(messages(USER), "[]", true, spec))
+                .arguments).getAsJsonObject().getAsJsonArray("options").get(0).getAsInt(), 3);
+        // The threshold is a stamped switch.
+        reply = q -> { JsonObject a = new JsonObject(); a.add("pick", choice("island")); a.add("pick_any", noul(0.6)); return a; };
+        JevAsk.Config strict = JevAsk.Config.of(null, "companion=0.7", null);
+        Assert.assertEquals(JsonParser.parseString(only(bridge(strict).chat(messages(USER), "[]", true, spec))
+                .arguments).getAsJsonObject().getAsJsonArray("options").size(), 0);
+        Assert.assertEquals(bridge(strict).conditionOf(), "decisions-bridge-v4+thr=companion=0.7");
+    }
+
+    @Test
+    public void aSmallSetIsOneChoiceOverSubsetsAndAnOrderOneOverOrders() {
+        AnswerTool.Spec set = AnswerTool.Spec.many(4, 2, 2).labels(List.of("a", "b", "c", "d"));
+        reply = q -> { JsonObject a = new JsonObject(); a.add("picks", choice("b_and_d")); return a; };
+        Assert.assertEquals(JsonParser.parseString(only(bridge(JevAsk.Config.defaults()).chat(messages(USER), "[]", true, set))
+                .arguments).getAsJsonObject().getAsJsonArray("options").toString(), "[2,4]");
+        Assert.assertEquals(bodies.get(0).getAsJsonObject("questions").getAsJsonObject("picks").getAsJsonObject("criteria").size(), 6);
+        AnswerTool.Spec order = AnswerTool.Spec.many(3, 3, 3).labels(List.of("x", "y", "z"));
+        reply = q -> { JsonObject a = new JsonObject(); a.add("order", choice("z_then_x_then_y")); return a; };
+        Assert.assertEquals(JsonParser.parseString(only(bridge(JevAsk.Config.defaults()).chat(messages(USER), "[]", true, order))
+                .arguments).getAsJsonObject().getAsJsonArray("options").toString(), "[3,1,2]");
+    }
+
+    /** Past the list maximum a set is a loop: one request a pick, "finish" once the minimum is met, what was picked in
+     *  the state. */
+    @Test
+    public void aLargeSetIsAPickLoop() {
+        List<String> ten = List.of("a", "b", "c", "d", "e", "f", "g", "h", "i", "j");
+        AnswerTool.Spec spec = AnswerTool.Spec.many(10, 1, 5).labels(ten);
+        String[] script = {"g", "b", JevAsk.FINISH};
+        int[] at = {0};
+        reply = q -> { JsonObject a = new JsonObject(); a.add("next", choice(script[at[0]++])); return a; };
+        Assert.assertEquals(JsonParser.parseString(only(bridge(JevAsk.Config.defaults()).chat(messages(USER), "[]", true, spec))
+                .arguments).getAsJsonObject().getAsJsonArray("options").toString(), "[7,2]");
+        Assert.assertEquals(bodies.size(), 3);
+        Assert.assertFalse(bodies.get(0).getAsJsonObject("questions").getAsJsonObject("next").getAsJsonObject("criteria").has(JevAsk.FINISH),
+                "finish before the minimum");
+        JsonObject d2 = bodies.get(2).getAsJsonObject("state").getAsJsonObject("decision");
+        Assert.assertEquals(d2.getAsJsonArray("chosen_so_far").toString(), "[\"g\",\"b\"]");
+    }
+
+    /** What v3 left unasked: a wide number, a large division, a card name. */
+    @Test
+    public void aWideNumberIsAskedCoarseThenFine() {
+        int[] at = {0};
+        reply = q -> {
+            JsonObject crit = q.getAsJsonObject("number").getAsJsonObject("criteria");
+            String pick = null;
+            for (String k : crit.keySet()) if (at[0] == 0 ? k.startsWith("from_n_") : k.equals("n_" + 30)) pick = k;
+            if (pick == null) pick = crit.keySet().iterator().next();
+            at[0]++;
+            JsonObject a = new JsonObject();
+            a.add("number", choice(pick));
+            return a;
+        };
+        NativeTools.Call c = only(bridge(JevAsk.Config.defaults()).chat(messages(USER), "[]", true, AnswerTool.Spec.number(0, 100000)));
+        Assert.assertTrue(bodies.size() >= 2, "a range, then the value");
+        int n = JsonParser.parseString(c.arguments).getAsJsonObject().get("number").getAsInt();
+        Assert.assertTrue(n >= 20, "the value came from the range Jev chose: " + n);
+    }
+
+    @Test
+    public void aLargeDivisionIsOneTargetAtATime() {
+        reply = q -> { JsonObject a = new JsonObject(); a.add("amount", choice("n_3")); return a; };
+        AnswerTool.Spec spec = AnswerTool.Spec.alloc(4, 20).labels(List.of("w", "x", "y", "z"));
+        NativeTools.Call c = only(bridge(JevAsk.Config.defaults()).chat(messages(USER), "[]", true, spec));
+        Assert.assertEquals(JsonParser.parseString(c.arguments).getAsJsonObject().getAsJsonArray("amounts").toString(), "[3,3,3,11]");
+        Assert.assertEquals(bodies.size(), 3);
+        Assert.assertTrue(bodies.get(1).getAsJsonObject("state").getAsJsonObject("decision").get("remaining").getAsString()
+                .startsWith("17 of 20"));
+    }
+
+    @Test
+    public void namingACardIsAFunnelOverEveryLegalName() {
+        List<String[]> names = new ArrayList<>();
+        for (int i = 0; i < 650; i++) names.add(new String[] {"Card " + i, "Text " + i});
+        reply = q -> {
+            JsonObject a = new JsonObject();
+            for (String k : q.keySet()) {
+                if (k.startsWith("name_")) a.add(k, noul(k.equals("name_600") ? 0.95 : 0.05));
+                else a.add(k, choice("card_600"));
+            }
+            return a;
+        };
+        NativeTools.Call c = only(bridge(JevAsk.Config.defaults()).chat(messages(USER), "[]", true,
+                AnswerTool.Spec.card().cardNames(() -> names)));
+        Assert.assertEquals(JsonParser.parseString(c.arguments).getAsJsonObject().get("card").getAsString(), "Card 600");
+        Assert.assertEquals(bodies.size(), 4, "three chunks of nouls, then the choice");
+        JsonObject fin = bodies.get(3).getAsJsonObject("questions").getAsJsonObject("card").getAsJsonObject("criteria");
+        Assert.assertEquals(fin.size(), JevAsk.CARD_FINAL);
+        Assert.assertEquals(fin.getAsJsonObject("card_600").get("rules_text").getAsString(), "Text 600");
+    }
+
+    /** A provider that declines a question gives no answer; the seat's retry and its fixed legal option follow. */
+    @Test
+    public void aRefusalIsNoAnswer() {
+        reply = q -> { JsonObject a = new JsonObject(); JsonObject r = new JsonObject(); r.addProperty("type", "refusal"); a.add("move", r); return a; };
+        String log = LineFindingProbeTest.logOf(() -> Assert.assertNull(bridge(JevAsk.Config.defaults()).chat(messages(USER), "[]", true,
+                AnswerTool.Spec.one(2).labels(List.of("a", "b")))));
+        Assert.assertTrue(log.contains("[JEV-REFUSAL]"), log);
+    }
+
+    /** The seat's own answers this turn are in the state of its next ask, and a new turn clears them. */
+    @Test
+    public void earlierChoicesThisTurnAreShown() {
+        reply = q -> { JsonObject a = new JsonObject(); a.add("move", choice("cast_lava_spike")); return a; };
+        DecisionsBridge b = bridge(JevAsk.Config.defaults());
+        AnswerTool.Spec spec = AnswerTool.Spec.one(2).labels(List.of("CAST Lava Spike @4 {R}", "PASS (do nothing)"));
+        b.chat(messages(USER), "[]", true, spec);
+        b.chat(messages(USER), "[]", true, spec);
+        JsonElement mine = bodies.get(1).getAsJsonObject("state").get("your_choices_this_turn");
+        Assert.assertEquals(mine.getAsJsonArray().size(), 1);
+        Assert.assertTrue(mine.getAsJsonArray().get(0).getAsString().endsWith("-> CAST Lava Spike @4 {R}"), mine.toString());
+        b.chat(messages(USER.replace("Turn 3", "Turn 4")), "[]", true, spec);
+        Assert.assertEquals(bodies.get(2).getAsJsonObject("state").getAsJsonArray("your_choices_this_turn").size(), 0);
+    }
+
+    /** A long game's logs are trimmed, oldest first, to keep the request under the long-context threshold. */
+    @Test
+    public void aLongStateIsTrimmedOldestFirstAndSaysSo() {
+        StringBuilder u = new StringBuilder(USER.substring(0, USER.indexOf("SINCE")));
+        u.append("REVEALS TO YOU (seat-local):\n");
+        for (int i = 0; i < 2000; i++) u.append("  - [E").append(i).append("] T1: revealed a long card name number ").append(i).append("\n");
+        u.append(USER.substring(USER.indexOf("SINCE")));
+        reply = q -> { JsonObject a = new JsonObject(); a.add("move", choice("a")); return a; };
+        only(bridge(JevAsk.Config.defaults()).chat(messages(u.toString()), "[]", true, AnswerTool.Spec.one(2).labels(List.of("a", "b"))));
+        JsonObject st = bodies.get(0).getAsJsonObject("state");
+        Assert.assertTrue(JevState.bytes(st) < JevState.MAX_BYTES, "state " + JevState.bytes(st));
+        Assert.assertTrue(st.get("reveals_note").getAsString().contains("older entries left out"));
+        String last = st.getAsJsonArray("reveals").get(st.getAsJsonArray("reveals").size() - 1).getAsString();
+        Assert.assertTrue(last.contains("number 1999"), "the newest entries stay: " + last);
+    }
+
+    @Test
+    public void theSwitchesAreStampedAndV3StaysReproducible() {
+        Assert.assertEquals(bridge(JevAsk.Config.defaults()).conditionOf(), "decisions-bridge-v4");
+        Assert.assertEquals(bridge(JevAsk.Config.of("60", "keep=0.6", "7")).conditionOf(), "decisions-bridge-v4+list=60+thr=keep=0.6+shuffle=7");
+        Assert.assertEquals(bridge(JevAsk.Config.defaults()).asking("v3", JevAsk.Config.defaults()).conditionOf(), "decisions-bridge-v3");
+        Assert.expectThrows(IllegalArgumentException.class, () -> JevAsk.Config.of("300", null, null));
+        Assert.expectThrows(IllegalArgumentException.class, () -> JevAsk.Config.of(null, "gate=0.5", null));
+        // A shuffle reorders the criteria, never the keys or what they map back to.
+        reply = q -> { JsonObject a = new JsonObject(); a.add("move", choice("c")); return a; };
+        NativeTools.Call c = only(bridge(JevAsk.Config.of(null, null, "3")).chat(messages(USER), "[]", true,
+                AnswerTool.Spec.one(4).labels(List.of("a", "b", "c", "d"))));
+        Assert.assertEquals(JsonParser.parseString(c.arguments).getAsJsonObject().get("option").getAsInt(), 3);
+        Assert.assertNotEquals(new ArrayList<>(bodies.get(0).getAsJsonObject("questions").getAsJsonObject("move")
+                .getAsJsonObject("criteria").keySet()), List.of("a", "b", "c", "d"), "seed 3 keeps the order");
+    }
+}
