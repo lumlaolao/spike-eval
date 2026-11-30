@@ -209,9 +209,11 @@ EARLY_JOBS=""; EARLY_PIDS=""
 # already dropped a finished child's status (its PID reused among the many short processes a run starts), `wait`
 # returns 127 for a child that passed (an acceptance run failed "part-commander exited 127" on a PASS log). Wait's
 # own status counts only when the child wrote no file (it was killed before its last line).
-join_rc() { # $1 pid  $2 part dir -> prints the exit status
-  wait "$1"; local w=$?
-  if [ -s "$2.rc" ]; then cat "$2.rc"; else echo "$w"; fi
+# It sets JOIN_RC instead of printing: called inside $( ), `wait` would run in a subshell whose children these are not,
+# return at once, and the join would read the parts before they finish.
+join_rc() { # $1 pid  $2 part dir -> JOIN_RC
+  wait "$1"; JOIN_RC=$?
+  if [ -s "$2.rc" ]; then JOIN_RC="$(cat "$2.rc")"; fi
 }
 if [ -z "${ACC_CHILD:-}" ] && [ "$ACCEPTANCE_JOBS" -gt 1 ]; then
   rm -rf "$OUT"/part-* "$OUT"/part[0-9]*
@@ -327,7 +329,7 @@ if [ -z "${ACC_CHILD:-}" ] && [ "$ACCEPTANCE_JOBS" -gt 1 ]; then
   # missing line fails the run, never passes it in silence.
   for job in $JOBS; do
     pid="${job%%:*}"; rest="${job#*:}"; part="${rest%%:*}"; asked="${rest#*:}"
-    rc="$(join_rc "$pid" "$part")"
+    join_rc "$pid" "$part"; rc="$JOIN_RC"
     [ -f "$part/summary.txt" ] && tee -a "$SUMMARY" < "$part/summary.txt"
     grep -q '^FAIL' "$part/summary.txt" 2>/dev/null && FAILED=1
     for s in $(echo "$asked" | tr ',' ' '); do

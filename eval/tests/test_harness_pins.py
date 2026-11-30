@@ -122,7 +122,7 @@ class PoolJoinTest(unittest.TestCase):
         if rc_text is not None:
             with open(part + ".rc", "w") as f:
                 f.write(rc_text)
-        script = "wait() { return %d; }\n%s\njoin_rc 4242 %s\n" % (wait_status, join_function(), part)
+        script = "wait() { return %d; }\n%s\njoin_rc 4242 %s; echo \"$JOIN_RC\"\n" % (wait_status, join_function(), part)
         return subprocess.run(["bash", "-c", script], check=True, stdout=subprocess.PIPE,
                               universal_newlines=True).stdout.strip()
 
@@ -134,13 +134,24 @@ class PoolJoinTest(unittest.TestCase):
         self.assertEqual(self.join(None, 137), "137")
         self.assertEqual(self.join("", 3), "3")
 
+    def test_the_join_waits_for_a_child_still_running(self):
+        # In $( ) the wait ran in a subshell, returned at once, and the parts were read before they finished: an
+        # acceptance run failed "answertool wrote no line" for children that then passed.
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        part = os.path.join(d, "part-slow")
+        script = ("%s\n( sleep 1; echo 5 > %s.rc ) &\njoin_rc $! %s; echo \"$JOIN_RC\"\n" % (join_function(), part, part))
+        out = subprocess.run(["bash", "-c", script], check=True, stdout=subprocess.PIPE, universal_newlines=True).stdout.strip()
+        self.assertEqual(out, "5")
+
     def test_every_pool_child_and_the_early_pytests_child_write_their_status(self):
         with open(SCRIPT, encoding="utf-8") as f:
             text = f.read()
         self.assertIn('echo $? >"$part.rc" ) &', text)
         self.assertIn('echo $? >"$OUT/part-pytests.rc" ) &', text)
-        self.assertIn('rc="$(join_rc "$pid" "$part")"', text)
+        self.assertIn('join_rc "$pid" "$part"; rc="$JOIN_RC"', text)
         self.assertNotIn('wait "$pid"; rc=$?', text)
+        self.assertNotIn("$(join_rc", text)   # in a subshell the wait returns at once
 
 
 def stage_text(name):
