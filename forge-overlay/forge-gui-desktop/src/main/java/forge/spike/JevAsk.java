@@ -62,7 +62,8 @@ final class JevAsk {
             this.thresholds.putAll(thr);
             this.shuffle = shuffle;
         }
-        static final Map<String, Double> DEFAULT_THRESHOLDS = Map.of("keep", 0.5, "companion", 0.5, "cancel", 0.5, "block", 0.5);
+        static final Map<String, Double> DEFAULT_THRESHOLDS = Map.of("keep", 0.5, "companion", 0.5, "cancel", 0.5, "block", 0.5,
+                "gate_hi", 0.7, "gate_lo", 0.3);
 
         /** JEV_LIST_MAX, JEV_THRESHOLDS ("keep=0.6,companion=0.4"), JEV_SHUFFLE (a seed). */
         static Config of(String listMax, String thresholds, String shuffle) {
@@ -174,7 +175,7 @@ final class JevAsk {
         return q;
     }
 
-    private static Map<String, JsonElement> optionCriteria(List<String> keys, List<String> labels, List<Integer> which) {
+    static Map<String, JsonElement> optionCriteria(List<String> keys, List<String> labels, List<Integer> which) {
         Map<String, JsonElement> m = new LinkedHashMap<>();
         for (int i : which) m.put(keys.get(i - 1), option(labels.get(i - 1)));
         return m;
@@ -207,7 +208,14 @@ final class JevAsk {
 
     // ------------------------------------------------------------------ composing
 
-    static DecisionsBridge.Composed compose(AnswerTool.Spec s, Config cfg) {
+    static DecisionsBridge.Composed compose(AnswerTool.Spec s, Config cfg) { return compose(s, cfg, "v4"); }
+
+    /** {@code variant}: v4, or one of the pass-versus-play variants (J3), which change only a menu with a PASS option. */
+    static DecisionsBridge.Composed compose(AnswerTool.Spec s, Config cfg, String variant) {
+        if (s.kind == AnswerTool.Kind.ONE && s.labels.size() == s.n && !"v4".equals(variant)) {
+            int pass = passOption(s.labels);
+            if (pass > 0 && s.n > 1) return PassGate.compose(s, cfg, variant, pass);
+        }
         switch (s.kind) {
             case ONE: {
                 if (s.labels.size() != s.n) return DecisionsBridge.Composed.refused("its options have no labels");
@@ -253,6 +261,15 @@ final class JevAsk {
             default:
                 return DecisionsBridge.Composed.refused("no mapping");
         }
+    }
+
+    /** The 1-based PASS option of a priority menu ("PASS (do nothing)"), or 0 when the list has none. */
+    static int passOption(List<String> labels) {
+        for (int i = 0; i < labels.size(); i++) {
+            String l = labels.get(i).trim();
+            if (l.equals("PASS") || l.startsWith("PASS (")) return i + 1;
+        }
+        return 0;
     }
 
     static List<Integer> range(int lo, int hi) {

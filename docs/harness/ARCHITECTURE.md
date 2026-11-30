@@ -1048,6 +1048,20 @@ decision's requests are bounded by `JevAsk.MAX_CALLS` (64), the card funnel by i
 without labels (no site has one), and the proposal kinds (`ACTION`, `ATTACK_PROPOSAL`, `BLOCK_PROPOSAL`, the
 `PROPOSE_ACTIONS` arm), which have no closed option list.
 
+**Pass versus play** (the owner's idea, 2026-11-29; `PassGate.java`): three variants of v4, each stamped
+(`decisions-bridge-v4-gate`, `-v4-gate2`, `-v4-passwords`, `JEV_VARIANT`), that change only a priority menu with a
+PASS option; every other decision is asked as v4.
+- `v4-gate`, one request (the vendor's speculative fan-out): `move` (a choice among the actions, PASS left out),
+  `move_all` (the full choice), and three gate nouls (`gate_act`, `gate_window`, and `gate_pass`, read inverted). Their
+  mean at `gate_hi` (0.7) or above takes `move`; at `gate_lo` (0.3) or below, PASS; between, `move_all`.
+- `v4-gate2`, the owner's two steps: the gate nouls alone; at or below `gate_lo` PASS with no second request; else a
+  second request with `move` (at or above `gate_hi`) or `move_all` (between).
+- `v4-passwords`: v4's one choice with PASS described in words like any option (`PassGate.PASS_TEXT`).
+PASS is never hidden: the gate or `move_all` reaches it, and every outcome is Jev's answer; the rule that combines the
+gate with the move is the harness's, stamped like `topPicks`. The thresholds are `JEV_THRESHOLDS` keys, stamped when
+moved. The probe (`eval/jev_probe.py`) labels the gates from the line's move (acting or passing), so the variants can
+be compared on the same solving lines.
+
 The three puzzles of the first Jev run (`eval/suites/puzzles-hard-gen2-v1.json`: `hard-splice2-325cd33e0a57`,
 `hard-hoofdrain-60c5afda2f25`, `hard-drain2-0ab6f6ae05d9`) asked Luna these decision types
 (`runs/puzzles/hard-gen2-luna/<id>/game-*.jsonl`, 122 decision rows, 116 of them asked): play, target and
