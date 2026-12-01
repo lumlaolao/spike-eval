@@ -595,11 +595,14 @@ fi
 
 # ---------------------------------------------------------------- commander
 # Four seats, Commander rules, Forge's own precons: the engine path the multiplayer work stands on. The seeds replay
-# (two runs of each gave the same game), so the outcome and every seat's place are pinned like the canaries'.
+# (two runs of each gave the same game), so the outcome and every seat's place are pinned like the canaries'. The seeds
+# are the shortest of 1-9 (perf/acceptance-under-6): 51 and 37 turns, about 135 s of CPU for both, against 234 for seed 1.
 if has_stage commander; then
   if [ ! -f "$CLASSES/forge/spike/LlmSpikeGui.class" ]; then fail commander "no compiled classes"; else
     PRE="$FORGE/forge-gui/res/quest/commanderprecons"
     CPROBS=""; CFACTS=""
+    # The two games run side by side: the stage was the pool's last long unit, its two games one after the other.
+    CPIDS=""; CARMS=""
     for arm in ai random; do
       seed="$(want commander-$arm.seed)"
       case "$seed" in ''|*[!0-9]*) CPROBS="$CPROBS $arm: seed pin '$seed' missing or not a number;"; continue;; esac
@@ -609,7 +612,12 @@ if has_stage commander; then
           DECK_B="$PRE/Breed Lethality [C16] [2016].dck" DECK_B_NAME="Breed Lethality" \
           DECK_C="$PRE/Coven Counters [MIC] [2021].dck" DECK_C_NAME="Coven Counters" \
           DECK_D="$PRE/Dungeons of Death [AFC] [2021].dck" DECK_D_NAME="Dungeons of Death" \
-          CONTROLLER_A=$arm CONTROLLER_B=ai CONTROLLER_C=ai CONTROLLER_D=ai MULLIGAN_HEURISTIC=0 SKIP_HEURISTICS=0
+          CONTROLLER_A=$arm CONTROLLER_B=ai CONTROLLER_C=ai CONTROLLER_D=ai MULLIGAN_HEURISTIC=0 SKIP_HEURISTICS=0 &
+      CPIDS="$CPIDS $!"; CARMS="$CARMS $arm"
+    done
+    for pid in $CPIDS; do wait "$pid"; done
+    for arm in $CARMS; do
+      seed="$(want commander-$arm.seed)"
       dir="$OUT/commander-$arm"
       if ! check_build_loaded "$dir"; then CPROBS="$CPROBS $arm: the JVM did not load this build;"; continue; fi
       facts="$(game_facts "$dir")"; set -- $facts
