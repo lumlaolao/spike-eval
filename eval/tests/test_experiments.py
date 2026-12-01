@@ -411,6 +411,8 @@ class GameLineStampCoverageTest(unittest.TestCase):
         # DecisionsBridge.condition() folds a jev: seat's variant and v4's switches into its stamp, per identity.
         "JEV_VARIANT": "decisions_bridge_version_a", "JEV_LIST_MAX": "decisions_bridge_version_a",
         "JEV_THRESHOLDS": "decisions_bridge_version_a", "JEV_SHUFFLE": "decisions_bridge_version_a",
+        # The exploratory search lane's budget (JevSearch.stamp, "+search=d<depth>w<width>g<gate>").
+        "JEV_SEARCH_DEPTH": "decisions_bridge_version_a", "JEV_SEARCH_WIDTH": "decisions_bridge_version_a",
     }
     # Read by the harness, but not a condition: each entry says why it changes nothing the seat reads or decides
     # (STANDARDS section 4; test_every_allowlist_entry_says_why). One that ever did would need a stamp.
@@ -434,7 +436,7 @@ class GameLineStampCoverageTest(unittest.TestCase):
     # game line's (standards of #353: the scan read three hand-picked files of twelve). A new reader must be placed.
     SCANNED = ("LlmSpikeGui.java", "ClaudeCliBridge.java", "AnswerTool.java", "ChatSessionBridge.java",
                "NativeTools.java", "HttpDeadline.java", "DemoFeed.java", "Transcript.java", "DecisionsBridge.java",
-               "JevAsk.java")
+               "JevAsk.java", "JevSearch.java")
     NOT_GAME_LINE = {
         "LlmSpikeFork.java": "the fork tool: its rollouts write their own rows, not a game line",
         "LlmSpikeHeadless.java": "the launcher: picks a game, a puzzle or a fork; GAME_CAP_MS is stamped by the game",
@@ -500,7 +502,8 @@ class GameLineStampCoverageTest(unittest.TestCase):
     NOT_PINNED = {
         **{k: "a jev: seat's way of asking (DecisionsBridge.condition): the launchers have no flag for it, so a shell "
               "value reaches the JVM and is stamped in decisions_bridge_version_a / _b and the puzzle row, which "
-              "never pool two values" for k in ("JEV_VARIANT", "JEV_LIST_MAX", "JEV_THRESHOLDS", "JEV_SHUFFLE")},
+              "never pool two values" for k in ("JEV_VARIANT", "JEV_LIST_MAX", "JEV_THRESHOLDS", "JEV_SHUFFLE",
+                                             "JEV_SEARCH_DEPTH", "JEV_SEARCH_WIDTH")},
         "CLAUDE_CLI_SEAT": "consent: the development lane's opt-in is the operator's to give; stamped dev_lane",
         "CLAUDE_DEADLINE_MS": "development lane only (a claude-cli: seat, never a score); stamped claude_deadline_ms; "
                               "puzzle_solve.py sets and records it per puzzle; the puzzle runner strips the "
