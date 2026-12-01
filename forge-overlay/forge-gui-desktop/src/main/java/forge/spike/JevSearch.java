@@ -29,8 +29,6 @@ import com.google.gson.JsonPrimitive;
  */
 final class JevSearch {
     static final String ENV = "JEV_SEARCH";
-    /** v1 (2026-11-29). */
-    static final String VERSION = "jev-search-v1";
     static final String LINE_ID = "jevsl";
     static final List<String> LEVELS = List.of(
             "The player in `you` will very likely fail to reach `goal` from this position.",
@@ -148,7 +146,7 @@ final class JevSearch {
         firsts.sort(Comparator.comparingDouble((Integer o) -> -best.get(o))
                 .thenComparingDouble(o -> -priors.getOrDefault(keys.get(o - 1), 0.0)).thenComparingInt(o -> o));
         int pick = firsts.get(0);
-        System.out.println("[JEV-SEARCH] " + VERSION + stamp() + " scored " + lines.size() + " lines: " + best + " -> option " + pick);
+        System.out.println("[JEV-SEARCH] " + stamp() + " scored " + lines.size() + " lines: " + best + " -> option " + pick);
         return new Outcome(b.answer(messagesJson, spec, DecisionsBridge.args("option", new JsonPrimitive(pick)),
                 b.requestsSentCount() - before + 1));
     }
