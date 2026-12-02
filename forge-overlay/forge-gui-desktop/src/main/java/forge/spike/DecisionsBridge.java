@@ -68,7 +68,14 @@ final class DecisionsBridge implements LLMBridge {
         String v = variantFromEnv();
         return versionOf(v) + ("v3".equals(v) ? "" : JevAsk.Config.fromEnv().suffix())
                 + ("1".equals(System.getenv("LOOKAHEAD")) ? PREVIEWS : "")
-                + ("1".equals(System.getenv(JevSearch.ENV)) ? JevSearch.fromEnv().stamp() : "");
+                + ("1".equals(System.getenv(JevSearch.ENV)) ? JevSearch.fromEnv().stamp() : "")
+                + hybridCondition(System.getenv(HybridBridge.ENV), System.getenv(HybridBridge.PARTNER_ENV), System.getenv(HybridBridge.T_ENV));
+    }
+
+    static String hybridCondition(String mode, String partner, String t) {
+        if (mode == null || mode.trim().isEmpty()) return "";
+        double th = t == null || t.trim().isEmpty() ? HybridBridge.defaultT(mode.trim()) : Double.parseDouble(t.trim());
+        return HybridBridge.stamp(mode.trim(), th, partner);
     }
 
     /** The "Jev + previews" lane (J4): a jev: seat with LOOKAHEAD=1. Before Jev is asked a menu that offers `simulate`,
@@ -138,8 +145,11 @@ final class DecisionsBridge implements LLMBridge {
     /** This bridge's condition (the game line's stamp is {@link #condition()}, read from the same environment). */
     String conditionOf() {
         return versionOf(variant) + ("v3".equals(variant) ? "" : config.suffix()) + (previews ? PREVIEWS : "")
-                + (search == null ? "" : search.stamp());
+                + (search == null ? "" : search.stamp()) + (hybridStamp == null ? "" : hybridStamp);
     }
+
+    /** Set when the seat is a hybrid's Jev (HybridBridge.stamp). */
+    String hybridStamp = null;
 
     String variant() { return variant; }
 
@@ -180,6 +190,7 @@ final class DecisionsBridge implements LLMBridge {
     @Override public NativeTools.Turn chat(String messagesJson, String toolsJson, boolean allowCalls, AnswerTool.Spec spec) {
         transportFailure = false;
         if (spec == null) return chat(messagesJson, toolsJson, allowCalls);
+        lastConfidence = 1.0;
         if (search != null) {
             JevSearch.Outcome o = search.chat(this, messagesJson, toolsJson, allowCalls, spec);
             if (o != null) return o.turn;
@@ -201,7 +212,52 @@ final class DecisionsBridge implements LLMBridge {
 
     /** The decision's first request under this bridge's variant and switches, with the seat's choices this turn. */
     Request firstRequest(String messagesJson, AnswerTool.Spec spec) {
-        return request(variant, preamble, messagesJson, spec, config, memory.forAsk(messagesJson));
+        Request r = request(variant, preamble, messagesJson, spec, config, memory.forAsk(messagesJson));
+        if (plan != null && r.state.isJsonObject() && !"v3".equals(variant)) r.state.getAsJsonObject().addProperty("plan", plan);
+        return r;
+    }
+
+    /** A hybrid verifier's question (HybridBridge): Jev's probability that {@code label}, the partner's pick, is a good
+     *  play now; null when it could not be asked. One noul about the same state Jev would read for the decision. */
+    Double judge(String messagesJson, AnswerTool.Spec spec, String label) {
+        Request r = firstRequest(messagesJson, spec);
+        if (!r.state.isJsonObject() || "v3".equals(variant)) return null;
+        JsonObject state = r.state.getAsJsonObject();
+        state.addProperty("candidate", label);
+        JsonObject q = JevAsk.noul(JevAsk.instructions("Is `candidate` a good choice for the player in `you` to make now, "
+                + "to best reach `goal`? The decision is `decision.asks`.", "candidate", "decision", "you", "opponents", "stack"),
+                "A good choice now.", "A poor choice now: another option is clearly better.");
+        JsonObject qs = new JsonObject();
+        qs.add("good_choice", q);
+        JsonObject a = askOnce(JevAsk.stateFor(state, new Composed()), qs, spec);
+        if (a == null) return null;
+        try { return noulOf(a, "good_choice"); } catch (RuntimeException e) { return null; }
+    }
+
+    /** A hybrid's planner note (HybridBridge, planner mode): put in the state as `plan`; null for none. */
+    volatile String plan = null;
+
+    /** How sure Jev was of the last decision: the smallest, over its requests, of a choice's probability of the key it
+     *  took and a noul's distance from even (max(p, 1 - p)); 1 when nothing was asked. A cascade reads it. */
+    volatile double lastConfidence = 1.0;
+
+    static double confidenceOf(JsonObject answers) {
+        double c = 1.0;
+        for (java.util.Map.Entry<String, JsonElement> e : answers.entrySet()) {
+            if (!e.getValue().isJsonObject()) continue;
+            JsonObject a = e.getValue().getAsJsonObject();
+            String t = a.has("type") ? a.get("type").getAsString() : "";
+            if ("choice".equals(t) && a.has("choice")) {
+                JsonElement pr = a.get("probabilities");
+                String k = a.get("choice").getAsString();
+                if (pr != null && pr.isJsonObject() && pr.getAsJsonObject().has(k)) c = Math.min(c, pr.getAsJsonObject().get(k).getAsDouble());
+                else if (a.has("confidence")) c = Math.min(c, a.get("confidence").getAsDouble());
+            } else if ("noul".equals(t) && a.has("noul") && a.get("noul").isJsonPrimitive()) {
+                double p = a.get("noul").getAsDouble();
+                c = Math.min(c, Math.max(p, 1 - p));
+            }
+        }
+        return c;
     }
 
     private int requestsSent = 0;
@@ -232,6 +288,7 @@ final class DecisionsBridge implements LLMBridge {
             }
         }
         lastStateBytes = state.toString().getBytes(StandardCharsets.UTF_8).length;
+        lastConfidence = Math.min(lastConfidence, confidenceOf(ans.getAsJsonObject()));
         return ans.getAsJsonObject();
     }
 

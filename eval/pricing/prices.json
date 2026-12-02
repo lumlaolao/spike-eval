@@ -59,6 +59,13 @@
       },
       "max_note": "the dearest of 8 endpoints that take tools, 2026-10-24"
     },
+    "openai/gpt-6-luna-decisions": {
+      "prompt": 0.0000001,
+      "completion": 0,
+      "checked": "2026-12-02",
+      "source": "https://openrouter.ai/api/v1/models?output_modalities=decisions",
+      "max_note": "Luna's decision model on the Decisions API (a jev: spec routes it through DecisionsBridge); one listed rate"
+    },
     "typesafe/jev-1.14": {
       "prompt": 0.000000042,
       "completion": 0,

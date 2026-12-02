@@ -393,4 +393,74 @@ public class DecisionsV4Test {
                 .get("result").getAsString().startsWith("PREVIEW of jevsl1"));
         Assert.assertFalse(scored.getAsJsonObject("state").getAsJsonObject("decision").has("rejected_last"));
     }
+
+    /** An LLM partner that answers every ask with option {@code opt} (and a plan), recording what it was sent. */
+    private static final class Partner implements LLMBridge {
+        final List<String> seen = new ArrayList<>();
+        final int[] opts;
+        Partner(int... opts) { this.opts = opts; }
+        @Override public String ask(String p) { return null; }
+        @Override public String getLabel() { return "Seat/partner"; }
+        @Override public String getModel() { return "fake/partner"; }
+        @Override public long getTotalMs() { return 0; }
+        @Override public int getCalls() { return seen.size(); }
+        @Override public boolean supportsNativeTools() { return true; }
+        @Override public NativeTools.Turn chat(String m, String tools, boolean allow) {
+            seen.add(m);
+            int o = opts[Math.min(seen.size(), opts.length) - 1];
+            List<NativeTools.Call> c = new ArrayList<>();
+            c.add(new NativeTools.Call("p" + seen.size(), AnswerTool.NAME, "{\"option\":" + o + "}"));
+            c.add(new NativeTools.Call("q" + seen.size(), AnswerTool.SET_PLAN, "{\"goal\":\"burn them out\",\"next\":[\"cast Lava Spike\"]}"));
+            return NativeTools.Turn.ofCalls(c);
+        }
+    }
+
+    private static final AnswerTool.Spec MENU = AnswerTool.Spec.one(2).labels(List.of("CAST Lava Spike @4 {R}", "PASS (do nothing)"));
+
+    private static int option(NativeTools.Turn t) {
+        return JsonParser.parseString(HybridBridge.answerCall(t).arguments).getAsJsonObject().get("option").getAsInt();
+    }
+
+    @Test
+    public void theCascadeKeepsJevWhenSureAndHandsTheRestToThePartner() {
+        Partner llm = new Partner(2);
+        HybridBridge h = new HybridBridge(bridge(JevAsk.Config.defaults()), llm, "cascade", "openrouter:fake/partner", 0.6);
+        reply = q -> { JsonObject a = new JsonObject(); JsonObject c = choice("cast_lava_spike");
+            c.getAsJsonObject("probabilities").addProperty("cast_lava_spike", 0.9); a.add("move", c); return a; };
+        Assert.assertEquals(option(h.chat(messages(USER), "[]", true, MENU)), 1);
+        Assert.assertEquals(llm.seen.size(), 0, "a sure Jev answer is not passed on");
+        reply = q -> { JsonObject a = new JsonObject(); JsonObject c = choice("cast_lava_spike");
+            c.getAsJsonObject("probabilities").addProperty("cast_lava_spike", 0.4); a.add("move", c); return a; };
+        Assert.assertEquals(option(h.chat(messages(USER), "[]", true, MENU)), 2, "the partner's answer");
+        Assert.assertEquals(h.byJev + "/" + h.byPartner, "1/1");
+        Assert.assertEquals(h.stamp(), "+hybrid=cascade@0.6/fake/partner");
+    }
+
+    @Test
+    public void thePlannerPutsThePartnersPlanInJevsStateOncePerTurn() {
+        Partner llm = new Partner(2);
+        HybridBridge h = new HybridBridge(bridge(JevAsk.Config.defaults()), llm, "planner", "openrouter:fake/partner", 0.5);
+        reply = q -> { JsonObject a = new JsonObject(); a.add("move", choice("cast_lava_spike")); return a; };
+        Assert.assertEquals(option(h.chat(messages(USER), "[]", true, MENU)), 1, "Jev answers");
+        h.chat(messages(USER), "[]", true, MENU);
+        Assert.assertEquals(llm.seen.size(), 1, "one plan a turn");
+        String plan = bodies.get(1).getAsJsonObject("state").get("plan").getAsString();
+        Assert.assertTrue(plan.contains("burn them out") && plan.contains("cast Lava Spike"), plan);
+    }
+
+    @Test
+    public void theVerifierAsksThePartnerAgainOnceWhenJevDoubtsItsPick() {
+        Partner llm = new Partner(2, 1);
+        HybridBridge h = new HybridBridge(bridge(JevAsk.Config.defaults()), llm, "verifier", "openrouter:fake/partner", 0.5);
+        reply = q -> { JsonObject a = new JsonObject(); a.add("good_choice", noul(0.2)); return a; };
+        Assert.assertEquals(option(h.chat(messages(USER), "[]", true, MENU)), 1, "the reconsidered answer");
+        Assert.assertEquals(llm.seen.size(), 2);
+        Assert.assertTrue(llm.seen.get(1).contains("A second opinion doubts that PASS (do nothing)"), llm.seen.get(1));
+        Assert.assertEquals(bodies.get(0).getAsJsonObject("state").get("candidate").getAsString(), "PASS (do nothing)");
+        reply = q -> { JsonObject a = new JsonObject(); a.add("good_choice", noul(0.8)); return a; };
+        Partner agree = new Partner(2);
+        HybridBridge h2 = new HybridBridge(bridge(JevAsk.Config.defaults()), agree, "verifier", "openrouter:fake/partner", 0.5);
+        Assert.assertEquals(option(h2.chat(messages(USER), "[]", true, MENU)), 2);
+        Assert.assertEquals(agree.seen.size(), 1);
+    }
 }

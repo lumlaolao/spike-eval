@@ -610,6 +610,14 @@ class TestAnswerTool(unittest.TestCase):
         self.assertIn("panel", run_batch.jev_search_refusal(ns(panel="mirror"), on))
         self.assertIn("--lookahead", run_batch.jev_search_refusal(ns(lookahead=False), on))
 
+    def test_a_hybrid_arm_is_exploratory_with_an_openrouter_partner_and_no_lookahead(self):
+        ns = lambda **k: argparse.Namespace(**dict(dict(panel=None, exploratory=True, lookahead=False), **k))  # noqa: E731
+        on = {"JEV_HYBRID": "cascade", "JEV_PARTNER": "openrouter:fake/harness-model"}
+        self.assertIsNone(run_batch.jev_search_refusal(ns(), on))
+        self.assertIn("--exploratory", run_batch.jev_search_refusal(ns(exploratory=False), on))
+        self.assertIn("JEV_PARTNER", run_batch.jev_search_refusal(ns(), dict(on, JEV_PARTNER="claude-cli:x")))
+        self.assertIn("--lookahead", run_batch.jev_search_refusal(ns(lookahead=True), on))
+
     def test_the_bare_cli_lane_is_retired(self):
         # A bare Claude name (opus, haiku) as a model seat: refused, opted in or not, saying what to use instead.
         for env in ({}, {"CLAUDE_CLI_SEAT": "1"}):

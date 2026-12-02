@@ -1077,6 +1077,21 @@ its best line; the best first move is the answer, the choice's probability break
 likeliest, is scored on the current position. Not built: `PuzzleSearch` hosting Jev as prior and leaf value (it needs
 a bridge that renders the seat's ask at the search frontier; `docs/harness/JEV.md`).
 
+**Hybrid arms: Jev with an LLM partner** (the owner, 2026-12-01; `HybridBridge.java`; exploratory only, never a
+score): `JEV_HYBRID=<mode>` with `JEV_PARTNER=openrouter:<model>` (the owner's game model, GPT-6 Luna) on a v4 `jev:`
+seat without `LOOKAHEAD` or `JEV_SEARCH`. The partner is asked through the seat's own `answer` call and messages, so
+every answer is validated alike. Stamped `+hybrid=<mode>@<t>/<partner model>` on the bridge version; `run_batch.py`
+refuses it without `--exploratory` or in a panel, and both scorers refuse its rows. Who answered is logged
+(`[HYBRID]`).
+- `cascade`: Jev answers when its confidence (`DecisionsBridge.lastConfidence`: the smallest chosen-key probability,
+  or noul distance from even, over the decision's requests) is at `JEV_HYBRID_T` (0.6) or above; else the partner.
+- `planner`: once a turn the partner is asked the turn's first decision; its `set_plan` (else its pick, in words) is
+  Jev's `plan` state field, and Jev answers every decision.
+- `verifier`: the partner answers; at a one-option decision Jev is asked one noul about it (`candidate`), and below
+  `JEV_HYBRID_T` (0.5) the partner is asked once more, told a second opinion doubts it (it may keep it).
+Luna's own decision model (`openai/gpt-6-luna-decisions`, priced in `eval/pricing/prices.json`) runs through the same
+bridge as a `jev:` spec, the decision-model twin.
+
 The three puzzles of the first Jev run (`eval/suites/puzzles-hard-gen2-v1.json`: `hard-splice2-325cd33e0a57`,
 `hard-hoofdrain-60c5afda2f25`, `hard-drain2-0ab6f6ae05d9`) asked Luna these decision types
 (`runs/puzzles/hard-gen2-luna/<id>/game-*.jsonl`, 122 decision rows, 116 of them asked): play, target and

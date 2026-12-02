@@ -364,6 +364,10 @@ class DeadBridgeRefusalTest(unittest.TestCase):
                          decisions_bridge_version="decisions-bridge-v4+previews+search=d1w3g0.85")
         with self.assertRaisesRegex(ps.Refused, "exploratory only"):
             ps.load_rows([d])
+        h = self.old_dir("[Solver] played\n", bridge_down_decisions=0,
+                         decisions_bridge_version="decisions-bridge-v4+hybrid=cascade@0.6/openai/gpt-6-luna")
+        with self.assertRaisesRegex(ps.Refused, "exploratory only"):
+            ps.load_rows([h])
 
     def test_a_row_from_before_the_field_is_judged_by_its_puzzles_jvm_log(self):
         # pr-review of #389: a row written before bridge_down_decisions, played during an outage, still scored.

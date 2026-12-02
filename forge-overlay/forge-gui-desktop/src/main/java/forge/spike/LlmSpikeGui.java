@@ -13360,7 +13360,27 @@ public final class LlmSpikeGui {
                             + " seat with LOOKAHEAD=1 and a v4 variant (" + label + ")");
                 b.search = JevSearch.fromEnv();
             }
+            // JEV_HYBRID=<mode> with JEV_PARTNER=<openrouter: spec>: Jev and an LLM on one seat (HybridBridge), exploratory.
+            String hybrid = System.getenv(HybridBridge.ENV);
+            if (hybrid != null && !hybrid.trim().isEmpty()) return hybrid(b, label, preamble, hybrid.trim(),
+                    System.getenv(HybridBridge.PARTNER_ENV), System.getenv(HybridBridge.T_ENV), lookahead);
             return b;
+        }
+
+        /** A jev: seat with an LLM partner (HybridBridge). The partner must be an `openrouter:` chat model; the arm has no
+         *  previews or search (each is its own lane). Package-private for the tests. */
+        static LLMBridge hybrid(DecisionsBridge b, String label, String preamble, String mode, String partnerSpec, String t,
+                                boolean lookahead) {
+            if (partnerSpec == null || !partnerSpec.startsWith("openrouter:"))
+                throw new IllegalStateException(HybridBridge.ENV + "=" + mode + " needs " + HybridBridge.PARTNER_ENV
+                        + "=openrouter:<model>, the LLM partner (" + label + ")");
+            if (lookahead || b.search != null || "v3".equals(b.variant()))
+                throw new IllegalStateException(HybridBridge.ENV + " runs a v4 jev: seat without LOOKAHEAD or JEV_SEARCH ("
+                        + label + ")");
+            double th = t == null || t.trim().isEmpty() ? HybridBridge.defaultT(mode) : Double.parseDouble(t.trim());
+            HybridBridge h = new HybridBridge(b, create(label + "/partner", partnerSpec, preamble), mode, partnerSpec, th);
+            b.hybridStamp = h.stamp();
+            return h;
         }
 
         /** The egress consent ({@link #requireEgressConsent}) and, for a real endpoint, a key: what any bridge to
