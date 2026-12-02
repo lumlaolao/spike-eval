@@ -26,6 +26,7 @@ import glob
 import hashlib
 import json
 import os
+import random
 import sys
 import time
 import urllib.error
@@ -174,6 +175,22 @@ def estimate(rows, model):
     return len(reqs), tokens, tokens * price["prompt"]
 
 
+def shuffled(questions, seed):
+    """The questions with each choice's criteria in a seeded order (keys and texts unchanged), to measure position
+    bias as JEV_SHUFFLE does in the live seat; the questions as they are for no seed."""
+    if seed is None:
+        return questions
+    out = {}
+    for k, q in questions.items():
+        crit = q.get("criteria")
+        if q.get("type") == "choice" and isinstance(crit, dict):
+            keys = list(crit)
+            random.Random("%s:%s:%s" % (seed, k, ",".join(keys))).shuffle(keys)
+            q = dict(q, criteria={c: crit[c] for c in keys})
+        out[k] = q
+    return out
+
+
 def is_loopback(url):
     from urllib.parse import urlparse
     try:
@@ -317,7 +334,7 @@ def run_set(a, environ=None):
             if spent >= a.budget_usd and not is_loopback(url):
                 print("[jev-probe] budget $%.4f spent: stopped after %d requests" % (a.budget_usd, sent))
                 break
-            body = {"model": model, "state": q["state"], "questions": q["questions"]}
+            body = {"model": model, "state": q["state"], "questions": shuffled(q["questions"], a.shuffle)}
             try:
                 resp = post(url, body, key, a.timeout)
             except (urllib.error.URLError, OSError, ValueError) as e:
@@ -331,7 +348,7 @@ def run_set(a, environ=None):
     if log:
         log.close()
     unsent = sum(len(r.get("requests") or []) for r in rows) - sent
-    report = {"version": VERSION, "dataset": a.dataset, "variant": a.variant,
+    report = {"version": VERSION, "dataset": a.dataset, "variant": a.variant, "shuffle": a.shuffle,
               "bridge_version": rows[0].get("bridge_version"), "model": a.model, "endpoint": url,
               "requests_sent": sent, "requests_failed": failed, "requests_unsent": unsent,
               "spent_usd": round(spent, 6), "estimate_usd": round(usd, 6),
@@ -340,6 +357,65 @@ def run_set(a, environ=None):
     if a.json:
         Path(a.json).write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
     return 0 if not failed else 1
+
+
+FAMILIES = ("keep", "pick_any", "cancel", "block", "gate")
+
+
+def family(qkey):
+    """The JEV_THRESHOLDS key a noul question is cut by: keep, companion (pick_any), cancel, block, or the gate's mean."""
+    if qkey.startswith("gate_"):
+        return "gate"
+    if qkey.startswith("block_"):
+        return "block"
+    return qkey if qkey in FAMILIES else None
+
+
+def threshold_table(rows, answers):
+    """Per noul family, how often each cut (0.05 .. 0.95) reads the line's answer: {family: {"n", "best", "at_best",
+    "at_0.5", "curve"}}. The gate is cut on the mean of its three nouls, gate_pass read inverted, against "act"."""
+    pts = defaultdict(list)   # family -> [(p, want)]
+    for ri, r in enumerate(rows):
+        for qi, q in enumerate(r.get("requests") or []):
+            exp, got = q.get("expected") or {}, answers.get((ri, qi)) or {}
+            gate = [k for k in exp if k.startswith("gate_")]
+            if gate and all(isinstance((got.get(k) or {}).get("noul"), (int, float)) for k in gate):
+                p = sum(1 - got[k]["noul"] if k == "gate_pass" else got[k]["noul"] for k in gate) / len(gate)
+                pts["gate"].append((p, bool(exp.get("gate_act"))))
+            for k, want in exp.items():
+                f = family(k)
+                if f in (None, "gate") or not isinstance(want, bool):
+                    continue
+                p = (got.get(k) or {}).get("noul")
+                if isinstance(p, (int, float)):
+                    pts["companion" if f == "pick_any" else f].append((p, want))
+    out = {}
+    for f, xs in sorted(pts.items()):
+        curve = {}
+        for i in range(1, 20):
+            t = round(i * 0.05, 2)
+            curve[t] = round(sum((p >= t) == w for p, w in xs) / len(xs), 4)
+        best = max(curve, key=lambda t: (curve[t], -abs(t - 0.5)))
+        out[f] = {"n": len(xs), "best": best, "at_best": curve[best], "at_0.5": curve[0.5], "curve": curve}
+    return out
+
+
+def read_answers(path):
+    got = {}
+    for r in read_jsonl(path):
+        got[(r.get("row"), r.get("request"))] = (r.get("response") or {}).get("answers") or {}
+    return got
+
+
+def thresholds_cmd(a):
+    rows = load_set(a.dataset, a.variant)
+    table = threshold_table(rows, read_answers(a.answers))
+    for f, t in table.items():
+        print("%-10s n=%-5d best cut %.2f reads %.3f of the line's answers (0.5 reads %.3f)" % (
+            f, t["n"], t["best"], t["at_best"], t["at_0.5"]))
+    if a.json:
+        Path(a.json).write_text(json.dumps(table, indent=1, sort_keys=True) + "\n")
+    return 0
 
 
 def print_report(rep):
@@ -377,8 +453,16 @@ def main(argv=None):
     r.add_argument("--limit", type=int, help="the first N decisions only")
     r.add_argument("--timeout", type=float, default=60.0)
     r.add_argument("--answers", help="write every response here (JSONL)")
+    r.add_argument("--shuffle", type=int, help="send each choice's criteria in an order seeded by this (position bias)")
     r.add_argument("--json", help="write the report here")
+    t = sub.add_parser("thresholds", help="the noul cuts that best read the lines, from a run's --answers (no call)")
+    t.add_argument("dataset")
+    t.add_argument("--variant", required=True)
+    t.add_argument("--answers", required=True, help="the --answers file of a run of this dataset and variant")
+    t.add_argument("--json")
     a = ap.parse_args(argv)
+    if a.cmd == "thresholds":
+        return thresholds_cmd(a)
     if a.cmd == "build":
         return build_set(a)
     if not str(a.model).startswith("jev:"):
