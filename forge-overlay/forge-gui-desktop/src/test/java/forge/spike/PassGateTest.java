@@ -90,4 +90,30 @@ public class PassGateTest {
         Assert.assertEquals(JevAsk.compose(target, JevAsk.Config.defaults(), "v4-gate").questions.size(), 1);
         Assert.assertEquals(DecisionsBridge.versionOf("v4-gate"), "decisions-bridge-v4-gate");
     }
+
+    private static JsonObject move(String chosen, double cast, double land, double pass) {
+        JsonObject c = new JsonObject();
+        c.addProperty("type", "choice");
+        c.addProperty("choice", chosen);
+        JsonObject p = new JsonObject();
+        p.addProperty("cast_lava_spike", cast);
+        p.addProperty("play_land_mountain", land);
+        p.addProperty("pass", pass);
+        c.add("probabilities", p);
+        JsonObject a = new JsonObject();
+        a.add("move", c);
+        return a;
+    }
+
+    /** v4-passcut: PASS at the `pass` cut or above, else Jev's likeliest action, whatever its top key. */
+    @Test
+    public void thePassCutCalibratesJevsOwnProbabilityOfPass() {
+        DecisionsBridge.Composed c = JevAsk.compose(MENU, JevAsk.Config.defaults(), "v4-passcut");
+        Assert.assertEquals(c.read.apply(move("cast_lava_spike", 0.6, 0.25, 0.15)), args(3), "0.15 >= 0.12: PASS");
+        Assert.assertEquals(c.read.apply(move("pass", 0.2, 0.7, 0.1)), args(2), "0.10 < 0.12: the likeliest action");
+        Assert.assertEquals(JevAsk.compose(MENU, JevAsk.Config.of(null, "pass=0.2", null), "v4-passcut")
+                .read.apply(move("cast_lava_spike", 0.6, 0.25, 0.15)), args(1));
+        Assert.assertTrue(JevProbe.row("S", "v4-passcut", "P", MESSAGES, MENU, args(3)).get("reads_back").getAsBoolean());
+        Assert.assertEquals(DecisionsBridge.versionOf("v4-passcut"), "decisions-bridge-v4-passcut");
+    }
 }

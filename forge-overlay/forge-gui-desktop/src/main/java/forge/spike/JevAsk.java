@@ -63,7 +63,7 @@ final class JevAsk {
             this.shuffle = shuffle;
         }
         static final Map<String, Double> DEFAULT_THRESHOLDS = Map.of("keep", 0.5, "companion", 0.5, "cancel", 0.5, "block", 0.5,
-                "gate_hi", 0.7, "gate_lo", 0.3);
+                "gate_hi", 0.7, "gate_lo", 0.3, "pass", 0.12);
 
         /** JEV_LIST_MAX, JEV_THRESHOLDS ("keep=0.6,companion=0.4"), JEV_SHUFFLE (a seed). */
         static Config of(String listMax, String thresholds, String shuffle) {

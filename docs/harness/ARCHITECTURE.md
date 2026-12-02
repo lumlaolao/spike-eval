@@ -1057,6 +1057,10 @@ PASS option; every other decision is asked as v4.
 - `v4-gate2`, the owner's two steps: the gate nouls alone; at or below `gate_lo` PASS with no second request; else a
   second request with `move` (at or above `gate_hi`) or `move_all` (between).
 - `v4-passwords`: v4's one choice with PASS described in words like any option (`PassGate.PASS_TEXT`).
+- `v4-passcut` (2026-12-02): `v4-passwords`'s request, read with a calibration of Jev's own probabilities: PASS when
+  Jev gives it the `pass` cut (`JEV_THRESHOLDS`, default 0.12) or more, else Jev's likeliest action. Fitted on half
+  of the paid probe set's lines and checked on the other half (2,244 decisions, 60 lines): on held-out play menus 0.518
+  and 0.548 against always-PASS 0.466 and 0.524, where plain v4-passwords reads 0.376 and 0.355.
 PASS is never hidden: the gate or `move_all` reaches it, and every outcome is Jev's answer; the rule that combines the
 gate with the move is the harness's, stamped like `topPicks`. The thresholds are `JEV_THRESHOLDS` keys, stamped when
 moved. The probe (`eval/jev_probe.py`) labels the gates from the line's move (acting or passing), so the variants can

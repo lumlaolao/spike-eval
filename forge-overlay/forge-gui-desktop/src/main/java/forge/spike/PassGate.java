@@ -42,10 +42,20 @@ final class PassGate {
         all.put(keys.get(pass - 1), p);
         Set<String> allKeys = all.keySet();
         String passKey = keys.get(pass - 1);
-        if ("v4-passwords".equals(variant)) {
+        if ("v4-passwords".equals(variant) || "v4-passcut".equals(variant)) {
             DecisionsBridge.Composed c = new DecisionsBridge.Composed();
             c.questions.add("move", JevAsk.choice(cfg, "move", moveInstructions(), all));
-            c.read = a -> option(keys, JevAsk.chosen(a, "move", allKeys));
+            // v4-passcut: PASS when Jev gives it at least the `pass` cut, else Jev's likeliest action: a calibration of
+            // Jev's own probabilities over the same options (fitted on half the probe lines, checked on the other half).
+            if ("v4-passcut".equals(variant)) c.read = a -> {
+                java.util.Map<String, Double> pr = JevAsk.probabilities(a, "move", allKeys);
+                if (pr.getOrDefault(passKey, 0.0) >= cfg.t("pass")) return option(keys, passKey);
+                String best = null;
+                for (java.util.Map.Entry<String, Double> e : pr.entrySet())
+                    if (!e.getKey().equals(passKey) && (best == null || e.getValue() > pr.get(best))) best = e.getKey();
+                return option(keys, best == null ? JevAsk.chosen(a, "move", allKeys) : best);
+            };
+            else c.read = a -> option(keys, JevAsk.chosen(a, "move", allKeys));
             c.expect = x -> DecisionsBridge.keyed("move", keys.get(x.get("option").getAsInt() - 1));
             return c;
         }

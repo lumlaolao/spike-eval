@@ -51,7 +51,7 @@ final class DecisionsBridge implements LLMBridge {
     static final String VERSION = "decisions-bridge-v4";
     /** The named ways to ask, each reproducible under its own version (a probe row names the one it was built with,
      *  eval/jev_probe.py). */
-    static final List<String> VARIANTS = List.of("v3", "v4", "v4-gate", "v4-gate2", "v4-passwords");
+    static final List<String> VARIANTS = List.of("v3", "v4", "v4-gate", "v4-gate2", "v4-passwords", "v4-passcut");
     static final String DEFAULT_VARIANT = "v4";
 
     /** The variant a jev: seat asks with: JEV_VARIANT, else the default. */
