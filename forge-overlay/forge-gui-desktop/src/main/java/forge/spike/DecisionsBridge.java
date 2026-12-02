@@ -288,7 +288,9 @@ final class DecisionsBridge implements LLMBridge {
             }
         }
         lastStateBytes = state.toString().getBytes(StandardCharsets.UTF_8).length;
-        lastConfidence = Math.min(lastConfidence, confidenceOf(ans.getAsJsonObject()));
+        // A malformed value is the reader's to refuse (no answer), not this bookkeeping's to throw on.
+        try { lastConfidence = Math.min(lastConfidence, confidenceOf(ans.getAsJsonObject())); }
+        catch (RuntimeException e) { lastConfidence = 0; }
         return ans.getAsJsonObject();
     }
 
