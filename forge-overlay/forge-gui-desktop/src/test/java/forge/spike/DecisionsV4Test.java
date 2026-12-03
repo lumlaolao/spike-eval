@@ -493,4 +493,20 @@ public class DecisionsV4Test {
         Assert.assertEquals(JsonParser.parseString(only(t).arguments).getAsJsonObject().get("option").getAsInt(), 1);
         Assert.assertEquals(bodies.size(), 2, "a group, then the type; no search");
     }
+
+    /** A mulligan's hand size, lands and mulligans taken are fields, and the keep cut is a stamped threshold. */
+    @Test
+    public void aMulliganStatesTheHandAndTheKeepCutIsStamped() {
+        String mull = "== Turn 0 ==\nDECISION: MULLIGAN: you are on the draw. This hand has 6 cards, 3 of them lands: a, b. A "
+                + "mulligan gives you a new hand of 5 cards (each mulligan costs one card). Keep or mulligan?";
+        reply = q -> { JsonObject a = new JsonObject(); a.add("keep", noul(0.46)); return a; };
+        DecisionsBridge b = bridge(JevAsk.Config.of(null, "keep=0.45", null));
+        NativeTools.Call c = only(b.chat(messages(mull), "[]", true, AnswerTool.Spec.keep()));
+        Assert.assertTrue(JsonParser.parseString(c.arguments).getAsJsonObject().get("keep").getAsBoolean(), "0.46 >= 0.45");
+        JsonObject d = bodies.get(0).getAsJsonObject("state").getAsJsonObject("decision");
+        Assert.assertEquals(d.get("hand_cards").getAsInt(), 6);
+        Assert.assertEquals(d.get("lands_in_hand").getAsInt(), 3);
+        Assert.assertEquals(d.get("mulligans_taken").getAsInt(), 1);
+        Assert.assertEquals(b.conditionOf(), "decisions-bridge-v4+thr=keep=0.45");
+    }
 }

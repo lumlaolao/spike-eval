@@ -239,8 +239,9 @@ final class JevAsk {
                 return repeat(s, cfg);
             case KEEP: {
                 DecisionsBridge.Composed c = new DecisionsBridge.Composed();
-                c.questions.add("keep", noul(instructions("Should the player keep this opening hand (`decision.asks`) "
-                        + "to best reach `goal`?", "decision", "your_deck"),
+                c.questions.add("keep", noul(instructions("Should the player keep this opening hand (`decision.asks`; its "
+                        + "size `decision.hand_cards`, its lands `decision.lands_in_hand`, after `decision.mulligans_taken` "
+                        + "mulligans) to best reach `goal`?", "decision", "your_deck"),
                         "Keep: the hand gives the player a good chance to reach the goal.",
                         "Mulligan: a new, smaller hand gives a better chance."));
                 c.read = a -> DecisionsBridge.args("keep", new JsonPrimitive(DecisionsBridge.noulOf(a, "keep") >= cfg.t("keep")));
