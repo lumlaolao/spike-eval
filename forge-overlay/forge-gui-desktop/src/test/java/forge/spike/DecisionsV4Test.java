@@ -474,4 +474,23 @@ public class DecisionsV4Test {
                 + "\"content\":\"ERROR: `simulate` previews an option of your priority menu\"}]";
         Assert.assertEquals(DecisionsBridge.previewResults(msgs).get(1), "The preview did not run for this option.");
     }
+
+    /** The search lane takes only a priority menu: any other ask (a creature type of 357, a trigger) is asked as v4. */
+    @Test
+    public void theSearchLaneLeavesEveryOtherAskToV4() {
+        String tools = "[{\"type\":\"function\",\"function\":{\"name\":\"simulate\"}}]";
+        DecisionsBridge b = bridge(JevAsk.Config.defaults());
+        b.search = new JevSearch(1, 3, 0.85);
+        List<String> types = new ArrayList<>();
+        for (int i = 0; i < 300; i++) types.add("Type" + i);
+        reply = q -> {
+            JsonObject a = new JsonObject();
+            String k = q.keySet().iterator().next();
+            a.add(k, choice(q.getAsJsonObject(k).getAsJsonObject("criteria").keySet().iterator().next()));
+            return a;
+        };
+        NativeTools.Turn t = b.chat(messages(USER), tools, true, AnswerTool.Spec.one(300).labels(types));
+        Assert.assertEquals(JsonParser.parseString(only(t).arguments).getAsJsonObject().get("option").getAsInt(), 1);
+        Assert.assertEquals(bodies.size(), 2, "a group, then the type; no search");
+    }
 }

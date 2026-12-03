@@ -74,6 +74,9 @@ final class JevSearch {
         String key = JevProbe.sha1(JevProbe.firstUser(messagesJson));
         List<String> keys = JevAsk.slugs(spec.labels);
         int pass = JevAsk.passOption(spec.labels);
+        // A priority menu only (`simulate` refuses any other ask), and one asked in a single request: a menu split
+        // into groups (over 255 options) is asked as v4 asks it. Paid game g10 threw on a 357-option creature type.
+        if (pass == 0 || spec.n > JevAsk.API_MAX_KEYS) return null;
         Map<Integer, String> results = results(messagesJson);
         if (!key.equals(askKey) || results.isEmpty()) {
             // Round 1: the move choice.
