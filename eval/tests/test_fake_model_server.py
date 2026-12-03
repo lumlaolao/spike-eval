@@ -19,7 +19,7 @@ TOOLS = [{"type": "function", "function": {"name": n}} for n in ("inspect", "mem
 
 def policy(**kw):
     a = dict(policy="pass", log=None, stall_call=0, stall_ms=0, memory_call=0, native_calls=0, rules_call=0,
-             refuse_tools=False, http_error=0)
+             refuse_tools=False, http_error=0, decisions=None, seed="0")
     a.update(kw)
     return fms.Policy(argparse.Namespace(**a))
 
@@ -180,3 +180,24 @@ class HttpErrorTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DecisionsBesideChatTest(unittest.TestCase):
+    """--decisions: a jev: seat with an LLM partner (HybridBridge) reaches both stubs through one loopback base."""
+
+    def test_a_decisions_request_is_answered_beside_chat(self):
+        srv = serve(policy(decisions="first"))
+        try:
+            port = srv.server_address[1]
+            dec = {"model": "m", "state": {"x": 1},
+                   "questions": {"move": {"type": "choice", "instructions": "?", "criteria": {"a": "A", "b": "B"}}}}
+            req = urllib.request.Request("http://127.0.0.1:%d/api/alpha/decisions" % port, data=json.dumps(dec).encode(),
+                                         headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=5) as r:
+                out = json.loads(r.read())
+            self.assertEqual(out["answers"]["move"]["choice"], "a")
+            status, chat = post(port, {"messages": [{"role": "user", "content": "  1) A\n  2) PASS\nCHOICE: <n>"}]})
+            self.assertEqual(status, 200)
+        finally:
+            srv.shutdown()
+            srv.server_close()

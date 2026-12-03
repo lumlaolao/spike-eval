@@ -57,6 +57,8 @@ Fault injection:
                                 answered 404 "No endpoints found that support tool use." and logged
                                 with refused_tools=true. Requests without tools are answered as usual.
 
+  --decisions POLICY            also answer the Decisions API (a path ending /alpha/decisions) with
+                                fake_decisions_server's policy, for a jev: seat with an LLM partner.
   --http-error STATUS           every request is answered with that HTTP status and an OpenRouter-shaped error body
                                 (402: "This request would exceed your available credits", what OpenRouter sends when
                                 the credits run out; issue #369), logged with http_error=STATUS. The seat's bridge
@@ -74,6 +76,8 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import fake_decisions_server
 
 SERVED_MODEL = "fake/harness-model"
 # --http-error bodies, in OpenRouter's words.
@@ -384,6 +388,19 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length) if length else b""
         has_auth = self.headers.get("Authorization") is not None
         entry = {"call": call, "t": time.time(), "path": self.path, "has_authorization": has_auth}
+        if p.args.decisions and self.path.rstrip("/").endswith("/alpha/decisions") and not has_auth:
+            # One loopback base for a hybrid seat: the Decisions API beside the chat one (fake_decisions_server).
+            try:
+                body = json.loads(raw.decode("utf-8"))
+                out = fake_decisions_server.answer_request(body, p.args.decisions, p.args.seed)
+                entry.update(decisions=True, questions=list((body.get("questions") or {}).keys()), status=200)
+                p.record(entry)
+                self._send(200, out)
+            except ValueError as e:
+                entry.update(decisions=True, status=400, error=str(e))
+                p.record(entry)
+                self._send(400, {"error": {"message": str(e)}})
+            return
         if has_auth:
             # A loopback endpoint must never receive the operator's key. Refuse loudly.
             entry["reply"] = None
@@ -502,6 +519,9 @@ def main():
                     help="answer 404 to any request that carries `tools` (a provider without function calling)")
     ap.add_argument("--http-error", type=int, default=0, metavar="STATUS",
                     help="answer every request with this HTTP status (402: out of credits), so the bridge never answers")
+    ap.add_argument("--decisions", choices=fake_decisions_server.POLICIES,
+                    help="also answer the Decisions API (.../alpha/decisions) with this fake_decisions_server policy, "
+                         "so a jev: seat with an LLM partner (HybridBridge) runs on one loopback base")
     ap.add_argument("--rules-call", type=int, default=0,
                     help="when nonzero, the first tool prompt advertising the RULES grammar is answered "
                          "with `RULES SEARCH 0 declare blockers`, so a real rules lookup is exercised")
