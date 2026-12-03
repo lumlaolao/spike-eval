@@ -318,6 +318,9 @@ final class DecisionsBridge implements LLMBridge {
         if (!allowCalls || spec.kind != AnswerTool.Kind.ONE || toolsJson == null || !toolsJson.contains("\"" + NativeTools.SIMULATE + "\"")
                 || messagesJson.contains("\"" + PREVIEW_ID) || spec.labels.size() != spec.n) return null;
         int pass = JevAsk.passOption(spec.labels);
+        // Only a priority menu (one with PASS): `simulate` refuses any other ask, and every such call was a refusal in
+        // the first paid previews games (53 of 386 in g08).
+        if (pass == 0) return null;
         List<NativeTools.Call> calls = new ArrayList<>();
         for (int i = 1; i <= spec.n && calls.size() < ContextMemory.TOOLS_PER_ASK; i++)
             if (i != pass) calls.add(new NativeTools.Call(PREVIEW_ID + i, NativeTools.SIMULATE, "{\"option\":" + i + "}"));
@@ -332,8 +335,12 @@ final class DecisionsBridge implements LLMBridge {
                 JsonObject o = m.getAsJsonObject();
                 if (!o.has("tool_call_id")) continue;
                 String id = o.get("tool_call_id").getAsString();
-                if (id.startsWith(PREVIEW_ID) && o.get("content").isJsonPrimitive())
-                    out.put(Integer.parseInt(id.substring(PREVIEW_ID.length())), o.get("content").getAsString());
+                if (id.startsWith(PREVIEW_ID) && o.get("content").isJsonPrimitive()) {
+                    String text = o.get("content").getAsString();
+                    // A refused or failed preview is not a result: the option reads "did not run", never the error.
+                    out.put(Integer.parseInt(id.substring(PREVIEW_ID.length())), text.startsWith("ERROR")
+                            ? "The preview did not run for this option." : text);
+                }
             }
         } catch (RuntimeException ignore) {
             // no previews: the options go out without them

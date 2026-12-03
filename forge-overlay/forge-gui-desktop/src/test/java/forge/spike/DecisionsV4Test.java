@@ -463,4 +463,15 @@ public class DecisionsV4Test {
         Assert.assertEquals(option(h2.chat(messages(USER), "[]", true, MENU)), 2);
         Assert.assertEquals(agree.seen.size(), 1);
     }
+
+    /** Previews only at a priority menu, and a refused preview never reaches Jev as a result. */
+    @Test
+    public void previewsAreAskedOnlyAtAMenuAndARefusalIsNoResult() {
+        String tools = "[{\"type\":\"function\",\"function\":{\"name\":\"simulate\"}}]";
+        AnswerTool.Spec trigger = AnswerTool.Spec.one(2).labels(List.of("Yes, put it onto the battlefield", "No"));
+        Assert.assertNull(DecisionsBridge.previewCalls(messages(USER), tools, true, trigger), "not a priority menu");
+        String msgs = "[" + NativeTools.message("user", USER) + ",{\"role\":\"tool\",\"tool_call_id\":\"jevpv1\","
+                + "\"content\":\"ERROR: `simulate` previews an option of your priority menu\"}]";
+        Assert.assertEquals(DecisionsBridge.previewResults(msgs).get(1), "The preview did not run for this option.");
+    }
 }
