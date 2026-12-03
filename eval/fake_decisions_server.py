@@ -39,6 +39,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 SERVED_MODEL = "fake/decisions-model"
 PROVIDER = "loopback"
 POLICIES = ("first", "last", "random")
+# The API's cap on one choice's keys: a longer one is HTTP 422 "Dictionary should have at most 255 items" (measured,
+# 2026-12-03).
+MAX_CHOICE_KEYS = 255
+
+
+class TooLong(ValueError):
+    """A request the API answers 422 (a choice with more keys than it takes)."""
 
 
 def _rng(seed, key, question, state):
@@ -68,6 +75,8 @@ def answer_question(key, q, policy="first", seed=0, noul=0.6, state=None):
     if t == "choice":
         if not isinstance(crit, dict) or not crit:
             raise ValueError("choice %s has no criteria object" % key)
+        if len(crit) > MAX_CHOICE_KEYS:
+            raise TooLong("choice %s: dictionary should have at most %d items, not %d" % (key, MAX_CHOICE_KEYS, len(crit)))
         keys = list(crit)
         top = keys[0] if policy == "first" else keys[-1]
         probs = _spread(keys, top, rng)
@@ -140,6 +149,8 @@ class Handler(BaseHTTPRequestHandler):
                              state_bytes=len(json.dumps(body.get("state"), ensure_ascii=False).encode("utf-8")))
                 out = answer_request(body, cls.args.policy, cls.args.seed, cls.args.noul, cls.args.usd_per_mtok)
                 entry["answers"] = out["answers"]
+            except TooLong as e:
+                status, out = 422, {"error": {"message": "HTTP 422: %s" % e}}
             except (ValueError, UnicodeDecodeError) as e:
                 status, out = 400, {"error": {"message": str(e)}}
         entry["status"] = status

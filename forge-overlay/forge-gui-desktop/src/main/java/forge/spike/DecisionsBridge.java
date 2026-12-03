@@ -820,7 +820,9 @@ final class DecisionsBridge implements LLMBridge {
             }
             if (resp.statusCode() != 200) {
                 transportFailure = true;
-                System.out.println("[JEV " + label + "] [JEV-NO-ANSWER] HTTP " + resp.statusCode() + ": " + LlmSpikeGui.oneLine(resp.body()));
+                String err = resp.body() == null ? "" : resp.body().replaceAll("\\s+", " ");
+                System.out.println("[JEV " + label + "] [JEV-NO-ANSWER] HTTP " + resp.statusCode() + ": "
+                        + (err.length() > 400 ? err.substring(0, 400) + "..." : err));
                 return null;
             }
             JsonObject o = JsonParser.parseString(resp.body()).getAsJsonObject();
