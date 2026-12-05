@@ -1525,7 +1525,7 @@ if has_stage jev; then
       NPUZ="$(wc -l < "$dir/requests.jsonl" | tr -d ' ')"
       play jev-game 42 CONTROLLER_A=llm CONTROLLER_B=floor SMART_MODEL=jev:fake/harness-model FAST_MODEL=jev:fake/harness-model \
           OPENROUTER_BASE_URL="http://127.0.0.1:$PORT/v1" ANSWER_TOOL=1 CONTEXT_PROFILE=v4-faithful \
-          MULLIGAN_HEURISTIC=0 SMART_BUDGET=150 FAST_BUDGET=150 GAME_CAP_MS=180000
+          MULLIGAN_HEURISTIC=0 SMART_BUDGET=150 FAST_BUDGET=150 GAME_CAP_MS=180000 JEV_PROBE_OUT="$OUT/jev-game/probe.jsonl"
       kill $FAKE_PID 2>/dev/null; wait $FAKE_PID 2>/dev/null
       if ! check_build_loaded "$OUT/jev-game"; then fail jev "JVM did not load LlmSpikeGui from $CLASSES"; else
         ( cd "$REPO" && python3 eval/defect_analyzer.py "$OUT/jev-game" --json "$OUT/jev-game/defects.json" ) >"$OUT/jev-game/defects.txt" 2>&1; ARC=$?
@@ -1571,8 +1571,19 @@ if "[FALLBACK->AI]" in log: problems.append("[FALLBACK->AI] in log")
 if "[TEXT-PARSE]" in log: problems.append("[TEXT-PARSE] in log")
 if game and game.get("bridge_down_decisions_a"): problems.append("bridge_down_decisions_a=%r for a stub that answered"%game.get("bridge_down_decisions_a"))
 if arc!=0: problems.append("defect_analyzer rc=%d"%arc)
-facts="puzzle_requests=%d game_requests=%d model_decisions=%d via=%s jev_answers=%d unasked=%s winner=%s turns=%s"%(
-    npuz,len(reqs)-npuz,len(model),dict(via),answered,dict(unasked) or "none",game and game.get("winner"),game and game.get("turns"))
+# The probe recorder (JevProbe, eval/jev_probe.py) rebuilds each request the seat sent, byte for byte as JSON, and
+# labels it with the answer the seat took: a drift between the two would score a later probe run on other requests.
+probe=[json.loads(l) for l in open(gd+"/probe.jsonl") if l.strip()] if glob.glob(gd+"/probe.jsonl") else []
+if any(p.get("version")!="jev-probe-v1" for p in probe): problems.append("probe rows not stamped jev-probe-v1 (move this pin WITH JevProbe.VERSION)")
+built=[dict(q,kind=p.get("kind")) for p in probe if p.get("variant")=="v3" for q in p.get("requests") or []]
+game_reqs=reqs[npuz:]
+if len(built)!=len(game_reqs): problems.append("%d probe requests for %d game requests"%(len(built),len(game_reqs)))
+elif any(b["state"]!=g["state"] or b["questions"]!=g["questions"] for b,g in zip(built,game_reqs)): problems.append("a probe request differs from the request the seat sent")
+# A repeatable mode count is clamped to the decision when read (repeatPicks), so its label may differ from the raw choice.
+mislabel=[1 for b,g in zip(built,game_reqs) if b["kind"]!="MANY_REPEAT" for k,v in (b.get("expected") or {}).items() if isinstance(v,str) and g["answers"][k].get("choice")!=v]
+if mislabel or any(b.get("expected") is None for b in built): problems.append("%d probe labels are not the choice the seat took"%(len(mislabel)+sum(b.get("expected") is None for b in built)))
+facts="probe_rows=%d puzzle_requests=%d game_requests=%d model_decisions=%d via=%s jev_answers=%d unasked=%s winner=%s turns=%s"%(
+    len(probe),npuz,len(reqs)-npuz,len(model),dict(via),answered,dict(unasked) or "none",game and game.get("winner"),game and game.get("turns"))
 print(("FAIL "+"; ".join(problems)+" | "+facts) if problems else "PASS "+facts)
 EOF
 )"

@@ -6,6 +6,8 @@ import sys
 import tempfile
 import threading
 import unittest
+
+import module_tmp
 import urllib.error
 import urllib.request
 
@@ -18,6 +20,10 @@ BODY = {"model": "fake/decisions-model", "state": {"goal": "win", "decision": "C
             "decision": {"type": "choice", "instructions": "Which?", "criteria": {"1": "CAST Bolt", "2": "PASS"}},
             "keep": {"type": "noul", "instructions": "Keep?", "criteria": {"true": "Keep.", "false": "Mulligan."}},
             "value": {"type": "score", "instructions": "How good?", "criteria": ["loss", "even", "win"]}}}
+
+
+def setUpModule():
+    module_tmp.isolate(__name__)
 
 
 class AnswerTest(unittest.TestCase):
@@ -71,6 +77,7 @@ class ServerTest(unittest.TestCase):
         self.addCleanup(os.unlink, log)
         srv = fds.serve(fds.parser().parse_args(list(argv) + ["--log", log]))
         threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
         self.addCleanup(srv.shutdown)
         return "http://127.0.0.1:%d" % srv.server_address[1], log
 

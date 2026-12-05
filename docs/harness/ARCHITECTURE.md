@@ -975,6 +975,17 @@ and the correction round and the fixed legal option apply exactly as for any mod
   (`first`, `last`, or seeded `random` probabilities keyed on the request) and logs each request whole (state,
   questions, answers, `state_bytes`), refusing a key with 401. The acceptance `jev` stage plays one puzzle and one
   short game through it.
+- **Offline probe set (`eval/jev_probe.py`, `JevProbe.java`, `jev-probe-v1`):** the measuring stick for a change to
+  how Jev is asked. `build` plays solving lines (written `[solution]` sections through `ScriptBridge`, recorded solved
+  attempts through `ReplayBridge`) with `JEV_PROBE_OUT` set: at each `answer` ask the seat makes, the recorder writes
+  the Decisions request a `jev:` seat would have sent under each named variant (`DecisionsBridge.VARIANTS`,
+  `DecisionsBridge.request(variant, ...)`) and the answer each question needs for the line's move
+  (`Composed.expect`, the inverse of the reader; `JevProbeTest` checks every kind reads back to the line's move).
+  Only lines that solved are kept; each row is joined to its decision type by the prompt's hash. `run` sends one
+  variant's requests (a dry run with the call count and cost estimate unless `--send`; a real endpoint needs
+  `OPENROUTER_ALLOW_EGRESS=1`, a key and `--budget-usd`) and reports move-match per decision type and kind beside two
+  floors (always the first key, always the last). A solving line is one solution, so a mismatch can be another winning
+  move; a decision matches only when every question gives its expected answer.
 
 How each decision kind (`AnswerTool.Kind`) is asked:
 

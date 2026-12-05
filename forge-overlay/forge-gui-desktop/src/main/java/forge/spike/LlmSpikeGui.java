@@ -8816,6 +8816,8 @@ public final class LlmSpikeGui {
                     got[0] = b.chat(messages, tools, allowCalls, spec);
                     return got[0] == null ? null : got[0].text();
                 });
+                // The offline probe set (eval/jev_probe.py): the request a jev: seat would have sent here, off by default.
+                if (JevProbe.ON) JevProbe.observe(seat, framingFor(seat, deckPlan, false, JevProbe.SPEC), messages, round, spec, got[0]);
                 EvalLog.write("{\"t\":\"context_call\",\"version\":\"" + ContextMemory.VERSION
                         + "\",\"protocol\":\"native\",\"tools_version\":\"" + NativeTools.VERSION
                         + "\",\"seat\":\"" + jsonEscape(seat) + "\",\"turn\":" + safeTurn()

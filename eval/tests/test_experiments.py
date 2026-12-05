@@ -436,6 +436,8 @@ class GameLineStampCoverageTest(unittest.TestCase):
         "LlmSpikeHeadless.java": "the launcher: picks a game, a puzzle or a fork; GAME_CAP_MS is stamped by the game",
         "LlmSpikePuzzle.java": "the puzzle runner: its row stamps its own condition (puzzle_score.BRIDGE_CONDITIONS)",
         "PuzzleArms.java": "the puzzle search arms: a search budget, not the seat",
+        "JevProbe.java": "the offline probe set's recorder (JEV_PROBE_OUT, JEV_PROBE_VARIANTS): it writes what a jev: seat "
+                         "would have been asked and changes no decision; its rows stamp jev-probe-v1",
     }
     # Conditions recorded somewhere other than a game-line field of their own. OPENROUTER_TIMEOUT_MS is stamped
     # openrouter_timeout_ms, so it is not here (puzzle_solve.py also records it per puzzle; pr-review of #355).

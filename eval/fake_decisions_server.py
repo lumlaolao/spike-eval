@@ -168,6 +168,9 @@ def serve(args):
     Handler.log = open(args.log, "a") if args.log else None
     srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     srv.daemon_threads = True
+    if Handler.log:
+        log, close = Handler.log, srv.server_close
+        srv.server_close = lambda: (close(), log.close())
     return srv
 
 
