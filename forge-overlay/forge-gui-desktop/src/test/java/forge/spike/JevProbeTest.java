@@ -41,20 +41,26 @@ public class JevProbeTest {
         return a;
     }
 
-    /** The row's single request reads back, through the bridge's own reader, to the line's arguments. */
+    /** Under every variant, the row's requests, answered as its labels say, read back through the bridge's own reader
+     *  to the line's arguments; v3's single request is also read back by hand. */
     private static void roundTrips(AnswerTool.Spec spec, String args) {
         JsonObject a = JsonParser.parseString(args).getAsJsonObject();
-        JsonObject row = JevProbe.row("Solver", "v3", "PREAMBLE", MESSAGES, spec, a);
-        Assert.assertFalse(row.has("refusal"), row.toString());
-        Assert.assertEquals(row.get("bridge_version").getAsString(), DecisionsBridge.VERSION);
-        Assert.assertEquals(row.get("kind").getAsString(), spec.kind.name());
-        Assert.assertEquals(row.get("decision").getAsString(), "DECISION: Choose ONE action:");
-        JsonObject req = row.getAsJsonArray("requests").get(0).getAsJsonObject();
-        Assert.assertTrue(req.get("expected").isJsonObject(), "no label for " + args + ": " + row);
-        JsonObject expected = req.getAsJsonObject("expected");
-        Assert.assertEquals(expected.keySet(), req.getAsJsonObject("questions").keySet(), "a question without a label");
+        for (String v : DecisionsBridge.VARIANTS) {
+            JsonObject row = JevProbe.row("Solver", v, "PREAMBLE", MESSAGES, spec, a);
+            Assert.assertFalse(row.has("refusal"), row.toString());
+            Assert.assertEquals(row.get("bridge_version").getAsString(), DecisionsBridge.versionOf(v));
+            Assert.assertEquals(row.get("kind").getAsString(), spec.kind.name());
+            Assert.assertEquals(row.get("decision").getAsString(), "DECISION: Choose ONE action:");
+            Assert.assertTrue(row.get("reads_back").getAsBoolean(), v + " " + args + " does not read back: " + row);
+            for (JsonElement r : row.getAsJsonArray("requests")) {
+                JsonObject req = r.getAsJsonObject();
+                Assert.assertTrue(req.get("expected").isJsonObject(), "no label for " + args + ": " + row);
+                Assert.assertTrue(req.getAsJsonObject("questions").keySet().containsAll(req.getAsJsonObject("expected").keySet()));
+            }
+        }
+        JsonObject req = JevProbe.row("Solver", "v3", "PREAMBLE", MESSAGES, spec, a).getAsJsonArray("requests").get(0).getAsJsonObject();
         DecisionsBridge.Composed c = DecisionsBridge.compose(spec);
-        Assert.assertEquals(c.read.apply(answersFor(req.getAsJsonObject("questions"), expected)), a, row.toString());
+        Assert.assertEquals(c.read.apply(answersFor(req.getAsJsonObject("questions"), req.getAsJsonObject("expected"))), a);
         Assert.assertTrue(req.getAsJsonObject("state").get("game").getAsString().startsWith("PREAMBLE"));
     }
 
@@ -72,6 +78,29 @@ public class JevProbeTest {
         roundTrips(AnswerTool.Spec.blocks(List.of("Bear"), List.of("Goblin", "Ogre"), List.of(2)),
                 "{\"blocks\":[{\"blocker\":1,\"attacker\":1},{\"blocker\":1,\"attacker\":2}]}");
         roundTrips(AnswerTool.Spec.alloc(2, 3).labels(List.of("Bear", "Ogre")), "{\"amounts\":[1,2]}");
+    }
+
+    /** What v4 asks and v3 did not, followed request by request down the line's path. */
+    @Test
+    public void v4sLoopsAndFunnelsReadBackToTheLinesMove() {
+        List<String> ten = List.of("a", "b", "c", "d", "e", "f", "g", "h", "i", "j");
+        JsonObject a = JsonParser.parseString("{\"options\":[7,2,9]}").getAsJsonObject();
+        JsonObject row = JevProbe.row("S", "v4", "P", MESSAGES, AnswerTool.Spec.many(10, 0, 6).labels(ten), a);
+        Assert.assertTrue(row.get("reads_back").getAsBoolean(), row.toString());
+        Assert.assertEquals(row.getAsJsonArray("requests").size(), 4, "three picks and a finish");
+        JsonObject n = JsonParser.parseString("{\"number\":1234}").getAsJsonObject();
+        JsonObject num = JevProbe.row("S", "v4", "P", MESSAGES, AnswerTool.Spec.number(0, Integer.MAX_VALUE), n);
+        Assert.assertTrue(num.get("reads_back").getAsBoolean(), num.toString());
+        JsonObject al = JsonParser.parseString("{\"amounts\":[5,0,7,8]}").getAsJsonObject();
+        JsonObject alloc = JevProbe.row("S", "v4", "P", MESSAGES, AnswerTool.Spec.alloc(4, 20).labels(List.of("w", "x", "y", "z")), al);
+        Assert.assertTrue(alloc.get("reads_back").getAsBoolean(), alloc.toString());
+        Assert.assertEquals(alloc.getAsJsonArray("requests").size(), 3, "one request a target but the last");
+        java.util.List<String[]> names = new java.util.ArrayList<>();
+        for (int i = 0; i < 700; i++) names.add(new String[] {"Card " + i, "text " + i});
+        JsonObject named = JevProbe.row("S", "v4", "P", MESSAGES, AnswerTool.Spec.card().cardNames(() -> names),
+                JsonParser.parseString("{\"card\":\"Card 512\"}").getAsJsonObject());
+        Assert.assertTrue(named.get("reads_back").getAsBoolean(), "the funnel lost the line's card");
+        Assert.assertEquals(named.getAsJsonArray("requests").size(), 4, "three chunks of nouls and the final choice");
     }
 
     /** A decision the bridge does not ask is still a row, with the reason, so the report counts it. */

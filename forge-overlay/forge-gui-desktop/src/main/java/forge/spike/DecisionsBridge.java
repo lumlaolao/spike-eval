@@ -42,11 +42,32 @@ final class DecisionsBridge implements LLMBridge {
      *  v2 (2026-11-07, #415): a repeatable-mode question states the site's limit (a pawprint charm's {P} budget,
      *  {@code Spec.limit}).
      *  v3 (2026-11-07, #417): a repeatable-mode answer under a weighted cap (that budget, {@code Spec.budget}) keeps the
-     *  surer counts while they fit, so it is not composed over the budget and refused. */
-    static final String VERSION = "decisions-bridge-v3";
+     *  surer counts while they fit, so it is not composed over the budget and refused.
+     *  v4 (2026-11-29, "Jev asked properly", JevAsk and JevState): the state as named fields without the call
+     *  protocol, descriptive option keys with structured criteria, the goal restated in every question, companion
+     *  nouls instead of a none key, subsets or orders as one choice, pick loops, wide numbers, large divisions,
+     *  repeatable modes and card names asked, the seat's own choices this turn in the state, refusal answers logged.
+     *  The default; JEV_VARIANT=v3 asks as v3 did, stamped decisions-bridge-v3. */
+    static final String VERSION = "decisions-bridge-v4";
     /** The named ways to ask, each reproducible under its own version (a probe row names the one it was built with,
-     *  eval/jev_probe.py). v3 is the request above. */
-    static final List<String> VARIANTS = List.of("v3");
+     *  eval/jev_probe.py). */
+    static final List<String> VARIANTS = List.of("v3", "v4");
+    static final String DEFAULT_VARIANT = "v4";
+
+    /** The variant a jev: seat asks with: JEV_VARIANT, else the default. */
+    static String variantFromEnv() {
+        String v = System.getenv("JEV_VARIANT");
+        v = v == null || v.trim().isEmpty() ? DEFAULT_VARIANT : v.trim();
+        versionOf(v);
+        return v;
+    }
+
+    /** The condition a jev: seat plays under, as stamped on the game line and the puzzle row: the variant's version and,
+     *  from v4, each switch moved from its default (JevAsk.Config.suffix). */
+    static String condition() {
+        String v = variantFromEnv();
+        return versionOf(v) + ("v3".equals(v) ? "" : JevAsk.Config.fromEnv().suffix());
+    }
 
     /** The bridge version a variant's requests are stamped with. */
     static String versionOf(String variant) {
@@ -61,6 +82,11 @@ final class DecisionsBridge implements LLMBridge {
             ? LlmSpikeGui.OpenRouterBridge.TIMEOUT_MS_ENV : 120000L;
 
     private final String label, model, preamble, endpoint, apiKey;
+    private String variant = variantFromEnv();
+    private JevAsk.Config config = JevAsk.Config.fromEnv();
+    private final JevState.Memory memory = new JevState.Memory();
+    /** Observability only (OpenRouter groups requests by it; it is never sent to the provider). */
+    private final String sessionId = "spike-" + Long.toString(System.currentTimeMillis(), 36);
     private final long timeoutMs;
     private final HttpClient client;
     private long totalMs = 0;
@@ -86,6 +112,17 @@ final class DecisionsBridge implements LLMBridge {
         this.timeoutMs = timeoutMs;
         this.client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(timeoutMs)).build();
     }
+
+    /** A test seam: ask under {@code v} and {@code cfg} instead of the environment's. */
+    DecisionsBridge asking(String v, JevAsk.Config cfg) {
+        versionOf(v);
+        this.variant = v;
+        this.config = cfg;
+        return this;
+    }
+
+    /** This bridge's condition (the game line's stamp is {@link #condition()}, read from the same environment). */
+    String conditionOf() { return versionOf(variant) + ("v3".equals(variant) ? "" : config.suffix()); }
 
     static boolean isSpec(String spec) { return spec != null && spec.startsWith(PREFIX); }
 
@@ -121,35 +158,49 @@ final class DecisionsBridge implements LLMBridge {
     @Override public NativeTools.Turn chat(String messagesJson, String toolsJson, boolean allowCalls, AnswerTool.Spec spec) {
         transportFailure = false;
         if (spec == null) return chat(messagesJson, toolsJson, allowCalls);
-        Request r = request(preamble, messagesJson, spec);
-        Composed q = r.composed;
-        if (q.refusal != null) { noAnswer(spec.kind + " (" + q.refusal + ")"); return null; }
+        Request r = request(variant, preamble, messagesJson, spec, config, memory.forAsk(messagesJson));
+        if (r.composed.refusal != null) { noAnswer(spec.kind + " (" + r.composed.refusal + ")"); return null; }
         long t0 = System.currentTimeMillis();
-        JsonObject body = r.body(model);
-        int stateBytes = r.state.toString().getBytes(StandardCharsets.UTF_8).length;
-        JsonObject resp = send(body.toString());
-        totalMs += System.currentTimeMillis() - t0;
-        if (resp == null) return null;
-        JsonObject args;
-        try {
+        int[] requests = {0};
+        JsonObject args = JevAsk.run(r.composed, r.state.getAsJsonObject(), (state, questions) -> {
+            requests[0]++;
+            JsonObject body = new JsonObject();
+            body.addProperty("model", model);
+            body.add("state", state);
+            body.add("questions", questions);
+            if (!"v3".equals(variant)) body.addProperty("session_id", sessionId);
+            JsonObject resp = send(body.toString());
+            if (resp == null) return null;
             JsonElement ans = resp.get("answers");
-            args = ans != null && ans.isJsonObject() ? q.read.apply(ans.getAsJsonObject()) : null;
-        } catch (RuntimeException e) {
-            args = null;
-        }
-        if (args == null) {
-            System.out.println("[JEV " + label + "] [JEV-NO-ANSWER] malformed answers for " + spec.kind + ": "
-                    + LlmSpikeGui.oneLine(String.valueOf(resp.get("answers"))));
-            return null;
-        }
+            if (ans == null || !ans.isJsonObject()) {
+                System.out.println("[JEV " + label + "] [JEV-NO-ANSWER] malformed answers for " + spec.kind + ": "
+                        + LlmSpikeGui.oneLine(String.valueOf(ans)));
+                return null;
+            }
+            for (java.util.Map.Entry<String, JsonElement> e : ans.getAsJsonObject().entrySet()) {
+                JsonElement t = e.getValue().isJsonObject() ? e.getValue().getAsJsonObject().get("type") : null;
+                if (t != null && "refusal".equals(t.getAsString())) {
+                    System.out.println("[JEV " + label + "] [JEV-REFUSAL] the provider declined question " + e.getKey()
+                            + " of " + spec.kind + " -> " + LLMBridge.NO_ANSWER);
+                    return null;
+                }
+            }
+            lastStateBytes = state.toString().getBytes(StandardCharsets.UTF_8).length;
+            return ans.getAsJsonObject();
+        }, JevAsk.maxCalls(spec), null);
+        totalMs += System.currentTimeMillis() - t0;
+        if (args == null) return null;
         calls++;
-        System.out.println("[JEV " + label + "] " + VERSION + " " + spec.kind + " -> answer " + args + " (state_bytes="
-                + stateBytes + ", input_tokens=" + lastPromptTokens + ", cost so far $"
+        memory.note(messagesJson, spec, args);
+        System.out.println("[JEV " + label + "] " + conditionOf() + " " + spec.kind + " -> answer " + args + " (requests="
+                + requests[0] + ", state_bytes=" + lastStateBytes + ", input_tokens=" + lastPromptTokens + ", cost so far $"
                 + String.format(java.util.Locale.ROOT, "%.6f", costUsd) + ")");
         List<NativeTools.Call> one = new ArrayList<>();
         one.add(new NativeTools.Call("jev" + calls, AnswerTool.NAME, args.toString()));
         return NativeTools.Turn.ofCalls(one);
     }
+
+    private int lastStateBytes = 0;
 
     private void noAnswer(String why) {
         System.out.println("[JEV " + label + "] [JEV-NO-ANSWER] " + why + ": not put to a decision model -> "
@@ -171,10 +222,18 @@ final class DecisionsBridge implements LLMBridge {
         }
     }
 
-    /** The request of a named variant (DecisionsBridge.VARIANTS). */
+    /** The request of a named variant (DecisionsBridge.VARIANTS) under v4's default switches and no earlier choices. */
     static Request request(String variant, String preamble, String messagesJson, AnswerTool.Spec spec) {
+        return request(variant, preamble, messagesJson, spec, JevAsk.Config.defaults(), List.of());
+    }
+
+    /** The first request of a named variant; v4 asks with {@code cfg} and shows {@code choices} (the seat's own answers
+     *  this turn). */
+    static Request request(String variant, String preamble, String messagesJson, AnswerTool.Spec spec, JevAsk.Config cfg,
+                           List<String> choices) {
         versionOf(variant);
-        return request(preamble, messagesJson, spec);
+        if ("v3".equals(variant)) return request(preamble, messagesJson, spec);
+        return new Request(JevState.of(preamble, messagesJson, choices), JevAsk.compose(spec, cfg));
     }
 
     static Request request(String preamble, String messagesJson, AnswerTool.Spec spec) {
@@ -211,6 +270,11 @@ final class DecisionsBridge implements LLMBridge {
          *  for the decision to come out that way (a choice's key as a string, a noul's yes as a boolean); null when the
          *  arguments cannot be composed from these questions. The probe's label (JevProbe). */
         Function<JsonObject, JsonObject> expect;
+        /** A decision asked in several requests (v4: a pick loop, a funnel, coarse-to-fine): the next request from this
+         *  one's answers, or null when {@link #read} gives the arguments now. Null for a single request. */
+        Function<JsonObject, Composed> follow;
+        /** Fields this request adds to the state's `decision` (what is already chosen, what remains). */
+        final JsonObject decisionFields = new JsonObject();
         String refusal;
         static Composed refused(String why) { Composed c = new Composed(); c.refusal = why; return c; }
     }
@@ -425,20 +489,25 @@ final class DecisionsBridge implements LLMBridge {
 
     /** Every way to divide {@code left} among the slots from {@code i}; false once there would be more than MAX_LISTED. */
     private static boolean splits(int n, int[] cur, int i, int left, List<int[]> out) {
+        return splits(n, cur, i, left, out, MAX_LISTED);
+    }
+
+    /** As above, with the most splits listed ({@code limit}: v4's list maximum). */
+    static boolean splits(int n, int[] cur, int i, int left, List<int[]> out, int limit) {
         if (i == n - 1) {
-            if (out.size() >= MAX_LISTED) return false;
+            if (out.size() >= limit) return false;
             cur[i] = left;
             out.add(cur.clone());
             return true;
         }
         for (int v = left; v >= 0; v--) {
             cur[i] = v;
-            if (!splits(n, cur, i + 1, left - v, out)) return false;
+            if (!splits(n, cur, i + 1, left - v, out, limit)) return false;
         }
         return true;
     }
 
-    private static JsonObject question(String type, String instructions, JsonObject criteria) {
+    static JsonObject question(String type, String instructions, JsonObject criteria) {
         JsonObject q = new JsonObject();
         q.addProperty("type", type);
         q.addProperty("instructions", instructions);
@@ -474,7 +543,7 @@ final class DecisionsBridge implements LLMBridge {
     }
 
     /** A noul answer's probability of yes; throws (no answer) when it is missing or not a probability. */
-    private static double noulOf(JsonObject answers, String key) {
+    static double noulOf(JsonObject answers, String key) {
         JsonObject a = answers.getAsJsonObject(key);
         if (a == null || !"noul".equals(a.get("type").getAsString())) throw new IllegalArgumentException("no noul " + key);
         JsonPrimitive v = a.getAsJsonPrimitive("noul");
@@ -484,26 +553,26 @@ final class DecisionsBridge implements LLMBridge {
         return p;
     }
 
-    private static List<Integer> intsOf(JsonArray a) {
+    static List<Integer> intsOf(JsonArray a) {
         List<Integer> out = new ArrayList<>();
         for (JsonElement e : a) out.add(e.getAsInt());
         return out;
     }
 
     /** One question's expected choice key. */
-    private static JsonObject keyed(String question, String key) {
+    static JsonObject keyed(String question, String key) {
         JsonObject e = new JsonObject();
         e.addProperty(question, key);
         return e;
     }
 
-    private static JsonArray ints(List<Integer> xs) {
+    static JsonArray ints(List<Integer> xs) {
         JsonArray a = new JsonArray();
         for (int x : xs) a.add(x);
         return a;
     }
 
-    private static JsonObject args(String field, JsonElement v) {
+    static JsonObject args(String field, JsonElement v) {
         JsonObject o = new JsonObject();
         o.add(field, v);
         return o;
@@ -515,13 +584,18 @@ final class DecisionsBridge implements LLMBridge {
      * picked alone when it is at 0.5 or above and the likeliest of all; otherwise it is never picked.
      */
     static List<Integer> topPicks(double[] p, int min, int max, int cancel) {
+        return topPicks(p, min, max, cancel, 0.5);
+    }
+
+    /** As above, with yes at {@code threshold} and above (v4's per-question thresholds). */
+    static List<Integer> topPicks(double[] p, int min, int max, int cancel, double threshold) {
         List<Integer> cands = new ArrayList<>();
         for (int i = 1; i <= p.length; i++) if (i != cancel) cands.add(i);
         cands.sort(Comparator.comparingDouble((Integer i) -> -p[i - 1]).thenComparingInt(i -> i));
-        if (cancel >= 1 && cancel <= p.length && p[cancel - 1] >= 0.5
+        if (cancel >= 1 && cancel <= p.length && p[cancel - 1] >= threshold
                 && (cands.isEmpty() || p[cancel - 1] >= p[cands.get(0) - 1])) return List.of(cancel);
         int yes = 0;
-        for (int i : cands) if (p[i - 1] >= 0.5) yes++;
+        for (int i : cands) if (p[i - 1] >= threshold) yes++;
         int k = Math.max(min, Math.min(yes, max));
         return new ArrayList<>(cands.subList(0, Math.min(k, cands.size())));
     }

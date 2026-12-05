@@ -408,6 +408,9 @@ class GameLineStampCoverageTest(unittest.TestCase):
         "ANSWER_TOOL_CHOICE": "answer_tool_version",
         # ChatSessionBridge.stamp() adds "+turns=N" to the chat's stamp when the carried pairs are capped.
         "ONE_CHAT_TURNS": "one_chat_version",
+        # DecisionsBridge.condition() folds a jev: seat's variant and v4's switches into its stamp, per identity.
+        "JEV_VARIANT": "decisions_bridge_version_a", "JEV_LIST_MAX": "decisions_bridge_version_a",
+        "JEV_THRESHOLDS": "decisions_bridge_version_a", "JEV_SHUFFLE": "decisions_bridge_version_a",
     }
     # Read by the harness, but not a condition: each entry says why it changes nothing the seat reads or decides
     # (STANDARDS section 4; test_every_allowlist_entry_says_why). One that ever did would need a stamp.
@@ -430,7 +433,8 @@ class GameLineStampCoverageTest(unittest.TestCase):
     # Every spike main file that reads the environment is scanned below or named here with why its reads are not the
     # game line's (standards of #353: the scan read three hand-picked files of twelve). A new reader must be placed.
     SCANNED = ("LlmSpikeGui.java", "ClaudeCliBridge.java", "AnswerTool.java", "ChatSessionBridge.java",
-               "NativeTools.java", "HttpDeadline.java", "DemoFeed.java", "Transcript.java")
+               "NativeTools.java", "HttpDeadline.java", "DemoFeed.java", "Transcript.java", "DecisionsBridge.java",
+               "JevAsk.java")
     NOT_GAME_LINE = {
         "LlmSpikeFork.java": "the fork tool: its rollouts write their own rows, not a game line",
         "LlmSpikeHeadless.java": "the launcher: picks a game, a puzzle or a fork; GAME_CAP_MS is stamped by the game",
@@ -494,6 +498,9 @@ class GameLineStampCoverageTest(unittest.TestCase):
 
     # Rule: docs/STANDARDS.md section 4 (a stamped condition is pinned, or named here with why).
     NOT_PINNED = {
+        **{k: "a jev: seat's way of asking (DecisionsBridge.condition): the launchers have no flag for it, so a shell "
+              "value reaches the JVM and is stamped in decisions_bridge_version_a / _b and the puzzle row, which "
+              "never pool two values" for k in ("JEV_VARIANT", "JEV_LIST_MAX", "JEV_THRESHOLDS", "JEV_SHUFFLE")},
         "CLAUDE_CLI_SEAT": "consent: the development lane's opt-in is the operator's to give; stamped dev_lane",
         "CLAUDE_DEADLINE_MS": "development lane only (a claude-cli: seat, never a score); stamped claude_deadline_ms; "
                               "puzzle_solve.py sets and records it per puzzle; the puzzle runner strips the "

@@ -1390,7 +1390,7 @@ public final class LlmSpikePuzzle {
         if (LlmSpikeGui.PlayerControllerLLM.PROPOSE_AUDIT) row.put("propose_audit", true);
         // Either tier, as the game line's jevA (LlmSpikeGui): a fast-tier jev: solver is a jev: solver too.
         if ("llm".equals(ctlA) && (DecisionsBridge.isSpec(smartA) || DecisionsBridge.isSpec(fastA)))
-            row.put("decisions_bridge_version", DecisionsBridge.VERSION);
+            row.put("decisions_bridge_version", DecisionsBridge.condition());
         // A claude-cli: solver (ClaudeCliBridge): the bridge and the effort and thinking budget it ran at, which
         // puzzle_score.py never pools; a solver on either CLI lane: the development-lane label it prints instead of a score.
         if ("llm".equals(ctlA) && (ClaudeCliBridge.isSpec(smartA) || ClaudeCliBridge.isSpec(fastA))) {

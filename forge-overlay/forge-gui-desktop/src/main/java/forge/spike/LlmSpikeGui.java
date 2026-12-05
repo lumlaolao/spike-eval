@@ -7089,7 +7089,7 @@ public final class LlmSpikeGui {
                 String want = askCardName(sa, message, null, name -> {
                     for (ICardFace f : faces) if (f.getName().equalsIgnoreCase(name)) return true;
                     return false;
-                });
+                }, () -> namesOf(faces.stream()));
                 if (want != null) {
                     for (ICardFace f : faces)
                         if (f.getName().equalsIgnoreCase(want)) {
@@ -7134,7 +7134,7 @@ public final class LlmSpikeGui {
                 String want = askCardName(sa, message, valid, name -> {
                     ICardFace f = StaticData.instance().getCommonCards().getFaceByName(name);
                     return f != null && (cpp == null || cpp.test(f));
-                });
+                }, () -> namesOf(StaticData.instance().getCommonCards().streamAllFaces().filter(cpp == null ? f -> true : cpp)));
                 if (want != null) {
                     ICardFace face = StaticData.instance().getCommonCards().getFaceByName(want);
                     if (face != null && (cpp == null || cpp.test(face))) {
@@ -7312,7 +7312,18 @@ public final class LlmSpikeGui {
 
         /** Shared free-form "CARD: <name>" ask (one retry). Returns the raw name or null. `exists`
          *  (nullable): whether a name is one the caller would accept, checked on a tool answer. */
-        private String askCardName(SpellAbility sa, String message, String valid, java.util.function.Predicate<String> exists) {
+        /** Every distinct face name of {@code faces} with its rules text, sorted by name: the closed list a decision model
+         *  is asked over (AnswerTool.Spec.cardNames). */
+        static List<String[]> namesOf(java.util.stream.Stream<ICardFace> faces) {
+            java.util.TreeMap<String, String> m = new java.util.TreeMap<>();
+            faces.forEach(f -> m.putIfAbsent(f.getName(), f.getOracleText() == null ? "" : f.getOracleText().replace("\\n", " ")));
+            List<String[]> out = new ArrayList<>();
+            for (Map.Entry<String, String> e : m.entrySet()) out.add(new String[] {e.getKey(), e.getValue()});
+            return out;
+        }
+
+        private String askCardName(SpellAbility sa, String message, String valid, java.util.function.Predicate<String> exists,
+                                   java.util.function.Supplier<List<String[]>> names) {
             String mustBe = nameConstraint(valid);
             if (observer != null && mustBe == null && valid != null && !valid.isEmpty())
                 p("[ROUTER] card-name: the filter " + valid + " cannot be said in words; the ask leaves it to the card's text");
@@ -7329,7 +7340,7 @@ public final class LlmSpikeGui {
                 // The retry re-sends the whole ask under the faithful profile or with the tool, as decideOne does: a
                 // stateless backend asked the bare correction answered with no state and no question. With the tool a
                 // name that is not a card is corrected in the same conversation.
-                AnswerTool.Spec spec = AnswerTool.Spec.card();
+                AnswerTool.Spec spec = AnswerTool.Spec.card().cardNames(names);
                 if (exists != null) spec.check(a -> exists.test(a.card) ? null : "\"" + a.card + "\" is not a card that can be named here.");
                 String retry = "That was not a legal or recognizable card name here. Answer with ONE line only: CARD: <exact card name>";
                 boolean tool = offerAnswer(smart, spec) != null;
@@ -13696,8 +13707,8 @@ public final class LlmSpikeGui {
                 + ",\"turn_chat_version\":\"" + ChatSessionBridge.TURN_VERSION + "\""
                 // The questions a jev: seat is asked, by DecisionsBridge: per identity, and only for a jev: one, so
                 // its opponent's condition and every other seat's line are unchanged.
-                + (jevA ? ",\"decisions_bridge_version_a\":\"" + DecisionsBridge.VERSION + "\"" : "")
-                + (jevB ? ",\"decisions_bridge_version_b\":\"" + DecisionsBridge.VERSION + "\"" : "")
+                + (jevA ? ",\"decisions_bridge_version_a\":\"" + DecisionsBridge.condition() + "\"" : "")
+                + (jevB ? ",\"decisions_bridge_version_b\":\"" + DecisionsBridge.condition() + "\"" : "")
                 // A claude-cli: seat's bridge (ClaudeCliBridge) and thinking budget, per identity and only for such a
                 // seat, as above; and the game's development-lane label (owner, 2026-10-24: never a benchmark score).
                 + (cliA ? ",\"claude_cli_bridge_version_a\":\"" + ClaudeCliBridge.VERSION + "\""

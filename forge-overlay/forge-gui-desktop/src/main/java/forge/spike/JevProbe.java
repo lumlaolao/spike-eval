@@ -59,6 +59,9 @@ final class JevProbe {
         return out;
     }
 
+    /** Each seat's own answers this turn, as a jev: seat's bridge would show them (v4's `your_choices_this_turn`). */
+    private static final Map<String, JevState.Memory> memories = new HashMap<>();
+
     /** One model turn of a seat's answer ask: remembered at round 0, written once the seat calls `answer`. */
     static void observe(String seat, String preamble, String messagesJson, int round, AnswerTool.Spec spec,
                         NativeTools.Turn turn) {
@@ -73,15 +76,27 @@ final class JevProbe {
                 try { args = JsonParser.parseString(c.arguments).getAsJsonObject(); }
                 catch (RuntimeException e) { return; }
                 pending.remove(seat);
-                for (String v : VARIANTS) write(row(seat, v, (String) ask[0], (String) ask[1], (AnswerTool.Spec) ask[2], args));
+                JevState.Memory mem = memories.computeIfAbsent(seat, k -> new JevState.Memory());
+                String msgs = (String) ask[1];
+                AnswerTool.Spec sp = (AnswerTool.Spec) ask[2];
+                List<String> choices = mem.forAsk(msgs);
+                for (String v : VARIANTS) write(row(seat, v, (String) ask[0], msgs, sp, args, choices));
+                mem.note(msgs, sp, args);
                 return;
             }
         }
     }
 
-    /** The probe row of one ask under one variant. Package-private for the tests. */
     static JsonObject row(String seat, String variant, String preamble, String messagesJson, AnswerTool.Spec spec,
-                           JsonObject args) {
+                          JsonObject args) {
+        return row(seat, variant, preamble, messagesJson, spec, args, List.of());
+    }
+
+    /** The probe row of one ask under one variant: each request the variant would send for it, answered as the line
+     *  answered (the expected key at 0.9, a noul at 0.9 for yes and 0.1 for no), so a decision asked in several
+     *  requests is followed down the line's own path. Package-private for the tests. */
+    static JsonObject row(String seat, String variant, String preamble, String messagesJson, AnswerTool.Spec spec,
+                          JsonObject args, List<String> choices) {
         JsonObject row = new JsonObject();
         row.addProperty("t", "jev_probe");
         row.addProperty("version", VERSION);
@@ -93,23 +108,61 @@ final class JevProbe {
         row.addProperty("prompt_sha1", sha1(user));
         row.addProperty("decision", decisionLine(user));
         row.add("args", args);
-        DecisionsBridge.Request r = DecisionsBridge.request(variant, preamble, messagesJson, spec);
+        DecisionsBridge.Request r = DecisionsBridge.request(variant, preamble, messagesJson, spec, JevAsk.Config.defaults(), choices);
         if (r.composed.refusal != null) {
             row.addProperty("refusal", r.composed.refusal);
             return row;
         }
-        // A list: a variant that asks one decision in several requests (a loop over picks) gives each with its label.
         JsonArray requests = new JsonArray();
-        JsonObject one = new JsonObject();
-        one.add("state", r.state);
-        one.add("questions", r.composed.questions);
-        JsonObject expected = null;
-        try { expected = r.composed.expect == null ? null : r.composed.expect.apply(args); }
-        catch (RuntimeException e) { expected = null; }
-        one.add("expected", expected == null ? JsonNull.INSTANCE : expected);
-        requests.add(one);
+        boolean[] labelled = {true};
+        // Follow the decision request by request: each step's label comes from that step's own expect.
+        DecisionsBridge.Composed[] cur = {r.composed};
+        JsonObject readBack = JevAsk.run(r.composed, r.state.getAsJsonObject(), (state, questions) -> {
+            JsonObject one = new JsonObject();
+            one.add("state", state);
+            one.add("questions", questions);
+            JsonObject expected = null;
+            try { expected = cur[0].expect == null ? null : cur[0].expect.apply(args); }
+            catch (RuntimeException e) { expected = null; }
+            one.add("expected", expected == null ? JsonNull.INSTANCE : expected);
+            requests.add(one);
+            if (expected == null) { labelled[0] = false; return null; }
+            return answersFor(questions, expected);
+        }, JevAsk.maxCalls(spec), (c, answers) -> {
+            try {
+                DecisionsBridge.Composed next = c.follow == null ? null : c.follow.apply(answers);
+                if (next != null) cur[0] = next;
+            } catch (RuntimeException ignore) {
+                // the run reports an unreadable step itself
+            }
+        });
         row.add("requests", requests);
+        row.addProperty("reads_back", labelled[0] && args.equals(readBack));
         return row;
+    }
+
+    /** The answers a decision model would give to match {@code expected}; a question it leaves out (one the line's
+     *  move does not depend on) gets the first key, or no. */
+    static JsonObject answersFor(JsonObject questions, JsonObject expected) {
+        JsonObject a = new JsonObject();
+        for (Map.Entry<String, com.google.gson.JsonElement> q : questions.entrySet()) {
+            String type = q.getValue().getAsJsonObject().get("type").getAsString();
+            com.google.gson.JsonElement want = expected.get(q.getKey());
+            JsonObject ans = new JsonObject();
+            ans.addProperty("type", type);
+            if ("choice".equals(type)) {
+                String k = want != null ? want.getAsString()
+                        : q.getValue().getAsJsonObject().getAsJsonObject("criteria").keySet().iterator().next();
+                ans.addProperty("choice", k);
+                JsonObject probs = new JsonObject();
+                probs.addProperty(k, 0.9);
+                ans.add("probabilities", probs);
+            } else {
+                ans.addProperty("noul", want != null && want.getAsBoolean() ? 0.9 : 0.1);
+            }
+            a.add(q.getKey(), ans);
+        }
+        return a;
     }
 
     private static void write(JsonObject row) {

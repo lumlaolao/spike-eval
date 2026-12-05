@@ -416,7 +416,7 @@ done
 mkdir -p "$out"
 echo '<testng-results ignored="0" total="1" passed="1" failed="0" skipped="0">' > "$out/testng-results.xml"
 echo '[OWNERSHIP] silent Forge-AI hooks: 0'
-echo '[JEV] decisions-bridge-v3 ONE -> answer'
+echo '[JEV] decisions-bridge-v4 ONE -> answer'
 echo '[CLAUDE-CLI] claude-cli-bridge-v2 -> TOOL CALL answer'
 echo '[TRANSCRIPT] transcript-v1 byte-equal'
 [ -n "$LEAK" ] && touch "$tmp/left-behind-$RANDOM"
@@ -489,7 +489,7 @@ class GateBranchTest(unittest.TestCase):
         body = cut('OWN="$(grep', "else pass javatests")
         with tempfile.TemporaryDirectory() as d:
             with open(os.path.join(d, "javatests.log"), "w") as f:
-                f.write("[OWNERSHIP] silent strategic: 0\n] decisions-bridge-v3 ONE -> answer\n"
+                f.write("[OWNERSHIP] silent strategic: 0\n] decisions-bridge-v4 ONE -> answer\n"
                         "] claude-cli-bridge-v2 -> TOOL CALL answer\n[TRANSCRIPT] transcript-v1 byte-equal\n")
             pre = 'OUT="$1"; EXPECTED="$2"; T=5; F=0; S=0; DECLARED=5; RES=r\n'
             outs = {}
