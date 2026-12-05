@@ -971,6 +971,11 @@ and the correction round and the fixed legal option apply exactly as for any mod
   `jev:` seat carries no such key. No existing seat's prompt or answer path changed, so no other stamp and not
   `HARNESS_EPOCH` moved.
 
+- **Loopback stub:** `eval/fake_decisions_server.py` answers `choice`, `noul` and `score` in the API's shapes
+  (`first`, `last`, or seeded `random` probabilities keyed on the request) and logs each request whole (state,
+  questions, answers, `state_bytes`), refusing a key with 401. The acceptance `jev` stage plays one puzzle and one
+  short game through it.
+
 How each decision kind (`AnswerTool.Kind`) is asked:
 
 | Kind | Example decisions | Questions | Becomes |
