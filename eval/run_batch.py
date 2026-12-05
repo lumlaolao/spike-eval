@@ -889,6 +889,16 @@ def jev_search_refusal(args, environ):
     """Why JEV_SEARCH=1 (the "Jev + search" lane, DecisionsBridge/JevSearch) cannot run with this batch, or None: the
     harness picks the move from Jev's evaluations there, so it is exploratory only, never a cited run or a panel
     (owner, 2026-11-29), and it plays its lines with `simulate` (--lookahead)."""
+    if environ.get("JEV_HYBRID"):
+        # Jev with an LLM partner on one seat (HybridBridge): exploratory too, and never with previews or search.
+        if getattr(args, "panel", None) or not getattr(args, "exploratory", False):
+            return "JEV_HYBRID=%s is an exploratory arm (Jev with an LLM partner), never a cited run or a panel: pass " \
+                   "--exploratory" % environ["JEV_HYBRID"]
+        if not (environ.get("JEV_PARTNER") or "").startswith("openrouter:"):
+            return "JEV_HYBRID needs JEV_PARTNER=openrouter:<model>, the LLM partner"
+        if getattr(args, "lookahead", False) or environ.get("JEV_SEARCH") == "1":
+            return "JEV_HYBRID runs without --lookahead and JEV_SEARCH"
+        return None
     if environ.get("JEV_SEARCH") != "1":
         return None
     if getattr(args, "panel", None) or not getattr(args, "exploratory", False):

@@ -329,6 +329,14 @@ seat was shown the opposite, and the golden check encoded it).
 
 ## 4. What the model sees: the observation
 
+- **The mulligan ask states the engine's rule** (harness-epoch-104, 2026-12-05; critique P1, P2): under the faithful
+  profile the two-player ask says what a mulligan does under the London rule (the hand is shuffled away, 7 are drawn,
+  and one more card than last time goes on the bottom: `PlayerControllerLLM.nextMulliganBottom`) and no longer says
+  "you cannot go below 5", a floor that exists only under `MULLIGAN_HEURISTIC=1`. A paid `jev:` game kept an empty hand
+  after the old ask (`MulliganAskTest`). The legacy profiles keep their bytes; the multiplayer ask
+  (`MultiSeat.mulliganPrompt`) is unchanged here.
+
+
 **`SeatObservation` (faithful profile, `CONTEXT_PROFILE=v4-faithful`).**
 - The state as the seat's player could know it:
   - its own hand;
@@ -1033,7 +1041,7 @@ Jev player; research notes of 2026-11-29). It changes only how a `jev:` seat is 
 | `MANY`, an order (all n in order) | one `order` choice over the n! orders while they fit the list maximum; else one `position_k` choice per position | the order; positions assigned greedily, the surest (position, option) first |
 | `MANY`, a set | one `picks` choice over every subset of the legal sizes while they fit; else a pick loop: one request a pick (`next` over the options left, `finish_selection` once the minimum is met, `decision.chosen_so_far` in the state) | the subset, or the picks in order |
 | `MANY_REPEAT` | a `count_<mode>` choice of `times_0..times_max` per mode while max + 1 fits; else a pick loop where a mode may be picked again | as v3 (`repeatPicks`), or the picks in order |
-| `KEEP` | one `keep` noul | keep at the keep threshold or above |
+| `KEEP` | one `keep` noul; the state's `decision` carries `hand_cards`, `lands_in_hand` and `mulligans_taken` | keep at the `keep` cut or above (0.30, a guess from the paid games' recorded keep nouls: a 7-card 3-land hand read 0.31-0.71, one-land hands 0.22-0.30) |
 | `NUMBER` | one choice over the values while they fit; else coarse to fine: a choice over ranges (the first values one by one, then ranges growing geometrically), then within the chosen range | the value (any range, `chooseWideKeywordCost` included) |
 | `BLOCKS` | per blocker a choice over `no_block` and each attacker's key; a multi-blocker one noul per attacker | as v3, at the block threshold |
 | `ALLOC` | one `division` choice while the splits fit; else one target at a time (`decision.remaining`, `decision.given_so_far`), the last target taking what is left | the amounts |
@@ -1057,6 +1065,10 @@ PASS option; every other decision is asked as v4.
 - `v4-gate2`, the owner's two steps: the gate nouls alone; at or below `gate_lo` PASS with no second request; else a
   second request with `move` (at or above `gate_hi`) or `move_all` (between).
 - `v4-passwords`: v4's one choice with PASS described in words like any option (`PassGate.PASS_TEXT`).
+- `v4-passcut` (2026-12-02): `v4-passwords`'s request, read with a calibration of Jev's own probabilities: PASS when
+  Jev gives it the `pass` cut (`JEV_THRESHOLDS`, default 0.12) or more, else Jev's likeliest action. Fitted on half
+  of the paid probe set's lines and checked on the other half (2,244 decisions, 60 lines): on held-out play menus 0.518
+  and 0.548 against always-PASS 0.466 and 0.524, where plain v4-passwords reads 0.376 and 0.355.
 PASS is never hidden: the gate or `move_all` reaches it, and every outcome is Jev's answer; the rule that combines the
 gate with the move is the harness's, stamped like `topPicks`. The thresholds are `JEV_THRESHOLDS` keys, stamped when
 moved. The probe (`eval/jev_probe.py`) labels the gates from the line's move (acting or passing), so the variants can
@@ -1076,6 +1088,21 @@ five levels that describe situations, no numbers; the preview disclosure as `pos
 its best line; the best first move is the answer, the choice's probability breaking ties; PASS, when among the
 likeliest, is scored on the current position. Not built: `PuzzleSearch` hosting Jev as prior and leaf value (it needs
 a bridge that renders the seat's ask at the search frontier; `docs/harness/JEV.md`).
+
+**Hybrid arms: Jev with an LLM partner** (the owner, 2026-12-01; `HybridBridge.java`; exploratory only, never a
+score): `JEV_HYBRID=<mode>` with `JEV_PARTNER=openrouter:<model>` (the owner's game model, GPT-6 Luna) on a v4 `jev:`
+seat without `LOOKAHEAD` or `JEV_SEARCH`. The partner is asked through the seat's own `answer` call and messages, so
+every answer is validated alike. Stamped `+hybrid=<mode>@<t>/<partner model>` on the bridge version; `run_batch.py`
+refuses it without `--exploratory` or in a panel, and both scorers refuse its rows. Who answered is logged
+(`[HYBRID]`).
+- `cascade`: Jev answers when its confidence (`DecisionsBridge.lastConfidence`: the smallest chosen-key probability,
+  or noul distance from even, over the decision's requests) is at `JEV_HYBRID_T` (0.6) or above; else the partner.
+- `planner`: once a turn the partner is asked the turn's first decision; its `set_plan` (else its pick, in words) is
+  Jev's `plan` state field, and Jev answers every decision.
+- `verifier`: the partner answers; at a one-option decision Jev is asked one noul about it (`candidate`), and below
+  `JEV_HYBRID_T` (0.5) the partner is asked once more, told a second opinion doubts it (it may keep it).
+Luna's own decision model (`openai/gpt-6-luna-decisions`, priced in `eval/pricing/prices.json`) runs through the same
+bridge as a `jev:` spec, the decision-model twin.
 
 The three puzzles of the first Jev run (`eval/suites/puzzles-hard-gen2-v1.json`: `hard-splice2-325cd33e0a57`,
 `hard-hoofdrain-60c5afda2f25`, `hard-drain2-0ab6f6ae05d9`) asked Luna these decision types

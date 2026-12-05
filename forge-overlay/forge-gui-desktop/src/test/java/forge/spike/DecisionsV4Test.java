@@ -393,4 +393,128 @@ public class DecisionsV4Test {
                 .get("result").getAsString().startsWith("PREVIEW of jevsl1"));
         Assert.assertFalse(scored.getAsJsonObject("state").getAsJsonObject("decision").has("rejected_last"));
     }
+
+    /** An LLM partner that answers every ask with option {@code opt} (and a plan), recording what it was sent. */
+    private static final class Partner implements LLMBridge {
+        final List<String> seen = new ArrayList<>();
+        final int[] opts;
+        Partner(int... opts) { this.opts = opts; }
+        @Override public String ask(String p) { return null; }
+        @Override public String getLabel() { return "Seat/partner"; }
+        @Override public String getModel() { return "fake/partner"; }
+        @Override public long getTotalMs() { return 0; }
+        @Override public int getCalls() { return seen.size(); }
+        @Override public boolean supportsNativeTools() { return true; }
+        @Override public NativeTools.Turn chat(String m, String tools, boolean allow) {
+            seen.add(m);
+            int o = opts[Math.min(seen.size(), opts.length) - 1];
+            List<NativeTools.Call> c = new ArrayList<>();
+            c.add(new NativeTools.Call("p" + seen.size(), AnswerTool.NAME, "{\"option\":" + o + "}"));
+            c.add(new NativeTools.Call("q" + seen.size(), AnswerTool.SET_PLAN, "{\"goal\":\"burn them out\",\"next\":[\"cast Lava Spike\"]}"));
+            return NativeTools.Turn.ofCalls(c);
+        }
+    }
+
+    private static final AnswerTool.Spec MENU = AnswerTool.Spec.one(2).labels(List.of("CAST Lava Spike @4 {R}", "PASS (do nothing)"));
+
+    private static int option(NativeTools.Turn t) {
+        return JsonParser.parseString(HybridBridge.answerCall(t).arguments).getAsJsonObject().get("option").getAsInt();
+    }
+
+    @Test
+    public void theCascadeKeepsJevWhenSureAndHandsTheRestToThePartner() {
+        Partner llm = new Partner(2);
+        HybridBridge h = new HybridBridge(bridge(JevAsk.Config.defaults()), llm, "cascade", "openrouter:fake/partner", 0.6);
+        reply = q -> { JsonObject a = new JsonObject(); JsonObject c = choice("cast_lava_spike");
+            c.getAsJsonObject("probabilities").addProperty("cast_lava_spike", 0.9); a.add("move", c); return a; };
+        Assert.assertEquals(option(h.chat(messages(USER), "[]", true, MENU)), 1);
+        Assert.assertEquals(llm.seen.size(), 0, "a sure Jev answer is not passed on");
+        reply = q -> { JsonObject a = new JsonObject(); JsonObject c = choice("cast_lava_spike");
+            c.getAsJsonObject("probabilities").addProperty("cast_lava_spike", 0.4); a.add("move", c); return a; };
+        Assert.assertEquals(option(h.chat(messages(USER), "[]", true, MENU)), 2, "the partner's answer");
+        Assert.assertEquals(h.byJev + "/" + h.byPartner, "1/1");
+        Assert.assertEquals(h.stamp(), "+hybrid=cascade@0.6/fake/partner");
+    }
+
+    @Test
+    public void thePlannerPutsThePartnersPlanInJevsStateOncePerTurn() {
+        Partner llm = new Partner(2);
+        HybridBridge h = new HybridBridge(bridge(JevAsk.Config.defaults()), llm, "planner", "openrouter:fake/partner", 0.5);
+        reply = q -> { JsonObject a = new JsonObject(); a.add("move", choice("cast_lava_spike")); return a; };
+        Assert.assertEquals(option(h.chat(messages(USER), "[]", true, MENU)), 1, "Jev answers");
+        h.chat(messages(USER), "[]", true, MENU);
+        Assert.assertEquals(llm.seen.size(), 1, "one plan a turn");
+        String plan = bodies.get(1).getAsJsonObject("state").get("plan").getAsString();
+        Assert.assertTrue(plan.contains("burn them out") && plan.contains("cast Lava Spike"), plan);
+    }
+
+    @Test
+    public void theVerifierAsksThePartnerAgainOnceWhenJevDoubtsItsPick() {
+        Partner llm = new Partner(2, 1);
+        HybridBridge h = new HybridBridge(bridge(JevAsk.Config.defaults()), llm, "verifier", "openrouter:fake/partner", 0.5);
+        reply = q -> { JsonObject a = new JsonObject(); a.add("good_choice", noul(0.2)); return a; };
+        Assert.assertEquals(option(h.chat(messages(USER), "[]", true, MENU)), 1, "the reconsidered answer");
+        Assert.assertEquals(llm.seen.size(), 2);
+        Assert.assertTrue(llm.seen.get(1).contains("A second opinion doubts that PASS (do nothing)"), llm.seen.get(1));
+        Assert.assertEquals(bodies.get(0).getAsJsonObject("state").get("candidate").getAsString(), "PASS (do nothing)");
+        reply = q -> { JsonObject a = new JsonObject(); a.add("good_choice", noul(0.8)); return a; };
+        Partner agree = new Partner(2);
+        HybridBridge h2 = new HybridBridge(bridge(JevAsk.Config.defaults()), agree, "verifier", "openrouter:fake/partner", 0.5);
+        Assert.assertEquals(option(h2.chat(messages(USER), "[]", true, MENU)), 2);
+        Assert.assertEquals(agree.seen.size(), 1);
+    }
+
+    /** Previews only at a priority menu, and a refused preview never reaches Jev as a result. */
+    @Test
+    public void previewsAreAskedOnlyAtAMenuAndARefusalIsNoResult() {
+        String tools = "[{\"type\":\"function\",\"function\":{\"name\":\"simulate\"}}]";
+        AnswerTool.Spec trigger = AnswerTool.Spec.one(2).labels(List.of("Yes, put it onto the battlefield", "No"));
+        Assert.assertNull(DecisionsBridge.previewCalls(messages(USER), tools, true, trigger), "not a priority menu");
+        String msgs = "[" + NativeTools.message("user", USER) + ",{\"role\":\"tool\",\"tool_call_id\":\"jevpv1\","
+                + "\"content\":\"ERROR: `simulate` previews an option of your priority menu\"}]";
+        Assert.assertEquals(DecisionsBridge.previewResults(msgs).get(1), "The preview did not run for this option.");
+    }
+
+    /** The search lane takes only a priority menu: any other ask (a creature type of 357, a trigger) is asked as v4. */
+    @Test
+    public void theSearchLaneLeavesEveryOtherAskToV4() {
+        String tools = "[{\"type\":\"function\",\"function\":{\"name\":\"simulate\"}}]";
+        DecisionsBridge b = bridge(JevAsk.Config.defaults());
+        b.search = new JevSearch(1, 3, 0.85);
+        List<String> types = new ArrayList<>();
+        for (int i = 0; i < 300; i++) types.add("Type" + i);
+        reply = q -> {
+            JsonObject a = new JsonObject();
+            String k = q.keySet().iterator().next();
+            a.add(k, choice(q.getAsJsonObject(k).getAsJsonObject("criteria").keySet().iterator().next()));
+            return a;
+        };
+        NativeTools.Turn t = b.chat(messages(USER), tools, true, AnswerTool.Spec.one(300).labels(types));
+        Assert.assertEquals(JsonParser.parseString(only(t).arguments).getAsJsonObject().get("option").getAsInt(), 1);
+        Assert.assertEquals(bodies.size(), 2, "a group, then the type; no search");
+    }
+
+    /** A mulligan's hand size, lands and mulligans taken are fields, and the keep cut is a stamped threshold. */
+    @Test
+    public void aMulliganStatesTheHandAndTheKeepCutIsStamped() {
+        String mull = "== Turn 0 ==\nDECISION: MULLIGAN: you are on the draw. This hand has 6 cards, 3 of them lands: a, b. If "
+                + "you keep, you play this hand. If you mulligan, it is shuffled into your library, you draw 7 new cards, and you "
+                + "put 2 of them of your choice on the bottom of your library, keeping 5 (London mulligan). Keep or mulligan?";
+        // The recorded keep nouls of the paid games (runs/jev g08, g13, g05): a 7-card 3-land hand at 0.31 is kept under
+        // the default cut, a 7-card one-land hand at 0.22 is not.
+        reply = q -> { JsonObject a = new JsonObject(); a.add("keep", noul(0.31)); return a; };
+        DecisionsBridge b = bridge(JevAsk.Config.defaults());
+        NativeTools.Call c = only(b.chat(messages(mull.replace("6 cards, 3", "7 cards, 3")), "[]", true, AnswerTool.Spec.keep()));
+        Assert.assertTrue(JsonParser.parseString(c.arguments).getAsJsonObject().get("keep").getAsBoolean(), "0.31 >= 0.30");
+        reply = q -> { JsonObject a = new JsonObject(); a.add("keep", noul(0.22)); return a; };
+        Assert.assertFalse(JsonParser.parseString(only(bridge(JevAsk.Config.defaults()).chat(messages(mull), "[]", true,
+                AnswerTool.Spec.keep())).arguments).getAsJsonObject().get("keep").getAsBoolean(), "0.22 < 0.30");
+        b = bridge(JevAsk.Config.of(null, "keep=0.45", null));
+        JsonObject d = bodies.get(1).getAsJsonObject("state").getAsJsonObject("decision");
+        Assert.assertEquals(d.get("hand_cards").getAsInt(), 6);
+        Assert.assertEquals(d.get("lands_in_hand").getAsInt(), 3);
+        Assert.assertEquals(d.get("mulligans_taken").getAsInt(), 1);
+        Assert.assertEquals(b.conditionOf(), "decisions-bridge-v4+thr=keep=0.45");
+        Assert.assertEquals(bridge(JevAsk.Config.defaults()).conditionOf(), "decisions-bridge-v4", "0.30 is the default");
+    }
 }

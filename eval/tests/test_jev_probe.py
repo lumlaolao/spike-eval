@@ -36,7 +36,8 @@ ROWS = [row("ONE", "play", MENU, {"decision": "1"}),
 def args(*argv):
     a = jp.main.__globals__["argparse"].Namespace(**{"dataset": None, "variant": "v3", "model": jp.DEFAULT_MODEL,
                                                        "endpoint": None, "send": False, "budget_usd": None,
-                                                       "limit": None, "timeout": 10.0, "answers": None, "json": None})
+                                                       "limit": None, "timeout": 10.0, "answers": None, "json": None,
+                                                       "shuffle": None})
     for k, v in zip(argv[::2], argv[1::2]):
         setattr(a, k, v)
     return a
@@ -134,6 +135,39 @@ class SendTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as cm:
             jp.load_set(self.set, "v9")
         self.assertIn("no rows of variant v9", str(cm.exception.code))
+
+
+class ShuffleTest(unittest.TestCase):
+    def test_a_shuffle_reorders_choice_criteria_only_and_is_seeded(self):
+        qs = {"move": {"type": "choice", "criteria": {k: "t" + k for k in "abcdefgh"}}, "gate": {"type": "noul"}}
+        one, two = jp.shuffled(qs, 1), jp.shuffled(qs, 1)
+        self.assertEqual(list(one["move"]["criteria"]), list(two["move"]["criteria"]))
+        self.assertNotEqual(list(one["move"]["criteria"]), list("abcdefgh"))
+        self.assertEqual(one["move"]["criteria"], qs["move"]["criteria"])     # same keys, same texts
+        self.assertEqual(one["gate"], qs["gate"])
+        self.assertIs(jp.shuffled(qs, None), qs)
+
+
+class ThresholdTest(unittest.TestCase):
+    def test_the_best_cut_is_read_from_the_recorded_nouls(self):
+        rows = [row("MANY", "x", PICKS, {"pick_any": want}) for want in (True, True, False, False)]
+        nouls = [0.45, 0.6, 0.2, 0.1]   # the yeses sit at 0.45 and 0.6: 0.5 misreads one
+        answers = {(i, 0): {"pick_any": {"type": "noul", "noul": p}} for i, p in enumerate(nouls)}
+        t = jp.threshold_table(rows, answers)["companion"]
+        self.assertEqual(t["n"], 4)
+        self.assertEqual(t["at_0.5"], 0.75)
+        self.assertEqual(t["at_best"], 1.0)
+        self.assertTrue(0.2 < t["best"] <= 0.45, t["best"])
+
+    def test_the_gate_is_cut_on_the_mean_with_the_pass_noul_inverted(self):
+        gate = {"gate_act": True, "gate_window": True, "gate_pass": False}
+        r = row("ONE", "play", MENU, dict(gate, move_all="1"))
+        ans = {(0, 0): {"gate_act": {"type": "noul", "noul": 0.9}, "gate_window": {"type": "noul", "noul": 0.6},
+                        "gate_pass": {"type": "noul", "noul": 0.3}}}
+        t = jp.threshold_table([r], ans)["gate"]
+        self.assertEqual(t["n"], 1)
+        self.assertEqual(t["curve"][0.7], 1.0)     # mean (0.9 + 0.6 + 0.7) / 3 = 0.733
+        self.assertEqual(t["curve"][0.75], 0.0)
 
 
 class BuildTest(unittest.TestCase):

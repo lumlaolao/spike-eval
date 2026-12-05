@@ -119,4 +119,19 @@ public class JevProbeTest {
         Assert.expectThrows(IllegalArgumentException.class, () -> JevProbe.variants("v9"));
         Assert.assertFalse(JevProbe.ON, "the probe is off unless JEV_PROBE_OUT is set");
     }
+
+    /** A one-option decision past the API's 255 keys (a creature type: 357 in a real game, HTTP 422 when sent whole) is
+     *  a choice over groups, then within the group; every request stays under the cap. */
+    @Test
+    public void aMenuPastTheApisKeyCapIsAskedByGroups() {
+        java.util.List<String> types = new java.util.ArrayList<>();
+        for (int i = 0; i < 357; i++) types.add("Type" + i);
+        JsonObject row = JevProbe.row("S", "v4", "P", MESSAGES, AnswerTool.Spec.one(357).labels(types),
+                JsonParser.parseString("{\"option\":300}").getAsJsonObject());
+        Assert.assertTrue(row.get("reads_back").getAsBoolean(), row.toString());
+        Assert.assertEquals(row.getAsJsonArray("requests").size(), 2);
+        for (JsonElement r : row.getAsJsonArray("requests"))
+            for (java.util.Map.Entry<String, JsonElement> q : r.getAsJsonObject().getAsJsonObject("questions").entrySet())
+                Assert.assertTrue(q.getValue().getAsJsonObject().getAsJsonObject("criteria").size() <= JevAsk.API_MAX_KEYS);
+    }
 }

@@ -63,6 +63,13 @@ class AnswerTest(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 fds.answer_request(bad)
 
+    def test_a_choice_past_the_apis_255_keys_is_refused_as_the_api_does(self):
+        big = {"model": "m", "state": {}, "questions": {"q": {"type": "choice", "criteria": {"k%d" % i: "x" for i in range(256)}}}}
+        with self.assertRaises(fds.TooLong):
+            fds.answer_request(big)
+        big["questions"]["q"]["criteria"].pop("k0")
+        self.assertEqual(fds.answer_request(big)["answers"]["q"]["type"], "choice")
+
     def test_usage_is_billed_on_the_request_size(self):
         r = fds.answer_request(BODY, usd_per_mtok=0.042)
         self.assertGreater(r["usage"]["input_tokens"], 10)
