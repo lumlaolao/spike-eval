@@ -538,8 +538,9 @@ class TestAnswerTool(unittest.TestCase):
                 run_batch.preflight_openrouter(make_args(smart_a=jev, fast_a=jev, controller_b="ai"))
         self.assertIn("OPENROUTER_API_KEY", str(cm.exception.code))
 
-    def test_a_decision_model_seat_refuses_lookups_lookahead_and_text_answers(self):
-        for flag, reason in (("--memory-tools", "cannot call a lookup"), ("--lookahead", "cannot call a lookup"),
+    def test_a_decision_model_seat_refuses_lookups_and_text_answers(self):
+        # --lookahead is not refused: it is the "Jev + previews" lane (test_lookahead_is_the_jev_previews_lane...).
+        for flag, reason in (("--memory-tools", "cannot call a lookup"),
                              ("--text-answers", "only through the `answer` call"),
                              ("--text-tools", "only through the `answer` call")):
             with self.assertRaises(SystemExit) as cm:
@@ -591,6 +592,14 @@ class TestAnswerTool(unittest.TestCase):
         self.assertIn("jev:", msg)
         self.assertIn("claude-cli:", msg)
         self.assertIn("--one-chat", msg)
+
+    def test_lookahead_is_the_jev_previews_lane_and_still_refused_for_the_cli(self):
+        jev = argparse.Namespace(smart_a="jev:typesafe/jev-1.14", fast_a="jev:typesafe/jev-1.14", smart_b=None, fast_b=None,
+                                 memory_tools=False, lookahead=True, text_answers=False, text_tools=False,
+                                 one_chat=False, turn_chat=False)
+        self.assertEqual(run_batch.lane_refusals(jev), [])
+        cli = argparse.Namespace(**dict(vars(jev), smart_a=self.CLI, fast_a=self.CLI))
+        self.assertTrue(any("--lookahead" in r for r in run_batch.lane_refusals(cli)))
 
     def test_the_bare_cli_lane_is_retired(self):
         # A bare Claude name (opus, haiku) as a model seat: refused, opted in or not, saying what to use instead.

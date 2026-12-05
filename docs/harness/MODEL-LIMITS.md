@@ -111,7 +111,8 @@ counts the asks of the three puzzles of the first Jev run, read from Luna's rows
 | v4: naming a card is a funnel; the final choice compares 20 names with their text | `JevAsk.cardChunk`, `cardFinal` | 0 of 116 (3 card names in the acceptance game) | **kept**: every legal name gets a noul; only the comparison with full text is cut to the 20 likeliest | 300 names a request, 20 compared |
 | v4: state plus the largest question kept under 31,000 bytes, oldest log entries first | `JevState.fit` | 0 (states are about 11 KB) | **kept**: over about 32,000 bytes OpenRouter runs TypeSafe's long-context mode, slower and less accurate; what is left out is said in the state | 31,000 bytes |
 | v4: still not asked: options without labels, and the proposal kinds (`ACTION`, `ATTACK_PROPOSAL`, `BLOCK_PROPOSAL`) | `JevAsk.compose` | 0 (no labelled site lacks labels; the proposal arm is off) | **kept**: no closed list of options to put as keys | never asked |
-| No lookups, no `simulate`, no plan, no yield, no reason | `LLMBridgeFactory.decisions` (`refuseAnswerOnly`), `run_batch.py`, `puzzle_solve.py` | every ask | **kept**, a condition that defines the arm (STANDARDS section 8): see `docs/harness/ARCHITECTURE.md` section 9, "What Jev cannot do" | refused at launch |
+| "Jev + previews" (`LOOKAHEAD=1`): at most `TOOLS_PER_ASK` options previewed an ask | `DecisionsBridge.previewCalls` | not measured (menus reach 19 options) | **kept**: the seat's own tool budget, the same for every seat; an option past it says its preview did not run | 16 a decision |
+| No lookups (`simulate` only as the previews lane), no plan, no yield, no reason | `LLMBridgeFactory.decisions` (`refuseAnswerOnly`), `run_batch.py`, `puzzle_solve.py` | every ask | **kept**, a condition that defines the arm (STANDARDS section 8): see `docs/harness/ARCHITECTURE.md` section 9, "What Jev cannot do" | refused at launch |
 
 ### A Claude CLI seat (`claude-cli:`, `ClaudeCliBridge`, 2026-10-24)
 

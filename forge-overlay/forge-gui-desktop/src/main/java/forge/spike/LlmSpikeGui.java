@@ -13347,7 +13347,12 @@ public final class LlmSpikeGui {
             // Consent first: a refusal for the seat's flags must never hide a missing consent (pr-review of #305).
             DecisionsBridge b = new DecisionsBridge(label, spec.substring(DecisionsBridge.PREFIX.length()), preamble, baseUrl,
                     apiKey, consent);
-            refuseAnswerOnly(DecisionsBridge.PREFIX, memoryTools, lookahead, answerTool, label);
+            // LOOKAHEAD=1 is the "Jev + previews" lane (DecisionsBridge.PREVIEWS): the bridge calls `simulate` itself.
+            refuseAnswerOnly(DecisionsBridge.PREFIX, memoryTools, false, answerTool, label);
+            if (lookahead && "v3".equals(b.variant()))
+                throw new IllegalStateException("a " + DecisionsBridge.PREFIX + " seat under JEV_VARIANT=v3 has no previews lane: "
+                        + "run it with LOOKAHEAD=0 (no --lookahead) (" + label + ")");
+            b.previews = lookahead;
             return b;
         }
 
