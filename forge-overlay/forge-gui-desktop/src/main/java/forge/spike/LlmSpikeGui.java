@@ -13353,6 +13353,13 @@ public final class LlmSpikeGui {
                 throw new IllegalStateException("a " + DecisionsBridge.PREFIX + " seat under JEV_VARIANT=v3 has no previews lane: "
                         + "run it with LOOKAHEAD=0 (no --lookahead) (" + label + ")");
             b.previews = lookahead;
+            // JEV_SEARCH=1, the "Jev + search" lane (JevSearch): exploratory only, and it plays its lines with `simulate`.
+            if ("1".equals(System.getenv(JevSearch.ENV))) {
+                if (!lookahead || "v3".equals(b.variant()))
+                    throw new IllegalStateException(JevSearch.ENV + "=1 plays lines with `simulate`: run the " + DecisionsBridge.PREFIX
+                            + " seat with LOOKAHEAD=1 and a v4 variant (" + label + ")");
+                b.search = JevSearch.fromEnv();
+            }
             return b;
         }
 

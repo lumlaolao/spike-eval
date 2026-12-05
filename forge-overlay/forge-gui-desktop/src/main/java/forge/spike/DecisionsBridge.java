@@ -67,7 +67,8 @@ final class DecisionsBridge implements LLMBridge {
     static String condition() {
         String v = variantFromEnv();
         return versionOf(v) + ("v3".equals(v) ? "" : JevAsk.Config.fromEnv().suffix())
-                + ("1".equals(System.getenv("LOOKAHEAD")) ? PREVIEWS : "");
+                + ("1".equals(System.getenv("LOOKAHEAD")) ? PREVIEWS : "")
+                + ("1".equals(System.getenv(JevSearch.ENV)) ? JevSearch.fromEnv().stamp() : "");
     }
 
     /** The "Jev + previews" lane (J4): a jev: seat with LOOKAHEAD=1. Before Jev is asked a menu that offers `simulate`,
@@ -135,7 +136,10 @@ final class DecisionsBridge implements LLMBridge {
     }
 
     /** This bridge's condition (the game line's stamp is {@link #condition()}, read from the same environment). */
-    String conditionOf() { return versionOf(variant) + ("v3".equals(variant) ? "" : config.suffix()) + (previews ? PREVIEWS : ""); }
+    String conditionOf() {
+        return versionOf(variant) + ("v3".equals(variant) ? "" : config.suffix()) + (previews ? PREVIEWS : "")
+                + (search == null ? "" : search.stamp());
+    }
 
     String variant() { return variant; }
 
@@ -176,52 +180,76 @@ final class DecisionsBridge implements LLMBridge {
     @Override public NativeTools.Turn chat(String messagesJson, String toolsJson, boolean allowCalls, AnswerTool.Spec spec) {
         transportFailure = false;
         if (spec == null) return chat(messagesJson, toolsJson, allowCalls);
+        if (search != null) {
+            JevSearch.Outcome o = search.chat(this, messagesJson, toolsJson, allowCalls, spec);
+            if (o != null) return o.turn;
+        }
         if (previews) {
             NativeTools.Turn pv = previewCalls(messagesJson, toolsJson, allowCalls, spec);
             if (pv != null) return pv;
         }
-        Request r = request(variant, preamble, messagesJson, spec, config, memory.forAsk(messagesJson));
+        Request r = firstRequest(messagesJson, spec);
         if (previews) withPreviews(r, spec, previewResults(messagesJson));
         if (r.composed.refusal != null) { noAnswer(spec.kind + " (" + r.composed.refusal + ")"); return null; }
         long t0 = System.currentTimeMillis();
-        int[] requests = {0};
-        JsonObject args = JevAsk.run(r.composed, r.state.getAsJsonObject(), (state, questions) -> {
-            requests[0]++;
-            JsonObject body = new JsonObject();
-            body.addProperty("model", model);
-            body.add("state", state);
-            body.add("questions", questions);
-            if (!"v3".equals(variant)) body.addProperty("session_id", sessionId);
-            JsonObject resp = send(body.toString());
-            if (resp == null) return null;
-            JsonElement ans = resp.get("answers");
-            if (ans == null || !ans.isJsonObject()) {
-                System.out.println("[JEV " + label + "] [JEV-NO-ANSWER] malformed answers for " + spec.kind + ": "
-                        + LlmSpikeGui.oneLine(String.valueOf(ans)));
+        int before = requestsSent;
+        JsonObject args = JevAsk.run(r.composed, r.state.getAsJsonObject(), (state, questions) -> askOnce(state, questions, spec),
+                JevAsk.maxCalls(spec), null);
+        totalMs += System.currentTimeMillis() - t0;
+        return answer(messagesJson, spec, args, requestsSent - before);
+    }
+
+    /** The decision's first request under this bridge's variant and switches, with the seat's choices this turn. */
+    Request firstRequest(String messagesJson, AnswerTool.Spec spec) {
+        return request(variant, preamble, messagesJson, spec, config, memory.forAsk(messagesJson));
+    }
+
+    private int requestsSent = 0;
+    int requestsSentCount() { return requestsSent; }
+
+    /** One request: its answers, or null (transport, malformed, a refusal), logged. */
+    JsonObject askOnce(JsonObject state, JsonObject questions, AnswerTool.Spec spec) {
+        requestsSent++;
+        JsonObject body = new JsonObject();
+        body.addProperty("model", model);
+        body.add("state", state);
+        body.add("questions", questions);
+        if (!"v3".equals(variant)) body.addProperty("session_id", sessionId);
+        JsonObject resp = send(body.toString());
+        if (resp == null) return null;
+        JsonElement ans = resp.get("answers");
+        if (ans == null || !ans.isJsonObject()) {
+            System.out.println("[JEV " + label + "] [JEV-NO-ANSWER] malformed answers for " + spec.kind + ": "
+                    + LlmSpikeGui.oneLine(String.valueOf(ans)));
+            return null;
+        }
+        for (java.util.Map.Entry<String, JsonElement> e : ans.getAsJsonObject().entrySet()) {
+            JsonElement t = e.getValue().isJsonObject() ? e.getValue().getAsJsonObject().get("type") : null;
+            if (t != null && "refusal".equals(t.getAsString())) {
+                System.out.println("[JEV " + label + "] [JEV-REFUSAL] the provider declined question " + e.getKey()
+                        + " of " + spec.kind + " -> " + LLMBridge.NO_ANSWER);
                 return null;
             }
-            for (java.util.Map.Entry<String, JsonElement> e : ans.getAsJsonObject().entrySet()) {
-                JsonElement t = e.getValue().isJsonObject() ? e.getValue().getAsJsonObject().get("type") : null;
-                if (t != null && "refusal".equals(t.getAsString())) {
-                    System.out.println("[JEV " + label + "] [JEV-REFUSAL] the provider declined question " + e.getKey()
-                            + " of " + spec.kind + " -> " + LLMBridge.NO_ANSWER);
-                    return null;
-                }
-            }
-            lastStateBytes = state.toString().getBytes(StandardCharsets.UTF_8).length;
-            return ans.getAsJsonObject();
-        }, JevAsk.maxCalls(spec), null);
-        totalMs += System.currentTimeMillis() - t0;
+        }
+        lastStateBytes = state.toString().getBytes(StandardCharsets.UTF_8).length;
+        return ans.getAsJsonObject();
+    }
+
+    /** The `answer` call for {@code args} (null: no answer), with the [JEV] line and the seat's memory. */
+    NativeTools.Turn answer(String messagesJson, AnswerTool.Spec spec, JsonObject args, int requests) {
         if (args == null) return null;
         calls++;
         memory.note(messagesJson, spec, args);
         System.out.println("[JEV " + label + "] " + conditionOf() + " " + spec.kind + " -> answer " + args + " (requests="
-                + requests[0] + ", state_bytes=" + lastStateBytes + ", input_tokens=" + lastPromptTokens + ", cost so far $"
+                + requests + ", state_bytes=" + lastStateBytes + ", input_tokens=" + lastPromptTokens + ", cost so far $"
                 + String.format(java.util.Locale.ROOT, "%.6f", costUsd) + ")");
         List<NativeTools.Call> one = new ArrayList<>();
         one.add(new NativeTools.Call("jev" + calls, AnswerTool.NAME, args.toString()));
         return NativeTools.Turn.ofCalls(one);
     }
+
+    /** The "Jev + search" lane (J5; JevSearch), or null. Set by the factory under JEV_SEARCH=1, or by a test. */
+    JevSearch search = null;
 
     private int lastStateBytes = 0;
 

@@ -173,6 +173,10 @@ def attempt_success(row):
 
 # ------------------------------------------------------------------ loading
 
+# The "Jev + search" lane's stamp on a jev: seat's bridge version (DecisionsBridge, JevSearch): exploratory only.
+SEARCH_LANE = "+search="
+
+
 def load_rows(paths):
     rows = []
     for p in paths:
@@ -196,6 +200,9 @@ def load_rows(paths):
                 except ValueError:
                     raise Refused("%s:%d is not JSON" % (f, n))
                 if d.get("schema") == "pzl-result-v1":
+                    if SEARCH_LANE in str(d.get("decisions_bridge_version") or ""):
+                        raise Refused("%s:%d: a jev: seat on the \"Jev + search\" lane (%s) is exploratory only, never "
+                                      "a score (owner, 2026-11-29)" % (f, n, d.get("decisions_bridge_version")))
                     d.setdefault("game_cap_ms", cap)
                     d.setdefault("call_timeout_ms", call)
                     d.setdefault("max_tokens", tokens)

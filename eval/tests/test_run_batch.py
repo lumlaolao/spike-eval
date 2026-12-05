@@ -601,6 +601,15 @@ class TestAnswerTool(unittest.TestCase):
         cli = argparse.Namespace(**dict(vars(jev), smart_a=self.CLI, fast_a=self.CLI))
         self.assertTrue(any("--lookahead" in r for r in run_batch.lane_refusals(cli)))
 
+    def test_the_jev_search_lane_is_exploratory_with_lookahead_only(self):
+        ns = lambda **k: argparse.Namespace(**dict(dict(panel=None, exploratory=True, lookahead=True), **k))  # noqa: E731
+        on = {"JEV_SEARCH": "1"}
+        self.assertIsNone(run_batch.jev_search_refusal(ns(exploratory=False), {}))
+        self.assertIsNone(run_batch.jev_search_refusal(ns(), on))
+        self.assertIn("--exploratory", run_batch.jev_search_refusal(ns(exploratory=False), on))
+        self.assertIn("panel", run_batch.jev_search_refusal(ns(panel="mirror"), on))
+        self.assertIn("--lookahead", run_batch.jev_search_refusal(ns(lookahead=False), on))
+
     def test_the_bare_cli_lane_is_retired(self):
         # A bare Claude name (opus, haiku) as a model seat: refused, opted in or not, saying what to use instead.
         for env in ({}, {"CLAUDE_CLI_SEAT": "1"}):

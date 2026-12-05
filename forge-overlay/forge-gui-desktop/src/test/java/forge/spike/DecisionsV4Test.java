@@ -341,4 +341,56 @@ public class DecisionsV4Test {
         Assert.assertFalse(((DecisionsBridge) LlmSpikeGui.LLMBridgeFactory.decisions("Seat/smart",
                 DecisionsBridge.PREFIX + "typesafe/jev-1.14", "p", base, null, null, false, false, true)).previews);
     }
+
+    /** The "Jev + search" lane: a sure move choice is the answer; an unsure one plays the likeliest lines on copies and
+     *  takes the first move of the best-scored position, in one packed score request. */
+    @Test
+    public void theSearchLaneScoresTheLikeliestLinesWhenTheChoiceIsUnsure() {
+        AnswerTool.Spec spec = AnswerTool.Spec.one(3).labels(List.of("CAST Lava Spike @4 {R}", "PLAY LAND Mountain @5", "PASS (do nothing)"));
+        String tools = "[{\"type\":\"function\",\"function\":{\"name\":\"simulate\"}}]";
+        DecisionsBridge b = bridge(JevAsk.Config.defaults());
+        b.previews = true;
+        b.search = new JevSearch(1, 2, 0.85);
+        Assert.assertEquals(b.conditionOf(), "decisions-bridge-v4+previews+search=d1w2g0.85");
+        // Sure: the move choice alone.
+        reply = q -> { JsonObject a = new JsonObject(); JsonObject c = choice("play_land_mountain");
+            c.getAsJsonObject("probabilities").addProperty("play_land_mountain", 0.95); a.add("move", c); return a; };
+        NativeTools.Call sure = only(b.chat(messages(USER), tools, true, spec));
+        Assert.assertEquals(JsonParser.parseString(sure.arguments).getAsJsonObject().get("option").getAsInt(), 2);
+        Assert.assertEquals(bodies.size(), 1);
+        // Unsure: the two likeliest first moves are played, then scored.
+        bodies.clear();
+        reply = q -> {
+            JsonObject a = new JsonObject();
+            if (q.has("move")) {
+                JsonObject c = choice("play_land_mountain");
+                c.getAsJsonObject("probabilities").addProperty("play_land_mountain", 0.5);
+                c.getAsJsonObject("probabilities").addProperty("cast_lava_spike", 0.4);
+                a.add("move", c);
+                return a;
+            }
+            for (String k : q.keySet()) {
+                JsonObject sc = new JsonObject();
+                sc.addProperty("type", "score");
+                sc.addProperty("score", k.equals("value_2") ? 3.5 : 1.0);   // position 2: the Lava Spike line
+                a.add(k, sc);
+            }
+            return a;
+        };
+        NativeTools.Turn calls = b.chat(messages(USER), tools, true, spec);
+        Assert.assertEquals(calls.calls.size(), 2, "the two likeliest lines are played");
+        Assert.assertEquals(JsonParser.parseString(calls.calls.get(1).arguments).getAsJsonObject().get("option").getAsInt(), 1);
+        StringBuilder msgs = new StringBuilder("[" + NativeTools.message("user", USER) + "," + calls.messageJson);
+        for (NativeTools.Call c : calls.calls)
+            msgs.append(",{\"role\":\"tool\",\"tool_call_id\":\"").append(c.id).append("\",\"content\":\"PREVIEW of ").append(c.id).append("\"}");
+        NativeTools.Call pick = only(b.chat(msgs.append("]").toString(), tools, true, spec));
+        Assert.assertEquals(JsonParser.parseString(pick.arguments).getAsJsonObject().get("option").getAsInt(), 1,
+                "the best-scored position's first move, not the likeliest");
+        JsonObject scored = bodies.get(1);
+        Assert.assertEquals(scored.getAsJsonObject("questions").size(), 2);
+        Assert.assertEquals(scored.getAsJsonObject("questions").getAsJsonObject("value_1").getAsJsonArray("criteria").size(), 5);
+        Assert.assertTrue(scored.getAsJsonObject("state").getAsJsonObject("positions").getAsJsonObject("position_2")
+                .get("result").getAsString().startsWith("PREVIEW of jevsl1"));
+        Assert.assertFalse(scored.getAsJsonObject("state").getAsJsonObject("decision").has("rejected_last"));
+    }
 }
