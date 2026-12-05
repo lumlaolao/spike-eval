@@ -459,8 +459,11 @@ public final class LlmSpikeGui {
      *  question gives the outlook against each, the mulligan ask states the multiplayer rules, and the system prompt
      *  says how many opponents; a Commander game's prompt states its rules and each player line its commander tax and
      *  damage (multi-opponent-v1). A two-player Constructed game asks and shows the same bytes.
+     *  Epoch 104 (2026-12-05, critique P1, P2; a paid jev: game kept an empty hand): the faithful two-player mulligan ask
+     *  states the London mulligan (draw 7, put one more on the bottom each time) and no longer says "you cannot go below
+     *  5", a floor the engine does not have.
      */
-    static final String HARNESS_EPOCH = "harness-epoch-103";
+    static final String HARNESS_EPOCH = "harness-epoch-104";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */
@@ -3232,6 +3235,18 @@ public final class LlmSpikeGui {
 
         // ---------------- existing 4 decisions, now with full context + smart bridge ----------------
 
+        /** Under the London mulligan, how many cards the next mulligan puts on the bottom: one more than the mulligans taken
+         *  (the first is free with more than two players or in Brawl, as the engine's MulliganService has it); -1 under
+         *  another rule. */
+        private int nextMulliganBottom() {
+            if (forge.StaticData.instance().getMulliganRule() != forge.MulliganDefs.MulliganRule.London) return -1;
+            Game g = getGame();
+            boolean free = g.getPlayers().size() > 2 || g.getRules().hasAppliedVariant(forge.game.GameType.Brawl);
+            return Math.max(0, mulligansTaken + 1 - (free ? 1 : 0));
+        }
+        /** Mulligans this seat has taken this game (nextMulliganBottom). */
+        private int mulligansTaken;
+
         @Override
         public boolean mulliganKeepHand(Player firstPlayer, int cardsToReturn) {
             clearLast();
@@ -3244,6 +3259,7 @@ public final class LlmSpikeGui {
                     java.util.Arrays.asList("KEEP", "MULLIGAN"));
             if (forkForcedMull != null) {
                 boolean forcedKeep = forkForcedMull.intValue() != 1;
+                if (!forcedKeep) mulligansTaken++;
                 evalDec("mulligan", 2, forcedKeep ? 0 : 1, "auto", 0, null,
                         java.util.Arrays.asList("KEEP", "MULLIGAN"));
                 p("[ROUTER] mulligan: FORK-FORCED " + (forcedKeep ? "KEEP" : "MULLIGAN"));
@@ -3274,10 +3290,13 @@ public final class LlmSpikeGui {
             StringBuilder n = new StringBuilder();
             for (Card c : hand) { if (n.length() > 0) n.append(", "); n.append(c.getName()); }
             // Shared template (single source; the ai-teacher seat rebuilds byte-identically via the same
-            // builder). afterKeep == size: this Forge deals a shrinking hand each mulligan; you keep what you see.
+            // builder). The faithful ask states the London rule (nextMulliganBottom).
             String basePrompt = MultiSeat.many(getGame()) && observer != null
                     ? MultiSeat.mulliganPrompt(size, lands, n.toString(), getPlayer() == firstPlayer)
-                    : buildMulliganPrompt(size, lands, n.toString(), getPlayer() == firstPlayer, observer != null);
+                    : observer != null
+                    ? buildMulliganPrompt(size, lands, n.toString(), getPlayer() == firstPlayer, true,
+                            nextMulliganBottom(), player.getMaxHandSize())
+                    : buildMulliganPrompt(size, lands, n.toString(), getPlayer() == firstPlayer, false);
             // Faithful: the mulligan is asked with the observation and a DECISION line like every other
             // ask, and its retry re-sends the whole ask (it was a bare hand list, and a bare correction).
             if (observer != null) basePrompt = snapshot() + "\nDECISION: " + basePrompt;
@@ -3316,6 +3335,7 @@ public final class LlmSpikeGui {
                 }
                 evalDec("mulligan", 2, keep ? 0 : 1, "smart", 0, null, mullOpts);
                 p("[ROUTER] mulligan: " + (keep ? "KEEP" : "MULLIGAN"));
+                if (!keep) mulligansTaken++;
                 return keep;
             }
             // Unparseable after retry: deterministic KEEP (never Forge AI), logged visibly so the
@@ -11144,12 +11164,27 @@ public final class LlmSpikeGui {
         /** {@code neutral}: without the combo-deck advice, which was shown to Burn and Death & Taxes too
          *  (the faithful profile). */
         static String buildMulliganPrompt(int size, int lands, String handNames, boolean onThePlay, boolean neutral) {
+            return buildMulliganPrompt(size, lands, handNames, onThePlay, neutral, -1, 7);
+        }
+
+        /** {@code nextBottom}: under the London mulligan (the engine's default), how many of the {@code deal} new cards a
+         *  mulligan puts on the bottom; -1 for another rule, which deals a hand one card smaller. The faithful ask said "you
+         *  cannot go below 5", a floor that exists only under MULLIGAN_HEURISTIC=1, and described a shrinking hand where the
+         *  engine deals 7 and asks which to bottom (critique P1, P2; a paid jev: game kept an empty hand, 2026-12-03). */
+        static String buildMulliganPrompt(int size, int lands, String handNames, boolean onThePlay, boolean neutral,
+                                          int nextBottom, int deal) {
             // The faithful (neutral) ask: the facts in plain sentences (PROMPT-AUDIT.md C3, D1).
             if (neutral)
                 return "MULLIGAN: you are " + (onThePlay ? "on the play (you go first)" : "on the draw (the opponent goes first, and you "
                         + "draw on your first turn)") + ". This hand has " + size + " cards, " + lands + " of them lands: " + handNames
-                        + ". A mulligan gives you a new hand of " + Math.max(0, size - 1) + " cards (each mulligan costs one card, and "
-                        + "you cannot go below 5); keeping plays this hand. Keep or mulligan? End with exactly one word: KEEP or MULLIGAN.";
+                        + (nextBottom >= 0
+                           ? ". If you keep, you play this hand. If you mulligan, it is shuffled into your library, you draw "
+                             + deal + " new cards, and you put " + nextBottom + " of them of your choice on the bottom of your "
+                             + "library, keeping " + Math.max(0, deal - nextBottom) + " (London mulligan); you may mulligan again"
+                             + " after that, each time putting one more on the bottom."
+                           : ". A mulligan gives you a new hand of " + Math.max(0, size - 1) + " cards (each mulligan costs one card); "
+                             + "keeping plays this hand.")
+                        + " Keep or mulligan? End with exactly one word: KEEP or MULLIGAN.";
             return "MULLIGAN DECISION. You are " + (onThePlay ? "ON THE PLAY (you go first)" : "ON THE DRAW (opponent goes first; you draw an extra card turn 1)")
                     + ". This is a " + size + "-card hand with " + lands + " land(s): " + handNames
                     + ". If you MULLIGAN you will look at a NEW hand of only " + Math.max(0, size - 1)

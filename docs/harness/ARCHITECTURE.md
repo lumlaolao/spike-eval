@@ -329,6 +329,14 @@ seat was shown the opposite, and the golden check encoded it).
 
 ## 4. What the model sees: the observation
 
+- **The mulligan ask states the engine's rule** (harness-epoch-104, 2026-12-05; critique P1, P2): under the faithful
+  profile the two-player ask says what a mulligan does under the London rule (the hand is shuffled away, 7 are drawn,
+  and one more card than last time goes on the bottom: `PlayerControllerLLM.nextMulliganBottom`) and no longer says
+  "you cannot go below 5", a floor that exists only under `MULLIGAN_HEURISTIC=1`. A paid `jev:` game kept an empty hand
+  after the old ask (`MulliganAskTest`). The legacy profiles keep their bytes; the multiplayer ask
+  (`MultiSeat.mulliganPrompt`) is unchanged here.
+
+
 **`SeatObservation` (faithful profile, `CONTEXT_PROFILE=v4-faithful`).**
 - The state as the seat's player could know it:
   - its own hand;
@@ -1033,7 +1041,7 @@ Jev player; research notes of 2026-11-29). It changes only how a `jev:` seat is 
 | `MANY`, an order (all n in order) | one `order` choice over the n! orders while they fit the list maximum; else one `position_k` choice per position | the order; positions assigned greedily, the surest (position, option) first |
 | `MANY`, a set | one `picks` choice over every subset of the legal sizes while they fit; else a pick loop: one request a pick (`next` over the options left, `finish_selection` once the minimum is met, `decision.chosen_so_far` in the state) | the subset, or the picks in order |
 | `MANY_REPEAT` | a `count_<mode>` choice of `times_0..times_max` per mode while max + 1 fits; else a pick loop where a mode may be picked again | as v3 (`repeatPicks`), or the picks in order |
-| `KEEP` | one `keep` noul | keep at the keep threshold or above |
+| `KEEP` | one `keep` noul; the state's `decision` carries `hand_cards`, `lands_in_hand` and `mulligans_taken` | keep at the `keep` cut or above (0.30, a guess from the paid games' recorded keep nouls: a 7-card 3-land hand read 0.31-0.71, one-land hands 0.22-0.30) |
 | `NUMBER` | one choice over the values while they fit; else coarse to fine: a choice over ranges (the first values one by one, then ranges growing geometrically), then within the chosen range | the value (any range, `chooseWideKeywordCost` included) |
 | `BLOCKS` | per blocker a choice over `no_block` and each attacker's key; a multi-blocker one noul per attacker | as v3, at the block threshold |
 | `ALLOC` | one `division` choice while the splits fit; else one target at a time (`decision.remaining`, `decision.given_so_far`), the last target taking what is left | the amounts |

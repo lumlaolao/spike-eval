@@ -64,7 +64,10 @@ final class JevAsk {
             this.thresholds.putAll(thr);
             this.shuffle = shuffle;
         }
-        static final Map<String, Double> DEFAULT_THRESHOLDS = Map.of("keep", 0.5, "companion", 0.5, "cancel", 0.5, "block", 0.5,
+        /** keep 0.30 (2026-12-05): a guess from the 135 keep nouls of the paid games, until there is labelled data. The
+         *  four recorded 7-card hands of 3 lands read 0.31-0.71 (Reanimator's 0.31 was mulliganed to an empty hand at
+         *  0.5); 7-card hands of one land 0.22-0.30, and 0.5 kept almost nothing below 0.57. */
+        static final Map<String, Double> DEFAULT_THRESHOLDS = Map.of("keep", 0.30, "companion", 0.5, "cancel", 0.5, "block", 0.5,
                 "gate_hi", 0.7, "gate_lo", 0.3, "pass", 0.12);
 
         /** JEV_LIST_MAX, JEV_THRESHOLDS ("keep=0.6,companion=0.4"), JEV_SHUFFLE (a seed). */

@@ -497,16 +497,24 @@ public class DecisionsV4Test {
     /** A mulligan's hand size, lands and mulligans taken are fields, and the keep cut is a stamped threshold. */
     @Test
     public void aMulliganStatesTheHandAndTheKeepCutIsStamped() {
-        String mull = "== Turn 0 ==\nDECISION: MULLIGAN: you are on the draw. This hand has 6 cards, 3 of them lands: a, b. A "
-                + "mulligan gives you a new hand of 5 cards (each mulligan costs one card). Keep or mulligan?";
-        reply = q -> { JsonObject a = new JsonObject(); a.add("keep", noul(0.46)); return a; };
-        DecisionsBridge b = bridge(JevAsk.Config.of(null, "keep=0.45", null));
-        NativeTools.Call c = only(b.chat(messages(mull), "[]", true, AnswerTool.Spec.keep()));
-        Assert.assertTrue(JsonParser.parseString(c.arguments).getAsJsonObject().get("keep").getAsBoolean(), "0.46 >= 0.45");
-        JsonObject d = bodies.get(0).getAsJsonObject("state").getAsJsonObject("decision");
+        String mull = "== Turn 0 ==\nDECISION: MULLIGAN: you are on the draw. This hand has 6 cards, 3 of them lands: a, b. If "
+                + "you keep, you play this hand. If you mulligan, it is shuffled into your library, you draw 7 new cards, and you "
+                + "put 2 of them of your choice on the bottom of your library, keeping 5 (London mulligan). Keep or mulligan?";
+        // The recorded keep nouls of the paid games (runs/jev g08, g13, g05): a 7-card 3-land hand at 0.31 is kept under
+        // the default cut, a 7-card one-land hand at 0.22 is not.
+        reply = q -> { JsonObject a = new JsonObject(); a.add("keep", noul(0.31)); return a; };
+        DecisionsBridge b = bridge(JevAsk.Config.defaults());
+        NativeTools.Call c = only(b.chat(messages(mull.replace("6 cards, 3", "7 cards, 3")), "[]", true, AnswerTool.Spec.keep()));
+        Assert.assertTrue(JsonParser.parseString(c.arguments).getAsJsonObject().get("keep").getAsBoolean(), "0.31 >= 0.30");
+        reply = q -> { JsonObject a = new JsonObject(); a.add("keep", noul(0.22)); return a; };
+        Assert.assertFalse(JsonParser.parseString(only(bridge(JevAsk.Config.defaults()).chat(messages(mull), "[]", true,
+                AnswerTool.Spec.keep())).arguments).getAsJsonObject().get("keep").getAsBoolean(), "0.22 < 0.30");
+        b = bridge(JevAsk.Config.of(null, "keep=0.45", null));
+        JsonObject d = bodies.get(1).getAsJsonObject("state").getAsJsonObject("decision");
         Assert.assertEquals(d.get("hand_cards").getAsInt(), 6);
         Assert.assertEquals(d.get("lands_in_hand").getAsInt(), 3);
         Assert.assertEquals(d.get("mulligans_taken").getAsInt(), 1);
         Assert.assertEquals(b.conditionOf(), "decisions-bridge-v4+thr=keep=0.45");
+        Assert.assertEquals(bridge(JevAsk.Config.defaults()).conditionOf(), "decisions-bridge-v4", "0.30 is the default");
     }
 }

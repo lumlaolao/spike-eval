@@ -146,17 +146,22 @@ final class JevState {
     }
 
     private static final Pattern HAND = Pattern.compile("This hand has (\\d+) cards?, (\\d+) of them lands");
+    private static final Pattern NEXT_BOTTOM = Pattern.compile("you put (\\d+) of them of your choice on the bottom");
     private static final Pattern NEXT_HAND = Pattern.compile("A mulligan gives you a new hand of (\\d+) cards?");
 
     /** A mulligan decision's facts as fields (the owner's Jev runs, 2026-12-03: a seat mulliganed to an empty hand):
-     *  the hand's size and lands, and the mulligans already taken (7 less the hand a mulligan would give, less one). */
+     *  the hand's size and lands, and the mulligans already taken (read from the London ask's cards to bottom, or an older ask's next hand). */
     static void mulligan(String text, JsonObject decision) {
         Matcher h = HAND.matcher(text);
         if (!h.find()) return;
         decision.addProperty("hand_cards", Integer.parseInt(h.group(1)));
         decision.addProperty("lands_in_hand", Integer.parseInt(h.group(2)));
+        // The London ask says how many the next mulligan bottoms (one more than those taken, two-player); an older
+        // rule's ask, the hand it would give.
+        Matcher b = NEXT_BOTTOM.matcher(text);
         Matcher n = NEXT_HAND.matcher(text);
-        if (n.find()) decision.addProperty("mulligans_taken", Math.max(0, 6 - Integer.parseInt(n.group(1))));
+        if (b.find()) decision.addProperty("mulligans_taken", Math.max(0, Integer.parseInt(b.group(1)) - 1));
+        else if (n.find()) decision.addProperty("mulligans_taken", Math.max(0, 6 - Integer.parseInt(n.group(1))));
     }
 
     /** A section's field name: "SINCE YOUR LAST DECISION" -> recent_events, the rest by its words. */
