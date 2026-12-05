@@ -20,6 +20,7 @@ New to the project? Five documents cover most of it:
 |---|---|
 | ARCHITECTURE.md | every part of the harness and why it is built that way (kept true by every PR) |
 | SETTINGS.md | the variables that set a game's condition and models, the GUI and its recorder, operations |
+| JEV.md | the `jev:` decision-model seat: how to run each lane (v3, v4, the pass-versus-play variants, previews, search), what each costs, the offline probe set and the paid measurement plan |
 | LESSONS.md | the lessons the code is built on, each an invariant the review skills check |
 | WORK-PLAN.md | open work |
 | BENCHMARK-V2.md | the proposed benchmark v2 (measured tiers, the seat's puzzle contract, the protocol), awaiting the owner; its phase 2 and phase 1's difficulty fields are built |
