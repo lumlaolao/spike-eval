@@ -118,16 +118,22 @@ final class JevProbe {
         // Follow the decision request by request: each step's label comes from that step's own expect.
         DecisionsBridge.Composed[] cur = {r.composed};
         JsonObject readBack = JevAsk.run(r.composed, r.state.getAsJsonObject(), (state, questions) -> {
+            // As the bridge sends it: a choice with one key is settled, not asked (DecisionsBridge.withoutSettled).
+            JsonObject settled = new JsonObject();
+            JsonObject sent = "v3".equals(variant) ? questions : DecisionsBridge.withoutSettled(questions, settled);
             JsonObject one = new JsonObject();
             one.add("state", state);
-            one.add("questions", questions);
+            one.add("questions", sent);
             JsonObject expected = null;
             try { expected = cur[0].expect == null ? null : cur[0].expect.apply(args); }
             catch (RuntimeException e) { expected = null; }
+            if (expected != null) for (String k : settled.keySet()) expected.remove(k);
             one.add("expected", expected == null ? JsonNull.INSTANCE : expected);
-            requests.add(one);
+            if (sent.size() > 0) requests.add(one);   // all settled: nothing is sent
             if (expected == null) { labelled[0] = false; return null; }
-            return answersFor(questions, expected);
+            JsonObject a = answersFor(sent, expected);
+            for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : settled.entrySet()) a.add(e.getKey(), e.getValue());
+            return a;
         }, JevAsk.maxCalls(spec), (c, answers) -> {
             try {
                 DecisionsBridge.Composed next = c.follow == null ? null : c.follow.apply(answers);

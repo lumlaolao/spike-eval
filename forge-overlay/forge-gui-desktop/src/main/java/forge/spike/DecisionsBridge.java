@@ -265,6 +265,44 @@ final class DecisionsBridge implements LLMBridge {
 
     /** One request: its answers, or null (transport, malformed, a refusal), logged. */
     JsonObject askOnce(JsonObject state, JsonObject questions, AnswerTool.Spec spec) {
+        // A choice with one key has its answer already, and a provider may refuse it (OpenAI's decision model: HTTP 400
+        // "needs at least 2 choices", 15 times on the hard puzzles, 2026-12-06): it is answered here, not sent. v3 sends
+        // as it always did.
+        JsonObject settled = new JsonObject();
+        if (!"v3".equals(variant)) {
+            questions = withoutSettled(questions, settled);
+            if (questions.size() == 0) return settled;
+        }
+        JsonObject asked = askSent(state, questions, spec);
+        if (asked == null) return null;
+        for (java.util.Map.Entry<String, JsonElement> e : settled.entrySet()) asked.add(e.getKey(), e.getValue());
+        return asked;
+    }
+
+    /** The questions a provider is sent: every one but a choice with one key, whose answer is put in {@code settled}.
+     *  The probe records the same (JevProbe). */
+    static JsonObject withoutSettled(JsonObject questions, JsonObject settled) {
+        JsonObject rest = new JsonObject();
+        for (java.util.Map.Entry<String, JsonElement> q : questions.entrySet()) {
+            JsonObject o = q.getValue().getAsJsonObject();
+            JsonElement crit = o.get("criteria");
+            if ("choice".equals(o.get("type").getAsString()) && crit != null && crit.isJsonObject() && crit.getAsJsonObject().size() == 1) {
+                String k = crit.getAsJsonObject().keySet().iterator().next();
+                JsonObject a = new JsonObject();
+                a.addProperty("type", "choice");
+                a.addProperty("choice", k);
+                JsonObject p = new JsonObject();
+                p.addProperty(k, 1.0);
+                a.add("probabilities", p);
+                settled.add(q.getKey(), a);
+            } else {
+                rest.add(q.getKey(), q.getValue());
+            }
+        }
+        return rest;
+    }
+
+    private JsonObject askSent(JsonObject state, JsonObject questions, AnswerTool.Spec spec) {
         requestsSent++;
         JsonObject body = new JsonObject();
         body.addProperty("model", model);
