@@ -462,8 +462,10 @@ public final class LlmSpikeGui {
      *  Epoch 104 (2026-12-05, critique P1, P2; a paid jev: game kept an empty hand): the faithful two-player mulligan ask
      *  states the London mulligan (draw 7, put one more on the bottom each time) and no longer says "you cannot go below
      *  5", a floor the engine does not have.
+     *  Epoch 105 (2026-12-06): the multiplayer mulligan ask states the London mulligan and no floor, as the two-player
+     *  ask at 104 (multi-opponent-v2).
      */
-    static final String HARNESS_EPOCH = "harness-epoch-104";
+    static final String HARNESS_EPOCH = "harness-epoch-105";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */
@@ -3292,7 +3294,8 @@ public final class LlmSpikeGui {
             // Shared template (single source; the ai-teacher seat rebuilds byte-identically via the same
             // builder). The faithful ask states the London rule (nextMulliganBottom).
             String basePrompt = MultiSeat.many(getGame()) && observer != null
-                    ? MultiSeat.mulliganPrompt(size, lands, n.toString(), getPlayer() == firstPlayer)
+                    ? MultiSeat.mulliganPrompt(size, lands, n.toString(), getPlayer() == firstPlayer, nextMulliganBottom(),
+                            player.getMaxHandSize())
                     : observer != null
                     ? buildMulliganPrompt(size, lands, n.toString(), getPlayer() == firstPlayer, true,
                             nextMulliganBottom(), player.getMaxHandSize())

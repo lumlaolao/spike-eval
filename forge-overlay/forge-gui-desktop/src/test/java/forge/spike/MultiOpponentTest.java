@@ -86,12 +86,17 @@ public class MultiOpponentTest {
                 + "one opponent. Your goal is to win the game.\n\n"), two.substring(0, 200));
     }
 
+    /** The London mulligan with more than two players: the first mulligan bottoms nothing, each later one one more card,
+     *  and there is no floor (it said "you cannot go below 5", as the two-player ask did before epoch 104). */
     @Test
     public void theMulliganAskStatesTheMultiplayerRules() {
-        String first = MultiSeat.mulliganPrompt(7, 3, "a, b", false);
+        String first = MultiSeat.mulliganPrompt(7, 3, "a, b", false, 0, 7);
         Assert.assertTrue(first.contains("do not take the first turn") && first.contains("every player draws on their first turn"), first);
-        Assert.assertTrue(first.contains("a new hand of 7 cards (the first mulligan is free"), first);
-        Assert.assertTrue(MultiSeat.mulliganPrompt(6, 2, "a", true).contains("a new hand of 5 cards"));
+        Assert.assertFalse(first.contains("below 5"), first);
+        Assert.assertTrue(first.contains("you draw 7 new cards, and you put 0 of them of your choice on the bottom"), first);
+        Assert.assertTrue(first.contains("the first mulligan is free in a game of more than two players"), first);
+        Assert.assertTrue(MultiSeat.mulliganPrompt(7, 2, "a", true, 1, 7).contains("you put 1 of them"));
+        Assert.assertFalse(MultiSeat.mulliganPrompt(6, 2, "a", true, -1, 7).contains("below 5"), "another rule: no floor either");
     }
 
     @Test
