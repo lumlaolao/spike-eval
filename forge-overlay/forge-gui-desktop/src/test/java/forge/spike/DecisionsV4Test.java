@@ -517,4 +517,15 @@ public class DecisionsV4Test {
         Assert.assertEquals(b.conditionOf(), "decisions-bridge-v4+thr=keep=0.45");
         Assert.assertEquals(bridge(JevAsk.Config.defaults()).conditionOf(), "decisions-bridge-v4", "0.30 is the default");
     }
+
+    /** A choice with one key is answered without asking (OpenAI's decision model refuses it with HTTP 400); its
+     *  companion noul is still asked. */
+    @Test
+    public void aOneKeyChoiceIsNotSent() {
+        reply = q -> { JsonObject a = new JsonObject(); a.add("pick_any", noul(0.8)); return a; };
+        NativeTools.Call c = only(bridge(JevAsk.Config.defaults()).chat(messages(USER), "[]", true,
+                AnswerTool.Spec.many(1, 0, 1).labels(List.of("Swamp @1"))));
+        Assert.assertEquals(JsonParser.parseString(c.arguments).getAsJsonObject().getAsJsonArray("options").toString(), "[1]");
+        Assert.assertEquals(bodies.get(0).getAsJsonObject("questions").keySet(), java.util.Set.of("pick_any"));
+    }
 }
