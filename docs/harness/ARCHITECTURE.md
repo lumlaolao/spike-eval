@@ -1098,6 +1098,8 @@ refuses it without `--exploratory` or in a panel, and both scorers refuse its ro
 (`[HYBRID]`).
 - `cascade`: Jev answers when its confidence (`DecisionsBridge.lastConfidence`: the smallest chosen-key probability,
   or noul distance from even, over the decision's requests) is at `JEV_HYBRID_T` (0.6) or above; else the partner.
+  With `JEV_SEARCH=1` and `LOOKAHEAD=1` ("search + cascade", 2026-12-08) a play menu is the search lane's
+  (`JevSearch.takes`) and only the other asks cascade; the partner then has `simulate` too.
 - `planner`: once a turn the partner is asked the turn's first decision; its `set_plan` (else its pick, in words) is
   Jev's `plan` state field, and Jev answers every decision.
 - `verifier`: the partner answers; at a one-option decision Jev is asked one noul about it (`candidate`), and below

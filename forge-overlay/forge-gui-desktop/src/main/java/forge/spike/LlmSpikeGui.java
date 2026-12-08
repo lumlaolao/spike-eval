@@ -13412,9 +13412,12 @@ public final class LlmSpikeGui {
             if (partnerSpec == null || !partnerSpec.startsWith("openrouter:"))
                 throw new IllegalStateException(HybridBridge.ENV + "=" + mode + " needs " + HybridBridge.PARTNER_ENV
                         + "=openrouter:<model>, the LLM partner (" + label + ")");
-            if (lookahead || b.search != null || "v3".equals(b.variant()))
-                throw new IllegalStateException(HybridBridge.ENV + " runs a v4 jev: seat without LOOKAHEAD or JEV_SEARCH ("
-                        + label + ")");
+            // "search + cascade" (2026-12-08): the search lane at the play menus, the cascade elsewhere; it needs LOOKAHEAD
+            // for the search's `simulate`. Every other hybrid runs without previews or search.
+            boolean searchCascade = "cascade".equals(mode) && b.search != null;
+            if ((lookahead || b.search != null) && !searchCascade || "v3".equals(b.variant()))
+                throw new IllegalStateException(HybridBridge.ENV + " runs a v4 jev: seat without LOOKAHEAD or JEV_SEARCH, "
+                        + "except the cascade with JEV_SEARCH=1 (" + label + ")");
             double th = t == null || t.trim().isEmpty() ? HybridBridge.defaultT(mode) : Double.parseDouble(t.trim());
             HybridBridge h = new HybridBridge(b, create(label + "/partner", partnerSpec, preamble), mode, partnerSpec, th);
             b.hybridStamp = h.stamp();

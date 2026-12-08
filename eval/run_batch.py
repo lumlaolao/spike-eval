@@ -896,8 +896,12 @@ def jev_search_refusal(args, environ):
                    "--exploratory" % environ["JEV_HYBRID"]
         if not (environ.get("JEV_PARTNER") or "").startswith("openrouter:"):
             return "JEV_HYBRID needs JEV_PARTNER=openrouter:<model>, the LLM partner"
-        if getattr(args, "lookahead", False) or environ.get("JEV_SEARCH") == "1":
-            return "JEV_HYBRID runs without --lookahead and JEV_SEARCH"
+        search = environ.get("JEV_SEARCH") == "1"
+        if search and environ["JEV_HYBRID"] == "cascade":
+            # "search + cascade": the search lane at the play menus needs --lookahead (its `simulate`).
+            return None if getattr(args, "lookahead", False) else "JEV_SEARCH=1 plays its lines with `simulate`: pass --lookahead"
+        if getattr(args, "lookahead", False) or search:
+            return "JEV_HYBRID runs without --lookahead and JEV_SEARCH, except JEV_HYBRID=cascade with JEV_SEARCH=1"
         return None
     if environ.get("JEV_SEARCH") != "1":
         return None

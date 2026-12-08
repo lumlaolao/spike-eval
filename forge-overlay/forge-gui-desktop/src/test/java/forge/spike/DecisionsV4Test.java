@@ -528,4 +528,24 @@ public class DecisionsV4Test {
         Assert.assertEquals(JsonParser.parseString(c.arguments).getAsJsonObject().getAsJsonArray("options").toString(), "[1]");
         Assert.assertEquals(bodies.get(0).getAsJsonObject("questions").keySet(), java.util.Set.of("pick_any"));
     }
+
+    /** "search + cascade": a play menu is the search lane's (preview calls, no partner), every other ask cascades. */
+    @Test
+    public void searchPlusCascadeGivesTheMenusToTheSearchAndCascadesTheRest() {
+        String tools = "[{\"type\":\"function\",\"function\":{\"name\":\"simulate\"}}]";
+        Partner llm = new Partner(2);
+        DecisionsBridge j = bridge(JevAsk.Config.defaults());
+        j.search = new JevSearch(1, 2, 0.85);
+        HybridBridge h = new HybridBridge(j, llm, "cascade", "openrouter:fake/partner", 0.6);
+        reply = q -> { JsonObject a = new JsonObject(); JsonObject c = choice("cast_lava_spike");
+            c.getAsJsonObject("probabilities").addProperty("cast_lava_spike", 0.4); a.add("move", c); return a; };
+        NativeTools.Turn t = h.chat(messages(USER), tools, true, MENU);
+        Assert.assertEquals(t.calls.get(0).name, NativeTools.SIMULATE, "the search plays its lines");
+        Assert.assertEquals(llm.seen.size(), 0, "the partner is not asked at a menu");
+        AnswerTool.Spec target = AnswerTool.Spec.one(2).labels(List.of("you", "opponent"));
+        reply = q -> { JsonObject a = new JsonObject(); JsonObject c = choice("you");
+            c.getAsJsonObject("probabilities").addProperty("you", 0.4); a.add("move", c); return a; };
+        Assert.assertEquals(option(h.chat(messages(USER), tools, true, target)), 2, "an unsure target goes to the partner");
+        Assert.assertEquals(llm.seen.size(), 1);
+    }
 }

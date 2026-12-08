@@ -67,16 +67,22 @@ final class JevSearch {
     private Map<String, Double> priors;
     private List<List<Integer>> lines;
 
+    /** Whether the lane takes this ask: a priority menu (one with PASS) of at most 255 options that offers `simulate`. */
+    static boolean takes(String toolsJson, AnswerTool.Spec spec) {
+        return spec != null && spec.kind == AnswerTool.Kind.ONE && spec.labels.size() == spec.n && toolsJson != null
+                && toolsJson.contains("\"" + NativeTools.SIMULATE + "\"") && JevAsk.passOption(spec.labels) > 0
+                && spec.n <= JevAsk.API_MAX_KEYS;
+    }
+
     /** Handles a round of a menu ask that offers `simulate`; null for every other ask (the bridge asks it as usual). */
     Outcome chat(DecisionsBridge b, String messagesJson, String toolsJson, boolean allowCalls, AnswerTool.Spec spec) {
-        if (spec.kind != AnswerTool.Kind.ONE || spec.labels.size() != spec.n || toolsJson == null
-                || !toolsJson.contains("\"" + NativeTools.SIMULATE + "\"")) return null;
+        // A priority menu only (`simulate` refuses any other ask), and one asked in a single request: a menu split
+        // into groups (over 255 options) is asked as v4 asks it. Paid game g10 threw on a 357-option creature type.
+        if (!takes(toolsJson, spec)) return null;
         String key = JevProbe.sha1(JevProbe.firstUser(messagesJson));
         List<String> keys = JevAsk.slugs(spec.labels);
         int pass = JevAsk.passOption(spec.labels);
-        // A priority menu only (`simulate` refuses any other ask), and one asked in a single request: a menu split
-        // into groups (over 255 options) is asked as v4 asks it. Paid game g10 threw on a 357-option creature type.
-        if (pass == 0 || spec.n > JevAsk.API_MAX_KEYS) return null;
+
         Map<Integer, String> results = results(messagesJson);
         if (!key.equals(askKey) || results.isEmpty()) {
             // Round 1: the move choice.
