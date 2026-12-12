@@ -82,12 +82,14 @@ public class AnswerToolTest {
         AnswerTool.Spec s = AnswerTool.Spec.one(3);
         Assert.assertEquals(AnswerTool.validate(s, "{\"option\":2}").answer.option, Integer.valueOf(2));
         Assert.assertTrue(AnswerTool.validate(s, "{\"option\":4}").error.contains("1-3"));
-        // The fixed schema names every field, so the model can pick the wrong one: it is told the right one.
-        String wrong = AnswerTool.validate(s, "{\"options\":[2]}").error;
-        Assert.assertTrue(wrong.contains("`option`") && wrong.contains("options"), wrong);
-        // Another kind's field beside the right one is ignored, not a lost decision.
+        // The fixed schema names every field, so the model can pick the wrong one: one number in `options` is read as
+        // meant, two are refused with the right field named (critique T2; slipsOfFormAreReadAsMeant).
+        Assert.assertEquals(AnswerTool.validate(s, "{\"options\":[2]}").answer.option, Integer.valueOf(2));
+        String wrong = AnswerTool.validate(s, "{\"options\":[1,2]}").error;
+        Assert.assertTrue(wrong.contains("`option`"), wrong);
+        // Another kind's field beside the right one is ignored, not a lost decision; so is an unknown field (T2).
         Assert.assertEquals(AnswerTool.validate(s, "{\"option\":1,\"options\":[]}").answer.option, Integer.valueOf(1));
-        Assert.assertNotNull(AnswerTool.validate(s, "{\"option\":1,\"bogus\":1}").error);
+        Assert.assertEquals(AnswerTool.validate(s, "{\"option\":1,\"bogus\":1}").answer.option, Integer.valueOf(1));
 
         AnswerTool.Spec many = AnswerTool.Spec.many(4, 1, 2);
         Assert.assertEquals(AnswerTool.validate(many, "{\"options\":[3,1]}").answer.zeroBased(), List.of(2, 0));

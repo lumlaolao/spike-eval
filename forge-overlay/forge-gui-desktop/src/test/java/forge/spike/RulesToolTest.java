@@ -171,7 +171,8 @@ public class RulesToolTest {
         RulesTool t = RulesTool.load(path);
         String both = t.lookup("RULES SEARCH 0 trample deathtouch");
         Assert.assertFalse(both.startsWith("No rule contains"), both);
-        Assert.assertTrue(both.contains("702.19"), "the trample rules that mention deathtouch: " + both);
+        // In the bundled CR the two words share one rule, 122.1b (keyword counters), and are not adjacent there.
+        Assert.assertTrue(both.contains("122.1b"), "the rule that mentions trample and deathtouch: " + both);
         Assert.assertTrue(t.lookup("RULES TERM tramples").startsWith("RULES GLOSSARY"), t.lookup("RULES TERM tramples"));
         Assert.assertTrue(t.lookup("RULES TERM first-strike").startsWith("RULES GLOSSARY"));
         String hint = NativeTools.rulesForFunction(t.lookup("RULES SEARCH 0 vigilance"));

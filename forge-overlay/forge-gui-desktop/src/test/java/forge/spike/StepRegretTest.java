@@ -143,8 +143,11 @@ public class StepRegretTest {
         int bolt = -1;   // the Bolt's target row: the first target row whose choice is the solver
         for (int i = 0; i < rows.size(); i++) {
             JsonObject r = rows.get(i);
-            if ("target".equals(r.get("type").getAsString()) && r.get("choice").getAsInt() == 0
-                    && r.get("options").getAsJsonArray().get(0).getAsString().startsWith("you")) { bolt = i; break; }
+            // The opponents' objects are listed first since critique batch 5, so "you" is not option 0.
+            if ("target".equals(r.get("type").getAsString()) && r.get("choice").getAsInt() >= 0
+                    && r.get("options").getAsJsonArray().get(r.get("choice").getAsInt()).getAsString().startsWith("you")) {
+                bolt = i; break;
+            }
         }
         Assert.assertTrue(bolt > 0, "the recording aims a spell at the solver");
 
@@ -164,7 +167,14 @@ public class StepRegretTest {
                 ReplayBridge.PREFIX + rec.getPath(), SEED, bolt, 120_000L);
         Assert.assertNull(probe.drift, probe.toString());
         Assert.assertEquals(probe.bound, 3, "you, the opponent, Thermo-Alchemist: " + probe);
-        Assert.assertEquals(probe.modelValue, 0, "the recording chose the solver");
+        // The target list's order (the opponents' objects first since critique batch 5) is read from the recorded row.
+        com.google.gson.JsonArray targets = rows.get(bolt).get("options").getAsJsonArray();
+        int you = -1, opp = -1;
+        for (int o = 0; o < targets.size(); o++) {
+            if (targets.get(o).getAsString().startsWith("you")) you = o;
+            if (targets.get(o).getAsString().startsWith("opponent")) opp = o;
+        }
+        Assert.assertEquals(probe.modelValue, you, "the recording chose the solver");
         List<String> kept = new ArrayList<>();
         for (int o = 0; o < probe.bound; o++) {
             LlmSpikePuzzle.StepResult f = search(rec, bolt, o);
@@ -172,7 +182,7 @@ public class StepRegretTest {
             Assert.assertEquals(f.forced, Integer.valueOf(o));
             if ("proven".equals(f.verdict)) kept.add(String.valueOf(o));
         }
-        Assert.assertEquals(kept, java.util.Arrays.asList("1"), "only the opponent keeps the win");
+        Assert.assertEquals(kept, java.util.Arrays.asList(String.valueOf(opp)), "only the opponent keeps the win");
     }
 
     @Test

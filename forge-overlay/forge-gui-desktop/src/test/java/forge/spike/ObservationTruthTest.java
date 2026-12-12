@@ -66,7 +66,7 @@ public class ObservationTruthTest {
         Player me = g.getPlayers().get(0);
         Card bow = card("Orcish Bowmasters", me, ZoneType.Battlefield);
         Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
-        bears.addCounter(forge.game.card.CounterEnumType.P1P1, 1, me, null);
+        bears.addCounterInternal(forge.game.card.CounterEnumType.P1P1, 1, me, false, null, null);
         LlmSpikeGui.PlayerControllerLLM ctrl = seat(g);
         String s = ctrl.snapshot();
         String bowLine = s.substring(s.indexOf("Orcish Bowmasters"));

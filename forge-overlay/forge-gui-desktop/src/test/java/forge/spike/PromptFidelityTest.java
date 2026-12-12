@@ -352,9 +352,11 @@ public class PromptFidelityTest {
     public void withoutCoachingTheSystemPromptHasNoPrinciplesOrReference() {
         String coached = LlmSpikeGui.PlayerControllerLLM.framing("Seat", null, false, true, true);
         String bare = LlmSpikeGui.PlayerControllerLLM.framing("Seat", null, false, true, false);
-        // Faithful (harness-epoch-8): no advice in either; NO_COACHING also drops the terms reference. Both
-        // keep how the interface works and how to read the state, which are information, not coaching.
-        Assert.assertTrue(coached.contains("<reference>"), coached);
+        // Faithful (harness-epoch-8): no advice in either; NO_COACHING also drops the terms reference, and the faithful
+        // profiles never send it (harness-epoch-106, critique batch 3: a Legacy glossary in every format). Both keep how
+        // the interface works and how to read the state, which are information, not coaching.
+        Assert.assertEquals(coached.contains("<reference>"),
+                !LlmSpikeGui.PlayerControllerLLM.profile().faithfulObservation, coached);
         Assert.assertFalse(bare.contains("<reference>"), bare);
         for (String p : new String[] {coached, bare}) {
             Assert.assertFalse(p.contains("PRINCIPLES") || p.contains("WORKED EXAMPLES"), p);

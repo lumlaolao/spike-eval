@@ -218,7 +218,7 @@ public class NativeToolsTest {
         Assert.assertEquals(first.size(), 1);
         String user = first.get(0).getAsJsonObject().get("content").getAsString();
         Assert.assertTrue(user.startsWith("<archive>\nThis decision is saved as archive entry M1. The archive holds 1 entries"), user);
-        Assert.assertTrue(user.contains("Lookups left: " + ContextMemory.TOOLS_PER_ASK + " for this decision"), user);
+        Assert.assertTrue(user.contains("Each decision allows " + ContextMemory.TOOLS_PER_ASK + " lookups."), user);
         Assert.assertTrue(user.endsWith("</archive>\n\nDECISION: attack?\n"), "the decision is the last thing in the message: " + user);
         Assert.assertFalse(user.contains("MEMORY TOOLS"), "the text grammar is not sent when tools are native");
         // Round 2 sees: the user turn, the assistant's own call echoed back, and the tool result.
@@ -255,7 +255,7 @@ public class NativeToolsTest {
         Assert.assertTrue(NativeTools.command("memory_read", "{\"evidence_id\":null}").startsWith("ERROR:"));
         Assert.assertTrue(NativeTools.command("memory_read", "{\"evidence_id\":0}").startsWith("ERROR:"));
         Assert.assertTrue(results.get(0).startsWith("ERROR: tool arguments"));
-        Assert.assertTrue(results.get(ContextMemory.TOOLS_PER_ASK + 1).startsWith("ERROR: tool budget exhausted"));
+        Assert.assertTrue(results.get(ContextMemory.TOOLS_PER_ASK + 1).startsWith("ERROR: no lookups left"));
     }
 
     /** A note longer than the schema's 2000 characters (advisory on a non-strict tool) reached the text executor:
@@ -302,7 +302,7 @@ public class NativeToolsTest {
         Assert.assertTrue(NativeTools.command(NativeTools.REPORT, "{}").startsWith("ERROR:"));
         // The next ask is unaffected.
         String next = memory.askNative("DECISION: next", (user, messages, tools, allow, round) -> {
-            Assert.assertTrue(user.contains("Lookups left: " + ContextMemory.TOOLS_PER_ASK + " for this decision"), user);
+            Assert.assertTrue(user.contains("Each decision allows " + ContextMemory.TOOLS_PER_ASK + " lookups."), user);
             return turn("CHOICE: 2");
         }, null, (a, b) -> { });
         Assert.assertEquals(next, "CHOICE: 2");
@@ -440,7 +440,7 @@ public class NativeToolsTest {
         expected.add(false);
         Assert.assertEquals(allowed, expected);
         Assert.assertEquals(inspected, handles(1, tpa - 1), "the forbidden call did not run");
-        Assert.assertTrue(results.get(tpa).startsWith("ERROR: tool budget exhausted"), results.get(tpa));
+        Assert.assertTrue(results.get(tpa).startsWith("ERROR: no lookups left"), results.get(tpa));
         Assert.assertTrue(memory.brief().contains("MEMORY tools remaining this game: " + (ContextMemory.TOOLS_PER_GAME - (tpa - 1)) + "."),
                 memory.brief());
         // Every call id is answered before the reminder, as chat-completions requires.

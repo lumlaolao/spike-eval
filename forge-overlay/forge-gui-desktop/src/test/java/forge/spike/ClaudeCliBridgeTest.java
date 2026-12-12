@@ -538,6 +538,7 @@ public class ClaudeCliBridgeTest {
                 Assert.assertTrue(e.getMessage().contains(ClaudeCliBridge.OPT_IN + "=1"), e.getMessage());
             }
             LlmSpikeGui.envOverride.put(ClaudeCliBridge.OPT_IN, "1");
+            LlmSpikeGui.envOverride.put("CONTEXT_PROFILE", "v4-faithful");   // a model seat needs one (critique E9)
             try {
                 LlmSpikeGui.PlayerControllerLLM ok = new LlmSpikeGui.PlayerControllerLLM(g, me, lp, "Seat", "", "claude-cli:opus",
                         "claude-cli:opus", "llm");

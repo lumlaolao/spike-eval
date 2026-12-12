@@ -120,25 +120,25 @@ public class OpenRouterRequestTest {
         Assert.assertFalse(body.contains("require_parameters"), body);
     }
 
-    /** gemini-4-argon's reasoning cannot be turned off (reasoning.mandatory=true, OpenRouter /api/v1/models,
-     *  2026-10-24), so the truncation retry's reasoning:{enabled:false} would be refused and the hardest decision
-     *  lost to the fixed legal option. It asks for the lowest effort the model has instead. */
+    /** A reply truncated at max_tokens is retried with the reasoning it was sent and twice the room, capped at 64000
+     *  (critique V2: it was retried with reasoning off, or at a model's lowest effort, so the hardest decisions were
+     *  decided without thinking, unstamped). */
     @Test
-    public void theRetryAsksAMandatoryReasonerForItsLowestEffortNotForNoReasoning() {
-        String retry = twoBodies("google/gemini-4-argon", true).get(1);
-        Assert.assertFalse(retry.contains("\"enabled\":false"), retry);
-        Assert.assertTrue(retry.contains("\"reasoning\":{\"effort\":\"low\"}"), retry);
-        Assert.assertTrue(twoBodies("meta/muse-wonder", true).get(1).contains("\"effort\":\"minimal\""));
-        // grok-build-0.1 is mandatory and lists no efforts: no reasoning field at all.
-        Assert.assertFalse(twoBodies("x-ai/grok-build-0.1", true).get(1).contains("\"reasoning\""));
+    public void theTruncationRetryKeepsTheReasoningAndDoublesTheRoom() {
+        for (String model : new String[] {"google/gemini-4-argon", "meta/muse-wonder", "x-ai/grok-build-0.1",
+                "openai/gpt-6-luna", "deepseek/deepseek-v4-pro"}) {
+            List<String> b = twoBodies(model, true);
+            Assert.assertEquals(field(b.get(1), "reasoning"), field(b.get(0), "reasoning"), model + ": " + b);
+            Assert.assertFalse(b.get(1).contains("\"enabled\":false") && !b.get(0).contains("\"enabled\":false"), model);
+            int first = Integer.parseInt(field(b.get(0), "max_tokens")), retry = Integer.parseInt(field(b.get(1), "max_tokens"));
+            Assert.assertEquals(retry, Math.min(first * 2, 64000), model + ": " + b);
+        }
     }
 
-    /** A floored model still reasons at its lowest effort, so its retry keeps the whole budget, not the 4096 an
-     *  answer with reasoning off needs; a model that turns reasoning off keeps 4096. */
-    @Test
-    public void aFlooredRetryKeepsTheWholeBudget() {
-        Assert.assertTrue(twoBodies("google/gemini-4-argon", true).get(1).contains("\"max_tokens\":32000"));
-        Assert.assertTrue(twoBodies("openai/gpt-6-luna", true).get(1).contains("\"max_tokens\":4096"));
+    /** The value of a top-level field of a request body, as its JSON text (null when absent). */
+    private static String field(String body, String key) {
+        com.google.gson.JsonElement e = com.google.gson.JsonParser.parseString(body).getAsJsonObject().get(key);
+        return e == null ? null : e.isJsonPrimitive() ? e.getAsString() : e.toString();
     }
 
     /** The fast tier sends "none" on every call (two-tier runs): a mandatory reasoner gets its floor there too, and
@@ -148,13 +148,6 @@ public class OpenRouterRequestTest {
         Assert.assertTrue(twoBodies("test/fast", "google/gemini-4-argon", true).get(0).contains("\"reasoning\":{\"effort\":\"low\"}"));
         Assert.assertFalse(twoBodies("test/fast", "x-ai/grok-build-0.1", true).get(0).contains("\"reasoning\""));
         Assert.assertTrue(twoBodies("test/fast", "x-ai/grok-4.3", true).get(0).contains("\"reasoning\":{\"enabled\":false}"));
-    }
-
-    /** A model that can turn reasoning off keeps the measured fast retry (65 tokens, 1.3 s). */
-    @Test
-    public void theRetryStillTurnsReasoningOffWhereTheModelAllowsIt() {
-        Assert.assertTrue(twoBodies("openai/gpt-6-luna", true).get(1).contains("\"reasoning\":{\"enabled\":false}"));
-        Assert.assertTrue(twoBodies("deepseek/deepseek-v4-pro", true).get(1).contains("\"enabled\":false"));
     }
 
     private static final String CEILING = "{\"openai/gpt-6.1-sol\":{\"prompt\":2,\"completion\":10},"
