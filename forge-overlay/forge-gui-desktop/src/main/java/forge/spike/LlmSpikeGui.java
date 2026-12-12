@@ -462,8 +462,10 @@ public final class LlmSpikeGui {
      *  Epoch 104 (2026-12-05, critique P1, P2; a paid jev: game kept an empty hand): the faithful two-player mulligan ask
      *  states the London mulligan (draw 7, put one more on the bottom each time) and no longer says "you cannot go below
      *  5", a floor the engine does not have.
+     *  Epoch 105 (2026-12-12, follow-up of #284): a modal spell whose mode choice fails (no legal mode) is rolled back
+     *  like any play that does not happen; it stayed in the Stack zone.
      */
-    static final String HARNESS_EPOCH = "harness-epoch-104";
+    static final String HARNESS_EPOCH = "harness-epoch-105";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */
@@ -5832,7 +5834,9 @@ public final class LlmSpikeGui {
                 return true;
             }
             if (sa.getApi() == ApiType.Charm && !modesChosen && !forge.game.ability.effects.CharmEffect.makeChoices(sa)) {
+                p("[ROUTER] play: " + labelOf(sa) + " has no mode chosen -> nothing was played");
                 playsNotMade++;
+                forge.game.GameActionUtil.rollbackAbility(sa, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
                 return true;
             }
 
