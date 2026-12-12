@@ -223,8 +223,8 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   refused (it declined to exile Altar of the Wretched for a craft, so the payment failed);
 - the priority menu is PASS only (nothing castable, activatable or playable), or this exact spot (turn,
   phase, stack, board, menu) was already passed;
-- a play that failed to pay, was forbidden by a static or was refused by the stack for want of a target is not
-  offered again in the same window (turn, phase, top of the stack), as Forge's AI skips a failed ability: the
+- a play that failed to pay, was forbidden by a static, had no mode chosen or was refused by the stack for want of
+  a target is not offered again in the same window (turn, phase, top of the stack), as Forge's AI skips a failed ability: the
   seat was offered the same unpayable play 999 times. A spliced cast's failure is keyed on its splice set, so the
   plain cast stays offered (harness-epoch-85, #392: a failed Lava Spike with two splices hid every Lava Spike for
   the window, silently). The SPLICE ask offers each card the cast can pay alone and checks the picked set
@@ -235,11 +235,11 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   menu (naming the splice set), as a cancel is; every such note is printed once and then dropped (a land drop
   keeps the window, and the note was repeated on every menu after it). A legacy profile gets no new note, so its
   prompts stay byte-identical.
-  A play that fails to pay, is cancelled at its cost or is refused by the stack for want of a target is undone by
-  the engine's own rollback (`GameActionUtil.rollbackAbility`, the human path's): the card goes back to the zone it
-  was cast from and the mana paid is refunded; a non-mana cost already paid (a tap, life) is not, as the copied
-  payment records none (harness-epoch-70; the copied engine routine's recovery left a card cast from hand in the
-  Stack zone).
+  A play that fails to pay, is cancelled at its cost, has no mode chosen or is refused by the stack for want of a
+  target is undone by the engine's own rollback (`GameActionUtil.rollbackAbility`, the human path's): the card goes
+  back to the zone it was cast from and the mana paid is refunded; a non-mana cost already paid (a tap, life) is
+  not, as the copied payment records none (harness-epoch-70; the copied engine routine's recovery left a card cast
+  from hand in the Stack zone; the modal case since harness-epoch-105).
 - a declined optional search is followed by the engine's "Cancel Search?", and a NO asks the same pick again, for
   as long as the pair repeats (`ChangeZoneEffect`). The NO is heard once: the pick asked again says that declining
   again ends the search (under every context profile, legacy included, as the auto YES applies to all of them), and

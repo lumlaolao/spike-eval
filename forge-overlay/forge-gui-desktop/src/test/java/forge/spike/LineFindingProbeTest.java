@@ -306,6 +306,27 @@ public class LineFindingProbeTest {
         Assert.assertFalse(g.getStack().isFrozen(), "the stack's freeze flag stays set");
     }
 
+    /** A modal spell with no legal mode is rolled back (follow-up of #284): Orzhov Charm, every mode targeting a creature
+     *  or a creature card, with none anywhere, handed to the play path as a stale menu would. Its mode choice fails after
+     *  the card was moved to the stack, and the play returned with the card left in the Stack zone. */
+    @Test
+    public void aModalSpellWithNoLegalModeIsBackInHand() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Swamp", me, ZoneType.Battlefield);
+        Card charm = card("Orzhov Charm", me, ZoneType.Hand);
+        SpellAbility cast = charm.getFirstSpellAbility();
+        cast.setActivatingPlayer(me);
+        Recorder pass = new Recorder(PLAY);
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, pass, pass);
+        logOf(() -> ctrl.playChosenSpellAbility(cast));
+        Assert.assertEquals(ctrl.playsNotMade(), 1);
+        Assert.assertEquals(g.getCardState(charm).getZone().getZoneType(), ZoneType.Hand, "the modal spell's card");
+        Assert.assertTrue(g.getStackZone().isEmpty(), "a card left in the Stack zone with nothing on the stack");
+        Assert.assertEquals(me.getCardsIn(ZoneType.Battlefield).stream().filter(Card::isTapped).count(), 0L, "lands tapped");
+    }
+
     /** Phyrexian life is paid after the mana (pr-review of #277): Dismember at 5 life with Horizon Canopy ("{T}, Pay 1
      *  life") as the only land. Paid first, the 4 life left 1, the AI's source filter then refused the Canopy (it keeps
      *  1 life), and the cast failed with the life gone. Mana first, the Canopy pays at 5; the 4 life would then leave
