@@ -1648,8 +1648,12 @@ public final class LlmSpikeGui {
          *  Built with no draw from the engine RNG (the search arm's own constructor draws one long, which would shift the
          *  rest of the game against the recorded one; Search never reads its seed). A yield the recording asked for is
          *  dropped: every later window is the search's to choose. Every hook from here takes the arm's branches. */
+        /** Set by handOverToSearch: the seat was a model-shaped seat until then, so its menus keep that seat's order
+         *  (opponentsFirst), or the first decision after the handover drifts from the recording's row. */
+        private boolean handedOver;
         private void handOverToSearch() {
             rnd = new PuzzleArms.Search(0L, seat);
+            handedOver = true;
             yieldUntil = null;
             p("[REPLAY] handed over to the search arm");
         }
@@ -5463,7 +5467,7 @@ public final class LlmSpikeGui {
          *  put the seat's own creatures first for every removal spell). The arms keep engine order (their draws are
          *  pinned by the canaries). A stable reorder: within each group the engine's order stays. */
         private List<forge.game.GameObject> opponentsFirst(List<forge.game.GameObject> cands) {
-            if (cands == null || observer == null || zeroModelArm()) return cands;
+            if (cands == null || observer == null || (zeroModelArm() && !handedOver)) return cands;
             List<forge.game.GameObject> theirs = new ArrayList<>(), other = new ArrayList<>(), mine = new ArrayList<>();
             Player me = getPlayer();
             for (forge.game.GameObject o : cands) {
@@ -13129,7 +13133,9 @@ public final class LlmSpikeGui {
             if (apiKey == null || apiKey.isEmpty()) return null;
             if (LLMBridgeFactory.isLoopbackEndpoint(endpoint)) return null;
             // The key goes to openrouter.ai, or to the one host OPENROUTER_KEY_HOST names; a base URL pointing anywhere
-            // else gets no key (critique V20: it was sent to whatever host the base URL named).
+            // else gets no key (critique V20: it was sent to whatever host the base URL named). An unset base URL is the
+            // real API, so the key goes there (LoopbackKeyTest).
+            if (endpoint == null || endpoint.isBlank()) return "Bearer " + apiKey;
             String host;
             try { host = java.net.URI.create(endpoint).getHost(); } catch (RuntimeException e) { return null; }
             String allowed = System.getenv("OPENROUTER_KEY_HOST");
@@ -13803,7 +13809,12 @@ public final class LlmSpikeGui {
             var pool = deck.getOrCreate(section);
             int before = pool.countAll();
             pool.add(en[2], qty);
-            if (pool.countAll() - before != qty)  // CardPool.add skips a name no card database holds (critique A41)
+            // CardPool.add puts an "unsupported card" placeholder in for a name no card database holds (critique A41);
+            // earlier lines were checked, so a placeholder in the pool is this line's.
+            boolean unknown = pool.countAll() - before != qty;
+            for (java.util.Map.Entry<forge.item.PaperCard, Integer> e : pool)
+                unknown |= e.getKey().getRules() != null && e.getKey().getRules().isUnsupported();
+            if (unknown)
                 throw new java.io.IOException(path + ": the engine has no card named \"" + en[2] + "\"");
             if (section == DeckSection.Main) mainCt += qty; else sideCt += qty;
         }

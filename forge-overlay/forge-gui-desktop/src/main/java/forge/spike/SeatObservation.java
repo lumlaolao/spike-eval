@@ -1038,7 +1038,8 @@ final class SeatObservation {
             Set<String> seen = new HashSet<>();
             for (KeywordInterface ki : c.getKeywords()) {
                 Keyword k = ki.getKeyword();
-                if (k != null && CAST_ONLY.contains(k)) continue;
+                // UNDEFINED is a script's own line ("ETBReplacement:Other:DBNameCard" on Pithing Needle), not a keyword.
+                if (k == null || k == Keyword.UNDEFINED || CAST_ONLY.contains(k)) continue;
                 String text = ki.getOriginal();
                 if (text == null || text.isEmpty()) continue;
                 String shown = text.replace(":", " ").replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT)
