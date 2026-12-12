@@ -3889,7 +3889,8 @@ public final class LlmSpikeGui {
             if (!smartOk()) { auto("roll-reroll(no-model)->none"); return out; }
             List<String> labels = new ArrayList<>();
             for (Integer r : rolls) labels.add(String.valueOf(r));
-            List<Integer> picks = decideMany(smart, "roll-reroll", "DICE" + stackSource() + ": choose the dice to reroll (you pay the reroll cost); an empty list keeps them.",
+            List<Integer> picks = decideMany(smart, "roll-reroll", "DICE" + stackSource() + ": choose the dice to reroll (you pay the reroll cost); "
+                    + (observer != null ? "an empty list keeps them." : "PICKS: NONE keeps them."),   // legacy bytes kept
                     labels, 0, rolls.size());
             if (picks == null) { auto("roll-reroll(unparsed)->none"); return out; }
             for (int i : picks) out.add(rolls.get(i));
@@ -5789,7 +5790,7 @@ public final class LlmSpikeGui {
                     String desc = fit(named(costText(cost.toSimpleString()), sa == null ? null : sa.getHostCard()));
                     List<String> labels = Lists.newArrayList("Pay " + desc, "Decline (let it resolve)");
                     String q = "Pay " + desc + " to prevent " + (sa == null ? "the spell" : "the spell " + srcOf(sa))
-                            + " from affecting you?";
+                            + " from affecting you?" + (observer != null ? "" : " Say 1 to pay or 2 to decline.");   // legacy bytes
                     if (observer != null && sa != null) {
                         // UnlessSwitched: paying is what makes the effect happen (Chain Lightning's copy);
                         // runs/loop/g01 was asked it as "pay to prevent" and guessed it could not pay.
@@ -7137,7 +7138,8 @@ public final class LlmSpikeGui {
             }
             try {
                 // A null question printed "null" (critique P36): name the choice instead.
-                String q = question == null || question.isEmpty() ? "Choose: " + labels.get(0) + " or " + labels.get(1) : question;
+                String q = observer == null ? String.valueOf(question)   // legacy profiles keep their bytes
+                        : question == null || question.isEmpty() ? "Choose: " + labels.get(0) + " or " + labels.get(1) : question;
                 int c = decideOne(fast, "binary", q + srcAsk(sa), labels, null);
                 if (c >= 0) return c == 0;
             } catch (Exception e) { hookError = e; }   // named on the fallback row below (critique A25)
@@ -8253,6 +8255,15 @@ public final class LlmSpikeGui {
             if (manaChoices == null || manaChoices.isEmpty()) return null;
             // Mana is alike only if its colour, its source and what spending it does are alike: two red, one of them from
             // Cavern of Souls ("can't be countered") or restricted, were taken as alike and the first spent (critique P32).
+            if (observer == null) {   // the legacy profiles keep their bytes and their grouping
+                java.util.Set<String> alike = new java.util.HashSet<>();
+                for (forge.game.mana.Mana m : manaChoices) alike.add(m.toString());
+                if (alike.size() == 1 || PRICING_FOR_SNAPSHOT || !payingForReal) return manaChoices.get(0);
+                List<String> legacy = new ArrayList<>();
+                for (forge.game.mana.Mana m : manaChoices)
+                    legacy.add(m + (m.getSourceCard() == null ? "" : " (from " + safeName(m.getSourceCard()) + ")"));
+                return manaChoices.get(askOne("mana-from-pool", "MANA POOL: choose which floating mana pays.", legacy, null, 0));
+            }
             java.util.Map<String, List<forge.game.mana.Mana>> kinds = new java.util.LinkedHashMap<>();
             for (forge.game.mana.Mana m : manaChoices) {
                 String kind = m + (m.getSourceCard() == null ? "" : " (from " + safeName(m.getSourceCard()) + ")")
@@ -11594,7 +11605,8 @@ public final class LlmSpikeGui {
                         .append(poisonOf(d)).append("/10 poison)");
             }
             b.append(". Choose which creatures attack; you may attack with none. Where each attacker goes is asked")
-             .append(" next. An opponent at 0 life or 10 poison loses")
+             .append(profile().faithfulObservation ? " next. An opponent at 0 life or 10 poison loses"
+                     : " next. LETHAL: an opponent at 0 life or 10 poison loses")   // legacy bytes kept
              .append(anyInfect ? " (infect attackers deal poison, not life loss)" : "").append(".");
             // The engine outlook against each opponent, from the attackers that may attack that one.
             if (outlook) {
@@ -11615,11 +11627,21 @@ public final class LlmSpikeGui {
 
         /** Adds the optional combat outlook to the shared attackers question. */
         static String buildAttackersQuestion(String defenderName, int oppLife, int oppPoison, boolean anyInfect, String outlook) {
+            return buildAttackersQuestion(defenderName, oppLife, oppPoison, anyInfect, outlook, profile().faithfulObservation);
+        }
+
+        /** {@code faithful}: the faithful profiles' wording; the legacy profiles keep their bytes. */
+        static String buildAttackersQuestion(String defenderName, int oppLife, int oppPoison, boolean anyInfect, String outlook,
+                                             boolean faithful) {
             int poisonNeeded = Math.max(0, 10 - oppPoison);
             // Facts only (harness-epoch-8, PROMPT-AUDIT.md C3): what lethal is, not what to do about it.
             // A fact about the win, never a label: every attack ask opened "LETHAL:" whether or not anything was (critique P4).
-            String lethalHint = "To win by damage: " + oppLife + " (or " + poisonNeeded + " poison"
-                    + (anyInfect ? "; infect attackers deal poison, not life loss" : "") + ").";
+            String lethalHint = faithful
+                    ? "To win by damage: " + oppLife + " (or " + poisonNeeded + " poison"
+                            + (anyInfect ? "; infect attackers deal poison, not life loss" : "") + ")."
+                    : "LETHAL: they are at " + oppLife + " life and " + oppPoison + "/10 poison, so " + oppLife
+                            + " damage or " + poisonNeeded + " poison wins"
+                            + (anyInfect ? " (infect attackers deal poison, not life loss)" : "") + ".";
             return "COMBAT: declare attackers against " + defenderName + " (life " + oppLife
                     + "). Choose which creatures attack; you may attack with none. " + lethalHint
                     + (outlook == null ? "" : outlook);
