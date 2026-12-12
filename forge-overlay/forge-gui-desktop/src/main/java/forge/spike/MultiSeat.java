@@ -31,8 +31,10 @@ final class MultiSeat {
      *  v1 (2026-11-16, Commander plan C2): FACTS per opponent by name, owner-named labels, the attack outlook against
      *  each opponent, the plan signature over every opponent, the multiplayer mulligan ask and system prompt; Commander's
      *  rules in the system prompt, commander tax and damage on each player line, no "Commander Effect" in the command
-     *  zone. */
-    static final String VERSION = "multi-opponent-v1";
+     *  zone.
+     *  v2 (2026-12-06): the multiplayer mulligan ask states the London mulligan and no floor ("you cannot go below 5" was
+     *  false: the engine mulligans to any size). */
+    static final String VERSION = "multi-opponent-v2";
 
     /** The seat ids, in seat order: the game line's {@code winner} and each {@code players} entry use them. */
     static final String[] IDS = {"A", "B", "C", "D"};
@@ -177,16 +179,23 @@ final class MultiSeat {
 
     /** The faithful mulligan ask in a game of more than two players, where the rules differ from two-player: the
      *  first mulligan is free (Forge's MulliganService: a game of more than two players), and no player skips the
-     *  draw of their first turn (CR 103.8c). A free mulligan is the first, from a full hand of seven. */
-    static String mulliganPrompt(int size, int lands, String handNames, boolean onThePlay) {
-        boolean free = size >= 7;
+     *  draw of their first turn (CR 103.8c). {@code nextBottom}: under the London mulligan, how many of the {@code deal}
+     *  new cards the next mulligan puts on the bottom (PlayerControllerLLM.nextMulliganBottom: 0 for the free first);
+     *  -1 for another rule, which deals a hand one card smaller. v2 (2026-12-06): it said "you cannot go below 5", a
+     *  floor the engine does not have (critique P1, P2, as the two-player ask at harness-epoch-104). */
+    static String mulliganPrompt(int size, int lands, String handNames, boolean onThePlay, int nextBottom, int deal) {
         return "MULLIGAN: you " + (onThePlay ? "take the first turn" : "do not take the first turn")
                 + " (in a game of more than two players every player draws on their first turn). This hand has " + size
-                + " cards, " + lands + " of them lands: " + handNames + ". A mulligan gives you a new hand of "
-                + (free ? size + " cards (the first mulligan is free in a game of more than two players; each later one "
-                          + "costs one card" : Math.max(0, size - 1) + " cards (each mulligan after the first costs one card")
-                + ", and you cannot go below 5); keeping plays this hand. Keep or mulligan? End with exactly one word: KEEP "
-                + "or MULLIGAN.";
+                + " cards, " + lands + " of them lands: " + handNames
+                + (nextBottom >= 0
+                   ? ". If you keep, you play this hand. If you mulligan, it is shuffled into your library, you draw " + deal
+                     + " new cards, and you put " + nextBottom + " of them of your choice on the bottom of your library, keeping "
+                     + Math.max(0, deal - nextBottom) + " (London mulligan; the first mulligan is free in a game of more than "
+                     + "two players); you may mulligan again after that, each time putting one more on the bottom."
+                   : ". A mulligan gives you a new hand of " + (size >= 7 ? size + " cards (the first mulligan is free in a game "
+                     + "of more than two players; each later one costs one card); " : Math.max(0, size - 1) + " cards (each "
+                     + "mulligan after the first costs one card); ") + "keeping plays this hand.")
+                + " Keep or mulligan? End with exactly one word: KEEP or MULLIGAN.";
     }
 
     /** Set by the headless runner for a placed game. */

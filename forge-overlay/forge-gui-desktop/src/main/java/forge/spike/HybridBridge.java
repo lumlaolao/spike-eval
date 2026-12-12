@@ -18,7 +18,8 @@ import com.google.gson.JsonParser;
  * `answer` call with the same messages; every answer, whichever model gave it, goes through the seat's validation.
  * <ul>
  * <li>{@code cascade}: Jev answers when it is sure (DecisionsBridge.lastConfidence at {@code t} or above); otherwise
- *     the same ask goes to the partner.</li>
+ *     the same ask goes to the partner. With JEV_SEARCH=1 ("search + cascade", 2026-12-08) a play menu is the search
+ *     lane's (JevSearch) and only the other asks cascade.</li>
  * <li>{@code planner}: once per turn the partner is asked the turn's first decision; the plan it sets (`set_plan`),
  *     or else the play it chose, is put in Jev's state as `plan`; Jev answers every decision.</li>
  * <li>{@code verifier}: the partner answers; at a one-option decision Jev is asked whether that choice is good now,
@@ -77,6 +78,11 @@ final class HybridBridge implements LLMBridge {
         if (spec == null) return viaPartner(messagesJson, toolsJson, allowCalls, null);
         switch (mode) {
             case "cascade": {
+                // With the search lane on (JEV_SEARCH=1), a play menu is the search's: its preview rounds and its pick.
+                if (jev.search != null && JevSearch.takes(toolsJson, spec)) {
+                    byJev++;
+                    return viaJev(messagesJson, toolsJson, allowCalls, spec);
+                }
                 NativeTools.Turn j = viaJev(messagesJson, toolsJson, allowCalls, spec);
                 if (j != null && jev.lastConfidence >= t) {
                     byJev++;

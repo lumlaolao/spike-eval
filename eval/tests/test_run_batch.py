@@ -617,6 +617,11 @@ class TestAnswerTool(unittest.TestCase):
         self.assertIn("--exploratory", run_batch.jev_search_refusal(ns(exploratory=False), on))
         self.assertIn("JEV_PARTNER", run_batch.jev_search_refusal(ns(), dict(on, JEV_PARTNER="claude-cli:x")))
         self.assertIn("--lookahead", run_batch.jev_search_refusal(ns(lookahead=True), on))
+        # "search + cascade": the cascade with the search lane at the play menus, which needs --lookahead.
+        both = dict(on, JEV_SEARCH="1")
+        self.assertIsNone(run_batch.jev_search_refusal(ns(lookahead=True), both))
+        self.assertIn("--lookahead", run_batch.jev_search_refusal(ns(), both))
+        self.assertIn("except", run_batch.jev_search_refusal(ns(lookahead=True), dict(both, JEV_HYBRID="planner")))
 
     def test_the_bare_cli_lane_is_retired(self):
         # A bare Claude name (opus, haiku) as a model seat: refused, opted in or not, saying what to use instead.

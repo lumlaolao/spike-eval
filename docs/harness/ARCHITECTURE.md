@@ -333,8 +333,9 @@ seat was shown the opposite, and the golden check encoded it).
   profile the two-player ask says what a mulligan does under the London rule (the hand is shuffled away, 7 are drawn,
   and one more card than last time goes on the bottom: `PlayerControllerLLM.nextMulliganBottom`) and no longer says
   "you cannot go below 5", a floor that exists only under `MULLIGAN_HEURISTIC=1`. A paid `jev:` game kept an empty hand
-  after the old ask (`MulliganAskTest`). The legacy profiles keep their bytes; the multiplayer ask
-  (`MultiSeat.mulliganPrompt`) is unchanged here.
+  after the old ask (`MulliganAskTest`). The legacy profiles keep their bytes. The multiplayer ask
+  (`MultiSeat.mulliganPrompt`) states the same rule since harness-epoch-105 (multi-opponent-v2): its first mulligan bottoms
+  nothing, and it had the same false floor.
 
 
 **`SeatObservation` (faithful profile, `CONTEXT_PROFILE=v4-faithful`).**
@@ -1097,6 +1098,8 @@ refuses it without `--exploratory` or in a panel, and both scorers refuse its ro
 (`[HYBRID]`).
 - `cascade`: Jev answers when its confidence (`DecisionsBridge.lastConfidence`: the smallest chosen-key probability,
   or noul distance from even, over the decision's requests) is at `JEV_HYBRID_T` (0.6) or above; else the partner.
+  With `JEV_SEARCH=1` and `LOOKAHEAD=1` ("search + cascade", 2026-12-08) a play menu is the search lane's
+  (`JevSearch.takes`) and only the other asks cascade; the partner then has `simulate` too.
 - `planner`: once a turn the partner is asked the turn's first decision; its `set_plan` (else its pick, in words) is
   Jev's `plan` state field, and Jev answers every decision.
 - `verifier`: the partner answers; at a one-option decision Jev is asked one noul about it (`candidate`), and below
@@ -1344,7 +1347,7 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   egress) cover seats A and B, so the model seat is A or B. `--pairs` is refused: a game of more seats is rotated, not
   swapped. The derived cap is 30 minutes with no model seat and 120 + 90 a model seat (four Forge AI seats played 56-77
   turns in 37-84 s; the study estimates 70-100 minutes for one model seat among three AI).
-- What the seat reads with more than one opponent (harness-epoch-103, `multi_opponent_version` multi-opponent-v1 on
+- What the seat reads with more than one opponent (harness-epoch-103, `multi_opponent_version` multi-opponent-v1, v2 since epoch 105, on
   the game line; `MultiSeat.many`, a game of more than two players): the state already had an `OPP [name]` block per opponent; FACTS gives the clocks
   and instant-speed mana against each opponent by name; an opponent's object is labelled with its owner (`[Battlefield,
   Rival's]`, not `opponent's`); the attackers question names each opponent's life and poison and gives the engine
