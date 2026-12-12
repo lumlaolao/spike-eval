@@ -13155,6 +13155,11 @@ public final class LlmSpikeGui {
         /** "Bearer <key>" for a real endpoint with a key; null for loopback (never send a key on-box)
          *  or when there is no key. Verifier BLOCKER 2026-09-07: this used to send the key everywhere. */
         static String authorizationHeader(String apiKey, String endpoint) {
+            return authorizationHeader(apiKey, endpoint, System.getenv("OPENROUTER_KEY_HOST"));
+        }
+
+        /** {@code allowed}: the one other host the key may go to (OPENROUTER_KEY_HOST), or null. */
+        static String authorizationHeader(String apiKey, String endpoint, String allowed) {
             if (apiKey == null || apiKey.isEmpty()) return null;
             if (LLMBridgeFactory.isLoopbackEndpoint(endpoint)) return null;
             // The key goes to openrouter.ai, or to the one host OPENROUTER_KEY_HOST names; a base URL pointing anywhere
@@ -13163,7 +13168,6 @@ public final class LlmSpikeGui {
             if (endpoint == null || endpoint.isBlank()) return "Bearer " + apiKey;
             String host;
             try { host = java.net.URI.create(endpoint).getHost(); } catch (RuntimeException e) { return null; }
-            String allowed = System.getenv("OPENROUTER_KEY_HOST");
             boolean ok = host != null && (host.equals("openrouter.ai") || host.endsWith(".openrouter.ai")
                     || (allowed != null && !allowed.isBlank() && host.equalsIgnoreCase(allowed.trim())));
             return ok ? "Bearer " + apiKey : null;
