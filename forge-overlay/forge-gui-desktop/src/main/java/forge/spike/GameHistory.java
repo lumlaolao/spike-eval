@@ -212,7 +212,8 @@ final class GameHistory {
         int n = Math.min(gap, ctx.recentEventsMax);
         if (n <= 0) return "";
         StringBuilder s = new StringBuilder("RECENT EVENTS (oldest->newest):\n");
-        if (gap > n) s.append("  - (...older events omitted...)\n");
+        // "this turn" was not always true (critique O22); the legacy profiles keep their bytes.
+        if (gap > n) s.append(ctx.faithfulObservation ? "  - (...older events omitted...)\n" : "  - (...older events this turn omitted...)\n");
         for (int i = evs.size() - n; i < evs.size(); i++) {
             s.append("  - ").append(evs.get(i).msg).append('\n');
         }
@@ -242,7 +243,7 @@ final class GameHistory {
             while (i < spans.size()) {
                 int[] sp = spans.get(i);
                 if (sp[0] >= fullFrom) {
-                    lines.add(digestLine(evs, sp[1], sp[2], "T" + sp[0], ctx.digestPerTurn, false));
+                    lines.add(digestLine(evs, sp[1], sp[2], "T" + sp[0], ctx.digestPerTurn, false, ctx.faithfulObservation));
                     i++;
                 } else {
                     int j = i;
@@ -252,7 +253,7 @@ final class GameHistory {
                     }
                     int[] last = spans.get(j);
                     String label = sp[0] == last[0] ? "T" + sp[0] : "T" + sp[0] + "-T" + last[0];
-                    lines.add(digestLine(evs, sp[1], last[2], label, ctx.digestPerTurn, true));
+                    lines.add(digestLine(evs, sp[1], last[2], label, ctx.digestPerTurn, true, ctx.faithfulObservation));
                     i = j + 1;
                 }
             }
@@ -345,20 +346,22 @@ final class GameHistory {
      * A message repeated in a row collapses to "msg xN" (a trigger logged six times is one fact, not six); the same
      * message later in the turn is listed again where it happened, so the order is kept (critique O22: "A attacks; B
      * blocks; A attacks" read "A attacks x2; B blocks"). TURN entries are dropped: the label says which turn it is.
+     * {@code inOrder} false (the legacy profiles, which keep their bytes): every repeat in the block is counted once.
      */
     private static String digestLine(List<Ev> evs, int from, int to, String label,
-                                     int cap, boolean highSignalOnly) {
-        List<Map.Entry<String, Integer>> runs = new ArrayList<>();
+                                     int cap, boolean highSignalOnly, boolean inOrder) {
+        List<Map.Entry<String, Integer>> counts = new ArrayList<>();
         for (int i = from; i <= to; i++) {
             Ev e = evs.get(i);
             if (e.type == GameLogEntryType.TURN) continue;
             if (highSignalOnly && !HIGH_SIGNAL.contains(e.type)) continue;
             if (e.msg == null || e.msg.isEmpty()) continue;
-            Map.Entry<String, Integer> last = runs.isEmpty() ? null : runs.get(runs.size() - 1);
-            if (last != null && last.getKey().equals(e.msg)) last.setValue(last.getValue() + 1);
-            else runs.add(new java.util.AbstractMap.SimpleEntry<>(e.msg, 1));
+            Map.Entry<String, Integer> same = null;
+            if (inOrder) { if (!counts.isEmpty() && counts.get(counts.size() - 1).getKey().equals(e.msg)) same = counts.get(counts.size() - 1); }
+            else for (Map.Entry<String, Integer> c : counts) if (c.getKey().equals(e.msg)) { same = c; break; }
+            if (same != null) same.setValue(same.getValue() + 1);
+            else counts.add(new java.util.AbstractMap.SimpleEntry<>(e.msg, 1));
         }
-        List<Map.Entry<String, Integer>> counts = runs;
         String ids = "[E" + evs.get(from).id + "-E" + evs.get(to).id + "]";
         if (counts.isEmpty()) {
             // The block is not empty — it was compacted to nothing. Say so, so the model does not

@@ -8335,7 +8335,7 @@ public final class LlmSpikeGui {
             String how = creatures && artifacts ? "creatures or artifacts" : creatures ? "creatures (convoke)" : "artifacts (improvise)";
                 askingConvoke = true;
                 try {
-                    String q = (creatures && artifacts ? "CONVOKE/IMPROVISE" : creatures ? "CONVOKE" : "IMPROVISE")
+                    String q = (observer == null || creatures && artifacts ? "CONVOKE/IMPROVISE" : creatures ? "CONVOKE" : "IMPROVISE")
                             + ": you are paying " + manaCost + " for " + labelOf(sa) + ". Tap untapped "
                             + how + " to pay part of it (up to " + max + "; none pays it all with mana). Choose which.";
                     picks = askMany("convoke", q, cardLabels(opts), 0, max);
@@ -12741,7 +12741,10 @@ public final class LlmSpikeGui {
         // Oracle text keeps its line breaks as a literal backslash-n; shown raw, the seat read "\n{T}: ...". A break
         // after a line with no closing punctuation (a keyword line) becomes ". ": "First strike When ... enters" ran
         // two abilities together (critique P14).
-        return s == null ? "" : s.replaceAll("([^.!?:;,)\\]\\s])\\s*\\\\n", "$1. ").replace("\\n", " ").replaceAll("\\s+", " ").trim();
+        if (s == null) return "";
+        // The legacy profiles keep their bytes: every break is a space.
+        if (!PlayerControllerLLM.profile().faithfulObservation) return s.replace("\\n", " ").replaceAll("\\s+", " ").trim();
+        return s.replaceAll("([^.!?:;,)\\]\\s])\\s*\\\\n", "$1. ").replace("\\n", " ").replaceAll("\\s+", " ").trim();
     }
 
     /** The additive prompt-cache fields of a jsonl row; empty when the provider reported neither. */

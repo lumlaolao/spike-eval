@@ -446,7 +446,9 @@ final class LlmCostDecision extends AiCostDecision {
      *  name, which does not tell two abilities or two copies apart (critique P39). */
     private String costFor() {
         LlmSpikeGui.PlayerControllerLLM seat = seat();
-        try { if (seat != null && ability != null) return seat.labelOf(ability); } catch (RuntimeException ignore) { }
+        // The legacy profiles keep their bytes: the card's name.
+        try { if (seat != null && seat.observer() != null && ability != null) return seat.labelOf(ability); }
+        catch (RuntimeException ignore) { }
         return source.getName();
     }
 
