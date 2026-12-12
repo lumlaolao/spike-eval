@@ -223,8 +223,8 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   refused (it declined to exile Altar of the Wretched for a craft, so the payment failed);
 - the priority menu is PASS only (nothing castable, activatable or playable), or this exact spot (turn,
   phase, stack, board, menu) was already passed;
-- a play that failed to pay, was forbidden by a static, had no mode chosen or was refused by the stack for want of
-  a target is not offered again in the same window (turn, phase, top of the stack), as Forge's AI skips a failed ability: the
+- a play that failed to pay, was forbidden by a static or was refused by the stack for want of a target is not
+  offered again in the same window (turn, phase, top of the stack), as Forge's AI skips a failed ability: the
   seat was offered the same unpayable play 999 times. A spliced cast's failure is keyed on its splice set, so the
   plain cast stays offered (harness-epoch-85, #392: a failed Lava Spike with two splices hid every Lava Spike for
   the window, silently). The SPLICE ask offers each card the cast can pay alone and checks the picked set

@@ -320,7 +320,8 @@ public class LineFindingProbeTest {
         cast.setActivatingPlayer(me);
         Recorder pass = new Recorder(PLAY);
         LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, pass, pass);
-        logOf(() -> ctrl.playChosenSpellAbility(cast));
+        String log = logOf(() -> ctrl.playChosenSpellAbility(cast));
+        Assert.assertTrue(log.contains("has no mode chosen -> nothing was played"), log);
         Assert.assertEquals(ctrl.playsNotMade(), 1);
         Assert.assertEquals(g.getCardState(charm).getZone().getZoneType(), ZoneType.Hand, "the modal spell's card");
         Assert.assertTrue(g.getStackZone().isEmpty(), "a card left in the Stack zone with nothing on the stack");
