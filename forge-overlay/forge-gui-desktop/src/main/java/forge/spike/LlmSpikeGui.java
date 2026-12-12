@@ -3555,7 +3555,10 @@ public final class LlmSpikeGui {
                 for (int attempt = 0; attempt < 2; attempt++) {
                     int noted = line == null ? 0 : line.choices.size();
                     askingWhat = "attackers";
-                    picks = decideMany(smart, null, question, labels, 0, legal.size());
+                    // Cleared whatever happens: a decideMany that returns before its offerAnswer would leave the type for
+                    // the next Spec (pr-review of the landing).
+                    try { picks = decideMany(smart, null, question, labels, 0, legal.size()); }
+                    finally { askingWhat = null; }
                     if (picks == null) break;
                     for (int i : picks)
                         combat.addAttacker(legal.get(i), attackTarget(legal.get(i), firstDefender(legal.get(i), combat, defender), combat));
