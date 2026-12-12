@@ -104,6 +104,25 @@ public class ObservationTruthTest {
         Assert.assertNotNull(bow);
     }
 
+    /** pr-review of the landing: keywords were the script's text ("enchant creature.youctrl creature you control",
+     *  "equip 3 creature.youctrl+legendary legendary creature", "equip 2" without its braces). They are the engine's
+     *  words. */
+    @Test
+    public void aKeywordIsShownInTheEnginesWords() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Brilliant Wings", me, ZoneType.Battlefield);
+        card("Blackblade Reforged", me, ZoneType.Battlefield);
+        card("Bonesplitter", me, ZoneType.Battlefield);
+        card("Niv-Mizzet, Supreme", me, ZoneType.Battlefield);
+        String s = seat(g).snapshot();
+        Assert.assertTrue(s.contains("[enchant creature you control]"), s);
+        Assert.assertTrue(s.contains("[equip {3} (legendary creature), equip {7}]"), s);
+        Assert.assertTrue(s.contains("[equip {1}]"), s);
+        Assert.assertTrue(s.contains("hexproof from monocolored"), s);
+        Assert.assertFalse(s.contains("youctrl") || s.contains("card.monocolor"), s);
+    }
+
     /** O13: SPENT THIS TURN printed on the opponent's turn, where "attackers declared none" read as a choice made. */
     @Test
     public void spentThisTurnIsOnTheSeatsOwnTurnOnly() {

@@ -1050,15 +1050,40 @@ final class SeatObservation {
                 Keyword k = ki.getKeyword();
                 // UNDEFINED is a script's own line ("ETBReplacement:Other:DBNameCard" on Pithing Needle), not a keyword.
                 if (k == null || k == Keyword.UNDEFINED || CAST_ONLY.contains(k)) continue;
-                String text = ki.getOriginal();
+                String text = keywordWords(ki);
                 if (text == null || text.isEmpty()) continue;
-                String shown = text.replace(":", " ").replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT)
-                        + (ki.isIntrinsic() ? "" : " (granted)");
+                String shown = text + (ki.isIntrinsic() ? "" : " (granted)");
                 if (!seen.add(shown)) continue;
                 if (b.length() > 0) b.append(", ");
                 b.append(shown);
             }
         } catch (Exception ignore) { }
+        return b.toString();
+    }
+
+    /** A keyword in the engine's own words (its title: "Enchant creature you control", "Equip {3}", "Hexproof from
+     *  monocolored"), lower-cased outside cost symbols; an Equip limited to some creatures says which. The script text
+     *  ("Enchant:Creature.YouCtrl:creature you control") was printed raw (pr-review of the landing). */
+    private static String keywordWords(KeywordInterface ki) {
+        String t;
+        try { t = ki.getTitle(); } catch (RuntimeException e) { t = null; }
+        if (t == null || t.isBlank()) {   // no title: the original's last part, which a script writes as the description
+            String o = ki.getOriginal();
+            if (o == null || o.isBlank()) return "";
+            t = o.substring(o.lastIndexOf(':') + 1);
+        }
+        if (ki instanceof forge.game.keyword.Equip) {
+            String type = ((forge.game.keyword.Equip) ki).getValidDescription();
+            if (type != null && !type.equalsIgnoreCase("creature")) t = t + " (" + type + ")";
+        }
+        // Lower case as before ("first strike"), except a cost's symbols ("{T}", "{W/U}").
+        StringBuilder b = new StringBuilder();
+        int depth = 0;
+        for (char ch : t.replaceAll("\\s+", " ").trim().toCharArray()) {
+            if (ch == '{') depth++;
+            else if (ch == '}') depth = Math.max(0, depth - 1);
+            b.append(depth > 0 ? ch : Character.toLowerCase(ch));
+        }
         return b.toString();
     }
 
