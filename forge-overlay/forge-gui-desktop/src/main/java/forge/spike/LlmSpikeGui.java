@@ -2011,7 +2011,7 @@ public final class LlmSpikeGui {
             }
         }
 
-        /** A reveal of this many cards or more of the seat's own library is a search: recorded as one line, its contents
+        /** A reveal of the seat's whole library, of this many cards or more, is a search: recorded as one line, its contents
          *  shown once as the state's library line (critique O1: each search printed the whole library into the history
          *  and REVEALS TO YOU, re-sent with every later decision; two thirds of a turn-25 prompt). */
         static final int OWN_LIBRARY_SEARCH = 8;
@@ -2020,8 +2020,11 @@ public final class LlmSpikeGui {
         public void reveal(CardCollectionView cards, ZoneType zone, Player owner, String messagePrefix, boolean addSuffix) {
             super.reveal(cards, zone, owner, messagePrefix, addSuffix);
             if (observer == null || cards == null || cards.isEmpty()) return;
-            if (owner == getPlayer() && zone == ZoneType.Library && cards.size() >= OWN_LIBRARY_SEARCH) {
-                observer.noteOwnLibrarySearch();
+            // A search only when the reveal is the whole library: a dig of 8 from a larger library (cascade, Charbelcher,
+            // DigUntil) is a reveal like any other, named in its line, and never shows the rest of the library.
+            if (owner == getPlayer() && zone == ZoneType.Library && cards.size() >= OWN_LIBRARY_SEARCH
+                    && cards.size() >= owner.getCardsIn(ZoneType.Library).size()) {
+                observer.noteOwnLibrarySearch(cards);
                 observer.recordReveal("you looked through your library (" + cards.size() + " cards; its contents are your library line)");
                 return;
             }

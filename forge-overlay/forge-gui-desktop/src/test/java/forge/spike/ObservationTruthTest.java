@@ -58,6 +58,34 @@ public class ObservationTruthTest {
         Assert.assertTrue(after.length() - before.length() < 600, "a search adds a line, not the library: " + (after.length() - before.length()));
     }
 
+    /** pr-review of the landing: any reveal of 8 or more cards of the seat's own library (cascade, Charbelcher,
+     *  DigUntil) was taken for a search, and the library line then listed the whole library, cards never revealed
+     *  included, at every later decision. A partial reveal names its cards and nothing else; a search shows only what
+     *  the seat saw, not a card that entered the library after it. */
+    @Test
+    public void aPartialRevealOfTheLibraryDoesNotShowTheRest() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        CardCollection top = new CardCollection();
+        for (int i = 0; i < 8; i++) top.add(card("Plains", me, ZoneType.Library));
+        for (int i = 0; i < 4; i++) card("Lightning Bolt", me, ZoneType.Library);
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g);
+        ctrl.reveal(top, ZoneType.Library, me, "Revealed", false);
+        String after = ctrl.snapshot();
+        Assert.assertFalse(after.contains("  library ("), "a partial reveal is not a search: " + after);
+        Assert.assertFalse(after.contains("Lightning Bolt"), "the cards not revealed stay hidden: " + after);
+        Assert.assertTrue(after.contains("Plains"), "the revealed cards are named: " + after);
+
+        // A search of the whole library, then a card the seat never saw enters it: not on the library line.
+        CardCollection all = new CardCollection(me.getCardsIn(ZoneType.Library));
+        ctrl.reveal(all, ZoneType.Library, me, "Looking at cards", false);
+        card("Griselbrand", me, ZoneType.Library);
+        String searched = ctrl.snapshot();
+        Assert.assertTrue(searched.contains("  library (12 of 13 cards"), searched);
+        Assert.assertTrue(searched.contains("Lightning Bolt x4, Plains x8"), searched);
+        Assert.assertFalse(searched.contains("Griselbrand"), "a card added after the search was never seen: " + searched);
+    }
+
     /** O6, O7: keywords were a fixed list (no landwalk, toxic, changeling, nothing granted) and showed flash on a
      *  permanent; O15: a pumped creature read as its pumped size alone. */
     @Test

@@ -588,20 +588,30 @@ final class SeatObservation {
 
     void forgetOwnTop() { ownTop.clear(); }
 
-    /** Whether the seat has looked through its whole library this game (a search): from then on its contents are shown
-     *  once, as a current line, instead of a dump of the library in the history at every search (critique O1). */
-    private boolean ownLibrarySeen;
+    /** The ids of the cards the seat saw when it last looked through its whole library (a search): from then on those
+     *  of them still in the library are shown once, as a current line, instead of a dump of the library in the history
+     *  at every search (critique O1). Cards that entered the library since are not shown: the seat never saw them. */
+    private final java.util.Set<Integer> ownLibrarySeen = new java.util.HashSet<>();
 
-    /** A search of the seat's own library: the reveal line says only that it happened and how many cards. */
-    void noteOwnLibrarySearch() { ownLibrarySeen = true; }
+    /** A search of the seat's own library: what it saw, by card id, at the time it looked. */
+    void noteOwnLibrarySearch(Iterable<Card> seen) {
+        ownLibrarySeen.clear();
+        for (Card c : seen) ownLibrarySeen.add(c.getId());
+    }
 
-    /** "  library (N cards, unordered): Name x2, ..." once the seat has searched it; "" before. */
+    /** "  library (N of M cards, unordered): Name x2, ..." once the seat has searched it; "" before. */
     String ownLibraryText() {
-        if (!ownLibrarySeen) return "";
+        if (ownLibrarySeen.isEmpty()) return "";
         Map<String, Integer> counts = new java.util.TreeMap<>();
         forge.game.card.CardCollectionView lib = viewer.getCardsIn(ZoneType.Library);
-        for (Card c : lib) counts.merge(safeName(c), 1, Integer::sum);
-        StringBuilder b = new StringBuilder("  library (").append(lib.size()).append(" cards, unordered, as you saw it when you searched it, minus what has left it since): ");
+        int known = 0;
+        for (Card c : lib) {
+            if (!ownLibrarySeen.contains(c.getId())) continue;
+            counts.merge(safeName(c), 1, Integer::sum);
+            known++;
+        }
+        StringBuilder b = new StringBuilder("  library (").append(known).append(known == lib.size() ? "" : " of " + lib.size())
+                .append(" cards, unordered, as you saw it when you searched it, minus what has left it since): ");
         int i = 0;
         for (Map.Entry<String, Integer> e : counts.entrySet())
             b.append(i++ == 0 ? "" : ", ").append(e.getKey()).append(e.getValue() > 1 ? " x" + e.getValue() : "");
