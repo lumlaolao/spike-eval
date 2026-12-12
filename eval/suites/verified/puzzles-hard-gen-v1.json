@@ -19,6 +19,16 @@
    "replayed": 116,
    "suite_sha256": "7a138fd5a0fec75b79841c079a9efe72e87625c4e2834dee702a6aef30437574",
    "unverified": []
+  },
+  {
+   "date": "2026-12-12",
+   "engine_sha": "34a8662b7966a6ee757411feae2ae8ff38cce436",
+   "failed": [],
+   "harness_epoch": "harness-epoch-106",
+   "overlay_sha": "49bd15f813c6",
+   "replayed": 116,
+   "suite_sha256": "7a138fd5a0fec75b79841c079a9efe72e87625c4e2834dee702a6aef30437574",
+   "unverified": []
   }
  ],
  "suite": "hard-gen"
