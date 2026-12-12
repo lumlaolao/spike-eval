@@ -351,8 +351,10 @@ seat was shown the opposite, and the golden check encoded it).
   nothing, and it had the same false floor.
 
 **Smaller and labelled for what it is (observation-faithful-v49, harness-epoch-106, critique batch 4).** A search of
-the seat's own library is one history line ("you looked through your library (N cards...)") and, from then on, one
-current `library (N cards, unordered, ...)` line under the hand: each search printed the whole library into GAME
+the seat's own library (a reveal of the whole library) is one history line ("you looked through your library (N
+cards...)") and, from then on, one current `library (N cards, unordered, ...)` line under the hand, listing only the
+cards seen at the search that are still there ("N of M" once others entered); a partial reveal (cascade, a dig) is
+named in its reveal line and never shows the rest: each search printed the whole library into GAME
 HISTORY and REVEALS TO YOU, and one "engine presented" line per card, re-sent at every later decision (two thirds of a
 turn-25 prompt; `OWN_LIBRARY_SEARCH`, `ownLibraryText`). "(was @k)" is printed the turn of the move only. A permanent
 shows every keyword the engine says it has (printed or "(granted)"), none of the casting-only ones (`CAST_ONLY`), and a
@@ -1321,6 +1323,9 @@ matches its recorded row.
 Under the same epoch the multiplayer asks moved (multi-opponent-v3: a faithful mulligan's hand joined with "; ", the
 attackers question without "LETHAL:" and with attackers named by handle and state), and so did a `jev:` seat's
 attacker labels and slugs ("name P/T [state] @N"), with no DecisionsBridge stamp of their own.
+Review fixes on the landing: the six reworded asks keep the legacy profiles' bytes (`LegacyBytesTest`), a keyword is
+shown in the engine's words ("enchant creature you control", "equip {3} (legendary creature)"), and the attackers
+site's decision type is cleared even when its ask returns early.
 
 ## 10. Costs
 
