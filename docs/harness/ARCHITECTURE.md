@@ -1310,6 +1310,14 @@ provider's 429 or 5xx is retried after 5 s and 20 s with jitter (`PROVIDER_RETRY
 `OPENROUTER_MODEL_CFG` stops the run (V7). No default model name (V15). The Claude CLI lane no longer passes
 NODE_OPTIONS to the child (V16).
 
+**The critique landing (harness-epoch-106).** Batches 2-8 landed together on the Jev search + cascade base, at one
+epoch (their branches had claimed 104..110). Four defects their own tests showed were fixed there: a deck line naming
+a card the engine lacks is refused (CardPool.add puts an "unsupported card" placeholder in, so a count check never
+fired); a script line the engine has no keyword for (Keyword.UNDEFINED, e.g. Pithing Needle's
+"ETBReplacement:Other:DBNameCard") is not shown as a keyword; an unset base URL gets the API key; and a replay seat
+handed over to the search keeps the seat's target order (`opponentsFirst`), so the first decision after the handover
+matches its recorded row.
+
 ## 10. Costs
 
 - Every call row carries:
