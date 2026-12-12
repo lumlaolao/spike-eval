@@ -464,8 +464,33 @@ public final class LlmSpikeGui {
      *  5", a floor the engine does not have.
      *  Epoch 105 (2026-12-06): the multiplayer mulligan ask states the London mulligan and no floor, as the two-player
      *  ask at 104 (multi-opponent-v2).
+     *  Epoch 106 (2026-12-12, the critique landing: batches 2-8 at one epoch; their branches had claimed 104..110).
+     *  Batch 2, what the asks say is true and plain (the mulligan's London wording is main's, epoch 104): no coaching
+     *  sentence in the faithful profile (bottom, cleanup, strip, optional costs, reveal, sacrifice); no "LETHAL" label;
+     *  PASS says what it does and the system prompt gives the step order; an answer never given takes the do-nothing
+     *  option, as the preamble now says; the yield says an attack does not wake it; order, trigger, multi-target,
+     *  keyword-cost, card-name, cost and convoke asks say what they are; a deck's strategy sidecar no longer loads by
+     *  default (PLAN_SIDECAR=1); a rules puzzle's brief says how it is judged; a faithful hand list is joined with "; ".
+     *  Batch 3, less said more than once: the plan is asked for only while the seat has none, the profile only while
+     *  empty; the ANSWER line, the yield hint, the mana caveat, NOT VISIBLE's fixed text and the plan paragraph are no
+     *  longer in every message; lookup counts come with each lookup's result; no glossary in the faithful profile; a
+     *  zone-change, a long type list and the mana pool are asked in the harness's words; a model seat with no
+     *  CONTEXT_PROFILE is refused.
+     *  Batch 4, the state is smaller and says what it is (observation-faithful-v49): a library search is one line, not
+     *  the library in the history and in REVEALS TO YOU at every later decision.
+     *  Batch 5, the menus: an attacker is named by its handle and state; target lists put the opponents' objects first;
+     *  a multi-target play can be cancelled; a play that failed once stays on the menu, labelled (twice in a window, it
+     *  leaves); the seat is told why a forbidden or target-less play vanished; a pile split's single card is asked; X is
+     *  searched past 99; convoke symbols are matched to the most picks.
+     *  Batch 6, the tools: `answer` reads slips of form as meant; `steps` only under PLAN_EXECUTE; read pages of 4000
+     *  characters; a report is free; `simulate` says what its copy leaves out; rules search finds every word, and its
+     *  results name the function.
+     *  Batch 7: a preview keeps what the seat knows (its library's known top, cards it saw in an opponent's hand)
+     *  instead of shuffling it away (lookahead-preview-v19).
+     *  Batch 8: a truncated answer is retried with the same reasoning and more room, never with reasoning off;
+     *  SMART_REASONING_EFFORT sends and stamps an explicit effort.
      */
-    static final String HARNESS_EPOCH = "harness-epoch-105";
+    static final String HARNESS_EPOCH = "harness-epoch-106";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */
@@ -642,14 +667,26 @@ public final class LlmSpikeGui {
      *  Set at the single seeding point both runners share (GUI + headless). */
     static long SEED_USED = 0L;
 
+    /** A number from the environment: {@code dflt} when unset or blank, else the value, which must read as a whole number
+     *  of at least {@code min}; anything else ends the JVM with exit 2 (critique A36: "GAME_CAP_MS=30m" ran a 3-hour cap,
+     *  a mistyped GAME_SEED played a random seed, and GAME_CAP_MS=0 waited for ever). */
+    static long envLong(String name, long dflt, long min) {
+        String v = System.getenv(name);
+        if (v == null || v.trim().isEmpty()) return dflt;
+        try {
+            long n = Long.parseLong(v.trim());
+            if (n >= min) return n;
+        } catch (NumberFormatException ignore) { /* refused below */ }
+        System.err.println("[ENV] " + name + "=" + v + " is not a whole number >= " + min + "; refusing to run");
+        System.exit(2);
+        return dflt;
+    }
+
     /** GAME_SEED env: seed Forge's global RNG (shuffles, coin flip) for reproducible games.
      *  Returns the seed used (random if unset) so it can be recorded. */
     static long applySeed() {
-        long seed;
-        try {
-            String v = System.getenv("GAME_SEED");
-            seed = (v == null || v.isEmpty()) ? new java.util.Random().nextLong() : Long.parseLong(v.trim());
-        } catch (Exception e) { seed = new java.util.Random().nextLong(); }
+        long seed = System.getenv("GAME_SEED") == null || System.getenv("GAME_SEED").trim().isEmpty()
+                ? new java.util.Random().nextLong() : envLong("GAME_SEED", 0, Long.MIN_VALUE);
         MyRandom.setRandom(new java.util.Random(seed));
         SEED_USED = seed;
         System.out.println("[SEED] " + seed);
@@ -976,10 +1013,7 @@ public final class LlmSpikeGui {
                                       historyMode, dt, dp, ct, faithfulObservation, cacheOrdered);
         }
 
-        private static int envInt(String k, int def) {
-            try { String v = System.getenv(k); return v == null || v.trim().isEmpty() ? def : Integer.parseInt(v.trim()); }
-            catch (Exception e) { return def; }
-        }
+        private static int envInt(String k, int def) { return (int) envLong(k, def, 0); }
 
         /** Canonical serialization — the sha's preimage. Every knob appears, in a fixed order, so
          *  adding a knob later necessarily changes the sha of every profile (which is correct: a
@@ -1184,6 +1218,11 @@ public final class LlmSpikeGui {
          *  failed ability the same way (SpellAbility.setSkip); the menu did not, and the keyword gauntlet's seat was
          *  offered the same unpayable craft 999 times in one window. */
         private final java.util.Set<String> failedInWindow = new java.util.HashSet<>();
+        /** Plays that failed twice in this window: only these leave the menu (critique C2: one failure hid a legal play
+         *  for the rest of the window; the owner rule is that a legal action is never hidden). After one failure the
+         *  play stays, labelled; a second failure in the same window shows the engine will not take it there. */
+        private final java.util.Set<String> failedTwiceInWindow = new java.util.HashSet<>();
+        private void failedPlay(String key) { if (!failedInWindow.add(key)) failedTwiceInWindow.add(key); }
         static String failedPlayKey(SpellAbility sa) {
             return sa.getHostCard().getId() + "|" + sa.getAlternativeCost() + "|" + sa.getCardStateName() + "|" + sa.getDescription();
         }
@@ -1213,9 +1252,7 @@ public final class LlmSpikeGui {
                 + "(anything they cast or activate always asks you; your own main phases always ask too). ";
         /** {@link #YIELD_HINT} for the answer tool: a field of the answer, not a line. */
         static final String YIELD_TOOL_HINT = "If you PASS, you may also give `yield` in your `answer` (end-of-turn or my-next-turn): "
-                + "until then you are not asked in windows where nothing of your opponent's is on the stack "
-                + "(anything they cast or activate always asks you; your own main phase asks again once the stack is empty; "
-                + "end-of-turn lasts through this turn's end step). ";
+                + "until then " + AnswerTool.YIELD_RULE + " ";
 
         /** The play ask's notes under the answer tool: the plan through `set_plan`, the cast list, the
          *  card-interactions note and the opponent read as fields of `answer`. No line is asked for. */
@@ -1494,6 +1531,19 @@ public final class LlmSpikeGui {
             this(game, p, lp, seat, deckPlan, pair[0], pair[1], mode);
         }
 
+        /** A seat a model plays (an openrouter:, claude-cli: or jev: spec) names its observation profile: with none set the
+         *  JVM fell back to v1-compat, the legacy profile the code calls the single worst information defect, and only
+         *  the launchers set another (critique E9). A harness arm (script:, greedy:, replay:) asks no model and is exempt;
+         *  a test sets the profile in-process (TEST_PROFILE_OVERRIDE). */
+        static void requireProfileForModel(String spec, String seat) {
+            if (spec == null || TEST_PROFILE_OVERRIDE != null) return;
+            boolean model = spec.startsWith("openrouter:") || spec.startsWith("claude-cli:") || spec.startsWith("jev:");
+            String want = env("CONTEXT_PROFILE");
+            if (model && (want == null || want.trim().isEmpty()))
+                throw new IllegalStateException(seat + ": a model seat (" + spec.substring(0, spec.indexOf(':') + 1)
+                        + "...) needs CONTEXT_PROFILE (v4-faithful for the benchmark's seat; v1-compat names the legacy one)");
+        }
+
         /** The smart and fast bridges: one shared smart bridge under ONE_TIER, else one per tier. */
         private static LLMBridge[] oneTierPair(String seat, String deckPlan, String smartModel, String fastModel, String mode) {
             // A model seat on the Claude CLI is the development lane: the operator chose it. A retired bare name is refused.
@@ -1506,6 +1556,7 @@ public final class LlmSpikeGui {
             if (!"llm".equals(mode))
                 return new LLMBridge[] {LLMBridgeFactory.placeholder(seat + "/smart", smartModel),
                         LLMBridgeFactory.placeholder(seat + "/fast", fastModel)};
+            requireProfileForModel(smartModel, seat);
             LLMBridge smartB = LLMBridgeFactory.create(seat + "/smart", smartModel, framingFor(seat, deckPlan, false, smartModel));
             if ((ChatSessionBridge.ON || ChatSessionBridge.TURN) && smartB instanceof OpenRouterBridge)
                 smartB = new ChatSessionBridge((OpenRouterBridge) smartB, !ChatSessionBridge.ON);
@@ -1870,12 +1921,22 @@ public final class LlmSpikeGui {
             }
             return String.join(", ", parts);
         }
+        /** What PASS does in this window (critique P5): "PASS (do nothing)" in every window did not say that passing on
+         *  an empty stack moves the game on, or that passing with something on the stack lets it resolve. */
+        String passLabel() {
+            boolean empty;
+            try { empty = getGame().getStack().isEmpty(); } catch (RuntimeException e) { return "PASS (do nothing)"; }
+            return empty ? "PASS (do nothing now: the game moves on to the next step)"
+                    : "PASS (do nothing now: the top of the stack resolves)";
+        }
         List<String> playLabels(List<SpellAbility> options, List<Card> landCards) {
             if (observer == null) return buildPlayLabels(options, landCards);
             List<String> out = new ArrayList<>();
-            for (SpellAbility sa : options) out.add(verbOf(sa) + " " + labelOf(sa));
+            for (SpellAbility sa : options)
+                out.add(verbOf(sa) + " " + labelOf(sa) + (failedInWindow.contains(failedPlayKey(sa))
+                        ? " [this play failed a moment ago in this window: see the note above]" : ""));
             for (Card lc : landCards) out.add("PLAY LAND " + observer.describe(lc, true));
-            out.add("PASS (do nothing)");
+            out.add(passLabel());
             return out;
         }
         /** BLOCKS parsing: a handle reference ("@7") beats a name match when the observer is live, so
@@ -1946,10 +2007,20 @@ public final class LlmSpikeGui {
             }
         }
 
+        /** A reveal of this many cards or more of the seat's own library is a search: recorded as one line, its contents
+         *  shown once as the state's library line (critique O1: each search printed the whole library into the history
+         *  and REVEALS TO YOU, re-sent with every later decision; two thirds of a turn-25 prompt). */
+        static final int OWN_LIBRARY_SEARCH = 8;
+
         @Override
         public void reveal(CardCollectionView cards, ZoneType zone, Player owner, String messagePrefix, boolean addSuffix) {
             super.reveal(cards, zone, owner, messagePrefix, addSuffix);
             if (observer == null || cards == null || cards.isEmpty()) return;
+            if (owner == getPlayer() && zone == ZoneType.Library && cards.size() >= OWN_LIBRARY_SEARCH) {
+                observer.noteOwnLibrarySearch();
+                observer.recordReveal("you looked through your library (" + cards.size() + " cards; its contents are your library line)");
+                return;
+            }
             try {
                 StringBuilder b = new StringBuilder();
                 for (Card c : cards) { if (b.length() > 0) b.append(", "); b.append(observer.describe(c, true)); }
@@ -1991,10 +2062,7 @@ public final class LlmSpikeGui {
         static String routeLabel(String model, boolean random) {
             return random ? "random baseline (no model call)" : "asking " + model + "...";
         }
-        private static int envInt(String k, int def) {
-            try { String v = System.getenv(k); return v == null ? def : Integer.parseInt(v.trim()); }
-            catch (Exception e) { return def; }
-        }
+        private static int envInt(String k, int def) { return (int) envLong(k, def, 0); }
         /** `nativeTools`: this tier's backend takes function definitions, so the preamble describes
          *  the tools in one paragraph instead of teaching the text grammar. */
         static String framing(String seat, String plan, boolean terse, boolean nativeTools) {
@@ -2091,13 +2159,26 @@ public final class LlmSpikeGui {
                     + "the current state of the game, then one decision and its options. The engine has already checked "
                     + "the rules: every option listed is legal, so choose on what is best for winning. The state in the "
                     + "newest message is current; earlier messages describe the past.\n"
+                    + PRIORITY_RULES
                     + tools + answers
                     + "</how_this_works>\n\n"
                     + "<reading_the_state>\n" + SeatObservation.guide(profile()) + "</reading_the_state>\n"
                     // Terms and keywords, the same for every format and for a puzzle (2026-10-16 review: the Legacy-only
                     // reference also named the eval pool's archetypes, which no other format's seat was told).
-                    + (coaching ? "\n<reference>\n" + TERMS_REFERENCE + "</reference>\n" : "");
+                    // Not in the faithful profiles: a Legacy-flavoured glossary sent in every format and in puzzles, which
+                    // card text and rules_lookup cover (critique P19).
+                    + (coaching && !profile().faithfulObservation ? "\n<reference>\n" + TERMS_REFERENCE + "</reference>\n" : "");
         }
+        /** How the turn moves on (critique P5, O14): what PASS does and the order of the steps, which the state's header
+         *  names by the engine's step names. Said once here, not in each ask. */
+        static final String PRIORITY_RULES =
+                "A turn runs through these steps, named in the state's header: UNTAP, UPKEEP, DRAW, MAIN1, COMBAT_BEGIN, "
+              + "COMBAT_DECLARE_ATTACKERS, COMBAT_DECLARE_BLOCKERS, COMBAT_FIRST_STRIKE_DAMAGE, COMBAT_DAMAGE, COMBAT_END, "
+              + "MAIN2, END_OF_TURN, CLEANUP. When you have priority, choosing PASS with nothing on the stack moves the game "
+              + "on to the next step (once every player has passed); so to attack, you pass in your first main phase and "
+              + "are then asked which creatures attack. With a spell or ability on the stack, PASS lets the top of the "
+              + "stack resolve. After you cast a spell or activate an ability you get priority again. An attack does not "
+              + "use the stack.\n";
         /** How a decision is answered when it is answered in text (ANSWER_TOOL=0, or a backend without
          *  function calling). */
         static final String TEXT_ANSWERS =
@@ -2428,10 +2509,14 @@ public final class LlmSpikeGui {
                     String seg = textSegment(reply, "PICKS:");
                     if (seg == null) continue;
                     Matcher m = Pattern.compile("\\d+").matcher(seg);
+                    boolean outside = false;
                     while (m.find()) {
                         int idx = Integer.parseInt(m.group());
-                        if (idx >= 1 && idx <= options.size()) picks.add(idx - 1);
+                        if (idx >= 1 && idx <= options.size()) picks.add(idx - 1); else outside = true;
                     }
+                    // An out-of-range number or more picks than allowed is refused and asked again, as the tool lane
+                    // refuses it; it was dropped or cut to the first `max` and taken as the model's answer (critique A33).
+                    if (outside || picks.size() > max) continue;
                 }
                 if (cancelIdx >= 0 && picks.contains(cancelIdx)) {
                     // Returned from a local: evalDec clears lastPicks once its row is written, so with the game
@@ -2653,9 +2738,8 @@ public final class LlmSpikeGui {
             return out;
         }
 
-        /** Deterministic legal modes with no model call, never Forge AI: without allowRepeat the first
-         *  `min` distinct modes; with it, distinct first and then repeats of the first mode when the
-         *  count exceeds the menu (legal only because allowRepeat permits it). */
+        /** Deterministic legal modes with no model call, never Forge AI: the first `min` modes, repeating the first when
+         *  min exceeds the menu (legal only because allowRepeat permits it). */
         private static List<AbilitySub> defaultModes(List<AbilitySub> possible, int min, int num, boolean allowRepeat) {
             return defaultModes(possible, min, num, allowRepeat, null, -1);
         }
@@ -2680,7 +2764,8 @@ public final class LlmSpikeGui {
                 for (int i = 0; i < Math.min(Math.max(min, 0), possible.size()); i++) out.add(possible.get(i));
                 return out;
             }
-            int target = Math.max(1, Math.max(num, Math.max(min, 0)));
+            // The fewest modes allowed, as every other modal fallback (critique A32: a repeatable charm took the most).
+            int target = Math.max(min, 0);
             for (int i = 0; i < possible.size() && out.size() < target; i++) out.add(possible.get(i));
             while (out.size() < target) out.add(possible.get(0));
             return out;
@@ -2792,12 +2877,11 @@ public final class LlmSpikeGui {
          *  stated, so the model can read what happened since in RECENT EVENTS and judge it. */
         static String revisablePlanText(String turnPlan, String planWhen, int planTurn, int nowTurn) {
             if (turnPlan == null || turnPlan.isEmpty()) return "";
-            return "YOUR PLAN (yours, stated " + (planWhen == null || planWhen.isEmpty() ? "at T" + planTurn : "at " + planWhen)
-                    + (planTurn == nowTurn ? ", this turn" : ", an earlier turn")
-                    + "; events after that happened since. It is a note, not a commitment: check it against the state above at "
-                    + "this decision, and when it no longer fits, write a new "
-                    + "`PLAN: GOAL: <what you are working toward> NEXT: <the steps>` line before your answer): "
-                    + turnPlan + "\n";
+            // How old the plan is, as a fact; what a plan is and when to replace it is the guide's, said once (critique
+            // M3, P8: the paragraph was in every message, and named the text grammar's PLAN: line on the tool lane).
+            int age = Math.max(0, nowTurn - planTurn);
+            return "YOUR PLAN (stated " + (planWhen == null || planWhen.isEmpty() ? "at T" + planTurn : "at " + planWhen)
+                    + (age == 0 ? ", this turn" : ", " + age + (age == 1 ? " turn" : " turns") + " ago") + "): " + turnPlan + "\n";
         }
 
         static String buildSnapshot(Player me, String seat, java.util.Collection<String> intel, String turnPlan, int planTurn) {
@@ -3304,7 +3388,9 @@ public final class LlmSpikeGui {
             // With MULLIGAN_HEURISTIC=1 only the extremes (0-1 lands, or 5+ = flood) above five cards reach the model.
             if (!smartOk()) { auto("mulligan(no-model)->KEEP"); return true; } // deterministic legal, not the AI
             StringBuilder n = new StringBuilder();
-            for (Card c : hand) { if (n.length() > 0) n.append(", "); n.append(c.getName()); }
+            // Card names hold commas ("Ajani, Nacatl Pariah"): the faithful list is joined with "; " (critique P15).
+            String sep = observer != null ? "; " : ", ";
+            for (Card c : hand) { if (n.length() > 0) n.append(sep); n.append(c.getName()); }
             // Shared template (single source; the ai-teacher seat rebuilds byte-identically via the same
             // builder). The faithful ask states the London rule (nextMulliganBottom).
             String basePrompt = MultiSeat.many(getGame()) && observer != null
@@ -3389,7 +3475,8 @@ public final class LlmSpikeGui {
                 if (!okFor("ability-to-play")) { auto("ability-to-play(no-budget)->first[" + host + "]"); return abilities.get(0); }
                 List<String> labels = new ArrayList<>();
                 for (SpellAbility sa : abilities) labels.add(labelOf(sa));
-                String q = "Choose HOW to play " + host + " -- pick the specific cast mode / cost variant.";
+                String q = observer != null ? "Choose how to play " + host + ": which way of casting it, or which cost."
+                        : "Choose HOW to play " + host + " -- pick the specific cast mode / cost variant.";
                 int c = decideOne(bridgeFor("ability-to-play"), "ability-to-play", q, labels, null);
                 if (c == -2) { auto("ability-to-play(bridge-down)->first[" + host + "]"); return abilities.get(0); }
                 if (c < 0) { auto("ability-to-play(unparsed)->first[" + host + "]"); return abilities.get(0); }
@@ -3440,7 +3527,10 @@ public final class LlmSpikeGui {
                 // and substring collisions, and decideMany prepends the full game snapshot — the model sees
                 // opp life/board/untapped mana when deciding attacks, not just its own creature list.
                 List<String> labels = new ArrayList<>();
-                for (Card c : legal) labels.add(c.getName() + " (" + c.getNetPower() + "/" + c.getNetToughness() + ")");
+                // Faithful: an attacker by its handle and state, as everything else is named (critique O3: "Name (P/T)", and
+                // two copies became "#1" / "#2" with no link to the board lines that carry their counters and auras).
+                for (Card c : legal) labels.add(observer != null ? observer.describe(c, false)
+                        : c.getName() + " (" + c.getNetPower() + "/" + c.getNetToughness() + ")");
                 if (!proposesCombat()) p("[ROUTER] attackers: " + legal.size() + " can attack -> " + routeLabel(smart.getModel(), rnd != null));
                 if (proposesCombat()) {   // no outlook: it names which attackers could be blocked by what
                     proposeAttackers(attacker, combat, legal, labels, shadowAtk, attackersQuestion(combat, legal, false));
@@ -3782,7 +3872,7 @@ public final class LlmSpikeGui {
             if (rolls.size() == 1 || new java.util.HashSet<>(rolls).size() == 1) { auto("roll-ignore(forced)"); return rolls.get(0); }
             List<String> labels = new ArrayList<>();
             for (Integer r : rolls) labels.add(String.valueOf(r));
-            return rolls.get(askOne("roll-ignore", "DICE: choose the roll to ignore.", labels, null, 0));
+            return rolls.get(askOne("roll-ignore", "DICE" + stackSource() + ": choose the roll to ignore.", labels, null, 0));
         }
 
         /** Which dice to reroll (Monitor Monitor: pay {1} to reroll one or more). */
@@ -3795,7 +3885,7 @@ public final class LlmSpikeGui {
             if (!smartOk()) { auto("roll-reroll(no-model)->none"); return out; }
             List<String> labels = new ArrayList<>();
             for (Integer r : rolls) labels.add(String.valueOf(r));
-            List<Integer> picks = decideMany(smart, "roll-reroll", "DICE: choose the dice to reroll (you pay the reroll cost); PICKS: NONE keeps them.",
+            List<Integer> picks = decideMany(smart, "roll-reroll", "DICE" + stackSource() + ": choose the dice to reroll (you pay the reroll cost); an empty list keeps them.",
                     labels, 0, rolls.size());
             if (picks == null) { auto("roll-reroll(unparsed)->none"); return out; }
             for (int i : picks) out.add(rolls.get(i));
@@ -3810,7 +3900,7 @@ public final class LlmSpikeGui {
             if (rollPaymentFailed) { rollPaymentFailed = false; auto("roll-modify(cost not paid)->none"); return null; }
             List<String> labels = new ArrayList<>();
             for (Integer r : rolls) labels.add(String.valueOf(r));
-            int c = askOne("roll-modify", "DICE: choose a roll to raise or lower by 1 (you pay the cost), or none.", labels,
+            int c = askOne("roll-modify", "DICE" + stackSource() + ": choose a roll to raise or lower by 1 (you pay the cost), or none.", labels,
                     "None (keep the rolls)", -1);
             return c < 0 || c >= rolls.size() ? null : rolls.get(c);
         }
@@ -3822,7 +3912,7 @@ public final class LlmSpikeGui {
             if (rolls == null || rolls.isEmpty()) return null;
             List<String> labels = new ArrayList<>();
             for (forge.game.ability.effects.RollDiceEffect.DieRollResult r : rolls) labels.add(String.valueOf(r.getModifiedValue()));
-            int c = askOne("roll-swap", "DICE: choose a roll to exchange with power or toughness, or none.", labels, "None (no exchange)", -1);
+            int c = askOne("roll-swap", "DICE" + stackSource() + ": choose a roll to exchange with power or toughness, or none.", labels, "None (no exchange)", -1);
             return c < 0 || c >= rolls.size() ? null : rolls.get(c);
         }
 
@@ -4461,7 +4551,7 @@ public final class LlmSpikeGui {
                 PhaseHandler phh = me.getGame().getPhaseHandler();
                 boolean ownMain = phh.isPlayerTurn(me) && (phh.is(PhaseType.MAIN1) || phh.is(PhaseType.MAIN2));
                 String winKey = phh.getTurn() + "|" + phh.getPhase() + "|" + safeStackTop(me.getGame());
-                if (!winKey.equals(cancelKey)) { cancelKey = winKey; cancels = 0; cancelNote = null; failedInWindow.clear(); }
+                if (!winKey.equals(cancelKey)) { cancelKey = winKey; cancels = 0; cancelNote = null; failedInWindow.clear(); failedTwiceInWindow.clear(); }
 
                 // SPEED: on a reactive (not-our-main) priority window, only think when something can
                 // actually matter — a spell/ability on the stack, combat (tricks/removal), or the
@@ -4493,8 +4583,11 @@ public final class LlmSpikeGui {
                 // both build the byte-identical option menu — see enumeratePlayOptions).
                 PlayOptions po = enumeratePlayOptions(me, ownMain, faithfulMenu(observer != null, rnd));
                 List<SpellAbility> options = po.spells;
-                if (!failedInWindow.isEmpty() && options.removeIf(sa -> failedInWindow.contains(failedPlayKey(sa))))
-                    p("[ROUTER] play: a play that failed to pay in this window is not offered again");
+                // Faithful: a play that failed once stays on the menu, labelled; one that failed twice in this window leaves
+                // it. The legacy profiles keep their behaviour (removed after one failure).
+                java.util.Set<String> gone = observer != null ? failedTwiceInWindow : failedInWindow;
+                if (!gone.isEmpty() && options.removeIf(sa -> gone.contains(failedPlayKey(sa))))
+                    p("[ROUTER] play: a play that failed " + (observer != null ? "twice" : "to pay") + " in this window is not offered again");
                 List<SpellAbility> landPlays = po.landPlays;
                 List<Card> landCards = po.landCards;
                 boolean haveLand = !landPlays.isEmpty();
@@ -4620,10 +4713,13 @@ public final class LlmSpikeGui {
                 int choice = -1;
                 // First main-phase decision of OUR turn: also ask for a one-line turn plan (piggybacked —
                 // costs zero extra calls). It rides in the snapshot for every later decision this turn.
-                boolean askPlan = !landOnly && planTurn != turn && b == smart; // once per turn, EITHER player's turn
+                // Faithful: a plan is asked for only while the seat has none; it replaces it with set_plan when it wants to
+                // (critique P6: the request came every turn, even at upkeep, above the plan the seat already had).
+                boolean askPlan = !landOnly && planTurn != turn && b == smart && (observer == null || turnPlan.isEmpty());
                 // The opponent read is refreshed rarely (empty, or >=5 turns old) and rides the same ask,
                 // so it never costs an extra model call.
-                boolean askProfile = askPlan && (oppProfile.isEmpty() || turn - profileTurn >= PROFILE_REFRESH_TURNS);
+                // Faithful: asked once, while empty; the seat updates it when it wants (critique P9, M9: a five-turn timer).
+                boolean askProfile = askPlan && (oppProfile.isEmpty() || (observer == null && turn - profileTurn >= PROFILE_REFRESH_TURNS));
                 String asks = askPlan
                         ? (observer != null
                            // Faithful (v22): a goal and the steps toward it, replaceable at any decision.
@@ -4742,7 +4838,8 @@ public final class LlmSpikeGui {
                     String prompt = (attempt == 0
                             ? (propose ? proposePromptPrefix(snapshot() + notebook, phh.getPhase(), ownMain) : playPromptPrefix(snapshot(), phh.getPhase(), ownMain, menuStr))
                               + (note != null && attempt == 0 ? "NOTE: " + note + "\n" : "")
-                              + (!SKIP_HEUR && observer != null && attempt == 0 ? (playTool ? YIELD_TOOL_HINT : YIELD_HINT) : "")
+                              // On the tool lane the `yield` field's description says it: not re-sent with every play ask (P8).
+                              + (!SKIP_HEUR && observer != null && attempt == 0 && !playTool ? YIELD_HINT : "")
                               + (asks.isEmpty() ? PLAY_PROMPT_TAIL : asks + "Then end with EXACTLY: CHOICE: <number>")
                             // The retry carries the WHOLE decision again. It used to be this one sentence
                             // alone ("...from the list above") sent to a stateless backend with no list
@@ -4967,6 +5064,7 @@ public final class LlmSpikeGui {
                 // longer wants the play (runs/loop/g06 Grindstone, g07 Wirewood Symbiote: "there's no
                 // 'don't activate' option"). The menu is asked again, at most twice per window.
                 targetUnanswered = false;
+                targetCancelled = false;
                 if (!ensureTargetsSet(chosen, observer != null && rnd == null && cancels < 2, true)) {
                     for (SpellAbility s = chosen; s != null; s = s.getSubAbility()) s.resetTargets();
                     dropModes(chosen);
@@ -5061,11 +5159,30 @@ public final class LlmSpikeGui {
         public Card chooseSingleCardForZoneChange(ZoneType destination, List<ZoneType> origin, SpellAbility sa,
                 CardCollection fetchList, DelayedReveal delayedReveal, String selectPrompt, boolean isOptional, Player decider) {
             boolean again = isOptional && sa != null && sa == keptSearching;
+            zoneOrigin = origin;
             Card r = pickForZoneChange(destination, sa, fetchList, delayedReveal, selectPrompt, isOptional, again);
             boolean declined = r == null && fetchList != null && !fetchList.isEmpty();
             declinedPick = declined ? sa : null;
             keptSearching = declined && again ? sa : null;
             return r;
+        }
+
+        /** The zones the current zone-change pick draws from (chooseSingleCardForZoneChange), for its question. */
+        private List<ZoneType> zoneOrigin;
+
+        /** The faithful zone-change question in the harness's words (critique P24): Forge's GUI title ("Select a card from
+         *  your library") with " -> Battlefield" appended said neither where the card goes in words nor which pick of how
+         *  many it is. */
+        private String zoneQuestion(ZoneType destination, String selectPrompt) {
+            String from = zoneOrigin == null || zoneOrigin.isEmpty() ? "" : " from " + zoneOrigin.stream()
+                    .map(z -> z == ZoneType.Library ? "a library" : z == ZoneType.Graveyard ? "a graveyard" : z == ZoneType.Hand ? "a hand"
+                         : z.name().toLowerCase(java.util.Locale.ROOT)).distinct().collect(java.util.stream.Collectors.joining(" or "));
+            String to = destination == ZoneType.Battlefield ? "onto the battlefield" : destination == ZoneType.Hand ? "into your hand"
+                    : destination == ZoneType.Library ? "into a library" : destination == ZoneType.Graveyard ? "into a graveyard"
+                    : "into " + destination.name().toLowerCase(java.util.Locale.ROOT);
+            java.util.regex.Matcher kn = selectPrompt == null ? null : java.util.regex.Pattern.compile("\\((\\d+) / (\\d+)\\)").matcher(selectPrompt);
+            String which = kn != null && kn.find() ? " (pick " + kn.group(1) + " of " + kn.group(2) + ")" : "";
+            return "Choose a card" + from + " to put " + to + which;
         }
 
         private Card pickForZoneChange(ZoneType destination, SpellAbility sa, CardCollection fetchList,
@@ -5088,8 +5205,8 @@ public final class LlmSpikeGui {
                 java.util.regex.Matcher kn = selectPrompt == null ? null : java.util.regex.Pattern.compile("\\((\\d+) / \\d+\\)").matcher(selectPrompt);
                 boolean later = kn != null && kn.find() && !kn.group(1).equals("1") && sa != null && sa == zonePicksFor;
                 if (!later) { zonePicks.clear(); zonePicksFor = sa; }
-                String q = (selectPrompt == null || selectPrompt.isEmpty() ? "Choose a card" : selectPrompt)
-                        + " -> " + destination + srcAsk(sa)
+                String q = (observer != null ? zoneQuestion(destination, selectPrompt)
+                        : (selectPrompt == null || selectPrompt.isEmpty() ? "Choose a card" : selectPrompt) + " -> " + destination) + srcAsk(sa)
                         // "reanimate your biggest threat" was appended to Brainstorm, Aether Vial and
                         // Stoneforge picks alike; the faithful profile states the choice and nothing else.
                         + (observer != null ? "." : " (pick the card that best advances your game plan — e.g. reanimate your biggest threat).")
@@ -5139,7 +5256,7 @@ public final class LlmSpikeGui {
                 }
                 TargetRestrictions tr = sa.getTargetRestrictions();
                 if (tr == null) return firstLegalTargets(sa, "targets(no-restrictions)");
-                List<forge.game.GameObject> cands = targetCandidates(sa, tr);
+                List<forge.game.GameObject> cands = opponentsFirst(targetCandidates(sa, tr));
                 int min = sa.getMinTargets();
                 if (cands == null || cands.isEmpty()) {           // truly no target: the ability cannot be targeted
                     auto("targets(no-candidate)->cannot target " + labelOf(sa));
@@ -5221,8 +5338,18 @@ public final class LlmSpikeGui {
                     for (int i = 0; i < cands.size(); i++) tp.add(i);
                     evalDec("targets", cands.size(), tp.size(), "auto", 0, "forced(multi)", labels);
                 } else if (okFor("targets")) {
+                    // A play not yet committed may be cancelled here, as a single-target ask may (critique C16).
+                    List<String> menu = labels;
+                    if (cancellable) { menu = new ArrayList<>(labels); menu.add(COST_CANCEL_LABEL.replace("pay nothing", "target nothing")); }
                     tp = decideMany(bridgeFor("targets"), "targets", "Choose TARGETS for " + labelOf(sa)
-                            + " (pick " + lo + " to " + hi + " from the list" + striveNote + ").", labels, lo, hi);
+                            + " (pick " + lo + " to " + hi + " from the list" + striveNote + ")"
+                            + (observer == null ? "." : "; the spell or ability resolves against the ones you pick"
+                               + (divided ? ", and how its amount is divided among them is asked next." : ".")), menu, lo, hi,
+                            cancellable ? labels.size() : -1);
+                    if (cancellable && tp != null && tp.contains(labels.size())) {
+                        targetCancelled = true;
+                        return false;
+                    }
                     if (tp == null || tp.size() < lo) {
                         // decideMany returns null both for no reply and for a reply it could not read: the reply tells them apart.
                         String cause = tp == null && !answerLost() && lastReply == null ? "bridge-down" : "unparsed";
@@ -5332,6 +5459,26 @@ public final class LlmSpikeGui {
             };
         }
 
+        /** Faithful model seat: the opponents' objects first, then the rest, then the seat's own (critique O18: engine order
+         *  put the seat's own creatures first for every removal spell). The arms keep engine order (their draws are
+         *  pinned by the canaries). A stable reorder: within each group the engine's order stays. */
+        private List<forge.game.GameObject> opponentsFirst(List<forge.game.GameObject> cands) {
+            if (cands == null || observer == null || zeroModelArm()) return cands;
+            List<forge.game.GameObject> theirs = new ArrayList<>(), other = new ArrayList<>(), mine = new ArrayList<>();
+            Player me = getPlayer();
+            for (forge.game.GameObject o : cands) {
+                Player who = o instanceof Player ? (Player) o : o instanceof Card ? ((Card) o).getController()
+                        : o instanceof forge.game.spellability.SpellAbility ? ((forge.game.spellability.SpellAbility) o).getActivatingPlayer() : null;
+                if (who == null) other.add(o);
+                else if (who == me) mine.add(o);
+                else if (who.isOpponentOf(me)) theirs.add(o);
+                else other.add(o);
+            }
+            theirs.addAll(other);
+            theirs.addAll(mine);
+            return theirs;
+        }
+
         /** Label of the cancel option a target ask offers before its play is committed. */
         static final String CANCEL_LABEL = "CANCEL: do not take this action; go back to the action menu";
 
@@ -5363,7 +5510,7 @@ public final class LlmSpikeGui {
                     if (noTargetAtX(root, sa)) continue;
                     TargetRestrictions tr = sa.getTargetRestrictions();
                     if (tr == null) continue;
-                    List<forge.game.GameObject> cands = targetCandidates(sa, tr);
+                    List<forge.game.GameObject> cands = opponentsFirst(targetCandidates(sa, tr));
                     if (cands == null || cands.isEmpty()) continue; // no legal target -> let engine cancel/handle
                     // PROPOSE_ACTIONS: the target the accepted proposal named, checked with it (proposalTarget); still
                     // legal after X and costs, it is set without a list being shown.
@@ -5382,7 +5529,7 @@ public final class LlmSpikeGui {
                         List<String> many = new ArrayList<>();
                         for (forge.game.GameObject ge : cands) many.add(targetLabel(ge));
                         chooseManyTargets(sa, cands, many, sa.getMinTargets(), cancellable);
-                        if (targetUnanswered) return false;
+                        if (targetUnanswered || targetCancelled) return false;
                         continue;
                     }
                     int min = Math.max(1, sa.getMinTargets());
@@ -5469,6 +5616,8 @@ public final class LlmSpikeGui {
         /** Set when a target ask of a play not yet committed got no usable answer and the play was cancelled for it:
          *  the play loop passes the window instead of asking the menu again (critique A13, C17). */
         private boolean targetUnanswered;
+        /** Set when the seat chose CANCEL on a multi-target ask of a play not yet made (critique C16). */
+        private boolean targetCancelled;
         private boolean targetUnanswered(String type, String cause, List<String> labels) {
             String what = type + "(" + cause + ")->cancel play";
             autoPicks++;
@@ -5509,7 +5658,7 @@ public final class LlmSpikeGui {
                 for (Card c : opts) labels.add(cardLabel(c));
                 String q = stripping
                         ? "You are choosing which card(s) " + p.getName() + " must DISCARD from their revealed hand"
-                          + srcAsk(sa) + ". Strip whatever most threatens your game plan (their removal/disruption/payoff)."
+                          + srcAsk(sa) + (observer != null ? "." : ". Strip whatever most threatens your game plan (their removal/disruption/payoff).")
                         : "You must DISCARD from your hand" + srcAsk(sa) + ". Pick which card(s) to discard"
                           + (observer != null ? "." : " (remember your game plan — e.g. discarding a huge creature you can later reanimate is often correct).");
                 List<Integer> picks = decideMany(smart, null, q, labels, min, max);
@@ -5540,7 +5689,7 @@ public final class LlmSpikeGui {
                 List<String> labels = new ArrayList<>();
                 for (Card c : opts) labels.add(cardLabel(c));
                 String q = "Cleanup step: DISCARD down to your maximum hand size — choose " + numDiscard
-                        + " card(s) to discard. Keep your best cards and your game plan in mind.";
+                        + " card(s) to discard." + (observer != null ? "" : " Keep your best cards and your game plan in mind.");
                 List<Integer> picks = decideMany(smart, "cleanup-discard", q, labels, numDiscard, numDiscard);
                 if (picks == null) return firstN(opts, numDiscard, "cleanup-discard(unparsed)");
                 CardCollection out = new CardCollection();
@@ -5619,12 +5768,15 @@ public final class LlmSpikeGui {
         public boolean payCostToPreventEffect(Cost cost, SpellAbility sa, boolean alreadyPaid, FCollectionView<Player> allPayers) {
             clearLast();
             if (cost == null) return false;
+            // Another player has paid it: paying again changes nothing (critique U8; the human controller has the same
+            // gap). The arms keep their pinned behaviour.
+            if (alreadyPaid && !zeroModelArm()) { auto("prevent-effect(already paid by another player)->decline"); return false; }
             try {
                 // An option the seat cannot take is not offered: with nothing to pay with, declining is forced
                 // (runs/luna-v8/g1 offered "Pay {2}" for Spell Pierce and "Pay {R}{R}" for Chain Lightning's copy
                 // with no mana up, and the model had to point it out).
                 if (!legallyPayable(cost, sa, getPlayer(), true)) {
-                    evalDec("prevent-effect", 1, 0, "auto", 0, "forced(cannot-pay)->decline " + fit(cost.toSimpleString()), null);
+                    evalDec("prevent-effect", 1, -1, "auto", 0, "forced(cannot-pay)->decline " + fit(cost.toSimpleString()), null);   // -1: declined (A35)
                     p("[ROUTER] prevent-effect: cannot pay " + fit(cost.toSimpleString()) + " -> decline (forced)");
                     return false;
                 }
@@ -5633,7 +5785,7 @@ public final class LlmSpikeGui {
                     String desc = fit(named(costText(cost.toSimpleString()), sa == null ? null : sa.getHostCard()));
                     List<String> labels = Lists.newArrayList("Pay " + desc, "Decline (let it resolve)");
                     String q = "Pay " + desc + " to prevent " + (sa == null ? "the spell" : "the spell " + srcOf(sa))
-                            + " from affecting you? Say 1 to pay or 2 to decline.";
+                            + " from affecting you?";
                     if (observer != null && sa != null) {
                         // UnlessSwitched: paying is what makes the effect happen (Chain Lightning's copy);
                         // runs/loop/g01 was asked it as "pay to prevent" and guessed it could not pay.
@@ -5651,6 +5803,7 @@ public final class LlmSpikeGui {
                         // sacrificed (Reality Smasher's "unless you discard a card").
                         boolean paid = pay.payComputerCosts(new LlmCostDecision(getPlayer(), sa, true));
                         p("[ROUTER] prevent-effect: paid " + desc + " -> " + paid);
+                        if (!paid) auto("prevent-effect(payment failed)->not paid " + desc);   // the row said "Pay" (A35)
                         return paid;
                     }
                     // decideOne wrote the model's row; a second (auto) row for the same answer double-counted it.
@@ -5745,7 +5898,8 @@ public final class LlmSpikeGui {
                         List<String> labels = new ArrayList<>();
                         for (OptionalCostValue v : offer) labels.add(fit(named(v.toString(), chosen.getHostCard())));
                         String q = "This spell offers optional additional costs (kicker/buyback/entwine)" + srcAsk(chosen)
-                                + ". Pick the ones worth paying for your plan; PICKS: NONE declines them all.";
+                                + (observer != null ? ". Choose the ones you pay; an empty list pays none of them."
+                                   : ". Pick the ones worth paying for your plan; PICKS: NONE declines them all.");
                         List<Integer> picks = decideMany(smart, "optional-costs", q, labels, 0, offer.size());
                         // Each cost was offered as payable with the spell alone; several together can still be more
                         // than the seat can pay (Ana Battlemage's two kickers, 8 mana from 6 lands, and the cast failed).
@@ -5844,13 +5998,19 @@ public final class LlmSpikeGui {
             // a static that forbids the play stops it here even if a menu missed it (rules pilot RP_207).
             if (!sa.checkRestrictions(ai)) {
                 p("[ROUTER] play: " + labelOf(sa) + " is forbidden by a static -> nothing was played");
-                failedInWindow.add(chosenKey);
+                failedPlay(chosenKey);
+                if (observer != null)   // the seat is told why the play vanished (critique A26)
+                    cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and a continuous effect forbids it right now, so "
+                            + "nothing was played.";
                 playsNotMade++;
                 forge.game.GameActionUtil.rollbackAbility(sa, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
                 return true;
             }
             if (sa.getApi() == ApiType.Charm && !modesChosen && !forge.game.ability.effects.CharmEffect.makeChoices(sa)) {
                 playsNotMade++;
+                // Off the stack again, as the branches around it do (critique A26: the card stayed in the stack zone).
+                forge.game.GameActionUtil.rollbackAbility(sa, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
+                if (observer != null) cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and no mode could be chosen for it, so nothing was played.";
                 return true;
             }
 
@@ -5868,14 +6028,17 @@ public final class LlmSpikeGui {
                 game.getStack().addAndUnfreeze(sa);
                 if (!reaches) {
                     p("[ROUTER] play: " + labelOf(sa) + " paid but has no legal target -> the stack refused it");
-                    failedInWindow.add(chosenKey);
+                    failedPlay(chosenKey);
+                    if (observer != null)   // critique A26
+                        cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and it had no legal target left once its "
+                                + "costs were paid, so nothing was played and the play was undone.";
                     playsNotMade++;
                     forge.game.GameActionUtil.rollbackAbility(sa, castFrom, hzPos, pay, source);
                     return true;
                 }
                 playSeen(sa, hz);
                 if (hasSplices(sa))
-                    game.getAction().reveal(sa.getSplicedCards(), ai, true, "Computer reveals spliced cards from ");
+                    game.getAction().reveal(sa.getSplicedCards(), ai, true, getPlayer().getName() + " reveals spliced cards from ");
                 return true;
             }
             // A play that did not happen must never read as "casts X" in the log (the audited game
@@ -5888,7 +6051,7 @@ public final class LlmSpikeGui {
                 p("[ROUTER] play: cancelled " + labelOf(sa) + " at its cost -> re-ask");
             } else {
                 p("[ROUTER] play: FAILED to pay for " + labelOf(sa) + " -> nothing was played");
-                failedInWindow.add(chosenKey);
+                failedPlay(chosenKey);
                 playsNotMade++;
                 // The seat is told, as after a cancel: a play that silently did not happen read as made (#392). New seat
                 // text, so not on a legacy profile (docs/STANDARDS.md section 4: legacy stays byte-identical).
@@ -6180,7 +6343,7 @@ public final class LlmSpikeGui {
                 String what = sa.getHostCard() == null ? "this" : verbOf(sa) + " " + labelOf(sa);
                 String question = "MANA: you are paying " + toPay + " for " + what + ". It needs " + plan.size() + " of your "
                         + sources.size() + " untapped mana sources. Which should stay untapped after this payment (at most "
-                        + spare + ")? Pick none if it does not matter to you which ones are tapped";
+                        + spare + ")? Pick none if it does not matter to you which ones are tapped" + (observer != null ? "." : "");
                 List<Card> held = new ArrayList<>();
                 // A keep set the rest cannot pay is explained and asked once more (the model's own choice,
                 // corrected); the engine's own plan never replaces it.
@@ -6499,7 +6662,9 @@ public final class LlmSpikeGui {
             clearLast();
             if (sourceList == null || sourceList.isEmpty()) return new CardCollection();   // nothing to choose from
             List<Card> opts = new ArrayList<>(sourceList);
-            if (opts.size() <= Math.max(1, min) && !isOptional) return firstN(opts, min, "cards-for-effect(forced)");
+            // Forced only when every card must be taken: one card with min 0 (TwoPilesEffect: pile 1 or pile 2) is a choice
+            // (critique A28). The arms keep the old bound, which the canaries pin.
+            if (opts.size() <= (zeroModelArm() ? Math.max(1, min) : min) && !isOptional) return firstN(opts, min, "cards-for-effect(forced)");
             try {
                 if (!smartOk()) {
                     if (isOptional) { auto("cards-for-effect(no-budget)->decline"); return new CardCollection(); }
@@ -6527,6 +6692,16 @@ public final class LlmSpikeGui {
             }
         }
 
+        /** " for <the spell or ability on top of the stack>", empty off the faithful profile or when the stack is: the reveal
+         *  and dice hooks are handed no SpellAbility, and their asks named no source (critique P26, P30). */
+        private String stackSource() {
+            if (observer == null) return "";
+            try {
+                forge.game.spellability.SpellAbilityStackInstance top = getGame().getStack().peek();
+                return top == null ? "" : " for " + labelOf(top.getSpellAbility());
+            } catch (RuntimeException e) { return ""; }
+        }
+
         /** Route optional hand reveals through the model. Failure takes the first minimum-sized
          *  legal subset, logged as an automatic fallback; it never delegates strategy to Forge AI. */
         @Override
@@ -6544,8 +6719,8 @@ public final class LlmSpikeGui {
                 List<String> labels = new ArrayList<>();
                 for (Card c : opts) labels.add(cardLabel(c));
                 String q = "You must REVEAL between " + effMin + " and " + effMax + " card(s) from your hand "
-                        + "(they become known to your opponent). Reveal only what the effect requires, and among "
-                        + "legal choices prefer what least exposes your game plan.";
+                        + "(they become known to your opponent)" + (observer != null ? stackSource() + "."
+                        : ". Reveal only what the effect requires, and among legal choices prefer what least exposes your game plan.");
                 List<Integer> picks = decideMany(smart, "reveal", q, labels, effMin, effMax);
                 if (picks == null) return firstN(opts, effMin, "reveal(unparsed-or-dead)");
                 CardCollection out = new CardCollection();
@@ -6670,6 +6845,7 @@ public final class LlmSpikeGui {
                 String q = "Put these " + opts.size() + " card(s)" + srcAsk(source) + " into " + destinationZone
                         + " in your preferred order. List ALL " + opts.size() + " of them "
                         + (topDown ? "from the TOP down: the first card you name will be the top card, drawn first."
+                                   : observer != null ? "in the order they go in, one at a time: the last card you list ends on top."
                                    : "(first = goes in/on top first).");
                 List<Integer> picks = decideMany(smart, "order", q, labels, opts.size(), opts.size());
                 if (picks == null || picks.size() != opts.size()) { auto("order(unparsed)->as-is"); return cards; }
@@ -6773,8 +6949,9 @@ public final class LlmSpikeGui {
             String text = observer == null ? "" : triggerText(wrapper);
             return optionalDecision("confirm-trigger", wrapper.getWrappedAbility(),
                     (text.isEmpty() ? "" : "OPTIONAL TRIGGER: \"" + text + "\"\n")
-                    + "Accept this optional triggered ability? Declining does not resolve it. "
-                    + "Any costs and targets are separate choices.", observer != null);
+                    + (observer != null ? "Use this optional triggered ability? If you do, its targets and costs are asked next; "
+                       + "if not, it does nothing." : "Accept this optional triggered ability? Declining does not resolve it. "
+                    + "Any costs and targets are separate choices."), observer != null);
         }
 
         @Override
@@ -6841,8 +7018,9 @@ public final class LlmSpikeGui {
             String no = either ? options.get(1) : "NO";
             if (!fastOk()) { auto("confirm(no-model)->" + no); return false; } // deterministic decline, not the AI
             try {
+                // With no message the engine's enum name was the question ("ChangeZoneGeneral", critique P37).
                 String q = (either ? "Choose one" : "Yes/No decision") + srcAsk(sa) + ": "
-                        + (message == null ? String.valueOf(mode) : message) + undoes;
+                        + (message == null ? (observer != null ? "do you want to do this?" : String.valueOf(mode)) : message) + undoes;
                 List<String> yn = either ? Lists.newArrayList(options) : Lists.newArrayList("YES (do it)", "NO (decline)");
                 int c = decideOne(fast, "confirm", q, yn, null);
                 // UNPARSED and BRIDGE-DOWN both take the same deterministic decline default — a dead
@@ -6954,10 +7132,12 @@ public final class LlmSpikeGui {
                 default: throw new IllegalArgumentException("unsupported binary choice " + kind);
             }
             try {
-                int c = decideOne(fast, "binary", String.valueOf(question) + srcAsk(sa), labels, null);
+                // A null question printed "null" (critique P36): name the choice instead.
+                String q = question == null || question.isEmpty() ? "Choose: " + labels.get(0) + " or " + labels.get(1) : question;
+                int c = decideOne(fast, "binary", q + srcAsk(sa), labels, null);
                 if (c >= 0) return c == 0;
             } catch (Exception e) { hookError = e; }   // named on the fallback row below (critique A25)
-            auto("binary(unparsed)->" + fallback); return fallback;
+            auto("binary(unparsed)->" + labels.get(fallback ? 0 : 1)); return fallback;
         }
 
         @Override
@@ -7049,6 +7229,37 @@ public final class LlmSpikeGui {
             return firstColorMask(colors);
         }
 
+        /** Above this many legal types the seat names one instead of picking a number (chooseSomeType). */
+        static final int TYPE_MENU_MAX = 20;
+
+        /** A type named freely and checked against {@code legal}: the ones on the seat's own cards are listed first as a
+         *  fact; one retry; null when no legal name came back. */
+        private String askTypeName(String kindOfType, SpellAbility sa, List<String> legal) {
+            java.util.Set<String> own = new java.util.LinkedHashSet<>();
+            for (Card c : getPlayer().getAllCards())
+                for (String t : c.getType().getCreatureTypes()) if (legal.contains(t)) own.add(t);
+            String q = snapshot() + "\nDECISION: Name a " + kindOfType.toLowerCase(Locale.ROOT) + " type" + srcAsk(sa) + ". "
+                    + legal.size() + " are legal" + (own.isEmpty() ? "" : "; the ones on your own cards: " + String.join(", ", own))
+                    + ". End with EXACTLY: CARD: <the type>";
+            for (int attempt = 0; attempt < 2; attempt++) {
+                AnswerTool.Spec spec = AnswerTool.Spec.card();
+                spec.check(a -> legal.stream().anyMatch(t -> t.equalsIgnoreCase(a.card == null ? "" : a.card.trim())) ? null
+                        : "\"" + a.card + "\" is not a legal " + kindOfType.toLowerCase(Locale.ROOT) + " type here.");
+                offerAnswer(smart, spec.about("some-type"));
+                String reply = ask(smart, q);
+                noteAnswerVia(attempt);
+                if (reply == null) return null;
+                AnswerTool.Answer ta = toolAnswer();
+                String got = ta != null ? ta.card : textSegment(reply, "CARD:");
+                if (got != null)
+                    for (String t : legal) if (t.equalsIgnoreCase(got.replace("\"", "").trim())) {
+                        evalDec("some-type", legal.size(), legal.indexOf(t), tierOf(true), 0, null, null);
+                        return t;
+                    }
+            }
+            return null;
+        }
+
         /** Type/card naming (Cavern of Souls, Engineered Plague, Meddling Mage-style). Legal set from
          *  the engine. Deterministic fallback: the first valid type. */
         @Override
@@ -7057,6 +7268,14 @@ public final class LlmSpikeGui {
             try {
                 if (validTypes != null && validTypes.size() >= 2 && smartOk()) {
                     List<String> opts = new ArrayList<>(validTypes);
+                    // A long list (Cavern of Souls: every creature type, about 300 lines) is named, not numbered: the
+                    // types on the seat's own cards first, then a free answer checked against the legal list (P33).
+                    if (observer != null && opts.size() > TYPE_MENU_MAX) {
+                        String named = askTypeName(kindOfType, sa, opts);
+                        if (named != null) return named;
+                        auto("some-type(unparsed)->first of " + opts.size() + " legal");
+                        return opts.get(0);
+                    }
                     // Cavern of Souls read "Choose a Creature to name": it asks for a creature TYPE (runs/loop/g04, g05).
                     int pick = decideOne(smart, "some-type", (observer != null
                             ? "Choose a " + kindOfType.toLowerCase(Locale.ROOT) + " type"
@@ -7365,14 +7584,18 @@ public final class LlmSpikeGui {
             String mustBe = nameConstraint(valid);
             if (observer != null && mustBe == null && valid != null && !valid.isEmpty())
                 p("[ROUTER] card-name: the filter " + valid + " cannot be said in words; the ask leaves it to the card's text");
-            String q = snapshot() + "\nDECISION: NAME A CARD" + srcAsk(sa) + ": " + fit(message)
-                    + (observer == null ? (valid != null && !valid.isEmpty() ? " (must match: " + fit(valid) + ")" : "")
-                       : mustBe != null ? " (it must be the name of " + mustBe + ")" : "")
-                    + (observer != null
-                        ? "." + targetNote(sa, getPlayer())
-                            + " "   // facts only under the faithful profile (PROMPT-AUDIT.md C3): no advice on how to choose
-                        : ". Use everything you've seen this game — revealed hands, their deck's archetype — to name "
-                            + "the card most likely there / most dangerous to your plan. ")
+            String src = srcAsk(sa);
+            // Faithful: one sentence each for the source, the constraint and the target (critique P11: the engine's
+            // message, the constraint and the target sentence each came twice, joined by ".:").
+            String q = observer != null
+                    ? snapshot() + "\nDECISION: NAME A CARD" + src + (src.endsWith(".") || src.endsWith("]") ? " " : ". ")
+                        + (mustBe != null ? "Name " + mustBe + "." : fit(message).replaceAll("[.]?$", "."))
+                        + (src.contains("targets:") ? "" : targetNote(sa, getPlayer())) + " "
+                        + "End with EXACTLY: CARD: <exact English card name>"
+                    : snapshot() + "\nDECISION: NAME A CARD" + src + ": " + fit(message)
+                    + (valid != null && !valid.isEmpty() ? " (must match: " + fit(valid) + ")" : "")
+                    + ". Use everything you've seen this game — revealed hands, their deck's archetype — to name "
+                    + "the card most likely there / most dangerous to your plan. "
                     + "End with EXACTLY: CARD: <exact English card name>";
             for (int attempt = 0; attempt < 2; attempt++) {
                 // The retry re-sends the whole ask under the faithful profile or with the tool, as decideOne does: a
@@ -7477,7 +7700,8 @@ public final class LlmSpikeGui {
                             + (observer != null ? fit(ab.getDescription()).replace("CARDNAME", host).replace("NICKNAME", host) : oneLine(ab.getDescription())));
                 }
                 if (allowRepeat) {
-                    List<Integer> rp = decideModesRepeat(smart, "MODAL SPELL — choose mode(s) for " + labelOf(sa) + xNote(sa)
+                    List<Integer> rp = decideModesRepeat(smart, (sa.isSpell() || observer == null ? "MODAL SPELL" : "MODAL ABILITY")
+                            + " — choose mode(s) for " + labelOf(sa) + xNote(sa)
                             + " (you may choose the same mode more than once"
                             + (paw >= 0 ? "; the modes' {P} may total at most " + paw : "") + ").", labels, Math.max(0, min), num,
                             pawCost, paw);
@@ -7492,7 +7716,7 @@ public final class LlmSpikeGui {
                     p("[ROUTER] modes(repeat): " + log);
                     return out;
                 }
-                String mq = "MODAL SPELL — choose mode(s) for " + labelOf(sa) + xNote(sa)
+                String mq = (sa.isSpell() || observer == null ? "MODAL SPELL" : "MODAL ABILITY") + " — choose mode(s) for " + labelOf(sa) + xNote(sa)
                         + (escalateCost(sa) != null ? "; each mode beyond the first adds escalate " + costText(escalateCost(sa).toSimpleString())
                            : priced ? "; each mode adds its cost" : "") + ".";
                 List<Integer> picks = decideMany(smart, "modes", mq, labels, Math.max(0, min), Math.min(num, possible.size()));
@@ -7808,6 +8032,13 @@ public final class LlmSpikeGui {
             // card-decision shape the model already answers (two digits of menu, like the other asks);
             // past 12 the enumeration is unreadable (the OOM why is the javadoc's above).
             if (max > 12) return chooseWideKeywordCost(sa, cost, prompt, max);
+            // Once or not at all is a yes/no, not "0" / "1" with option numbers one more than the labels (critique P31).
+            if (max == 1 && observer != null) {
+                String kw = keyword == null ? "" : " for " + keyword.getTitle();
+                int yes = askOne("keyword-cost", "Pay " + costText(cost.toSimpleString()) + kw + srcAsk(sa) + "?",
+                        Lists.newArrayList("Pay " + costText(cost.toSimpleString()), "Do not pay"), null, 1);
+                return yes == 0 ? 1 : 0;
+            }
             List<String> labels = new ArrayList<>();
             for (int i = 0; i <= max; i++) labels.add(String.valueOf(i));
             int c = askOne("keyword-cost", (prompt == null || prompt.isEmpty() ? "How many times do you pay " + costText(cost.toSimpleString()) : fit(prompt))
@@ -7929,7 +8160,7 @@ public final class LlmSpikeGui {
             if (allTargets == null || allTargets.isEmpty()) return null;
             List<String> labels = new ArrayList<>();
             for (org.apache.commons.lang3.tuple.Pair<forge.game.spellability.SpellAbilityStackInstance, forge.game.GameObject> t : allTargets)
-                labels.add(safeName(t.getLeft().getSourceCard()) + " — its target " + labelOf((GameEntity) (t.getRight() instanceof GameEntity ? t.getRight() : null)));
+                labels.add(safeName(t.getLeft().getSourceCard()) + " — its target " + targetLabel(t.getRight()));   // a spell target was labelled from null (P38)
             return allTargets.get(askOne("redirect", "REDIRECT" + srcAsk(saSrc) + ": choose which spell's target to change.", labels, null, 0));
         }
 
@@ -8016,16 +8247,27 @@ public final class LlmSpikeGui {
         public forge.game.mana.Mana chooseManaFromPool(List<forge.game.mana.Mana> manaChoices) {
             clearLast();
             if (manaChoices == null || manaChoices.isEmpty()) return null;
-            java.util.Set<String> kinds = new java.util.HashSet<>();
-            for (forge.game.mana.Mana m : manaChoices) kinds.add(m.toString());
+            // Mana is alike only if its colour, its source and what spending it does are alike: two red, one of them from
+            // Cavern of Souls ("can't be countered") or restricted, were taken as alike and the first spent (critique P32).
+            java.util.Map<String, List<forge.game.mana.Mana>> kinds = new java.util.LinkedHashMap<>();
+            for (forge.game.mana.Mana m : manaChoices) {
+                String kind = m + (m.getSourceCard() == null ? "" : " (from " + safeName(m.getSourceCard()) + ")")
+                        + (m.isRestricted() ? " [can be spent only on some spells]" : "")
+                        + (payingFor != null && m.addsNoCounterMagic(payingFor) ? " [makes the spell uncounterable]" : "");
+                kinds.computeIfAbsent(kind, k -> new ArrayList<>()).add(m);
+            }
             if (kinds.size() == 1) return manaChoices.get(0);   // all alike: nothing to choose
             // Pricing (the menu, the hand tags) takes the first without asking: an ask builds a snapshot, whose
             // pricing reached this ask again (floating {R}{G} from Lukka's +1: StackOverflowError, keyword gauntlet).
             if (PRICING_FOR_SNAPSHOT || !payingForReal) return manaChoices.get(0);
             List<String> labels = new ArrayList<>();
-            for (forge.game.mana.Mana m : manaChoices)
-                labels.add(m + (m.getSourceCard() == null ? "" : " (from " + safeName(m.getSourceCard()) + ")"));
-            return manaChoices.get(askOne("mana-from-pool", "MANA POOL: choose which floating mana pays.", labels, null, 0));
+            List<forge.game.mana.Mana> firsts = new ArrayList<>();
+            for (Map.Entry<String, List<forge.game.mana.Mana>> e : kinds.entrySet()) {
+                labels.add(e.getKey() + (e.getValue().size() > 1 ? " x" + e.getValue().size() : ""));
+                firsts.add(e.getValue().get(0));
+            }
+            String what = payingCost != null && payingFor != null ? " to pay " + payingCost + " for " + labelOf(payingFor) : "";
+            return firsts.get(askOne("mana-from-pool", "MANA POOL: choose which floating mana pays" + what + ".", labels, null, 0));
         }
 
         /** True while this seat's real mana payment runs (payManaCost). The engine also calls the convoke chooser
@@ -8072,7 +8314,8 @@ public final class LlmSpikeGui {
             String how = creatures && artifacts ? "creatures or artifacts" : creatures ? "creatures (convoke)" : "artifacts (improvise)";
                 askingConvoke = true;
                 try {
-                    String q = "CONVOKE/IMPROVISE: you are paying " + manaCost + " for " + labelOf(sa) + ". Tap untapped "
+                    String q = (creatures && artifacts ? "CONVOKE/IMPROVISE" : creatures ? "CONVOKE" : "IMPROVISE")
+                            + ": you are paying " + manaCost + " for " + labelOf(sa) + ". Tap untapped "
                             + how + " to pay part of it (up to " + max + "; none pays it all with mana). Choose which.";
                     picks = askMany("convoke", q, cardLabels(opts), 0, max);
                     // The rest must stay payable with the sources left (what this payment holds untapped is not
@@ -8101,19 +8344,30 @@ public final class LlmSpikeGui {
         }
 
         /** Each picked card pays the first symbol it can (a creature: generic or its colour; an artifact: generic). */
-        private static Map<Card, forge.card.mana.ManaCostShard> assignConvoke(List<Card> opts, List<Integer> picks,
+        static Map<Card, forge.card.mana.ManaCostShard> assignConvoke(List<Card> opts, List<Integer> picks,
                 List<forge.card.mana.ManaCostShard> shards, boolean creatures) {
+            // A maximum matching of picks to symbols (augmenting paths), so every pick that can pay something does: the
+            // first-fit pass let a green-white creature take {G} and left a mono-green pick paying nothing (critique C22).
+            int n = shards.size();
+            int[] owner = new int[n];   // shard -> index into picks, or -1
+            java.util.Arrays.fill(owner, -1);
+            for (int p = 0; p < picks.size(); p++) convokeAugment(p, opts, picks, shards, creatures, owner, new boolean[n]);
             Map<Card, forge.card.mana.ManaCostShard> out = new java.util.HashMap<>();
-            List<forge.card.mana.ManaCostShard> left = new ArrayList<>(shards);
-            for (int i : picks) {
-                Card c = opts.get(i);
-                for (java.util.Iterator<forge.card.mana.ManaCostShard> it = left.iterator(); it.hasNext(); ) {
-                    forge.card.mana.ManaCostShard sh = it.next();
-                    boolean ok = sh.isGeneric() || (creatures && c.isCreature() && c.getColor().hasAnyColor(sh.getColorMask()));
-                    if (ok) { out.put(c, sh); it.remove(); break; }
-                }
-            }
+            for (int k = 0; k < n; k++) if (owner[k] >= 0) out.put(opts.get(picks.get(owner[k])), shards.get(k));
             return out;
+        }
+
+        private static boolean convokeAugment(int p, List<Card> opts, List<Integer> picks, List<forge.card.mana.ManaCostShard> shards,
+                                              boolean creatures, int[] owner, boolean[] seen) {
+            Card c = opts.get(picks.get(p));
+            for (int k = 0; k < shards.size(); k++) {
+                forge.card.mana.ManaCostShard sh = shards.get(k);
+                boolean ok = sh.isGeneric() || (creatures && c.isCreature() && c.getColor().hasAnyColor(sh.getColorMask()));
+                if (!ok || seen[k]) continue;
+                seen[k] = true;
+                if (owner[k] < 0 || convokeAugment(owner[k], opts, picks, shards, creatures, owner, seen)) { owner[k] = p; return true; }
+            }
+            return false;
         }
 
         /** Whether the symbols {@code convoked} leaves can be paid by the sources this payment may still tap. */
@@ -8192,8 +8446,8 @@ public final class LlmSpikeGui {
                 if (!smartOk()) return firstN(opts, cardsToReturn, "mulligan-bottom(no-model)");
                 List<String> labels = cardLabels(hand);
                 String q = "You mulliganed and must put EXACTLY " + cardsToReturn + " card(s) from this hand on the "
-                        + "BOTTOM of your library. Pick what to bottom so the kept cards match why you kept this hand "
-                        + "(mana balance + your game plan; excess/duplicate lands and the least castable spells usually go under).";
+                        + "BOTTOM of your library" + (observer != null ? "; the others stay in your hand." : ". Pick what to bottom so the kept cards match why you kept this hand "
+                        + "(mana balance + your game plan; excess/duplicate lands and the least castable spells usually go under).");
                 List<Integer> picks = decideMany(smart, null, q, labels, cardsToReturn, cardsToReturn);
                 if (picks == null || picks.size() != cardsToReturn)
                     return firstN(opts, cardsToReturn, "mulligan-bottom(unparsed)");
@@ -8359,7 +8613,11 @@ public final class LlmSpikeGui {
             if (bl.size() == 1 && (!trample || lethalSum >= damageDealt)) return null;
             List<String> labels = new ArrayList<>();
             for (int i = 0; i < bl.size(); i++) labels.add(cardLabel(bl.get(i)) + " (lethal damage: " + lethal.get(i) + ")");
-            if (trample) labels.add(defender + " (the defending player: only once every blocker above has lethal)");
+            // The defender by its label (a planeswalker or battle is not "the defending player"; critique P35).
+            String defName = observer != null && defender != null ? labelOf(defender) : String.valueOf(defender);
+            String defRole = defender instanceof Player ? "the defending player" : "the attacked permanent";
+            if (trample) labels.add(defName + " (" + (observer != null ? defRole : "the defending player")
+                    + ": only once every blocker above has lethal)");
             final int nb = bl.size();
             java.util.function.Function<List<Integer>, String> rule = a -> {
                 if (!trample || a.get(nb) == 0) return null;
@@ -8369,9 +8627,18 @@ public final class LlmSpikeGui {
                                 + safeName(bl.get(i)) + " needs " + lethal.get(i) + ").";
                 return null;
             };
-            String q = "COMBAT DAMAGE ASSIGNMENT: " + safeName(attacker) + " deals " + damageDealt + " combat damage"
+            // A blocker that blocks several attackers divides its damage among them: the roles were always stated as an
+            // attacker's (critique P35).
+            boolean blocking = false;
+            try { Combat cb = attacker.getGame().getCombat(); blocking = cb != null && cb.isBlocking(attacker); } catch (RuntimeException ignore) { }
+            String who = observer != null ? labelOf(attacker) : safeName(attacker);
+            String q = blocking && observer != null
+                    ? "COMBAT DAMAGE ASSIGNMENT: " + who + " deals " + damageDealt + " combat damage and blocks " + nb
+                      + " attacking creatures. Divide it as you choose among them. Give an amount for each, in the order listed, summing to "
+                      + damageDealt + "."
+                    : "COMBAT DAMAGE ASSIGNMENT: " + who + " deals " + damageDealt + " combat damage"
                     + (nb > 1 ? " and is blocked by " + nb + " creatures" : " to its blocker " + safeName(bl.get(0)))
-                    + ". Divide it as you choose among the blockers" + (trample ? " and, with trample, the defending player" : "")
+                    + ". Divide it as you choose among the blockers" + (trample ? " and, with trample, " + (observer != null ? defRole : "the defending player") : "")
                     + ". Give an amount for each, in the order listed, summing to " + damageDealt + ".";
             boolean noModel = rnd == null && !smartOk() && !fastOk();   // no budget left: not asked (critique A29)
             List<Integer> a = noModel ? null : decideAllocation(fastOk() ? fast : smart, q, labels, damageDealt, rule);
@@ -8501,7 +8768,12 @@ public final class LlmSpikeGui {
                     // The most X the engine says it can pay. ComputerUtilMana.determineLeftoverMana answered 0
                     // and 1 with three Forests for Green Sun's Zenith while canPayManaCost(X=2) is true.
                     max = min;
-                    while (max < 99 && seatCanPay(sa, getPlayer(), max + 1, false)) max++;
+                    // Doubling then halving, as payableKeywordTimes does: no fixed cap at 99, and about 2 log2(X) test payments
+                    // instead of up to 99 (critique C28).
+                    int step = 1;
+                    while (max < 1_000_000 && seatCanPay(sa, getPlayer(), max + step, false)) { max += step; step *= 2; }
+                    for (step /= 2; step >= 1; step /= 2)
+                        if (seatCanPay(sa, getPlayer(), max + step, false)) max += step;
                     note = " (you can pay for X up to " + max + ")";
                 } else {
                     org.apache.commons.lang3.Range<Integer> range = forge.game.ability.AbilityUtils.getAnnouncementBounds(sa, "X");
@@ -8595,7 +8867,7 @@ public final class LlmSpikeGui {
                         : "You must SACRIFICE " + (min == max ? String.valueOf(min) : min + "-" + max)
                         + " permanent(s)" + srcAsk(sa)
                         + (message == null || message.isEmpty() ? "" : ": " + fit(message))
-                        + ". Choose what to give up — keep your best remaining threats/blockers/mana sources.";
+                        + (observer != null ? ". Choose which." : ". Choose what to give up — keep your best remaining threats/blockers/mana sources.");
                 boolean canCancel = asCost && offerCostCancel;
                 offerCostCancel = false;
                 List<Integer> picks = decideCost("sacrifice", q, labels, min, max, canCancel);
@@ -8621,6 +8893,8 @@ public final class LlmSpikeGui {
         // Short exponential backoff between retries (0.5s, 2s) — long enough to let a flaky route or a
         // CLI process recover, short enough not to stack into a real hang across up to 3 attempts.
         static final long[] BRIDGE_RETRY_BACKOFF_MS = { 500L, 2000L };
+        /** The waits before a retry after a provider's 429 or 5xx (plus up to half again of jitter). */
+        static final long[] PROVIDER_RETRY_BACKOFF_MS = { 5_000L, 20_000L };
         /** Decisions in a row lost to the bridge that trip the breaker (askModelUnstopped). */
         static final int BREAKER_STREAK = 5;
         /** Every model call funnels through here — also the single capture point for the decision record:
@@ -9008,7 +9282,12 @@ public final class LlmSpikeGui {
                     break;
                 }
                 lastRetryMs += subMs; // that failed sub-attempt's own time is dead time, not think-time
-                long wait = BRIDGE_RETRY_BACKOFF_MS[attempt];
+                // A provider that said 429 or 5xx is waited out longer, with jitter (critique V5: 0.5 s and 2 s, then the
+                // decision was lost, and a game with one lost decision is refused by the scorer and replayed whole).
+                int status = b.lastFailureStatus();
+                long wait = status == 429 || status >= 500
+                        ? PROVIDER_RETRY_BACKOFF_MS[attempt] + (long) (Math.random() * PROVIDER_RETRY_BACKOFF_MS[attempt] / 2)
+                        : BRIDGE_RETRY_BACKOFF_MS[attempt];
                 p("[BRIDGE " + b.getLabel() + "] no reply (attempt " + (attempt + 2) + "/"
                         + (BRIDGE_RETRY_BACKOFF_MS.length + 1) + ") -> restarting session, retrying in " + wait + "ms");
                 b.restart();
@@ -11311,7 +11590,7 @@ public final class LlmSpikeGui {
                         .append(poisonOf(d)).append("/10 poison)");
             }
             b.append(". Choose which creatures attack; you may attack with none. Where each attacker goes is asked")
-             .append(" next. LETHAL: an opponent at 0 life or 10 poison loses")
+             .append(" next. An opponent at 0 life or 10 poison loses")
              .append(anyInfect ? " (infect attackers deal poison, not life loss)" : "").append(".");
             // The engine outlook against each opponent, from the attackers that may attack that one.
             if (outlook) {
@@ -11334,9 +11613,9 @@ public final class LlmSpikeGui {
         static String buildAttackersQuestion(String defenderName, int oppLife, int oppPoison, boolean anyInfect, String outlook) {
             int poisonNeeded = Math.max(0, 10 - oppPoison);
             // Facts only (harness-epoch-8, PROMPT-AUDIT.md C3): what lethal is, not what to do about it.
-            String lethalHint = "LETHAL: they are at " + oppLife + " life and " + oppPoison + "/10 poison, so " + oppLife
-                    + " damage or " + poisonNeeded + " poison wins"
-                    + (anyInfect ? " (infect attackers deal poison, not life loss)" : "") + ".";
+            // A fact about the win, never a label: every attack ask opened "LETHAL:" whether or not anything was (critique P4).
+            String lethalHint = "To win by damage: " + oppLife + " (or " + poisonNeeded + " poison"
+                    + (anyInfect ? "; infect attackers deal poison, not life loss" : "") + ").";
             return "COMBAT: declare attackers against " + defenderName + " (life " + oppLife
                     + "). Choose which creatures attack; you may attack with none. " + lethalHint
                     + (outlook == null ? "" : outlook);
@@ -12065,8 +12344,9 @@ public final class LlmSpikeGui {
         String pathB = env.getOrDefault("DECK_B", home + "/Downloads/Deck - Mardu Energy.txt");
         String nameA = env.getOrDefault("DECK_A_NAME", "Grixis Reanimator");
         String nameB = env.getOrDefault("DECK_B_NAME", "Mardu Energy");
-        String smart = env.getOrDefault("SMART_MODEL", "opus");
-        String fast  = env.getOrDefault("FAST_MODEL", "haiku");
+        // No default model (critique V15: the retired bare names "opus"/"haiku"); a seat with none is "none" on the line.
+        String smart = env.getOrDefault("SMART_MODEL", "none");
+        String fast  = env.getOrDefault("FAST_MODEL", "none");
         String smartA = env.getOrDefault("SMART_MODEL_A", smart);
         String smartB = env.getOrDefault("SMART_MODEL_B", smart);
         String fastA  = env.getOrDefault("FAST_MODEL_A", fast);
@@ -12075,11 +12355,13 @@ public final class LlmSpikeGui {
         // deliberate plan-free cited arm); otherwise each deck's own <deck>.plan sidecar drives its
         // seat, so strategy generalizes per deck-identity instead of being hardcoded per seat.
         String planA = env.get("PLAN_A");
-        // An explicit deck with no sidecar gets no plan text, never the default decks' plans: a Standard
-        // deck was told it was Grixis Reanimator. Its decklist and card texts still follow below.
-        if (planA == null) planA = loadPlanSidecar(pathA, env.get("DECK_A") == null ? DEFAULT_PLAN_A : "");
+        // A deck's strategy sidecar is advice ("point every burn spell at the face"): it loads only when asked for
+        // (PLAN_SIDECAR=1), never by default, so the game loop and a person's games play the seat the panel scores
+        // (critique E37, P44). An explicit deck with no sidecar gets no plan text, never the default decks' plans.
+        boolean sidecar = "1".equals(env.get("PLAN_SIDECAR"));
+        if (planA == null) planA = sidecar ? loadPlanSidecar(pathA, env.get("DECK_A") == null ? DEFAULT_PLAN_A : "") : "";
         String planB = env.get("PLAN_B");
-        if (planB == null) planB = loadPlanSidecar(pathB, env.get("DECK_B") == null ? DEFAULT_PLAN_B : "");
+        if (planB == null) planB = sidecar ? loadPlanSidecar(pathB, env.get("DECK_B") == null ? DEFAULT_PLAN_B : "") : "";
         lastPlanA = planA; lastPlanB = planB;
         String ctlA = env.getOrDefault("CONTROLLER_A", "llm");
         String ctlB = env.getOrDefault("CONTROLLER_B", "llm");
@@ -12287,7 +12569,10 @@ public final class LlmSpikeGui {
             // (MANDATORY_REASONING_FLOOR) -- but its answer is no longer cut: 1024 tokens
             // truncated 2 of 170 fast calls in runs/compare/two-tier, and the retry then asked again
             // at the same 1024. 8192 tokens and 120s (docs/harness/MODEL-LIMITS.md).
-            ModelCfg uniform = new ModelCfg(32000, 300000, null, null, 8192, 120000, "none");
+            // SMART_REASONING_EFFORT: an explicit reasoning effort for the smart tier, sent and stamped (reasoning_effort_a/_b,
+            // critique V1: none was sent, so the provider's default of the day decided, unstamped). Unset: no field.
+            String effort = System.getenv("SMART_REASONING_EFFORT");
+            ModelCfg uniform = new ModelCfg(32000, 300000, effort == null || effort.isBlank() ? null : effort.trim(), null, 8192, 120000, "none");
             // THE TIMEOUT IS LOAD-BEARING: LlmSpikeHeadless sizes its post-cap shutdown grace from
             // maxDecisionMs() (three attempts of the slowest timeout), and run_batch.py's backstop budgets
             // for that with a hardcoded GRACE_S = 1000 (it cannot call the Java side). 300s gives a
@@ -12301,8 +12586,10 @@ public final class LlmSpikeGui {
             // takes this row too: send() replaces its "none" with MANDATORY_REASONING_FLOOR's lowest effort,
             // on the fast tier and the truncation retry alike. Keep it per model id, never per family: a
             // grok-wide row would send "low" to grok-build-0.1 (no efforts) and to grok-4.3 (can turn it off).
+            // A config that does not read stops the run, as an unknown CONTEXT_PROFILE does (critique V7: it fell back to
+            // the defaults with one log line).
             try { applyEnvOverride(t); }
-            catch (Exception e) { System.out.println("[MODEL-CFG] failed to parse OPENROUTER_MODEL_CFG, using built-in defaults: " + e); }
+            catch (Exception e) { throw new IllegalStateException("OPENROUTER_MODEL_CFG does not parse: " + e, e); }
             return t;
         }
 
@@ -12389,7 +12676,9 @@ public final class LlmSpikeGui {
          */
         static long maxDecisionMs() {
             long backoff = 0;
-            for (long b : PlayerControllerLLM.BRIDGE_RETRY_BACKOFF_MS) backoff += b;
+            // The longer of the two waits a retry can take, jitter included.
+            for (int i = 0; i < PlayerControllerLLM.BRIDGE_RETRY_BACKOFF_MS.length; i++)
+                backoff += Math.max(PlayerControllerLLM.BRIDGE_RETRY_BACKOFF_MS[i], PlayerControllerLLM.PROVIDER_RETRY_BACKOFF_MS[i] * 3 / 2);
             long attempts = PlayerControllerLLM.BRIDGE_RETRY_BACKOFF_MS.length + 1;
             return maxConfiguredTimeoutMs() * attempts + backoff;
         }
@@ -12417,8 +12706,10 @@ public final class LlmSpikeGui {
      *  removed what a decision turns on: Sneak Attack's INSPECT text lost "sacrifice the creature at
      *  the beginning of the next end step", and a ten-card reveal kept three names (runs/loop/g04). */
     static String flat(String s) {
-        // Oracle text keeps its line breaks as a literal backslash-n; shown raw, the seat read "\n{T}: ...".
-        return s == null ? "" : s.replace("\\n", " ").replaceAll("\\s+", " ").trim();
+        // Oracle text keeps its line breaks as a literal backslash-n; shown raw, the seat read "\n{T}: ...". A break
+        // after a line with no closing punctuation (a keyword line) becomes ". ": "First strike When ... enters" ran
+        // two abilities together (critique P14).
+        return s == null ? "" : s.replaceAll("([^.!?:;,)\\]\\s])\\s*\\\\n", "$1. ").replace("\\n", " ").replaceAll("\\s+", " ").trim();
     }
 
     /** The additive prompt-cache fields of a jsonl row; empty when the provider reported neither. */
@@ -12837,7 +13128,14 @@ public final class LlmSpikeGui {
         static String authorizationHeader(String apiKey, String endpoint) {
             if (apiKey == null || apiKey.isEmpty()) return null;
             if (LLMBridgeFactory.isLoopbackEndpoint(endpoint)) return null;
-            return "Bearer " + apiKey;
+            // The key goes to openrouter.ai, or to the one host OPENROUTER_KEY_HOST names; a base URL pointing anywhere
+            // else gets no key (critique V20: it was sent to whatever host the base URL named).
+            String host;
+            try { host = java.net.URI.create(endpoint).getHost(); } catch (RuntimeException e) { return null; }
+            String allowed = System.getenv("OPENROUTER_KEY_HOST");
+            boolean ok = host != null && (host.equals("openrouter.ai") || host.endsWith(".openrouter.ai")
+                    || (allowed != null && !allowed.isBlank() && host.equalsIgnoreCase(allowed.trim())));
+            return ok ? "Bearer " + apiKey : null;
         }
 
         OpenRouterBridge(String label, String model, String preamble) {
@@ -12874,7 +13172,9 @@ public final class LlmSpikeGui {
             this.quantizations = quantizationsField(quantizationsEnv, model);
             this.timeoutMs = timeoutMs;
             this.client = HttpClient.newBuilder()
-                    .connectTimeout(Duration.ofMillis(timeoutMs))
+                    // A connection that has not opened in 10 s will not (critique V9: the connect timeout was the 300 s
+                    // call deadline).
+                    .connectTimeout(Duration.ofMillis(Math.min(timeoutMs, 10_000L)))
                     .build();
         }
 
@@ -12992,30 +13292,13 @@ public final class LlmSpikeGui {
                 // made it out (audit B5: "my choice is 2 lands" skipped the retry and cost the decision a nudge).
                 if ("length".equals(r.finishReason) && !r.hasCalls() && !askStopped()
                         && (toolsJson != null || !looksLikeDecisionTag(r.content))) {
-                    // A REASONER that burns the whole budget on hidden reasoning and emits no answer
-                    // token (measured 2026-10-13: a 16000-token smart completion, retried at 32000,
-                    // ~3 minutes of the 8-minute game cap) does not need MORE room to think -- that is
-                    // exactly what it just spent. Asking it to stop reasoning gets an answer in ~1s
-                    // (measured: enabled=false -> 65 completion tokens, 1.3s). So for a row we know is
-                    // a reasoner, the retry DISABLES reasoning; every other model keeps the historic
-                    // double-the-budget retry, which is right for a genuinely long answer.
-                    // A call whose reasoning was already off ("none": the fast tier) gets nothing from
-                    // turning it off again; it needs room for its answer, so it takes the doubled budget.
-                    boolean reasoner = !"none".equals(reasoningEffort)
-                            && (reasoningEffort != null || cfg.fastReasoningEffort != null);
+                    // The retry keeps the model's thinking as it was and doubles the room for the answer (critique V2: a
+                    // reasoner was retried with reasoning OFF, so the hardest decisions were decided without thinking,
+                    // unstamped). A change of thinking mid-game is a condition the score cannot see; more room is not.
                     int retryTokens = Math.min(maxTokens * 2, 64000);
                     String retryEffort = reasoningEffort;
-                    // A model that refuses reasoning-off is sent its lowest effort instead (send()), and still
-                    // reasons there, so its retry keeps the whole budget rather than the 4096 an answer needs.
-                    boolean floored = !"none".equals(reasoningFloor(model));
-                    if (reasoner) {
-                        retryTokens = floored ? maxTokens : Math.min(Math.max(maxTokens, 1024), 4096);
-                        retryEffort = "none";
-                    }
-                    System.out.println("[OPENROUTER " + label + "] [TRUNCATED->RETRY"
-                            + (reasoner ? (floored ? "-LOW-REASONING" : "-NO-REASONING") : "")
-                            + "] finish_reason=length @ max_tokens=" + maxTokens + " -> retrying at " + retryTokens
-                            + (reasoner ? (floored ? " with its lowest reasoning effort" : " with reasoning disabled") : ""));
+                    System.out.println("[OPENROUTER " + label + "] [TRUNCATED->RETRY] finish_reason=length @ max_tokens="
+                            + maxTokens + " -> retrying at " + retryTokens + ", the same reasoning");
                     OrResult retry;
                     try {
                         retry = send(messages, toolsJson, allowCalls, retryTokens, retryEffort, temperature, deadline);
@@ -13675,6 +13958,16 @@ public final class LlmSpikeGui {
     /** Resolved sampling temperature for a model SPEC, for the game line. "n/a" for the Claude CLI
      *  backend (no temperature knob there); "default" when the spec's ModelCfg row leaves it unset and
      *  the request body omits the field entirely — which is a real, distinct configuration, not zero. */
+    /** The smart tier's reasoning effort a seat's requests carry: the value, "provider-default" when none is sent, or
+     *  "n/a" for a seat with no openrouter: model (critique V1). */
+    static String resolvedReasoningEffort(String spec) {
+        if (spec == null || !spec.startsWith("openrouter:")) return "n/a";
+        try {
+            String e = ModelCfg.forModel(spec.substring("openrouter:".length())).reasoningEffort;
+            return e == null ? "provider-default" : e;
+        } catch (Exception e) { return "unknown"; }
+    }
+
     static String resolvedTemperature(String spec) {
         if (spec == null || !spec.startsWith("openrouter:")) return "n/a";
         try {
@@ -13764,8 +14057,8 @@ public final class LlmSpikeGui {
         } catch (Exception e) { System.out.println("  (log unavailable: " + e + ")"); }
         System.out.println("===============================");
 
-        String smartDef = System.getenv().getOrDefault("SMART_MODEL", "opus");
-        String fastDef  = System.getenv().getOrDefault("FAST_MODEL", "haiku");
+        String smartDef = System.getenv().getOrDefault("SMART_MODEL", "none");
+        String fastDef  = System.getenv().getOrDefault("FAST_MODEL", "none");
 
         // --- resolved-identity provenance: "which model, on which endpoint, actually played?" ---
         // The served_* fields are keyed by deck-identity NAME (the bridge label's seat is the deck
@@ -13849,6 +14142,8 @@ public final class LlmSpikeGui {
                 + ",\"checkpoint_sha\":\"" + jsonEscape(System.getenv().getOrDefault("CHECKPOINT_SHA", "unknown")) + "\""
                 + ",\"model_cfg_sha\":\"" + jsonEscape(modelCfgSha()) + "\""
                 + ",\"temperature_a\":\"" + jsonEscape(resolvedTemperature(smartASpec)) + "\""
+                + ",\"reasoning_effort_a\":\"" + jsonEscape(resolvedReasoningEffort(smartASpec)) + "\""
+                + ",\"reasoning_effort_b\":\"" + jsonEscape(resolvedReasoningEffort(smartBSpec)) + "\""
                 + ",\"temperature_b\":\"" + jsonEscape(resolvedTemperature(smartBSpec)) + "\""
                 + ",\"memory_tools\":" + PlayerControllerLLM.MEMORY_TOOLS
                 + ",\"memory_tools_version\":\"" + ContextMemory.VERSION + "\""

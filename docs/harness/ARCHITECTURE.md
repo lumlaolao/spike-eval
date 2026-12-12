@@ -298,6 +298,14 @@ Since harness-epoch-39 all 44 are played by a golden check (`eval/play_gaps.txt`
   the text of the face being cast; the engine's description is only the cost and its reminder. The cost shown is the
   cost paid (a Defiler's reduction taken off), and alternative costs keep their printed names (Web-slinging).
 
+**The menus (harness-epoch-106, critique batch 5).** An attacker is named by its handle and state, as every other
+option is; a target list puts the opponents' objects first, then the rest, then the seat's own (`opponentsFirst`; the
+arms keep engine order); a multi-target play may be cancelled at its target ask, as a single-target one may; a play
+that failed (unpaid, forbidden, no target left) stays on the menu labelled for the rest of the window, and leaves it
+only after a second failure there, and the seat is told why each kind failed; a pile split's single card is asked
+(`chooseCardsForEffect` forced only when every card must be taken); X is searched by doubling and halving with no cap
+at 99; convoke symbols are matched to the most picks.
+
 **When the model gives no usable answer:** one rule for every cause (no budget left, the turn's loop guard, a dead
 bridge, a lost or unreadable answer, a hook that threw): the do-nothing option where one exists (PASS, no attack, no
 block, decline, keep on top), a play not yet made is not made (its target ask had CANCEL on the list: the window
@@ -313,7 +321,11 @@ tax is not paid, an optional static does not apply, harmonize taps the smallest 
 least (they were the "do it" option); an answer the harness cannot use is asked once more with the reason, then
 completed from the seat's own picks first (convoke, a discard-unless set, a priced mode set), and a crew pick short
 of the power is not paid; a hook that throws names the exception on its fallback row (`(err:<class>)`); an empty
-numeric range from the engine is answered with its minimum instead of an exception.
+numeric range from the engine is answered with its minimum instead of an exception. Since harness-epoch-106 a
+repeatable modal takes its fewest modes too (A32), a text-lane PICKS answer with an out-of-range number or too many
+picks is asked again rather than trimmed (A33), an unless-cost another player has paid is not asked (U8), and a
+number in the environment that does not read (`GAME_CAP_MS=30m`, a mistyped `GAME_SEED`, a cap of 0) stops the JVM
+with exit 2 (`envLong`, A36).
 
 **An either-or confirm shows the engine's two captions** (Discover: "Cast" / "Hand"; a library position: "Top" /
 "Bottom"), as the human controller does; YES/NO only for a yes-or-no question (critique C21). **A pile is hidden only
@@ -337,6 +349,15 @@ seat was shown the opposite, and the golden check encoded it).
   (`MultiSeat.mulliganPrompt`) states the same rule since harness-epoch-105 (multi-opponent-v2): its first mulligan bottoms
   nothing, and it had the same false floor.
 
+**Smaller and labelled for what it is (observation-faithful-v49, harness-epoch-106, critique batch 4).** A search of
+the seat's own library is one history line ("you looked through your library (N cards...)") and, from then on, one
+current `library (N cards, unordered, ...)` line under the hand: each search printed the whole library into GAME
+HISTORY and REVEALS TO YOU, and one "engine presented" line per card, re-sent at every later decision (two thirds of a
+turn-25 prompt; `OWN_LIBRARY_SEARCH`, `ownLibraryText`). "(was @k)" is printed the turn of the move only. A permanent
+shows every keyword the engine says it has (printed or "(granted)"), none of the casting-only ones (`CAST_ONLY`), and a
+changed P/T its base. Forge AI's arithmetic is headed ESTIMATES (it was FACTS), with one opponent or several (the
+per-opponent clocks came with the Commander seat, harness-epoch-103). LANDS PLAYED lists only lands no longer in play; SPENT THIS TURN is on the seat's own turn only; a turn's digest keeps its order,
+collapsing only repeats in a row.
 
 **`SeatObservation` (faithful profile, `CONTEXT_PROFILE=v4-faithful`).**
 - The state as the seat's player could know it:
@@ -400,7 +421,7 @@ seat was shown the opposite, and the golden check encoded it).
 
 **Every block says where it comes from.**
 - The header of each block names its source:
-  - engine state: YOU, OPP, `STACK (engine, ...)`, COMBAT, `FACTS (engine estimates ...)`;
+  - engine state: YOU, OPP, `STACK (engine, ...)`, COMBAT, `ESTIMATES (Forge AI's arithmetic ...)`;
   - Forge's game log: `GAME HISTORY (Forge game log, ...)`, `SINCE YOUR LAST DECISION (Forge game log, ...)`,
     REVEALS TO YOU;
   - the card database: OPPONENT CARDS YOU HAVE SEEN, and, on a puzzle's solver seat, YOUR CARDS SINCE THE START;
@@ -430,15 +451,41 @@ battlefield (a suspended card's time counters, an adventure, foretold, plotted).
 **System message, fixed for the whole game** (`seatFraming`):
 - the role;
 - `<your_deck>`: the deck's plan and list;
-- `<how_this_works>`: the engine, the tools, answering by call;
+- `<how_this_works>`: the engine, the step order and what PASS does (`PRIORITY_RULES`: passing on an empty stack moves
+  the game on, so to attack the seat passes in its first main phase; passing with something on the stack lets it
+  resolve; an attack does not use the stack), the tools, answering by call and what an answer never given becomes;
 - `<reading_the_state>`: the guide;
 - `<reference>`: terms and keywords, the same in every format and in a puzzle. It named the Legacy eval pool's
   archetypes until harness-epoch-30, which told only a Legacy seat what it could face (review 2026-10-16).
 
+**What an ask says is a fact, never advice (harness-epoch-106, critique batch 2).** Under the faithful profile:
+the mulligan states the London rule (since harness-epoch-104, section 4) and a faithful hand list is joined with
+"; " (card names hold commas); no ask advises (the mulligan bottom, cleanup discard,
+hand strip, optional costs, reveal and edict sacrifice each carried a sentence of strategy; `AskContract.ADVICE`
+lints them); the attack ask states what wins ("To win by damage: 20 (or 10 poison)."), never a "LETHAL:" label, and
+FACTS gives what attackers would deal "if none is blocked" beside the life; PASS says what it does in its window; an
+ordered move says the last card listed ends on top; an optional trigger says its targets and costs come next; a
+once-only keyword cost is "Pay" / "Do not pay"; a card-name ask says its source, constraint and target once; a cost
+names the ability, not the card; a deck's `.plan` sidecar (strategy text) loads only with `PLAN_SIDECAR=1`. Legacy
+profiles keep their bytes.
+
+**Said once, not in every message (harness-epoch-106, critique batch 3).** The faithful profile asks for a plan only
+while the seat has none and for the opponent profile only while it is empty (the seat replaces either when it wants);
+the ANSWER line is one sentence (no `set_plan` and lookup reminders); the yield is explained by its field's
+description, not a hint on every play ask; the mana caveat, NOT VISIBLE's fixed sentences and what a plan is are in the
+guide, and the plan line says how many turns ago it was stated; what is left of the lookup budget comes with each
+lookup's result, and the archive lines show each reveal once and every note (`NOTES_SHOWN`); the `<reference>`
+glossary is not sent in the faithful profiles; a zone-change pick says where the card goes and which pick it is, a
+type list longer than `TYPE_MENU_MAX` is named (the types on the seat's own cards listed first) and checked against the
+legal list, and the mana-pool ask says what it pays and tells restricted or uncounterable mana apart. A model seat
+(`openrouter:`, `claude-cli:`, `jev:`) with no `CONTEXT_PROFILE` is refused: the JVM's v1-compat default is named
+explicitly where a stage wants it.
+
 A puzzle replaces the role with `<puzzle>`: the author's goal and what the solver is told. For a Forge puzzle that is
 Forge's description from its goal line on (goal, turn limit, text; the name and difficulty label are dropped since
 epoch 69, the neutral brief of BENCHMARK-V2 section 3); a rules puzzle (an `[acceptance]` section) gets only its
-turn limit and description (`LlmSpikePuzzle.seatBrief`, epoch 67), because its Forge goal is just the turn bound
+turn limit (said in words since epoch 103: which turns, and that the state is judged when the last ends, whoever has
+won) and description (`LlmSpikePuzzle.seatBrief`, epoch 67), because its Forge goal is just the turn bound
 (148 of the 526 converted puzzles in `eval/puzzles/rules-pilot/manifest.jsonl` say `Goal:Survive` and have `life p1 <= 0`
 in their `[acceptance]` section, 2026-10-20) and its name states the rule it tests. The
 Puzzle Goal card, which `inspect` reads, carries the same brief (`tellGoalCard`), and Forge's HumanControl warning
@@ -766,6 +813,15 @@ lookahead seat, declared on every ask. A call that does not apply gets an error 
 
 ## 7. What the model can look up or do: native tools
 
+**Batch 6 of the critique (harness-epoch-106; answer-tool-v23, seat-tools-v13, evidence-tools-v8, rules-tool-v3).**
+`answer` reads slips of form as meant instead of spending a try on them (an unknown field is ignored, `options: [n]`
+answers an `option` decision, "true"/"false" text answers `keep`); `steps` is declared only under PLAN_EXECUTE.
+`memory_read` pages are 4000 characters; `report_unclear_decision` spends no lookup (50 a game); one wording for an
+exhausted budget (`NativeTools.NO_LOOKUPS_LEFT`). `simulate`'s description says the opponent does not respond on the
+copy and that Forge's AI chooses what the seat did not give there. `rules_lookup` search also finds rules holding every
+word in any order (first-sentence matches first), a Glossary term is found from a plural or hyphenated form and an
+unknown one falls back to a search, and results name the function (`rulesForFunction`), not the RULES text grammar.
+
 **Function definitions in `NativeTools`**, mirrored in `eval/tooluse/tools.json`:
 
 | Tool | What it does |
@@ -795,6 +851,11 @@ Limits: 16 calls an ask, 1,000 a game. These are loop guards, not rationing.
   memory of the comprehensive rules is unreliable at the edges.
 - *Why no MCP in the seat:* MCP is a transport for tools. The tools are already native definitions in
   the request, so a server would add latency and give no new capability.
+
+**A preview keeps what the seat knows (lookahead-preview-v19, harness-epoch-106, critique O4, U7).** `determinize`
+keeps the cards at the top of the seat's library that it knows in order (its library-top line) and only shuffles the
+rest, and keeps in an opponent's hand the cards KNOWN IN HIDDEN ZONES puts there, re-dealing only the rest from that
+hand plus library; every other player's hand is hidden, a teammate's too.
 
 ## 8. Memory across decisions
 
@@ -1239,6 +1300,15 @@ anything runs):
 **Egress:** the lane sends the game state to Anthropic under the operator's own CLI login, not to openrouter.ai.
 `OPENROUTER_ALLOW_EGRESS` is consent for openrouter.ai and is not asked for. The lane's own consent is its explicit
 opt-in, `CLAUDE_CLI_SEAT=1` (owner, 2026-10-24).
+
+**Batch 8 of the critique (harness-epoch-106).** A reply truncated at `max_tokens` is retried once with the same
+reasoning and twice the room (it was retried with reasoning off, so the hardest decisions were decided without
+thinking, unstamped; V2). `SMART_REASONING_EFFORT` sends an explicit effort for the smart tier and stamps it
+(`reasoning_effort_a/_b`, a condition in `aggregate.PROVENANCE_FIELDS`; V1); unset, no field is sent, as before. A
+provider's 429 or 5xx is retried after 5 s and 20 s with jitter (`PROVIDER_RETRY_BACKOFF_MS`; V5). The connect timeout is
+10 s (V9). The API key goes only to openrouter.ai or the host `OPENROUTER_KEY_HOST` names (V20). A bad
+`OPENROUTER_MODEL_CFG` stops the run (V7). No default model name (V15). The Claude CLI lane no longer passes
+NODE_OPTIONS to the child (V16).
 
 ## 10. Costs
 

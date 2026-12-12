@@ -45,7 +45,7 @@ DATA = Path(__file__).resolve().parent / "tooluse"
 DEFAULT_MODEL = "openai/gpt-6-luna"   # owner 2026-10-15: Luna for every game model
 ARMS = ("text-strict", "text-lenient", "native", "native-answer")
 TOOLS_PER_ASK = 16         # ContextMemory.TOOLS_PER_ASK
-PAGE_CHARS = 20000         # ContextMemory.PAGE_CHARS
+PAGE_CHARS = 4000          # ContextMemory.PAGE_CHARS
 SEARCH_PAGE = 50           # ContextMemory.SEARCH_PAGE
 NOTE_CHARS = 2000          # ContextMemory.NOTE_CHARS
 REQUEST_CHARS = NOTE_CHARS + 100   # ContextMemory.REQUEST_CHARS
@@ -55,9 +55,9 @@ SNIPPET = 240              # ContextMemory.snippet
 # Verbatim from ContextMemory.instructions() and SeatObservation.inspectInstructions(); the unit
 # test compares both against the Java sources so the text arm cannot drift from the shipped grammar.
 MEMORY_INSTRUCTIONS = (
-    "MEMORY TOOLS evidence-tools-v6: instead of an action, you may reply with exactly ONE line: "
+    "MEMORY TOOLS evidence-tools-v8: instead of an action, you may reply with exactly ONE line: "
     "MEMORY SEARCH <offset> <literal text> (50 matching evidence snippets per page), "
-    "MEMORY READ <evidence id> <character offset> (20000 characters per page), or "
+    "MEMORY READ <evidence id> <character offset> (4000 characters per page), or "
     "MEMORY NOTE <evidence id> <hypothesis or plan, max 2000 characters>. "
     "Offsets start at 0; evidence ids start at 1. At most 16 tools per ask and 1000 per game. "
     "GAME HISTORY / RECENT EVENTS cite canonical event ids as [E<n>] — `MEMORY SEARCH 0 [E<n>]` "
@@ -103,8 +103,9 @@ ANSWER_INSTRUCTIONS = (
     "asks for: `option` (one number from its list), `options` (several numbers), `blocks`, `amounts`, "
     "`keep`, `number` or `card`. Each decision ends by saying which field it takes and what is legal. Think "
     "first, then call it once; the call ends the decision. If the values are not legal you are told why and "
-    "may call again once. Set or replace your plan with `set_plan` (a goal and the next steps) at any "
-    "decision, alongside the answer.\n")
+    "may call once more; a reply that calls nothing is reminded twice. A decision still unanswered after that "
+    "takes its do-nothing option (pass, no attack, decline), or its first option where one is required. Set or "
+    "replace your plan with `set_plan` (a goal and the next steps) at any decision, alongside the answer.\n")
 ANSWER_FORMAT = {
     "smart": "FORMAT: at most two short sentences of reasoning, then call `answer` with your choice.",
     "fast": "FORMAT: call `answer` at once; no reasoning text — every extra token slows the game down.",
@@ -508,7 +509,7 @@ def answer_tool(n=None):
 
 
 # AnswerTool.instruction(ONE) and its rephrase of the decision's format line.
-ANSWER_LINE = "ANSWER: call `answer` with `option`: one number from the list. Lookups do not count against the answer.\n"
+ANSWER_LINE = "ANSWER: call `answer` with `option`: one number from the list.\n"
 ANSWER_TAIL = re.compile(r"(?:Reason briefly, then |Then |Now |[Tt]hen )?(?:end|End|reply|Reply) with (?:EXACTLY|exactly)[^\n]*")
 ANSWER_CALL = "Reason briefly, then call `answer` (`option`: one number from the list)."
 CALL_ANSWER = "No lookups are available for this decision any more. Answer it now by calling `answer`."
