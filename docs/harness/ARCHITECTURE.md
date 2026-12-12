@@ -323,7 +323,8 @@ completed from the seat's own picks first (convoke, a discard-unless set, a pric
 of the power is not paid; a hook that throws names the exception on its fallback row (`(err:<class>)`); an empty
 numeric range from the engine is answered with its minimum instead of an exception. Since harness-epoch-106 a
 repeatable modal takes its fewest modes too (A32), a text-lane PICKS answer with an out-of-range number or too many
-picks is asked again rather than trimmed (A33), an unless-cost another player has paid is not asked (U8), and a
+picks is asked again rather than trimmed (A33), an unless-cost another player has paid is still asked and the faithful
+ask says it was paid (U8; owner rule: no heuristic skips a decision), and a
 number in the environment that does not read (`GAME_CAP_MS=30m`, a mistyped `GAME_SEED`, a cap of 0) stops the JVM
 with exit 2 (`envLong`, A36).
 

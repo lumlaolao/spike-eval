@@ -5779,9 +5779,8 @@ public final class LlmSpikeGui {
         public boolean payCostToPreventEffect(Cost cost, SpellAbility sa, boolean alreadyPaid, FCollectionView<Player> allPayers) {
             clearLast();
             if (cost == null) return false;
-            // Another player has paid it: paying again changes nothing (critique U8; the human controller has the same
-            // gap). The arms keep their pinned behaviour.
-            if (alreadyPaid && !zeroModelArm()) { auto("prevent-effect(already paid by another player)->decline"); return false; }
+            // Another player may have paid it already (critique U8): the seat is still asked, and the faithful ask says
+            // so. No heuristic decides for it (owner rule: the only skips are a PASS-only menu and a spot already passed).
             try {
                 // An option the seat cannot take is not offered: with nothing to pay with, declining is forced
                 // (runs/luna-v8/g1 offered "Pay {2}" for Spell Pierce and "Pay {R}{R}" for Chain Lightning's copy
@@ -5806,6 +5805,7 @@ public final class LlmSpikeGui {
                                   : "Pay " + desc + " to prevent this: ") + seatText(sa.getStackDescription())
                             + srcAsk(sa) + " You can pay it right now.";
                     }
+                    if (observer != null && alreadyPaid) q += " Another player has already paid it.";
                     int c = decideOne(bridgeFor("prevent-effect"), "prevent-effect", q, labels, null);
                     if (c == 0) {
                         if (!legallyPayable(cost, sa, getPlayer(), true)) { auto("prevent-effect(model)->cannot-pay"); return false; }
