@@ -1317,6 +1317,9 @@ fired); a script line the engine has no keyword for (Keyword.UNDEFINED, e.g. Pit
 "ETBReplacement:Other:DBNameCard") is not shown as a keyword; an unset base URL gets the API key; and a replay seat
 handed over to the search keeps the seat's target order (`opponentsFirst`), so the first decision after the handover
 matches its recorded row.
+Under the same epoch the multiplayer asks moved (multi-opponent-v3: a faithful mulligan's hand joined with "; ", the
+attackers question without "LETHAL:" and with attackers named by handle and state), and so did a `jev:` seat's
+attacker labels and slugs ("name P/T [state] @N"), with no DecisionsBridge stamp of their own.
 
 ## 10. Costs
 
@@ -1431,7 +1434,7 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   egress) cover seats A and B, so the model seat is A or B. `--pairs` is refused: a game of more seats is rotated, not
   swapped. The derived cap is 30 minutes with no model seat and 120 + 90 a model seat (four Forge AI seats played 56-77
   turns in 37-84 s; the study estimates 70-100 minutes for one model seat among three AI).
-- What the seat reads with more than one opponent (harness-epoch-103, `multi_opponent_version` multi-opponent-v1, v2 since epoch 105, on
+- What the seat reads with more than one opponent (harness-epoch-103, `multi_opponent_version` multi-opponent-v1, v2 since epoch 105, v3 since 106, on
   the game line; `MultiSeat.many`, a game of more than two players): the state already had an `OPP [name]` block per opponent; FACTS gives the clocks
   and instant-speed mana against each opponent by name; an opponent's object is labelled with its owner (`[Battlefield,
   Rival's]`, not `opponent's`); the attackers question names each opponent's life and poison and gives the engine

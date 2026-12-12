@@ -629,7 +629,7 @@ EOF
       ( cd "$REPO" && python3 eval/defect_analyzer.py "$dir" --json "$dir/defects.json" ) >"$dir/defects.txt" 2>&1; ARC=$?
       MV="${PLACES##* }"; PLACES="${PLACES% *}"
       # The multiplayer read's stamp (MultiSeat.VERSION): move this pin WITH it.
-      [ "$MV" = "multi-opponent-v2" ] || CPROBS="$CPROBS $arm: multi_opponent_version=$MV;"
+      [ "$MV" = "multi-opponent-v3" ] || CPROBS="$CPROBS $arm: multi_opponent_version=$MV;"
       got="winner=$1 turns=$2 decisions=$3 places=$(echo $PLACES | tr ' ' ,)"
       pin="winner=$(want commander-$arm.winner) turns=$(want commander-$arm.turns) decisions=$(want commander-$arm.decisions) places=$(want commander-$arm.places)"
       if [ $ARC -ne 0 ]; then CPROBS="$CPROBS $arm: defect_analyzer rc=$ARC (see $dir/defects.txt);"

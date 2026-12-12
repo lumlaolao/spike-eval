@@ -33,8 +33,11 @@ final class MultiSeat {
      *  rules in the system prompt, commander tax and damage on each player line, no "Commander Effect" in the command
      *  zone.
      *  v2 (2026-12-06): the multiplayer mulligan ask states the London mulligan and no floor ("you cannot go below 5" was
-     *  false: the engine mulligans to any size). */
-    static final String VERSION = "multi-opponent-v2";
+     *  false: the engine mulligans to any size).
+     *  v3 (2026-12-12, the critique landing, harness-epoch-106): a faithful multiplayer mulligan's hand is joined with
+     *  "; " (card names hold commas); the multiplayer attackers question says "An opponent at 0 life or 10 poison
+     *  loses" with no "LETHAL:" label, and names each attacker by handle and state ("name P/T [state] @N"). */
+    static final String VERSION = "multi-opponent-v3";
 
     /** The seat ids, in seat order: the game line's {@code winner} and each {@code players} entry use them. */
     static final String[] IDS = {"A", "B", "C", "D"};
