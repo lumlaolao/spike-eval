@@ -485,6 +485,12 @@ def apply_difficulty(rec):
                 skills=pf.skill_tags(d, proof.get("actions"), (rec.get("source") or {}).get("kind")) if d else None)
 
 
+def engine_pin():
+    """The engine commit the repository pins (FORGE_COMMIT), or "unknown" without one."""
+    f = REPO / "FORGE_COMMIT"
+    return f.read_text().strip() if f.is_file() else "unknown"
+
+
 def verify_puzzle(build, rec, out_root):
     line = rec.get("reference_line") or {}
     stamp = datetime.date.today().isoformat()
@@ -510,7 +516,7 @@ def verify_puzzle(build, rec, out_root):
             shutil.rmtree(tape_dir, ignore_errors=True)
     row = rows[0] if rows else None
     problems = check(line, row)
-    engine = (REPO / "FORGE_COMMIT").read_text().strip() if (REPO / "FORGE_COMMIT").is_file() else "unknown"
+    engine = engine_pin()
     ver = {"status": "verified" if not problems else "failed", "engine_sha": engine, "date": stamp,
            "replay_log_sha256": row.get("log_sha256") if row else None,
            "harness_epoch": row.get("harness_epoch") if row else None}
@@ -547,7 +553,7 @@ def prove_puzzle(build, rec, out_root, budget, opponent, seed=1, unique_budget=N
     (out / "puzzle-results.jsonl").unlink(missing_ok=True)
     build.run(env, out, timeout_s=max(3600, budget * 10))
     rows = read_results(out)
-    engine = (REPO / "FORGE_COMMIT").read_text().strip() if (REPO / "FORGE_COMMIT").is_file() else "unknown"
+    engine = engine_pin()
     proof = proof_from_row(rows[-1] if rows else None, opponent, engine, datetime.date.today().isoformat())
     return apply_difficulty(dict(rec, proof=proof or {"status": "not_found", "opponent": opponent,
                                                       "error": "no result row"}))
@@ -945,8 +951,7 @@ def verification_record(manifest, results, build):
     by_id = {r["id"]: r for r in results}
     active = [r for r in manifest["puzzles"] if r.get("status") == "active"]
     return {"harness_epoch": epochs.pop(), "suite_sha256": manifest.get("suite_sha256"),
-            "overlay_sha": build.overlay_sha, "engine_sha": (REPO / "FORGE_COMMIT").read_text().strip()
-            if (REPO / "FORGE_COMMIT").is_file() else "unknown", "date": datetime.date.today().isoformat(),
+            "overlay_sha": build.overlay_sha, "engine_sha": engine_pin(), "date": datetime.date.today().isoformat(),
             "replayed": len(results),
             "failed": sorted(r["id"] for r in active if r["id"] in by_id
                              and by_id[r["id"]]["verification"]["status"] != "verified"),

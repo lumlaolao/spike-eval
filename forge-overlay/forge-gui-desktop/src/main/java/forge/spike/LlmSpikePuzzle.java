@@ -520,10 +520,10 @@ public final class LlmSpikePuzzle {
             probeRun(file, id, sections, probe.trim(), bounded, pzlSha, ctlA, ctlB, smartA, fastA, seed, capMs);
             return;
         }
-        int budget = (int) LlmSpikeGui.envLong("PZL_SEARCH_BUDGET", 2000, 0);
+        int budget = LlmSpikeGui.envInt("PZL_SEARCH_BUDGET", 2000);
         // Lines tried per choice point before it is given up: 4 gave up on RP_034 (four Fiery Confluence lines, each
         // beaten by Welding Jar) where 40 proved it; the budget bounds the total either way.
-        int lines = (int) LlmSpikeGui.envLong("PZL_SEARCH_LINES", 32, 0);
+        int lines = LlmSpikeGui.envInt("PZL_SEARCH_LINES", 32);
         System.out.println("[PZL] search " + id + " opponent=" + ctlB + " seed=" + seed + " budget=" + budget);
         final int[] n = {0};
         final boolean[] broken = {false};
@@ -660,7 +660,7 @@ public final class LlmSpikePuzzle {
             throws Exception {
         if (sections.get("acceptance") == null)
             throw new IllegalArgumentException("PZL_PROBE needs a puzzle with an [acceptance] section: " + id);
-        int completionSeed = (int) LlmSpikeGui.envLong("PZL_PROBE_COMPLETION_SEED", 0, 0);
+        int completionSeed = LlmSpikeGui.envInt("PZL_PROBE_COMPLETION_SEED", 0);
         List<PuzzleArms.Step> prefix = PuzzleSearch.parseLine(probeLine);
         long t0 = System.currentTimeMillis();
         PuzzleArms.Line line = new PuzzleArms.Line(prefix, completionSeed);
@@ -1325,8 +1325,8 @@ public final class LlmSpikePuzzle {
         List<Long> seeds = parseSeeds(System.getenv("PZL_SEEDS"));
         final long seed = seeds != null && !seeds.isEmpty() ? seeds.get(0) : LlmSpikeGui.applySeed();
         int k = Integer.parseInt(System.getenv("REPLAY_HANDOVER").trim());
-        int budget = (int) LlmSpikeGui.envLong("PZL_SEARCH_BUDGET", 2000, 0);
-        int lines = (int) LlmSpikeGui.envLong("PZL_SEARCH_LINES", 32, 0);
+        int budget = LlmSpikeGui.envInt("PZL_SEARCH_BUDGET", 2000);
+        int lines = LlmSpikeGui.envInt("PZL_SEARCH_LINES", 32);
         String force = System.getenv().getOrDefault("REPLAY_FORCE", "").trim();
         List<StepResult> out = new ArrayList<>();
         if (force.isEmpty()) out.add(stepSearch(file, id, sections, bounded, spec, seed, k, null, budget, lines, capMs));

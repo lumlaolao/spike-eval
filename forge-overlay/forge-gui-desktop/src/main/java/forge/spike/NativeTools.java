@@ -53,9 +53,9 @@ final class NativeTools {
     // v10 (2026-10-17): the instructions name the preview, and end "answer the decision as it asks" (every decision says
     // which `answer` field it takes), not the text protocol's "in the requested format".
     static final String SIMULATE = "simulate";
-    /** The refusal of a preview on a decision with no play menu (the tool is declared on every ask). */
     /** The one wording for a lookup refused for want of budget (critique T10: three wordings for one state). */
     static final String NO_LOOKUPS_LEFT = "ERROR: no lookups left for this decision; nothing was run. Answer it by calling `answer`.";
+    /** The refusal of a preview on a decision with no play menu (the tool is declared on every ask). */
     static final String NO_PREVIEW = "ERROR: `simulate` previews an option of your priority menu, or a target while you aim a play you "
             + "are making; this decision is neither, so nothing was previewed. Answer the decision.";
     /** Not a lookup: it records the seat's complaint about the question and spends no archive budget
@@ -290,22 +290,21 @@ final class NativeTools {
         }
     }
 
-    /**
-     * The canonical ContextMemory command line for a call, or a string starting with "ERROR:" when the
-     * call is not well formed. A malformed call is refused before it reaches the executor, so it never
-     * spends the seat's tool budget.
-     */
     /** A rules_lookup result in the function's own words: RulesTool's hints name the text grammar ("READ <id>", "Try
      *  RULES TOC"), which a function-calling seat cannot write (critique T19). */
     static String rulesForFunction(String result) {
         if (result == null) return null;
         return result.replace("READ <id>", "rules_lookup with action \"read\" and the id")
                 .replace("READ a number", "rules_lookup with action \"read\" and a number")
-                .replace("RULES SEARCH <words>", "rules_lookup with action \"search\"")
                 .replace("Try RULES TOC or RULES SEARCH", "Try rules_lookup with action \"toc\" or \"search\"")
                 .replace("Try RULES TOC", "Try rules_lookup with action \"toc\"");
     }
 
+    /**
+     * The canonical ContextMemory command line for a call, or a string starting with "ERROR:" when the
+     * call is not well formed. A malformed call is refused before it reaches the executor, so it never
+     * spends the seat's tool budget.
+     */
     static String command(String name, String argumentsJson) {
         String line = commandLine(name, argumentsJson);
         // An argument the executor cannot take is refused here, by name, before it spends a lookup; the executor's

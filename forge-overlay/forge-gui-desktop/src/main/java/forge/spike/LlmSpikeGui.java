@@ -688,11 +688,13 @@ public final class LlmSpikeGui {
         return dflt;
     }
 
+    /** {@link #envLong} for a count: a whole number of at least 0. */
+    static int envInt(String name, int dflt) { return (int) envLong(name, dflt, 0); }
+
     /** GAME_SEED env: seed Forge's global RNG (shuffles, coin flip) for reproducible games.
      *  Returns the seed used (random if unset) so it can be recorded. */
     static long applySeed() {
-        long seed = System.getenv("GAME_SEED") == null || System.getenv("GAME_SEED").trim().isEmpty()
-                ? new java.util.Random().nextLong() : envLong("GAME_SEED", 0, Long.MIN_VALUE);
+        long seed = envLong("GAME_SEED", new java.util.Random().nextLong(), Long.MIN_VALUE);
         MyRandom.setRandom(new java.util.Random(seed));
         SEED_USED = seed;
         System.out.println("[SEED] " + seed);
@@ -1019,7 +1021,6 @@ public final class LlmSpikeGui {
                                       historyMode, dt, dp, ct, faithfulObservation, cacheOrdered);
         }
 
-        private static int envInt(String k, int def) { return (int) envLong(k, def, 0); }
 
         /** Canonical serialization — the sha's preimage. Every knob appears, in a fixed order, so
          *  adding a knob later necessarily changes the sha of every profile (which is correct: a
@@ -1650,13 +1651,13 @@ public final class LlmSpikeGui {
             }
             return m;
         }
+        /** Set by handOverToSearch: the seat was a model-shaped seat until then, so its menus keep that seat's order
+         *  (opponentsFirst), or the first decision after the handover drifts from the recording's row. */
+        private boolean handedOver;
         /** Step regret: the replayed seat becomes the search arm, on the game thread, right after its K-th decision row.
          *  Built with no draw from the engine RNG (the search arm's own constructor draws one long, which would shift the
          *  rest of the game against the recorded one; Search never reads its seed). A yield the recording asked for is
          *  dropped: every later window is the search's to choose. Every hook from here takes the arm's branches. */
-        /** Set by handOverToSearch: the seat was a model-shaped seat until then, so its menus keep that seat's order
-         *  (opponentsFirst), or the first decision after the handover drifts from the recording's row. */
-        private boolean handedOver;
         private void handOverToSearch() {
             rnd = new PuzzleArms.Search(0L, seat);
             handedOver = true;
@@ -2075,7 +2076,6 @@ public final class LlmSpikeGui {
         static String routeLabel(String model, boolean random) {
             return random ? "random baseline (no model call)" : "asking " + model + "...";
         }
-        private static int envInt(String k, int def) { return (int) envLong(k, def, 0); }
         /** `nativeTools`: this tier's backend takes function definitions, so the preamble describes
          *  the tools in one paragraph instead of teaching the text grammar. */
         static String framing(String seat, String plan, boolean terse, boolean nativeTools) {
@@ -8266,12 +8266,15 @@ public final class LlmSpikeGui {
         public forge.game.mana.Mana chooseManaFromPool(List<forge.game.mana.Mana> manaChoices) {
             clearLast();
             if (manaChoices == null || manaChoices.isEmpty()) return null;
+            // Pricing (the menu, the hand tags) takes the first without asking: an ask builds a snapshot, whose
+            // pricing reached this ask again (floating {R}{G} from Lukka's +1: StackOverflowError, keyword gauntlet).
+            if (PRICING_FOR_SNAPSHOT || !payingForReal) return manaChoices.get(0);
             // Mana is alike only if its colour, its source and what spending it does are alike: two red, one of them from
             // Cavern of Souls ("can't be countered") or restricted, were taken as alike and the first spent (critique P32).
             if (observer == null) {   // the legacy profiles keep their bytes and their grouping
                 java.util.Set<String> alike = new java.util.HashSet<>();
                 for (forge.game.mana.Mana m : manaChoices) alike.add(m.toString());
-                if (alike.size() == 1 || PRICING_FOR_SNAPSHOT || !payingForReal) return manaChoices.get(0);
+                if (alike.size() == 1) return manaChoices.get(0);
                 List<String> legacy = new ArrayList<>();
                 for (forge.game.mana.Mana m : manaChoices)
                     legacy.add(m + (m.getSourceCard() == null ? "" : " (from " + safeName(m.getSourceCard()) + ")"));
@@ -8285,9 +8288,6 @@ public final class LlmSpikeGui {
                 kinds.computeIfAbsent(kind, k -> new ArrayList<>()).add(m);
             }
             if (kinds.size() == 1) return manaChoices.get(0);   // all alike: nothing to choose
-            // Pricing (the menu, the hand tags) takes the first without asking: an ask builds a snapshot, whose
-            // pricing reached this ask again (floating {R}{G} from Lukka's +1: StackOverflowError, keyword gauntlet).
-            if (PRICING_FOR_SNAPSHOT || !payingForReal) return manaChoices.get(0);
             List<String> labels = new ArrayList<>();
             List<forge.game.mana.Mana> firsts = new ArrayList<>();
             for (Map.Entry<String, List<forge.game.mana.Mana>> e : kinds.entrySet()) {
@@ -14005,9 +14005,6 @@ public final class LlmSpikeGui {
         return (served == null || served.isEmpty()) ? null : served;
     }
 
-    /** Resolved sampling temperature for a model SPEC, for the game line. "n/a" for the Claude CLI
-     *  backend (no temperature knob there); "default" when the spec's ModelCfg row leaves it unset and
-     *  the request body omits the field entirely — which is a real, distinct configuration, not zero. */
     /** The smart tier's reasoning effort a seat's requests carry: the value, "provider-default" when none is sent, or
      *  "n/a" for a seat with no openrouter: model (critique V1). */
     static String resolvedReasoningEffort(String spec) {
@@ -14018,6 +14015,9 @@ public final class LlmSpikeGui {
         } catch (Exception e) { return "unknown"; }
     }
 
+    /** Resolved sampling temperature for a model SPEC, for the game line. "n/a" for the Claude CLI
+     *  backend (no temperature knob there); "default" when the spec's ModelCfg row leaves it unset and
+     *  the request body omits the field entirely — which is a real, distinct configuration, not zero. */
     static String resolvedTemperature(String spec) {
         if (spec == null || !spec.startsWith("openrouter:")) return "n/a";
         try {

@@ -244,6 +244,12 @@ final class RulesTool {
     }
     private static String offsetErr() { return "ERROR: offset must be an integer >= 0."; }
 
+    /** Whether {@code text} holds every one of {@code words}. */
+    private static boolean hasAll(String text, String[] words) {
+        for (String w : words) if (!text.contains(w)) return false;
+        return true;
+    }
+
     private String search(int off, String query) {
         String needle = norm(query);
         if (needle.isBlank()) return "ERROR: nothing to search for.";
@@ -257,14 +263,9 @@ final class RulesTool {
             for (Entry e : rules) {
                 if (hits.contains(e)) continue;
                 String t = norm(e.text);
-                boolean all = true;
-                for (String w : words) if (!t.contains(w)) { all = false; break; }
-                if (!all) continue;
+                if (!hasAll(t, words)) continue;
                 int dot = t.indexOf(". ");
-                String first = dot < 0 ? t : t.substring(0, dot);
-                boolean inFirst = true;
-                for (String w : words) if (!first.contains(w)) { inFirst = false; break; }
-                (inFirst ? early : late).add(e);
+                (hasAll(dot < 0 ? t : t.substring(0, dot), words) ? early : late).add(e);
             }
             hits.addAll(early);
             hits.addAll(late);

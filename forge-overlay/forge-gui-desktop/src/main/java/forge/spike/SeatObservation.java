@@ -295,16 +295,14 @@ final class SeatObservation {
      *  hypothesis the model can revise, never an engine fact. Empty until the model writes one. */
     private String profile = "";
 
-    /** The colour tally plus what it means (observation v23): a source is counted under every colour
-     *  it can make, so `{W:3 U:1 B:1 R:1 G:1 C:1} (3 untapped sources)` from two Plains and a Cavern
-     *  of Souls read to a judge as nine mana from four sources (runs/frontier/opus, T8). Since v30 the amounts
-     *  are mana, not sources, and the total is stated ("up to 3 mana"), so Tron's seven mana reads as seven. */
+    /** The colour tally and its total ("up to 3 mana"; amounts are mana, not sources, since v30), or "none (...)" when
+     *  no source is untapped. What it means (a source is counted under every colour it can make) is said once, in the
+     *  guide, not on this line (observation v48, critique P8). */
     static String manaLine(Player p) {
         String m = LlmSpikeGui.PlayerControllerLLM.manaAvailable(p);
         // No source at all read "{} up to 0 mana (0 untapped sources; each counts its mana under every colour ...)"
         // (runs/loop/g05-g09, 149 rows, mostly the opening turns).
         if (m.startsWith("{}") && m.contains("up to 0 mana")) return "none (no untapped mana sources)";
-        // The caveat (a source counts under every colour it makes) is the guide's, said once (critique P8).
         return m;
     }
 
