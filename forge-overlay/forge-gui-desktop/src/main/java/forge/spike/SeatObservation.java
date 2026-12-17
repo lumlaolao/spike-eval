@@ -114,7 +114,8 @@ final class SeatObservation {
     // library line (O1); "(was @k)" only the turn of the move (O5); every engine keyword, granted ones marked, none of
     // the cast-only ones on a permanent (O6, O7); ESTIMATES, not FACTS, for Forge AI's arithmetic, for every opponent
     // (O8, U2); LANDS PLAYED only for lands no longer in play (O10); SPENT THIS TURN on the seat's own turn (O13); a
-    // changed P/T shows its base (O15); a turn's digest keeps its order (O22).
+    // changed P/T shows its base (O15); a turn's digest keeps its order (O22). The landing's review (unreleased, so
+    // still v49): the library line is left out once no card the seat saw is still in its library.
     static final String VERSION = "observation-faithful-v49";
 
     /** The version a game is stamped with: under PROPOSE_ACTIONS the state shows no hand tags and lists the seat's
@@ -599,7 +600,8 @@ final class SeatObservation {
         for (Card c : seen) ownLibrarySeen.add(c.getId());
     }
 
-    /** "  library (N of M cards, unordered): Name x2, ..." once the seat has searched it; "" before. */
+    /** "  library (N of M cards, unordered): Name x2, ..." once the seat has searched it; "" before, and "" when none of
+     *  the cards it saw is still there. */
     String ownLibraryText() {
         if (ownLibrarySeen.isEmpty()) return "";
         Map<String, Integer> counts = new java.util.TreeMap<>();
@@ -610,6 +612,7 @@ final class SeatObservation {
             counts.merge(safeName(c), 1, Integer::sum);
             known++;
         }
+        if (known == 0) return "";   // every card it saw has left the library: nothing to show under a header
         StringBuilder b = new StringBuilder("  library (").append(known).append(known == lib.size() ? "" : " of " + lib.size())
                 .append(" cards, unordered, as you saw it when you searched it, minus what has left it since): ");
         int i = 0;

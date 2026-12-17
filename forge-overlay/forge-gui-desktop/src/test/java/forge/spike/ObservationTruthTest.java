@@ -86,6 +86,23 @@ public class ObservationTruthTest {
         Assert.assertFalse(searched.contains("Griselbrand"), "a card added after the search was never seen: " + searched);
     }
 
+    /** pr-review of the landing: once every card the seat saw in a search has left its library, the library line was
+     *  a header with nothing under it ("library (0 of 1 cards, ...): "). Nothing known, no line. */
+    @Test
+    public void aSearchWhoseCardsHaveAllLeftTheLibraryShowsNoLibraryLine() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        CardCollection lib = new CardCollection();
+        for (int i = 0; i < 8; i++) lib.add(card("Plains", me, ZoneType.Library));
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g);
+        ctrl.reveal(lib, ZoneType.Library, me, "Looking at cards", false);
+        Assert.assertTrue(ctrl.snapshot().contains("  library (8 cards"), ctrl.snapshot());
+        for (Card c : lib) g.getAction().moveToHand(c, null);
+        card("Griselbrand", me, ZoneType.Library);
+        String after = ctrl.snapshot();
+        Assert.assertFalse(after.contains("  library ("), "nothing in the library is known: " + after);
+    }
+
     /** O6, O7: keywords were a fixed list (no landwalk, toxic, changeling, nothing granted) and showed flash on a
      *  permanent; O15: a pumped creature read as its pumped size alone. */
     @Test
