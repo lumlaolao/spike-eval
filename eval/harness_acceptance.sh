@@ -233,24 +233,46 @@ fi
 CP_FILE="$OUT/classpath.txt"
 if has_stage classpath; then
   DEPS="$OUT/deps.txt"
+  # The dependency classpath depends only on the checkout's commit and its poms (Maven runs offline), so a passing
+  # Maven run is kept under that key (HARNESS_CLASSPATH_CACHE, "" for none) and reused while every entry it names
+  # still exists: about 6 s a run. A checkout that is not a git work tree is never cached.
+  CP_CACHE_DIR="${HARNESS_CLASSPATH_CACHE-${XDG_CACHE_HOME:-$HOME/.cache}/spike-eval}"
+  CP_KEY=""
+  if [ -n "$CP_CACHE_DIR" ] && FORGE_HEAD="$(git -C "$FORGE" rev-parse HEAD 2>/dev/null)"; then
+    CP_KEY="$( { echo "$FORGE_HEAD"; cat "$REPO/FORGE_COMMIT" 2>/dev/null
+                 git -C "$FORGE" ls-files -- pom.xml '*/pom.xml' | LC_ALL=C sort | while read -r p; do
+                   echo "== $p"; cat "$FORGE/$p"; done; } | digest)"
+  fi
+  CP_CACHED="${CP_KEY:+$CP_CACHE_DIR/deps-$CP_KEY.txt}"
   if [ -n "${HARNESS_DEPS_FILE:-}" ] && [ -f "$HARNESS_DEPS_FILE" ]; then
     cp "$HARNESS_DEPS_FILE" "$DEPS"
+  elif [ -n "$CP_CACHED" ] && [ -s "$CP_CACHED" ] && tr ':' '\n' < "$CP_CACHED" | while IFS= read -r e || [ -n "$e" ]; do
+         [ -z "$e" ] || [ -e "$e" ] || exit 1; done; then
+    cp "$CP_CACHED" "$DEPS"
+    CP_REUSED=" (reused: $CP_CACHED)"
   else
     # Two guards, because target/ is gitignored in the checkout: git status catches source edits,
     # and a mtime marker catches ANY file Maven writes under the engine's target/ trees (a rebuild
-    # of the pinned classes would be invisible to git and must fail this stage).
+    # of the pinned classes would be invisible to git and must fail this stage). The marker is dated two
+    # seconds back, so a file Maven writes in the marker's own second is newer than it on any clock.
     BEFORE="$(git -C "$FORGE" status --porcelain 2>/dev/null | digest)"
-    MARK="$OUT/.mvn-marker"; touch "$MARK"; sleep 1
+    MARK="$OUT/.mvn-marker"; touch "$MARK"
+    python3 -c 'import os, sys, time; t = time.time() - 2; os.utime(sys.argv[1], (t, t))' "$MARK"
     # A reused OUT keeps an earlier run's deps.txt: Maven failing now must not pass on that one.
     rm -f "$DEPS"
     ( cd "$FORGE" && mvn -o -q -pl forge-gui-desktop -am dependency:build-classpath -Dmdep.outputFile="$DEPS" -Dmdep.includeScope=test ) >"$OUT/mvn-classpath.log" 2>&1
     MVN_RC=$?
     [ "$MVN_RC" = 0 ] || fail classpath "mvn dependency:build-classpath exited $MVN_RC (see $OUT/mvn-classpath.log): $(tail -1 "$OUT/mvn-classpath.log" | cut -c1-200)"
     AFTER="$(git -C "$FORGE" status --porcelain 2>/dev/null | digest)"
-    if [ -z "$BEFORE" ]; then fail classpath "no md5 or md5sum on PATH: cannot check the Forge working tree"
-    elif [ "$BEFORE" != "$AFTER" ]; then fail classpath "mvn dependency:build-classpath changed the Forge working tree"; fi
+    CP_OK=1
+    if [ -z "$BEFORE" ]; then fail classpath "no md5 or md5sum on PATH: cannot check the Forge working tree"; CP_OK=0
+    elif [ "$BEFORE" != "$AFTER" ]; then fail classpath "mvn dependency:build-classpath changed the Forge working tree"; CP_OK=0; fi
     TOUCHED="$(find "$FORGE"/forge-*/target -type f -newer "$MARK" 2>/dev/null | head -3)"
-    [ -z "$TOUCHED" ] || fail classpath "Maven wrote into the engine's target/ trees (pinned classes may have been rebuilt): $TOUCHED"
+    [ -z "$TOUCHED" ] || { fail classpath "Maven wrote into the engine's target/ trees (pinned classes may have been rebuilt): $TOUCHED"; CP_OK=0; }
+    # Kept only from a run that passed every guard; written whole, then renamed, so a reader never sees half a file.
+    if [ "$MVN_RC" = 0 ] && [ "$CP_OK" = 1 ] && [ -n "$CP_CACHED" ] && [ -s "$DEPS" ] && mkdir -p "$CP_CACHE_DIR" 2>/dev/null; then
+      cp "$DEPS" "$CP_CACHED.$$" && mv -f "$CP_CACHED.$$" "$CP_CACHED"
+    fi
   fi
   if [ "${MVN_RC:-0}" != 0 ]; then :   # named above
   elif [ -s "$DEPS" ]; then
@@ -258,7 +280,7 @@ if has_stage classpath; then
     for m in forge-gui-desktop forge-core forge-game forge-ai forge-gui; do MODS="$MODS$FORGE/$m/target/classes:"; done
     printf '%s%s' "$MODS" "$(cat "$DEPS")" > "$CP_FILE"
     N="$(tr ':' '\n' < "$CP_FILE" | wc -l | tr -d ' ')"
-    if tr ':' '\n' < "$CP_FILE" | grep -q 'testng'; then pass classpath "$N entries (module target/classes first), TestNG present"
+    if tr ':' '\n' < "$CP_FILE" | grep -q 'testng'; then pass classpath "$N entries (module target/classes first), TestNG present${CP_REUSED:-}"
     else fail classpath "TestNG not on the dependency classpath"; fi
   else
     fail classpath "could not build the offline dependency classpath (see $OUT/mvn-classpath.log)"

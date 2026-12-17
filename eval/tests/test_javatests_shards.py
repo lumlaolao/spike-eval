@@ -39,6 +39,30 @@ class JavatestsShardsTest(unittest.TestCase):
         with redirect_stderr(io.StringIO()):
             self.assertEqual(js.main(["0", "x"]), 2)
 
+    def test_the_seconds_are_regenerated_from_the_main_shards_results_of_an_acceptance_run(self):
+        xml = ('<testng-results><suite><test><class name="forge.spike.%s">'
+               '<test-method is-config="true" duration-ms="%d"/><test-method duration-ms="%d"/></class>'
+               '</test></suite></testng-results>')
+        with tempfile.TemporaryDirectory() as d:
+            for shard, (name, a, b) in (("testng-main0", ("LlmSpikeTest", 3000, 9400)),
+                                        ("testng-main1", ("TranscriptTest", 0, 1200)),
+                                        ("testng-sweep0", ("KeywordSurfaceSweepTest", 0, 180000)),
+                                        ("testng-main2", ("NoSuchClassTest", 0, 5000))):
+                os.makedirs(os.path.join(d, "part-javatests", shard))
+                with open(os.path.join(d, "part-javatests", shard, "testng-results.xml"), "w") as f:
+                    f.write(xml % (name, a, b))
+            self.assertEqual(js.seconds_from(d), {"LlmSpikeTest": 12.4, "TranscriptTest": 1.2,
+                                                  "NoSuchClassTest": 5.0})                # the sweep is not dealt
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(js.main(["--seconds-from", d]), 0)
+        # Under 1.5 s counts 1 s unlisted; a class this checkout does not have (another branch's run) is left out.
+        rows = [l for l in out.getvalue().splitlines() if not l.startswith("#")]
+        self.assertEqual(rows, ["LlmSpikeTest\t12"])
+        self.assertEqual(js.weights_text(out.getvalue()), {"LlmSpikeTest": 12.0})
+        with tempfile.TemporaryDirectory() as d, redirect_stderr(io.StringIO()):
+            self.assertEqual(js.main(["--seconds-from", d]), 1)
+
     def test_the_committed_table_names_only_existing_test_classes(self):
         names = {f[:-5] for f in os.listdir(evalpath.REPO / "forge-overlay/forge-gui-desktop/src/test/java/forge/spike")
                  if f.endswith("Test.java")}

@@ -1,18 +1,20 @@
-# Seconds each Java test class took in acceptance (javatests main JVM, /tmp/acc5-merged0, 2026-11-14), the
-# weights eval/javatests_shards.py deals the classes by. A class not listed counts 1 s.
-LlmSpikeTest	59
-StepRegretTest	32
-OpenRouterTimeoutTest	29
-GoldenChecksTest	29
-AiProfileSwitchTest	26
-GoldenChecksToolTest	24
-TwinCardsTest	16
-HumanSeatTest	11
-ClaudeCliBridgeTest	11
-ReplayBridgeTest	7
-DemoFeedTest	7
+# Seconds each Java test class took in acceptance (javatests main JVMs, landing-final1, 2026-12-17), the
+# weights eval/javatests_shards.py deals the classes by. A class not listed counts 1 s. Regenerate with
+# python3 eval/javatests_shards.py --seconds-from <acceptance OUT>.
+LlmSpikeTest	61
+StepRegretTest	59
+TwinCardsTest	34
+AiProfileSwitchTest	33
+OpenRouterTimeoutTest	31
+HumanSeatTest	22
+ClaudeCliBridgeTest	15
+GoldenChecksTest	15
+ReplayBridgeTest	15
+GoldenChecksToolTest	14
+DemoFeedTest	8
 DecisionsBridgeTest	7
-LineFindingProbeTest	6
-TranscriptTest	5
-ChatSessionTest	3
+TranscriptTest	6
+DecisionsV4Test	5
+LineFindingProbeTest	2
 OpenRouterRequestTest	2
+PuzzleSetupTest	2

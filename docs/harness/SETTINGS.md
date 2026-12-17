@@ -84,6 +84,7 @@ Read by the code named; the table above holds the ones a game's condition is usu
 | `JAVA` | `eval/puzzles/puzzle_baselines.py`, `eval/rl/mtg_env.py` | `java` | the JVM the puzzle runner and the RL environment start |
 | `HARNESS_ENV_SEED` | `eval/harness_env/harness_env_generate.py`, `harness_env_episode.py` | none | the secret seed of the held-out task set; required for the held-out split |
 | `HARNESS_DEPS_FILE` | `eval/harness_env/harness_env_task_grade.py` | found in the repository | the dependency classpath file the grader compiles against |
+| `HARNESS_CLASSPATH_CACHE` | `eval/harness_acceptance.sh` (classpath stage) | `~/.cache/spike-eval` | where a passing Maven dependency classpath is kept, keyed by the checkout's HEAD, `FORGE_COMMIT` and its poms; empty: never cached |
 | `GH_REPO` | `eval/harness_env/harness_env_tasks.py` | this repository | the GitHub repository the task miner reads issues from |
 | `IMPROVE_GAMES`, `IMPROVE_SEAT_A`, `IMPROVE_SEAT_B`, `IMPROVE_CONTROLLER`, `IMPROVE_SEED`, `IMPROVE_DECK`, `IMPROVE_BUDGET_USD` | `eval/improve_loop.py` | 2, its default seat, `floor`, 1, its deck, none | the defaults of the matching `improve_loop.py` flags |
 

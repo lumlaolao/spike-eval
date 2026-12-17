@@ -17,7 +17,8 @@ what is left:
   commander, gaming, scoring, canary, faketool, nativerefuse, rules, faithful, lines, nativetool, lookahead,
   answertool, cacheorder, turnchat), so the last to finish are short and no core idles while a long stage runs alone;
 - javatests runs the keyword sweep as `SWEEP_SHARDS` (2) JVMs and the other classes as `MAIN_SHARDS` (2) JVMs, dealt
-  by the seconds each class took (`eval/javatests_shards.py`, `eval/javatests_seconds.tsv`); the stage fails unless
+  by the seconds each class took (`eval/javatests_shards.py`, `eval/javatests_seconds.tsv`, regenerated from an OUT
+  by `python3 eval/javatests_shards.py --seconds-from <OUT>`); the stage fails unless
   every class is in exactly one shard, as before when a test is skipped or the count run differs from the count
   declared;
 - each JVM is held to one core's worth of GC and compiler threads (`ACC_JVM`), and the JVMs that run briefly (the Java
@@ -50,7 +51,7 @@ so a child that dies part way fails the run instead of leaving only the PASS lin
 | Stage | What it proves | What would make it fail |
 | --- | --- | --- |
 | preflight | JDK 17, engine checkout at `FORGE_COMMIT`, decks/ledger/expectations present, no live game JVM | pin drift, a game running, a missing deck file |
-| classpath | offline Maven dependency classpath resolved with module `target/classes` first; Forge tree unchanged afterwards | Maven exiting non-zero (its log named; an earlier run's `deps.txt` in a reused OUT is removed first), Maven writing into the checkout, TestNG missing |
+| classpath | offline Maven dependency classpath resolved with module `target/classes` first; Forge tree unchanged afterwards; a passing Maven result is kept under a key of the checkout's HEAD, `FORGE_COMMIT` and every tracked `pom.xml` (`HARNESS_CLASSPATH_CACHE`, default `~/.cache/spike-eval`, empty for none) and reused while every entry it names exists, the line then saying `(reused: <file>)` | Maven exiting non-zero (its log named; an earlier run's `deps.txt` in a reused OUT is removed first), Maven writing into the checkout, TestNG missing |
 | compile | overlay main+test sources compile with `javac --release 17` into `$OUT/classes`; on a pass, `$OUT/overlay-sha.txt` holds the overlay hash compiled (the puzzle launchers refuse a build whose hash is not the checkout's) | any compile error; the overlay's hash changing during the compile |
 | javatests | every `*Test.java` runs under TestNG with `MEMORY_TOOLS=1`; zero failures, zero skips, and the number RUN equals the number of method-level `@Test` annotations DECLARED; the JVMs' `java.io.tmpdir` (and the `TMPDIR` of what they start) is `OUT/javatests-tmp`, and a test takes its temp paths from `forge/spike/TestTmp.java`, which removes them at exit | a failing/skipped test, a discovery gap (a runner that matches no tests reports a green nothing), or anything left in `OUT/javatests-tmp` (named in the line) |
 | surfaces | every engine hook the seat answers (ledger kind strategic or payment) was reached by a javatests test that asked the model, and every way the engine lists to play a card (`AlternativeCost`, `OptionalCost`) was played by a test (`eval/surface_coverage.py`) | an unproven hook or play kind not listed in `eval/surface_gaps.txt` / `eval/play_gaps.txt`, or a listed gap a test now proves (the lists may only shrink) |
