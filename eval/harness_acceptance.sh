@@ -1447,11 +1447,10 @@ fi
 # not stamp a game line panel_score.py accepts (deck pin, engine, overlay, benchmark version, condition,
 # gates); the puzzle directory lacks its full record (Transcript: one answered call per loopback request, the
 # engine log, archive_run.check_record clean); or the overlay the launcher ran is not this checkout (drift).
-# The panel launcher is a stand-in Forge home that runs the isolated classes from the real checkout, which is
-# never written.
+# The panel game runs from this build through run_batch.py --build, as a paid game does; the checkout is never written.
 if has_stage scoring; then
   if [ ! -f "$CLASSES/forge/spike/LlmSpikePuzzle.class" ]; then fail scoring "no compiled classes"; else
-    dir="$OUT/scoring"; rm -rf "$dir"; mkdir -p "$dir/forge-home"
+    dir="$OUT/scoring"; rm -rf "$dir"; mkdir -p "$dir"
     : > "$dir/fake_requests.jsonl"
     python3 "$REPO/eval/fake_model_server.py" --port 0 --policy first --answer-tool \
         --log "$dir/fake_requests.jsonl" >"$dir/fake_server.out" 2>&1 &
@@ -1467,23 +1466,14 @@ if has_stage scoring; then
       ( cd "$REPO" && python3 eval/puzzles/puzzle_score.py --suite eval/suites/puzzles-forge-builtin-v1.json --split open --k 1 \
           --ids forge-PP20 --json "$dir/puzzle_score.json" "$dir/puzzle" ) >"$dir/puzzle_score.log" 2>&1; SRC=$?
       say "scoring: one mirror panel cell (random pilot, one seed, both seats) through run_batch.py --panel"
-      cp -R "$REPO/forge-overlay/." "$dir/forge-home/"
-      python3 "$REPO/eval/engine_patches.py" apply --forge "$FORGE" --out "$dir/forge-home" >"$dir/engine_patches.log" 2>&1 \
-        || fail scoring "engine patches: $(tail -2 "$dir/engine_patches.log")"
-      ln -s "$FORGE/.git" "$dir/forge-home/.git"
-      cat > "$dir/forge-home/run-llm-headless.sh" <<EOF
-#!/bin/bash
-cd "$FORGE/forge-gui-desktop"
-exec "$JAVA" $ADDOPENS -Xmx2048m -Dio.netty.tryReflectionSetAccessible=true -Dfile.encoding=UTF-8 \
-  -Djava.util.Arrays.useLegacyMergeSort=true -Dsun.java2d.d3d=false -Dapple.awt.UIElement=true -Djava.awt.headless=true \
-  -Xlog:class+load=info:file="$dir/panel-classload.log" -cp "$CLASSES:$(cat "$CP_FILE")" forge.spike.LlmSpikeHeadless
-EOF
+      # From this build, as a paid game runs (run_batch.GameBuild): the launcher's JVM flags, the Forge checkout never
+      # written, and the game counted only when its class-load log shows the harness loaded from $CLASSES.
       ( cd "$REPO" && python3 eval/run_batch.py --panel mirror --panel-cells ant-storm --seeds 7800 --exploratory --jobs 1 \
-          --budget-usd 0.01 --controller-a random --forge-home "$dir/forge-home" --out "$dir/panel" --cap-minutes 10 --retries 0 ) \
-          >"$dir/panel_batch.log" 2>&1; BRC=$?
+          --budget-usd 0.01 --controller-a random --build "$(dirname "$CLASSES")" --forge-home "$FORGE" --out "$dir/panel" \
+          --cap-minutes 10 --retries 0 ) >"$dir/panel_batch.log" 2>&1; BRC=$?
       ( cd "$REPO" && python3 eval/panel_score.py "$dir/panel" --panel mirror --json ) >"$dir/panel_score.json" 2>"$dir/panel_score.err"
-      if ! grep -Fq "forge.spike.LlmSpikeGui source: file:$CLASSES/" "$dir/panel-classload.log" 2>/dev/null; then
-        fail scoring "the panel launcher did not load LlmSpikeGui from $CLASSES"
+      if ! find "$dir/panel" -name 'classload-*.log' -exec grep -Fl "forge.spike.LlmSpikeGui source: file:$CLASSES/" {} + 2>/dev/null | grep -q .; then
+        fail scoring "the panel game did not load LlmSpikeGui from $CLASSES"
       else
         VERDICT="$(REPO="$REPO" python3 - "$dir" "$PRC" "$SRC" "$BRC" <<'EOF'
 import json,os,sys

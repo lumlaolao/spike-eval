@@ -2,8 +2,20 @@
 
 **What holds now:** the ceilings in section 7, counted across every batch running on the machine. Count
 them yourself: `run_batch.py`'s `warn_parallel_jobs()` compares only its own batch's `--jobs` with them
-(above 8 for a no-LLM batch, above 10 for `openrouter:`) and only warns. When a rebuild is safe:
-`.claude/rules/forge-overlay.md`. The rest of this file is the measurement record of 2026-07-21 on the
+(above 8 for a no-LLM batch, above 10 for `openrouter:`) and only warns. A scored panel runs its cells with
+`--jobs` up to that measured ceiling (6 to 10 `openrouter:` games, section 7); the game-loop, which tests the
+harness, stays one game at a time.
+
+**Games and builds no longer share the checkout (2026-12-17).** `run_batch.py` runs each game from an isolated
+build, an acceptance OUT's `classes/` and `classpath.txt` (`--build <OUT>`, default the newest under
+`runs/harness-acceptance` compiled from the worktree's overlay; `run_batch.GameBuild`), with the launcher's JVM
+flags, from the Forge checkout it never writes. A build of another overlay is refused, a build recompiled into the same
+OUT stops the batch's next game (`build-changed`), and a game whose class-load log does not show the harness loaded
+from the build is not counted (`build-not-loaded`). The build-versus-run races of section 5 (hazards 1 and 2) are
+therefore gone for a batch; they remain for `run_batch.py --from-checkout`, the GUI and `play-vs-llm.sh`, which still
+run the classes `install.sh` and `mvn install` put in the checkout (when a rebuild is safe for those:
+`.claude/rules/forge-overlay.md`). A model game uses 0.2 to 0.6% of a core (section 2), so a build, acceptance or more
+games can run beside it; the shared lock is needed for `install.sh` plus `mvn`, acceptance, and timing measurements. The rest of this file is the measurement record of 2026-07-21 on the
 owner's Mac (24 GiB); its `file:line` citations are to the code of that date, and a machine with other
 memory scales the RAM-bound ceilings with it.
 
@@ -219,7 +231,8 @@ not wanting to starve the user's interactive `claude` CLI sessions.
 
 ### Hazards to fix before raising concurrency
 
-1. **Build-vs-run race on `target/classes`** (`run-llm-headless.sh:10-12`) —
+1. **Build-vs-run race on `target/classes`** (`run-llm-headless.sh:10-12`; since 2026-12-17 only for
+   `run_batch.py --from-checkout` and the launchers a person runs: see the top of this file) —
    real, unguarded, gets worse with more concurrent games. Fix: a simple
    lockfile (e.g. `flock /tmp/forge_build.lock -c 'mvn ...'`) that
    `install.sh`/manual rebuilds must hold, and a cheap guard in

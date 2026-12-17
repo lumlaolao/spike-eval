@@ -103,8 +103,14 @@ three; only the headless runner, or the GUI with `AUTO_EXIT=1`, writes the game 
 
 ## Operations
 
-- **Parallel games:** openrouter games 6 to 10 JVMs (RAM-bound, about 1 GB each, counted across all batches); floor 4
-  to 8; Claude CLI specs 1. Never rebuild the checkout while a game runs. `docs/eval/CONCURRENCY.md`.
+- **Parallel games:** openrouter games 6 to 10 JVMs (RAM-bound, about 1 GB each, counted across all batches; 7 measured
+  side by side with 75% of 24 GiB free); floor 4 to 8; Claude CLI specs 1. A scored panel runs with `--jobs` in that
+  range (`warn_parallel_jobs` warns above 10); the game-loop, which tests the harness, plays one game at a time.
+  `docs/eval/CONCURRENCY.md`.
+- **Games run from an isolated build:** `run_batch.py --build <OUT>` (default: the newest acceptance OUT under
+  `runs/harness-acceptance` compiled from the worktree's overlay; another overlay's is refused), so a rebuild never
+  changes a running game. Only `--from-checkout`, the GUI and `play-vs-llm.sh` run the checkout's classes: never
+  rebuild the checkout while one of those runs.
 - **A capped game** grants in-flight asks a grace window sized to the slowest model timeout before the JVM exits;
   `run_batch.py`'s backstop stays wider than cap plus grace.
 - **The shadow labeller** (`SHADOW_AI`, `run_batch.py --shadow-ai`) has its own two-gate check: `bash eval/shadow_canary.sh`.

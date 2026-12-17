@@ -1366,6 +1366,17 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   random seat A among three; both seeds replay to the same game.
 
 - **`run_batch.py`** launches games:
+  - each game runs from an isolated build (`run_batch.GameBuild`, puzzle_baselines.Build's rule): an acceptance OUT's
+    `classes/` and `classpath.txt`, by `--build <OUT>` or else the newest one under `runs/harness-acceptance` whose
+    `overlay-sha.txt` is this worktree's overlay hash. A build of another overlay (or an unknown one) is refused with no
+    override; the game line's `overlay_sha` is the build's; the JVM starts from the Forge checkout, which it never
+    writes, with the launcher's flags (`LAUNCHER_JVM_FLAGS`, kept equal to `run-llm-headless.sh` by
+    `test_launchers.py`) and a class-load log (`classload-<seed>-<swap>.log`); a game whose log does not show
+    `LlmSpikeGui` loaded from the build is not counted (`build-not-loaded`), and a build recompiled into the same OUT
+    stops the next game (`build-changed`). `build.json` beside the games names the build. `--from-checkout` keeps the
+    old path (the checkout's `run-llm-headless.sh`, after `install.sh` and `mvn install`, with the drift refusal below);
+    - *Why:* a game no longer holds the checkout for its whole length, a rebuild cannot change a running game, and
+      the stamp names the classes that played (engine-speed review, finding 2);
   - it pins every condition explicitly (ambient environment is scrubbed) and records provenance;
   - provenance: `overlay_sha` hashes every overlay source (`forge-overlay/*/src/main/**`, the harness
     classes) and every engine patch as the file it makes (`engine-patches/`), and cited mode refuses when
