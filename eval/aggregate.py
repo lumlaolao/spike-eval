@@ -92,6 +92,9 @@ PROVENANCE_FIELDS = (
     ("claude_deadline_ms", "unknown"),
     # OPENROUTER_TIMEOUT_MS as the operator set it; "" unset, as every line before the stamp (pr-review of #355).
     ("openrouter_timeout_ms", ""),
+    # The hedge's delay (OPENROUTER_HEDGE_MS): a second request after this long without a reply byte races the first,
+    # which slightly favours shorter replies, so it is a condition. 0 is off, as every line before the stamp.
+    ("openrouter_hedge_ms", 0),
     ("game_cap_ms", "unknown"),
     # Resolved model identity (added 2026-07-26). The configured spec is not an
     # identity: SMART_MODEL_A="openrouter:default_model" against a local server

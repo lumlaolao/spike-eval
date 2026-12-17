@@ -93,51 +93,173 @@ final class HttpDeadline {
     static <T> HttpResponse<T> send(HttpClient client, HttpRequest req,
                                     HttpResponse.BodyHandler<T> handler, long remainingMs, long idleMs)
             throws Exception {
-        LAST_STOP.remove();
-        LAST_INFO.remove();
+        return send(client, req, handler, remainingMs, idleMs, 0, null);
+    }
+
+    /** How long a request may go without a content byte (keep-alive whitespace does not count) before one identical
+     *  second request is sent beside it and the first answer of the two is taken (OPENROUTER_HEDGE_MS; 0 turns it
+     *  off). Replies are not streamed, so a reply's first content byte is its whole answer: a call that thinks longer
+     *  than this is hedged too, and both requests may then be billed. 60 s sits above the clean-call tail recorded for
+     *  the game model (p99 26 s, max 28 s in a 153-call game; cost-speed review, finding 2) and far below the 300 s
+     *  stalls it cuts. Not final only so a test can set it around one call; play reads the environment's value. */
+    static volatile long HEDGE_MS = hedgeFromEnv();
+
+    static long hedgeFromEnv() {
+        try { return Math.max(0, Long.parseLong(System.getenv().getOrDefault("OPENROUTER_HEDGE_MS", "60000").trim())); }
+        catch (NumberFormatException e) { return 60000; }
+    }
+
+    /** What the hedge did on the last {@link #send} on this thread: null when no second request was sent. */
+    static final class Hedge {
+        /** "first" or "hedge": which request's reply was returned; null when neither answered. */
+        String winner;
+        /** When the second request was sent, and when the call ended, in ms after the first was sent. */
+        long sentAtMs, endedAtMs;
+        /** The deadline left when the hedge's reply was taken: the most a stall that never answers would have cost. */
+        long savedMs;
+        /** The other request's reply when it also completed (both were billed), else null. */
+        HttpResponse<?> loser;
+    }
+    static final ThreadLocal<Hedge> LAST_HEDGE = new ThreadLocal<>();
+
+    /** One request in flight, with what its connection has sent so far. */
+    private static final class Attempt<T> {
         final long start = System.currentTimeMillis();
         final java.util.concurrent.atomic.AtomicLong last = new java.util.concurrent.atomic.AtomicLong(start);
         final java.util.concurrent.atomic.AtomicBoolean headers = new java.util.concurrent.atomic.AtomicBoolean();
         final java.util.concurrent.atomic.AtomicBoolean bytes = new java.util.concurrent.atomic.AtomicBoolean();
+        /** A byte that is not whitespace arrived: the reply itself, not a keep-alive. */
+        final java.util.concurrent.atomic.AtomicBoolean content = new java.util.concurrent.atomic.AtomicBoolean();
         final java.util.concurrent.atomic.AtomicReference<HttpResponse.ResponseInfo> seen =
                 new java.util.concurrent.atomic.AtomicReference<>();
-        HttpResponse.BodyHandler<T> tracking = info -> {
-            seen.set(info);
-            headers.set(true);
-            last.set(System.currentTimeMillis());
-            HttpResponse.BodySubscriber<T> inner = handler.apply(info);
-            return new HttpResponse.BodySubscriber<T>() {
-                @Override public java.util.concurrent.CompletionStage<T> getBody() { return inner.getBody(); }
-                @Override public void onSubscribe(java.util.concurrent.Flow.Subscription s) { inner.onSubscribe(s); }
-                @Override public void onNext(java.util.List<java.nio.ByteBuffer> item) {
-                    bytes.set(true);
-                    last.set(System.currentTimeMillis());
-                    inner.onNext(item);
-                }
-                @Override public void onError(Throwable t) { inner.onError(t); }
-                @Override public void onComplete() { inner.onComplete(); }
+        final CompletableFuture<HttpResponse<T>> pending;
+
+        Attempt(HttpClient client, HttpRequest req, HttpResponse.BodyHandler<T> handler) {
+            HttpResponse.BodyHandler<T> tracking = info -> {
+                seen.set(info);
+                headers.set(true);
+                last.set(System.currentTimeMillis());
+                HttpResponse.BodySubscriber<T> inner = handler.apply(info);
+                return new HttpResponse.BodySubscriber<T>() {
+                    @Override public java.util.concurrent.CompletionStage<T> getBody() { return inner.getBody(); }
+                    @Override public void onSubscribe(java.util.concurrent.Flow.Subscription s) { inner.onSubscribe(s); }
+                    @Override public void onNext(java.util.List<java.nio.ByteBuffer> item) {
+                        bytes.set(true);
+                        last.set(System.currentTimeMillis());
+                        if (!content.get()) for (java.nio.ByteBuffer b : item)
+                            for (int i = b.position(); i < b.limit(); i++)
+                                if (!Character.isWhitespace(b.get(i))) { content.set(true); break; }
+                        inner.onNext(item);
+                    }
+                    @Override public void onError(Throwable t) { inner.onError(t); }
+                    @Override public void onComplete() { inner.onComplete(); }
+                };
             };
-        };
-        CompletableFuture<HttpResponse<T>> pending = client.sendAsync(req, tracking);
+            pending = client.sendAsync(req, tracking);
+        }
+
+        /** "no-headers" or "silent" when this connection has stalled by the idle rule, else null. */
+        String stalled(long now, long idleMs) {
+            if (idleMs > 0 && !headers.get() && now - start > idleMs) return "no-headers";
+            if (idleMs > 0 && bytes.get() && now - last.get() > idleMs) return "silent";
+            return null;
+        }
+    }
+
+    /**
+     * As above, and with {@code hedgeMs > 0}: once the first request has sent no content byte for {@code hedgeMs}, one
+     * identical second request is sent (at most one), both race under the one deadline, the first reply of status 2xx
+     * is returned and the other is cancelled. A request that fails or stalls while the other is in flight is dropped
+     * and the other is waited for. {@code onHedge} runs when the second request is sent (the transcript's sent row).
+     * {@link #LAST_HEDGE} says what happened; {@link #LAST_STOP} and {@link #LAST_INFO} describe the request that
+     * ended the call.
+     */
+    static <T> HttpResponse<T> send(HttpClient client, HttpRequest req, HttpResponse.BodyHandler<T> handler,
+                                    long remainingMs, long idleMs, long hedgeMs, Runnable onHedge)
+            throws Exception {
+        LAST_STOP.remove();
+        LAST_INFO.remove();
+        LAST_HEDGE.remove();
+        final Attempt<T> first = new Attempt<>(client, req, handler);
+        final long start = first.start;
         final long deadline = start + remainingMs;
+        Attempt<T> second = null;
+        Hedge hedge = null;
+        java.util.List<Attempt<T>> live = new java.util.ArrayList<>(java.util.List.of(first));
         while (true) {
             long now = System.currentTimeMillis();
             long left = deadline - now;
-            if (left <= 0) { pending.cancel(true); LAST_STOP.set("deadline"); LAST_INFO.set(seen.get()); return null; }
-            try {
-                return pending.get(Math.min(left, 250), TimeUnit.MILLISECONDS);
-            } catch (TimeoutException te) {
+            if (left <= 0) {
+                for (Attempt<T> a : live) a.pending.cancel(true);
+                LAST_STOP.set("deadline"); LAST_INFO.set(first.seen.get());
+                if (hedge != null) hedge.endedAtMs = now - start;
+                return null;
+            }
+            if (hedgeMs > 0 && second == null && live.contains(first) && !first.content.get() && now - start >= hedgeMs) {
+                if (onHedge != null) onHedge.run();
+                second = new Attempt<>(client, req, handler);
+                live.add(second);
+                hedge = new Hedge();
+                hedge.sentAtMs = now - start;
+                LAST_HEDGE.set(hedge);
+            }
+            Attempt<T> done = null;
+            for (Attempt<T> a : live) if (a.pending.isDone()) { done = a; break; }
+            if (done == null) {
+                try {
+                    // Wait on whichever finishes first, polling at most every 250 ms for the stall rules.
+                    CompletableFuture.anyOf(live.stream().map(a -> a.pending).toArray(CompletableFuture[]::new))
+                            .get(Math.min(left, 250), TimeUnit.MILLISECONDS);
+                } catch (TimeoutException | ExecutionException | java.util.concurrent.CancellationException ignore) {
+                    // A finished or failed attempt is read below; a timeout falls through to the stall rules.
+                }
                 now = System.currentTimeMillis();
-                if (idleMs > 0 && !headers.get() && now - start > idleMs) {
-                    pending.cancel(true); LAST_STOP.set("no-headers"); LAST_INFO.set(seen.get()); return null;
+                for (Attempt<T> a : new java.util.ArrayList<>(live)) {
+                    if (a.pending.isDone()) continue;
+                    String stop = a.stalled(now, idleMs);
+                    if (stop == null) continue;
+                    a.pending.cancel(true);
+                    live.remove(a);
+                    if (live.isEmpty()) {
+                        LAST_STOP.set(stop); LAST_INFO.set(a.seen.get());
+                        if (hedge != null) hedge.endedAtMs = now - start;
+                        return null;
+                    }
                 }
-                if (idleMs > 0 && bytes.get() && now - last.get() > idleMs) {
-                    pending.cancel(true); LAST_STOP.set("silent"); LAST_INFO.set(seen.get()); return null;
-                }
+                continue;
+            }
+            HttpResponse<T> resp;
+            try {
+                resp = done.pending.get();
             } catch (ExecutionException ee) {
+                live.remove(done);
+                if (!live.isEmpty()) continue;   // the other request is still in flight: wait for it
                 Throwable cause = ee.getCause();
                 throw (cause instanceof Exception) ? (Exception) cause : new RuntimeException(cause);
+            } catch (java.util.concurrent.CancellationException ce) {
+                live.remove(done);
+                if (!live.isEmpty()) continue;
+                LAST_STOP.set("deadline"); return null;
             }
+            live.remove(done);
+            boolean ok = resp != null && resp.statusCode() / 100 == 2;
+            if (!ok && !live.isEmpty()) continue;   // an error status while the other may still answer
+            if (hedge != null) {
+                now = System.currentTimeMillis();
+                hedge.winner = done == first ? "first" : "hedge";
+                hedge.endedAtMs = now - start;
+                hedge.savedMs = done == first ? 0 : Math.max(0, deadline - now);
+                for (Attempt<T> other : live) {
+                    // A reply already arriving is billed whatever happens: read it to the end (2 s at most) and keep it.
+                    if (other.content.get()) {
+                        try { hedge.loser = other.pending.get(Math.min(2000, Math.max(1, deadline - now)), TimeUnit.MILLISECONDS); }
+                        catch (Exception ignore) { other.pending.cancel(true); }
+                    } else if (other.pending.isDone()) {
+                        try { hedge.loser = other.pending.getNow(null); } catch (Exception ignore) { }
+                    } else other.pending.cancel(true);
+                }
+            }
+            return resp;
         }
     }
 }

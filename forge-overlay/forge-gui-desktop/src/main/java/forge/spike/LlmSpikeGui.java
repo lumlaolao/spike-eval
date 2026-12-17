@@ -155,6 +155,8 @@ interface LLMBridge {
     default int getLastCacheWriteTokens() { return -1; }
     /** The provider that served the most recent ask (OpenRouter's response `provider`), or null. */
     default String getLastProvider() { return null; }
+    /** The most recent ask's hedge as additive row fields (`,"hedged":true,...`), or null when it sent none. */
+    default String getLastHedge() { return null; }
     /** Prompt tokens billed since the bridge was made, every send that came back counted (a truncation retry's first
      *  send included), or -1 when the bridge does not count them. Read as a difference around an ask, it is what the
      *  ask spent, which a failed ask's stale getLastPromptTokens() is not. */
@@ -9188,6 +9190,7 @@ public final class LlmSpikeGui {
                         + "\",\"elapsed_ms\":" + (System.currentTimeMillis() - start)
                         + ",\"prompt_tokens\":" + lastPromptTokens + ",\"completion_tokens\":" + lastCompletionTokens + cacheFields(lastCachedTokens, lastCacheWriteTokens) + costField(b)
                         + (lastProvider == null ? "" : ",\"provider\":\"" + jsonEscape(lastProvider) + "\"")
+                        + (b.getLastHedge() == null ? "" : b.getLastHedge())
                         + contextCallPrompt(user, round, messages)
                         + ",\"raw_reply\":" + (text == null ? "null" : "\"" + jsonEscape(text) + "\"")
                         + reasoningField(got[0]) + "}");
@@ -13301,6 +13304,7 @@ public final class LlmSpikeGui {
             final long deadline = t0 + timeoutMs;
             lastSendCount = 0;
             transportFailure = false;
+            lastHedge = null;
             try {
                 int maxTokens = fastTier ? cfg.fastMaxTokens : cfg.maxTokens;
                 // reasoning_effort/temperature are smart-tier-only hints — the fast tier's contract is
@@ -13463,7 +13467,9 @@ public final class LlmSpikeGui {
             // read is unbounded, and OpenRouter dribbles keepalives for the whole generation. See
             // HttpDeadline for the measurement and the consequence.
             // Every round-trip, used or not (a truncated first completion, a refusal), exactly as it crossed.
-            HttpResponse<String> resp = Transcript.send("openrouter", label, client, req, sentBody, remaining);
+            HttpResponse<String> resp = Transcript.send("openrouter", label, client, req, sentBody, remaining,
+                    HttpDeadline.HEDGE_MS);
+            noteHedge(HttpDeadline.LAST_HEDGE.get());
             if (resp == null) {
                 String why = HttpDeadline.LAST_STOP.get();
                 // A connection that sent no headers, or went silent, gave no reply; the wall-clock deadline is the
@@ -13541,6 +13547,31 @@ public final class LlmSpikeGui {
             return new OrResult(content, finishReason, promptTokens, completionTokens, null)
                     .withCache(cachedTokens, cacheWriteTokens);
         }
+
+        /** The hedge of the last ask (HttpDeadline.HEDGE_MS), as additive context_call fields, or null when none was
+         *  sent. A hedge's reply that was not taken but came back is billed here, since the provider billed it. */
+        private volatile String lastHedge = null;
+        @Override public String getLastHedge() { return lastHedge; }
+        private void noteHedge(HttpDeadline.Hedge h) {
+            if (h == null) return;
+            String seat = label == null ? "" : label.replaceFirst("/(smart|fast)$", "");
+            hedgedCalls.merge(seat, 1, Integer::sum);
+            if ("hedge".equals(h.winner)) hedgeWins.merge(seat, 1, Integer::sum);
+            boolean loserBilled = h.loser != null && h.loser.statusCode() == 200;
+            if (loserBilled) {
+                String b = String.valueOf(h.loser.body());
+                billedPromptTokens += Math.max(0, extractJsonInt(b, "\"prompt_tokens\":"));
+                billedCompletionTokens += Math.max(0, extractJsonInt(b, "\"completion_tokens\":"));
+            }
+            lastHedge = ",\"hedged\":true,\"hedge_winner\":" + (h.winner == null ? "null" : "\"" + h.winner + "\"")
+                    + ",\"hedge_sent_ms\":" + h.sentAtMs + ",\"hedge_saved_s\":" + (h.savedMs / 1000.0)
+                    + ",\"hedge_both_billed\":" + loserBilled;
+            System.out.println("[OPENROUTER " + label + "] [HEDGE] no reply byte after " + h.sentAtMs
+                    + " ms: sent a second identical request; " + (h.winner == null ? "neither answered"
+                    : "the " + h.winner + " request answered first") + (loserBilled ? "; both replies billed" : ""));
+        }
+        /** Per seat: calls that sent a hedge, and those the hedge answered first (game line `hedged_calls_*`). */
+        static final Map<String, Integer> hedgedCalls = new ConcurrentHashMap<>(), hedgeWins = new ConcurrentHashMap<>();
 
         /** PROMPT_CACHE=0 turns it off, to reproduce a run made before caching. */
         static final boolean PROMPT_CACHE = !"0".equals(System.getenv("PROMPT_CACHE"));
@@ -14175,6 +14206,13 @@ public final class LlmSpikeGui {
                 + ",\"bridge_down_decisions_b\":" + bridgeDownDecisions(nameB)
                 + ",\"circuit_breaker_trips_a\":" + circuitBreakerTrips(nameA)
                 + ",\"circuit_breaker_trips_b\":" + circuitBreakerTrips(nameB)
+                // The hedge (HttpDeadline.HEDGE_MS, a transport condition): its delay, and per seat the calls that sent
+                // one and those the second request answered first (additive).
+                + ",\"openrouter_hedge_ms\":" + HttpDeadline.HEDGE_MS
+                + ",\"hedged_calls_a\":" + OpenRouterBridge.hedgedCalls.getOrDefault(nameA, 0)
+                + ",\"hedged_calls_b\":" + OpenRouterBridge.hedgedCalls.getOrDefault(nameB, 0)
+                + ",\"hedge_wins_a\":" + OpenRouterBridge.hedgeWins.getOrDefault(nameA, 0)
+                + ",\"hedge_wins_b\":" + OpenRouterBridge.hedgeWins.getOrDefault(nameB, 0)
                 // A row of this log failed to write (issue #427): the log may be cut, so every scorer refuses the game.
                 + ",\"eval_log_write_failed\":" + EvalLog.writeFailed()
                 // The Forge AI profile of each seat, "" for the compiled AiProps defaults (issue #381): a condition.

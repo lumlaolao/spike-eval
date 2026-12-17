@@ -102,16 +102,37 @@ final class Transcript {
      */
     static HttpResponse<String> send(String bridge, String label, HttpClient client, HttpRequest req, String body,
                                      long remainingMs) throws Exception {
+        return send(bridge, label, client, req, body, remainingMs, 0);
+    }
+
+    /** As above, with {@link HttpDeadline}'s hedge after {@code hedgeMs} (0: none). A hedge has its own sent row, and
+     *  each request its response row: the one not taken has {@code stop} "hedge-lost" (with its body when it came). */
+    static HttpResponse<String> send(String bridge, String label, HttpClient client, HttpRequest req, String body,
+                                     long remainingMs, long hedgeMs) throws Exception {
         long n = sent(bridge, label, req, body);
+        long[] h = {0};
         long t0 = System.currentTimeMillis();
         HttpResponse<String> resp;
         try {
-            resp = HttpDeadline.send(client, req, HttpResponse.BodyHandlers.ofString(), remainingMs);
+            resp = HttpDeadline.send(client, req, HttpResponse.BodyHandlers.ofString(), remainingMs,
+                    HttpDeadline.IDLE_MS, hedgeMs, () -> h[0] = sent(bridge, label, req, body));
         } catch (Exception e) {
             received(n, bridge, label, null, null, e, t0);
+            if (h[0] != 0) received(h[0], bridge, label, null, null, e, t0);
             throw e;
         }
-        received(n, bridge, label, resp, resp == null ? HttpDeadline.LAST_STOP.get() : null, null, t0);
+        HttpDeadline.Hedge hedge = HttpDeadline.LAST_HEDGE.get();
+        String stop = resp == null ? HttpDeadline.LAST_STOP.get() : null;
+        if (hedge == null || h[0] == 0) {
+            received(n, bridge, label, resp, stop, null, t0);
+        } else {
+            @SuppressWarnings("unchecked")
+            HttpResponse<String> loser = (HttpResponse<String>) hedge.loser;
+            boolean hedgeWon = "hedge".equals(hedge.winner);
+            received(n, bridge, label, hedgeWon ? loser : resp, hedgeWon ? (loser == null ? "hedge-lost" : null) : stop, null, t0);
+            received(h[0], bridge, label, hedgeWon ? resp : loser,
+                    hedgeWon ? null : resp == null ? stop : loser == null ? "hedge-lost" : null, null, t0);
+        }
         return resp;
     }
 

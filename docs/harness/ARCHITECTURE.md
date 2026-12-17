@@ -941,6 +941,20 @@ hand plus library; every other player's hand is hidden, a teammate's too.
     one the seat's retry recovered, any other 400, a 429 or a timeout is scored, as without a filter.
   - a stalled connection is retried (`HttpDeadline`, `OPENROUTER_IDLE_MS`, default 90 s, 0 off): no headers, or
     bytes and then silence, for that long, inside the ask's deadline.
+  - a request that has sent no reply byte (OpenRouter's keep-alive whitespace does not count) for `OPENROUTER_HEDGE_MS`
+    (default 60 s, 0 off) gets one identical second request beside it, under the same deadline; the first 2xx reply
+    is taken and the other cancelled (`HttpDeadline.send`, the hedge). Replies are not streamed, so a reply's first
+    byte is its whole answer: the hedge fires on total silence, and a call that really thinks past 60 s is hedged too
+    and may be billed twice. 60 s is above the game model's recorded clean-call tail (p99 26 s, max 28 s in a 153-call
+    game) and far below the 300 s keep-alive stalls it cuts (g01 lost 40 of 91 minutes to them). At most one hedge a
+    call. The context_call row carries `hedged`, `hedge_winner` ("first" or "hedge"), `hedge_sent_ms`,
+    `hedge_saved_s` (the deadline left when the hedge won: the most a stall that never answered would have cost) and
+    `hedge_both_billed`; a reply not taken that came back anyway is billed (`getBilledPromptTokens`). The game line
+    counts `hedged_calls_a/_b` and `hedge_wins_a/_b` and stamps `openrouter_hedge_ms`, a condition
+    (`aggregate.PROVENANCE_FIELDS`, default 0 for older lines): two samples race and the faster wins, which slightly
+    favours shorter replies. A batch pins the default (`run_batch.CONDITION_ENV_KEYS`). The transcript has a sent
+    row for each request and a response row for each; the one not taken has `stop` "hedge-lost" unless it came back.
+    The model is sent nothing different.
   - a 429 whose Retry-After (seconds) fits in the call's own deadline is sent again after that wait, up to three
     times; one that does not fit fails as before. A 401 or 402 is final (`LLMBridge.lastFailureIsFinal`): the seat's
     bridge retry is skipped with one `[BRIDGE ...] the provider refused the call for good (HTTP <n>...)` line, and the

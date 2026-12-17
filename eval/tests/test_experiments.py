@@ -342,7 +342,10 @@ class GroupingTest(unittest.TestCase):
                    # A row of the game's log failed to write (#427): an outcome every scorer refuses, not a condition.
                    "eval_log_write_failed",
                    # Whether the wall-clock cap stopped the game (#250): an outcome (winner "invalid"), not a condition.
-                   "capped"}
+                   "capped",
+                   # Calls the hedge raced, and those its second request won (HttpDeadline.HEDGE_MS): transport
+                   # outcomes; the delay itself is the condition openrouter_hedge_ms.
+                   "hedged_calls_a", "hedged_calls_b", "hedge_wins_a", "hedge_wins_b"}
         known = set(aggregate.CONDITION_FIELDS) | set(aggregate.NON_BEHAVIORAL_PROVENANCE) | outcome
         self.assertEqual([k for k in keys if k not in known], [],
                          "add the new game-line key to aggregate.PROVENANCE_FIELDS (or, if it is an "
@@ -401,6 +404,7 @@ class GameLineStampCoverageTest(unittest.TestCase):
         "CLAUDE_BRIDGE_EFFORT_FAST": "claude_effort_fast",
         "CLAUDE_BRIDGE_EFFORT_SMART": "claude_effort_smart",
         "OPENROUTER_BASE_URL": "openrouter_base_url", "OPENROUTER_MODEL_CFG": "model_cfg_sha",
+        "OPENROUTER_HEDGE_MS": "openrouter_hedge_ms",
         # A claude-cli: seat's thinking budget, per identity; the opt-in that lets one play, the dev_lane label.
         "CLAUDE_CLI_THINKING_TOKENS": "claude_cli_thinking_tokens_a", "CLAUDE_CLI_SEAT": "dev_lane",
         # AnswerTool.protocolVersion() folds these into the answer tool's stamp ("+strict", "+per-decision", "+choice=").
