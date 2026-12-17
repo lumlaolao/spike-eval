@@ -6068,7 +6068,7 @@ public final class LlmSpikeGui {
                 failedPlay(chosenKey);
                 playsNotMade++;
                 // The seat is told, as after a cancel: a play that silently did not happen read as made (#392). New seat
-                // text, so not on a legacy profile (docs/STANDARDS.md section 4: legacy stays byte-identical).
+                // text, so not on a legacy profile (docs/STANDARDS.md section 4: the legacy profiles are frozen).
                 if (observer != null) {
                     boolean spliced = hasSplices(sa);
                     cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa)

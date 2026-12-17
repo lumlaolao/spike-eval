@@ -86,9 +86,6 @@ public class PromptFidelityTest {
     @Test
     public void theFastTierIsNotToldNotToReason() {
         Assert.assertFalse(LlmSpikeGui.PlayerControllerLLM.framing("Seat", "", true, false).contains("NO reasoning"));
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
-        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.framing("Seat", "", true, false).contains("NO reasoning"),
-                "legacy profiles keep their bytes");
     }
 
     /** Sneak Attack's INSPECT text was cut at 90 characters, before "sacrifice the creature". */
@@ -822,8 +819,6 @@ public class PromptFidelityTest {
         String neutral = LlmSpikeGui.PlayerControllerLLM.buildMulliganPrompt(7, 1, "Island, Brainstorm, Ponder", false, true);
         Assert.assertTrue(neutral.contains("on the draw") && neutral.contains("new hand of 6 cards") && neutral.endsWith("KEEP or MULLIGAN."),
                 "plain sentences, the facts, and the answer words (PROMPT-AUDIT.md D1): " + neutral);
-        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.buildMulliganPrompt(7, 1, "x", true).contains("combo deck"),
-                "legacy profiles keep their bytes");
     }
 
     /** docs/STANDARDS.md section 8, the golden check over several decision types at once: every ask

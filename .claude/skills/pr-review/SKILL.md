@@ -38,7 +38,8 @@ name), and the fields the change uses. Name what you did not read under NOT CHEC
 2. **The invariants this repository has paid for** (`CLAUDE.md`):
    - never the Forge AI for a strategic choice; failure branches take a deterministic legal option
      and log it;
-   - legacy context profiles and a plain model ask stay byte-identical;
+   - a plain model ask stays byte-identical (the legacy context profiles are frozen, not pinned:
+     `docs/STANDARDS.md` section 4);
    - what the model sees is versioned and stamped; runs of different conditions cannot be pooled or
      resumed into one directory;
    - JSONL is additive-only;

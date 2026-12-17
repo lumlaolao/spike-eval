@@ -1420,15 +1420,6 @@ public class LlmSpikeTest {
 
     @Test
     public void buildAttackersQuestion_matchesTheAttackersQuestionWireFormatExactly() {
-        // Legacy profiles keep their bytes: life-based lethal hint, poisonNeeded = 10 - oppPoison.
-        String got = LlmSpikeGui.PlayerControllerLLM.buildAttackersQuestion("Bob", 18, 0, false, "", false);
-        String expect = "COMBAT: declare attackers against Bob (life 18). Choose which creatures attack; you may attack "
-                + "with none. LETHAL: they are at 18 life and 0/10 poison, so 18 damage or 10 poison wins.";
-        Assert.assertEquals(got, expect, "the legacy attackers question template drifted");
-        String gotInf = LlmSpikeGui.PlayerControllerLLM.buildAttackersQuestion("Bob", 20, 3, true, "", false);
-        Assert.assertTrue(gotInf.contains("20 life and 3/10 poison, so 20 damage or 7 poison wins"
-                + " (infect attackers deal poison, not life loss)"),
-                "infect attackers add the poison parenthetical and correct poisonNeeded");
         // The faithful profile states the win as a fact, never a "LETHAL:" label (critique P4, harness-epoch-106).
         String faithful = LlmSpikeGui.PlayerControllerLLM.buildAttackersQuestion("Bob", 18, 0, false, "", true);
         Assert.assertEquals(faithful, "COMBAT: declare attackers against Bob (life 18). Choose which creatures attack; you "

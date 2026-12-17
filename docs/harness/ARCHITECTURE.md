@@ -233,8 +233,8 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   under every profile. A splice set the check passes can still fail at payment; that set is refused for the rest
   of the window. Under the faithful profile a failed payment is also told to the seat, once, on its next play
   menu (naming the splice set), as a cancel is; every such note is printed once and then dropped (a land drop
-  keeps the window, and the note was repeated on every menu after it). A legacy profile gets no new note, so its
-  prompts stay byte-identical.
+  keeps the window, and the note was repeated on every menu after it). A legacy profile gets no new note (the legacy
+  profiles are frozen: new seat text goes to the faithful profile only).
   A play that fails to pay, is cancelled at its cost, has no mode chosen or is refused by the stack for want of a
   target is undone by the engine's own rollback (`GameActionUtil.rollbackAbility`, the human path's): the card goes
   back to the zone it was cast from and the mana paid is refunded; a non-mana cost already paid (a tap, life) is
@@ -346,7 +346,7 @@ seat was shown the opposite, and the golden check encoded it).
   profile the two-player ask says what a mulligan does under the London rule (the hand is shuffled away, 7 are drawn,
   and one more card than last time goes on the bottom: `PlayerControllerLLM.nextMulliganBottom`) and no longer says
   "you cannot go below 5", a floor that exists only under `MULLIGAN_HEURISTIC=1`. A paid `jev:` game kept an empty hand
-  after the old ask (`MulliganAskTest`). The legacy profiles keep their bytes. The multiplayer ask
+  after the old ask (`MulliganAskTest`). The legacy profiles keep the old ask. The multiplayer ask
   (`MultiSeat.mulliganPrompt`) states the same rule since harness-epoch-106 (multi-opponent-v2): its first mulligan bottoms
   nothing, and it had the same false floor.
 
@@ -434,7 +434,7 @@ collapsing only repeats in a row.
 - *Why:* the log is in the engine's words and names players. A line like "Rival scries 1", or one naming
   the seat's own player, could be read as a message to the seat or as its own earlier output. The owner
   asked that what comes from the Forge log never be confused with agent output.
-- Legacy profiles keep their bytes; only the faithful profile carries the labels (`GameHistoryTest`).
+- Only the faithful profile carries the labels (`GameHistoryTest`); the frozen legacy profiles do not.
 
 **Every public facet of the state is shown (2026-10-16, observation-faithful-v35).** Probed facet by facet against the
 engine's state (`SeatObservationTest.everyPublicStateFacetIsShown`, `whatAPermanentRemembersIsShown`,
@@ -469,8 +469,8 @@ lints them); the attack ask states what wins ("To win by damage: 20 (or 10 poiso
 FACTS gives what attackers would deal "if none is blocked" beside the life; PASS says what it does in its window; an
 ordered move says the last card listed ends on top; an optional trigger says its targets and costs come next; a
 once-only keyword cost is "Pay" / "Do not pay"; a card-name ask says its source, constraint and target once; a cost
-names the ability, not the card; a deck's `.plan` sidecar (strategy text) loads only with `PLAN_SIDECAR=1`. Legacy
-profiles keep their bytes.
+names the ability, not the card; a deck's `.plan` sidecar (strategy text) loads only with `PLAN_SIDECAR=1`. The
+frozen legacy profiles keep their old wording.
 
 **Said once, not in every message (harness-epoch-106, critique batch 3).** The faithful profile asks for a plan only
 while the seat has none and for the opponent profile only while it is empty (the seat replaces either when it wants);
@@ -1323,7 +1323,8 @@ matches its recorded row.
 Under the same epoch the multiplayer asks moved (multi-opponent-v3: a faithful mulligan's hand joined with "; ", the
 attackers question without "LETHAL:" and with attackers named by handle and state), and so did a `jev:` seat's
 attacker labels and slugs ("name P/T [state] @N"), with no DecisionsBridge stamp of their own.
-Review fixes on the landing: the six reworded asks keep the legacy profiles' bytes (`LegacyBytesTest`), a keyword is
+Review fixes on the landing: the reworded asks are pinned in their faithful wording (`FaithfulAskWordingTest`; the
+legacy profiles are frozen as of 2026-12-17 and not pinned), a keyword is
 shown in the engine's words ("enchant creature you control", "equip {3} (legendary creature)"), and the attackers
 site's decision type is cleared even when its ask returns early.
 
@@ -1451,7 +1452,7 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   seat itself; in a two-player game it is for seat B, not changed here). A Commander game (two seats too) states its rules in the system prompt, and each player line shows each
   commander's casts and tax and the commander damage taken (n/21); the engine's "Commander Effect" object is left out
   of the command zone. A two-player Constructed game asks and shows the same bytes. Not done: the v1 snapshot
-  (`buildSnapshot`, a legacy profile kept byte-identical) still reads the first opponent.
+  (`buildSnapshot`, a frozen legacy profile) still reads the first opponent.
 - The `commander` acceptance stage plays two pinned four-seat games on four precons, four Forge AI seats and then a
   random seat A among three; both seeds replay to the same game.
 
