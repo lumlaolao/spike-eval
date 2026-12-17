@@ -498,7 +498,8 @@ public final class LlmSpikeGui {
      *  107 (2026-12-17, the seat as a full player, review full-play.md): every cost part with a choice is the seat's
      *  (D1: reveal, behold, collect evidence, gift, forage, counters and the rest were Forge's AI's); both land faces
      *  of a modal card are offered under their own names (D5), and same-named mana sources a player can tell apart
-     *  are each offered (R6).
+     *  are each offered (R6); a play whose target another player chooses is the seat's routine, that player choosing
+     *  (R2).
      */
     static final String HARNESS_EPOCH = "harness-epoch-107";
 
@@ -5521,6 +5522,7 @@ public final class LlmSpikeGui {
                 clearLast(); // per-ability: a single-candidate auto-target must not inherit a prior ability's prompt
                 try {
                     if (!sa.usesTargeting()) continue;
+                    if (sa.hasParam("TargetingPlayer")) continue;   // another player's choice, asked as the play is made
                     if (sa.getTargets() != null && !sa.getTargets().isEmpty()) continue; // already targeted
                     // A DIVIDED spell whose total is not known yet ({X}: Rolling Thunder, Fireball) must
                     // NOT be pre-targeted here: with no allocation the engine NPEs at resolution. Leave
@@ -5964,8 +5966,8 @@ public final class LlmSpikeGui {
          *  This runs the same steps as the engine routine at the pinned commit and pays with
          *  {@link LlmCostDecision}, which routes a choosable sacrifice to the model and delegates every
          *  other cost part to the engine's own decision. The cost is read AFTER optional keyword costs
-         *  are added, so a sacrifice that arrives that way (Casualty) is covered too. Only an ability
-         *  that defers targeting to another player stays on the inherited path.
+         *  are added, so a sacrifice that arrives that way (Casualty) is covered too. A part whose targets another
+         *  player chooses is asked of that player here ({@link #othersChooseTargets}); only a land stays inherited.
          *  It returns true on every branch, also when nothing was played, as Forge's AI controller does. The
          *  engine's priority loop asks the seat again either way; true restarts the round of passes from the seat
          *  (PhaseHandler), so false would be an engine-facing change. Whether the play was made is read from
@@ -5976,8 +5978,6 @@ public final class LlmSpikeGui {
             boolean ours = false;
             try {
                 ours = !sa.isLandAbility() && sa.getHostCard() != null;
-                for (SpellAbility part = sa; ours && part != null; part = part.getSubAbility())
-                    if (part.hasParam("TargetingPlayer")) ours = false;
             } catch (Exception e) { ours = false; }
             boolean modesChosen = sa == modesChosenFor;
             modesChosenFor = null;
@@ -6038,6 +6038,15 @@ public final class LlmSpikeGui {
                 // Off the stack again, as the branches around it do (critique A26: the card stayed in the stack zone).
                 forge.game.GameActionUtil.rollbackAbility(sa, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
                 if (observer != null) cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and no mode could be chosen for it, so nothing was played.";
+                return true;
+            }
+            if (!othersChooseTargets(sa)) {
+                p("[ROUTER] play: " + labelOf(sa) + " -> the player who chooses its target had none -> nothing was played");
+                failedPlay(chosenKey);
+                playsNotMade++;
+                forge.game.GameActionUtil.rollbackAbility(sa, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
+                if (observer != null) cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and the player who chooses its "
+                        + "target had no legal choice, so nothing was played.";
                 return true;
             }
 
@@ -6622,6 +6631,31 @@ public final class LlmSpikeGui {
                     ? new LlmCostDecision(who, sa, effect) : new forge.ai.AiCostDecision(who, sa, effect);
             if (!pay.payComputerCosts(decision)) return false;
             forge.game.ability.AbilityUtils.resolve(sa);
+            return true;
+        }
+
+        /** The targets of each part another player chooses (TargetingPlayer: Evangelize's "target creature of an
+         *  opponent's choice they control"), asked of that player's controller as the human path does, after modes and
+         *  before costs. Where the card says "an opponent" and there are several, which one is the seat's (review R2:
+         *  the play took Forge AI's path and the seat picked the opponent's creature itself). False when a required
+         *  target was not chosen. */
+        private boolean othersChooseTargets(SpellAbility root) {
+            for (SpellAbility cur = root; cur != null; cur = cur.getSubAbility()) {
+                if (!cur.hasParam("TargetingPlayer") || !cur.usesTargeting()) continue;
+                List<Player> who = forge.game.ability.AbilityUtils.getDefinedPlayers(cur.getHostCard(), cur.getParam("TargetingPlayer"), cur);
+                if (who.isEmpty()) return false;
+                Player tp = who.get(0);
+                if (who.size() > 1) {
+                    Player named = chooseSingleEntityForEffect(new forge.game.player.PlayerCollection(who), null, cur,
+                            "Which opponent chooses the target of " + labelOf(root),
+                            false, null, null);
+                    if (named != null && who.contains(named)) tp = named;
+                }
+                cur.setTargetingPlayer(tp);
+                cur.clearTargets();
+                tp.getController().chooseTargetsFor(cur);
+                if (!cur.isTargetNumberValid()) return false;
+            }
             return true;
         }
 
@@ -11332,6 +11366,9 @@ public final class LlmSpikeGui {
             // hidden (pr-review of #343).
             for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
                 if (!part.usesTargeting()) continue;
+                // Another player chooses these targets (Evangelize: "an opponent's choice"), from what they control: the
+                // play path asks them and undoes the play if they have none (review R2: this hid Evangelize).
+                if (part.hasParam("TargetingPlayer")) break;
                 try {
                     if (part.getActivatingPlayer() == null) part.setActivatingPlayer(me);
                     TargetRestrictions tr = part.getTargetRestrictions();

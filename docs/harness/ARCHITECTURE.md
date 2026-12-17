@@ -89,6 +89,11 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   the activation it found (`prepayTapTypeManaAbilities`), the seat choosing the cards among those the rest of the
   payment does not need. Druid-twice payments the engine could not plan are the seat's too, no longer Forge AI's choice
   of Elves (harness-epoch-83).
+- A play whose target another player chooses ("target creature of an opponent's choice they control": Evangelize,
+  Preacher) is offered whatever the seat controls, and is played by the seat's own routine: that player's controller
+  chooses the target after modes and before costs, and the seat names which opponent where there are several
+  (`othersChooseTargets`, harness-epoch-107, review R2: it took Forge AI's play path and the seat picked the
+  opponent's creature itself).
 - A cost may be paid with the ability's own target, as a human may (Goblin Bombardment sacrificing the creature it
   aims at).
 - Who crews, and which creatures that share a type tap, are the seat's.

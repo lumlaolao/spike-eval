@@ -167,4 +167,32 @@ public class MenuTruthTest {
         Assert.assertEquals(elves, 2L, "the Elves with a counter and the one without: " + m);
         Assert.assertEquals(forests, 1L, "two identical Forests are one option: " + m);
     }
+
+    /** Review R2: a play whose target another player chooses ("gain control of target creature of an opponent's choice
+     *  they control") took Forge AI's play path, and the seat itself picked the opponent's creature at the menu. Now
+     *  the seat's own routine plays it, the seat names which opponent chooses, and that opponent's controller chooses. */
+    @Test
+    public void anOpponentsChoiceOfTargetIsTheOpponentsAndWhichOpponentIsTheSeats() {
+        Game g = bareGame(PhaseType.MAIN1, 3);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1), third = g.getPlayers().get(2);
+        for (int i = 0; i < 5; i++) card("Plains", me, ZoneType.Battlefield);
+        card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card angel = card("Serra Angel", third, ZoneType.Battlefield);
+        card("Evangelize", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Evangelize"))
+                .on("Choose the TARGET", GoldenChecksTest.choice("Grizzly Bears"))
+                .on("opponent chooses", GoldenChecksTest.choice("opponent (Third)"));
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "Evangelize was chosen: " + PromptFidelityTest.decisions(model));
+        ctrl.playChosenSpellAbility(r.get(0));
+        Assert.assertTrue(model.prompts.stream().noneMatch(p -> decision(p).contains("Choose the TARGET")),
+                "the seat did not choose the opponent's creature");
+        Assert.assertTrue(model.prompts.stream().anyMatch(p -> decision(p).contains("opponent chooses")),
+                "the seat named which opponent chooses");
+        while (!g.getStack().isEmpty()) g.getStack().resolveStack();
+        Assert.assertEquals(angel.getController(), me, "the creature the chosen opponent chose changed control");
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+    }
 }

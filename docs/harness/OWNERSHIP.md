@@ -82,8 +82,11 @@ and `SurfaceCostChoicesTest.everyCostTypeWithAChoiceIsTheSeatsOrNamedAsNoChoice`
 adds that is in neither. A pick that breaks the cost's rule (collect evidence short of its total, forage neither one
 Food nor three cards) is asked once more with the rule, then takes a fixed legal set recorded as `(lost)`. The cost is read after optional keyword costs are added,
 so a Casualty sacrifice is covered. If the model route fails and the engine chooses, it is counted as a
-`[FALLBACK->AI]` delegation. Tests: `LineFindingProbeTest`. Still on the inherited path: an ability with a
-`TargetingPlayer` parameter (another player chooses its targets). The override must be re-diffed against
+`[FALLBACK->AI]` delegation. Tests: `LineFindingProbeTest`. A play whose targets another player chooses
+(`TargetingPlayer`: Evangelize, Preacher, Echo Chamber) takes the same routine since harness-epoch-107 (review R2):
+that player's controller chooses the targets after modes and before costs, the seat naming which opponent where the
+card says "an opponent" and there are several (`MenuTruthTest`). Before, it took the inherited path, the seat chose
+the opponent's creature itself at the menu, and the menu hid it when the seat controlled no legal target. The override must be re-diffed against
 `handlePlayingSpellAbility` on every engine re-pin ([ENGINE-PIN.md](ENGINE-PIN.md)).
 
 How the ledger reached this state (the 18 silent hooks of 2026-09-07, routed one at a time) is in git history and
