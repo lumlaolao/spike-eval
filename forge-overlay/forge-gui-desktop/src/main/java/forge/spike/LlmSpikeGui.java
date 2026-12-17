@@ -12496,9 +12496,9 @@ public final class LlmSpikeGui {
      * tier, and the [TRUNCATED->RETRY] path never fired once, because isNonAnswer(content) ran BEFORE
      * the truncation-retry check and an empty content with a length finish is indistinguishable from a
      * plain non-answer. That ordering was an architecture bug and is fixed in OpenRouterBridge.ask():
-     * the finish_reason=="length" retry now runs first, and for a row whose fast tier disables
-     * reasoning it retries with reasoning off rather than a bigger budget (see the
-     * {@code fastReasoningEffort} field).
+     * the finish_reason=="length" retry now runs first. It retries once at twice the budget (at most 64000
+     * tokens) with the same reasoning effort, on either tier (critique V2, harness-epoch-106: it used to
+     * retry a reasoning row with reasoning off).
      *
      * Env OPENROUTER_MODEL_CFG (JSON) can add rows or override individual fields on existing ones
      * without a rebuild, e.g. {@code {"mistral":{"maxTokens":6000},"deepseek":{"timeoutMs":150000}}}.
@@ -12599,15 +12599,15 @@ public final class LlmSpikeGui {
             // phase (8 castable + 2 lands), and the truncation retry then answered it with reasoning
             // OFF -- the hardest decisions decided without thinking. 32000 (2026-10-15), with the
             // timeout doubled to 300s so the longer think can finish (16000 tokens took 80-130s); separating the two budgets properly needs an explicit,
-            // supported reasoning.effort, which is the next step. A model that still overruns is
-            // truncated once and retried with reasoning off, which the game log and match_review
-            // already report per game, so the tail is visible rather than silent.
+            // supported reasoning.effort (SMART_REASONING_EFFORT, below). A model that still overruns is
+            // retried once with the same reasoning and twice the room ([TRUNCATED->RETRY], harness-epoch-106),
+            // which the game log and match_review report per game, so the tail is visible rather than silent.
             //
             // The fast tier (two-tier runs only; ONE_TIER uses this smart row everywhere) keeps reasoning
             // off -- that is what the two-tier arm IS; a model that refuses that gets its lowest effort
             // (MANDATORY_REASONING_FLOOR) -- but its answer is no longer cut: 1024 tokens
-            // truncated 2 of 170 fast calls in runs/compare/two-tier, and the retry then asked again
-            // at the same 1024. 8192 tokens and 120s (docs/harness/MODEL-LIMITS.md).
+            // truncated 2 of 170 fast calls in runs/compare/two-tier. 8192 tokens and 120s
+            // (docs/harness/MODEL-LIMITS.md).
             // SMART_REASONING_EFFORT: an explicit reasoning effort for the smart tier, sent and stamped (reasoning_effort_a/_b,
             // critique V1: none was sent, so the provider's default of the day decided, unstamped). Unset: no field.
             String effort = System.getenv("SMART_REASONING_EFFORT");
