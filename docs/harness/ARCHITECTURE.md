@@ -235,11 +235,11 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   menu (naming the splice set), as a cancel is; every such note is printed once and then dropped (a land drop
   keeps the window, and the note was repeated on every menu after it). A legacy profile gets no new note, so its
   prompts stay byte-identical.
-  A play that fails to pay, is cancelled at its cost or is refused by the stack for want of a target is undone by
-  the engine's own rollback (`GameActionUtil.rollbackAbility`, the human path's): the card goes back to the zone it
-  was cast from and the mana paid is refunded; a non-mana cost already paid (a tap, life) is not, as the copied
-  payment records none (harness-epoch-70; the copied engine routine's recovery left a card cast from hand in the
-  Stack zone).
+  A play that fails to pay, is cancelled at its cost, has no mode chosen or is refused by the stack for want of a
+  target is undone by the engine's own rollback (`GameActionUtil.rollbackAbility`, the human path's): the card goes
+  back to the zone it was cast from and the mana paid is refunded; a non-mana cost already paid (a tap, life) is
+  not, as the copied payment records none (harness-epoch-70; the copied engine routine's recovery left a card cast
+  from hand in the Stack zone; the modal case since harness-epoch-105).
 - a declined optional search is followed by the engine's "Cancel Search?", and a NO asks the same pick again, for
   as long as the pair repeats (`ChangeZoneEffect`). The NO is heard once: the pick asked again says that declining
   again ends the search (under every context profile, legacy included, as the auto YES applies to all of them), and
@@ -347,7 +347,7 @@ seat was shown the opposite, and the golden check encoded it).
   and one more card than last time goes on the bottom: `PlayerControllerLLM.nextMulliganBottom`) and no longer says
   "you cannot go below 5", a floor that exists only under `MULLIGAN_HEURISTIC=1`. A paid `jev:` game kept an empty hand
   after the old ask (`MulliganAskTest`). The legacy profiles keep their bytes. The multiplayer ask
-  (`MultiSeat.mulliganPrompt`) states the same rule since harness-epoch-105 (multi-opponent-v2): its first mulligan bottoms
+  (`MultiSeat.mulliganPrompt`) states the same rule since harness-epoch-106 (multi-opponent-v2): its first mulligan bottoms
   nothing, and it had the same false floor.
 
 **Smaller and labelled for what it is (observation-faithful-v49, harness-epoch-106, critique batch 4).** A search of

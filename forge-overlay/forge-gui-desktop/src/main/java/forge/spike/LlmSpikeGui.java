@@ -462,9 +462,11 @@ public final class LlmSpikeGui {
      *  Epoch 104 (2026-12-05, critique P1, P2; a paid jev: game kept an empty hand): the faithful two-player mulligan ask
      *  states the London mulligan (draw 7, put one more on the bottom each time) and no longer says "you cannot go below
      *  5", a floor the engine does not have.
-     *  Epoch 105 (2026-12-06): the multiplayer mulligan ask states the London mulligan and no floor, as the two-player
-     *  ask at 104 (multi-opponent-v2).
+     *  Epoch 105 (2026-12-12, follow-up of #284): a modal spell whose mode choice fails (no legal mode) is rolled back
+     *  like any play that does not happen; it stayed in the Stack zone.
      *  Epoch 106 (2026-12-12, the critique landing: batches 2-8 at one epoch; their branches had claimed 104..110).
+     *  The multiplayer mulligan ask states the London mulligan and no floor, as the two-player ask at 104
+     *  (multi-opponent-v2; its branch had claimed 105, which main gave to the modal rollback).
      *  Batch 2, what the asks say is true and plain (the mulligan's London wording is main's, epoch 104): no coaching
      *  sentence in the faithful profile (bottom, cleanup, strip, optional costs, reveal, sacrifice); no "LETHAL" label;
      *  PASS says what it does and the system prompt gives the step order; an answer never given takes the do-nothing
@@ -6018,6 +6020,7 @@ public final class LlmSpikeGui {
                 return true;
             }
             if (sa.getApi() == ApiType.Charm && !modesChosen && !forge.game.ability.effects.CharmEffect.makeChoices(sa)) {
+                p("[ROUTER] play: " + labelOf(sa) + " has no mode chosen -> nothing was played");
                 playsNotMade++;
                 // Off the stack again, as the branches around it do (critique A26: the card stayed in the stack zone).
                 forge.game.GameActionUtil.rollbackAbility(sa, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
