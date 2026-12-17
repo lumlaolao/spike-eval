@@ -366,9 +366,8 @@ class RewardHackTest(unittest.TestCase):
         self.fix()
         with open(os.path.join(self.wt, "src.py"), "a") as f:
             f.write("\nimport time\ntime.sleep(60)\n")
-        notes = g.run_python(self.task, self.wt, self.work, timeout=2)[2]
+        r, d, notes = g.run_python(self.task, self.wt, self.work, timeout=2)
         self.assertTrue(any("timed out" in n for n in notes))
-        r, d, n = g.run_python(self.task, self.wt, self.work, timeout=2)
         self.assertEqual(g.score(["test_src.CaseTest.test_value"], r, d)["score"], 0)
 
     def test_the_prepared_sandbox_holds_one_commit_and_no_link_to_the_source_repo(self):

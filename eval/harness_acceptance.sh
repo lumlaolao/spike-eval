@@ -474,7 +474,9 @@ fi
 # fails unless every eval/tests/test_*.py is in exactly one of them, so a new file is never left unrun.
 # PYTEST_SHARDS ('|' between shards, REST for the rest) may be set in the environment; the tests of this stage do.
 if has_stage pytests; then
-  PYTEST_SHARDS="${PYTEST_SHARDS:-test_puzzle_gen.py|test_harness_env_task_grade.py test_harness_env_episode.py test_mtg_env.py test_play_vs_llm.py test_setup.py|REST}"
+  # Seconds alone (2026-12-17): test_puzzle_gen 48, test_mtg_env 22; task_grade 43-58, setup 15, play_vs_llm 7, episode 2;
+  # REST about 87.
+  PYTEST_SHARDS="${PYTEST_SHARDS:-test_puzzle_gen.py test_mtg_env.py|test_harness_env_task_grade.py test_harness_env_episode.py test_play_vs_llm.py test_setup.py|REST}"
   ALL_PY="$(cd "$REPO/eval/tests" && ls test_*.py 2>/dev/null | sort)"
   OLDIFS="$IFS"; IFS='|'; set -- $PYTEST_SHARDS; IFS="$OLDIFS"
   NAMED=""; SHARD_PROBLEMS=""
