@@ -353,7 +353,7 @@ seat was shown the opposite, and the golden check encoded it).
 **Smaller and labelled for what it is (observation-faithful-v49, harness-epoch-106, critique batch 4).** A search of
 the seat's own library (a reveal of the whole library) is one history line ("you looked through your library (N
 cards...)") and, from then on, one current `library (N cards, unordered, ...)` line under the hand, listing only the
-cards seen at the search that are still there ("N of M" once others entered); a partial reveal (cascade, a dig) is
+cards seen at the search that are still there ("N of M" once others entered; no line once none is); a partial reveal (cascade, a dig) is
 named in its reveal line and never shows the rest: each search printed the whole library into GAME
 HISTORY and REVEALS TO YOU, and one "engine presented" line per card, re-sent at every later decision (two thirds of a
 turn-25 prompt; `OWN_LIBRARY_SEARCH`, `ownLibraryText`). "(was @k)" is printed the turn of the move only. A permanent

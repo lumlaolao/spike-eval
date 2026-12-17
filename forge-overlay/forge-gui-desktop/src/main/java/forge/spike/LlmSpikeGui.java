@@ -491,6 +491,10 @@ public final class LlmSpikeGui {
      *  instead of shuffling it away (lookahead-preview-v19).
      *  Batch 8: a truncated answer is retried with the same reasoning and more room, never with reasoning off;
      *  SMART_REASONING_EFFORT sends and stamps an explicit effort.
+     *  The landing's review fixes are in the same epoch: only a reveal of the whole library is a search, it shows only
+     *  what was seen, and no library line once none of that is left; a permanent's keywords in the engine's words; the
+     *  attackers ask's decision type cannot leak to the next ask; an unless-cost another player paid is asked; the
+     *  multiplayer bytes are stamped multi-opponent-v3.
      */
     static final String HARNESS_EPOCH = "harness-epoch-106";
 
