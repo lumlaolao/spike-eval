@@ -166,7 +166,7 @@ class TestBurnedSeeds(unittest.TestCase):
 
 
 class TestSuiteReconciliation(unittest.TestCase):
-    """stage3-v1.json's seed_policy defers to this registry; check_suites is what
+    """A suite's seed_policy defers to this registry; check_suites is what
     makes that deferral enforceable instead of aspirational."""
 
     def setUp(self):
@@ -421,20 +421,21 @@ class TestShippedRegistry(unittest.TestCase):
             self.assertEqual(self.reg.policy_for(seed), "train")
         self.assertTrue(sr.cited_seed_violations(self.reg, [9100]))
 
-    def test_the_suite_bank_is_an_eval_only_registry_band(self):
-        """stage3-v1.json banks on the stage3-holdout claim; if someone moves
-        either the suite or the band without the other, this fails."""
+    def test_the_panel_seeds_are_an_eval_only_registry_band(self):
+        """panels-v1.json plays seeds of the stage3-holdout claim (the name is the claim's, kept); if someone
+        moves either the panels or the band without the other, this fails."""
         suite = json.loads(
-            (Path(sr.__file__).parent / "suites" / "stage3-v1.json").read_text())
-        lo, hi = (int(x) for x in suite["seed_policy"]["bank"].split(".."))
+            (Path(sr.__file__).parent / "suites" / "panels-v1.json").read_text())
+        self.assertEqual(suite["seed_policy"]["bank"], "stage3-holdout")
+        lo, hi = (int(x) for x in suite["seed_policy"]["control_seeds"].split(".."))
         for seed in (lo, (lo + hi) // 2, hi):
             self.assertEqual(self.reg.policy_for(seed), "eval-only")
             self.assertFalse(self.reg.is_burned(seed))
         self.assertEqual(self.reg.bank_for(lo)["name"], "stage3-holdout")
 
     def test_the_open_lane_claim_is_declared_at_risk(self):
-        """stage3-holdout lives in seed_policy's OPEN lane, so make_sft_data.py
-        will not refuse it. Claiming otherwise would overstate the guarantee."""
+        """stage3-holdout lives in seed_policy's OPEN lane, so seed_policy will
+        not refuse it. Claiming otherwise would overstate the guarantee."""
         bank = self.reg.bank_for(7000)
         self.assertEqual(bank["name"], "stage3-holdout")
         self.assertTrue(bank["at_risk"])

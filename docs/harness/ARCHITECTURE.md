@@ -759,11 +759,10 @@ the engine checks it, and a rejected proposal comes back with the rule it breaks
   in shards: its class comment. Always-on tests: `RulesProbeLabelTest`. Items, floors, contrast pairs and audit
   samples: `eval/rules_probe.py` (`engine`, `engine-report`, `audit-sample`). Results:
   `eval/research/2026-11-05-rules-probe.md`, section 9.
-- **Side-effect settings are conditions too.** The shadow labeller (`SHADOW_AI`, `run_batch.py --shadow-ai`) asks
-  Forge's AI on the side for a DAgger label; its targets are reset before the seat's cast, but an AI timeout weakens
-  the game's isolation (`[SHADOW] ... WEAKENED`), so it is stamped `shadow_ai` on the game line, keyed by
-  `aggregate.PROVENANCE_FIELDS`, expected on resume, and stripped from puzzle games (PR #345; STANDARDS section 4).
-  The puzzle runner strips every condition `run_batch.py` pins (`CONDITION_ENV_KEYS`) and `SHADOW_AI` from the
+- **Side-effect settings are conditions too.** The shadow labeller (`SHADOW_AI`, a DAgger label from Forge's AI on
+  the side) was one (PR #345); it was removed with the student-training track (2026-12-17), and the game line still
+  writes `shadow_ai` (always false) and each decision row `shadow_choice` (null), so older lines compare.
+  The puzzle runner strips every condition `run_batch.py` pins (`CONDITION_ENV_KEYS`) from the
   shell, so a puzzle game runs only the condition `puzzle_solve.py` sets for it; the tournament (`tournament.py`)
   strips the same list, so a bracket game runs at the JVM's defaults (`eval/tests/test_launchers.py` lists every
   launcher and how its games get their conditions). A tournament match runs in its own process group: a backstop
@@ -961,7 +960,7 @@ hand plus library; every other player's hand is hidden, a teammate's too.
     timeout, 15-25 minutes a game; a fresh connection answers in seconds.
 - **The bare-name CLI text lane is retired** (owner, 2026-10-25). A bare Claude name (`opus`, `haiku`) as a model seat
   is refused, saying to use `claude-cli:<model>` with `CLAUDE_CLI_SEAT=1` (`LLMBridgeFactory.create` and
-  `requireCliOptIn`, `run_batch.py`, `puzzle_solve.py`, `run_suite.py`). It answered in text, which the owner's
+  `requireCliOptIn`, `run_batch.py`, `puzzle_solve.py`). It answered in text, which the owner's
   tool-call rule forbids for a backend that can call. It also inherited the whole shell, and it was unstamped and
   unpriced. A recorded game line that names one still reads (`cost_report.is_cli_lane`), and `panel_score.py` refuses it.
 - **No default model.** A model seat (controller `llm`) whose tier names no model (`SMART_MODEL_X` / `FAST_MODEL_X`,
@@ -1491,9 +1490,7 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
 - **`aggregate.py`** reports win rates with confidence intervals, kept apart per condition. A file with no game line
   is a started game (0 in the strict score) only for a (seed, seat order) that holds no game line, and only in a
   directory of one condition; in a mixed one it is counted and charged to none (`docs/eval/SCORING.md`, "Started
-  games"). **`build_report.py`** gives a suite PASS only when the holdout audit ran and every arm played its seeds'
-  games and passed every gate; an audit that did not run or a short arm is INCOMPLETE, a failed gate FAIL.
-  **`defect_analyzer.py`** is the run oracle: its four hard invariants (`docs/STANDARDS.md` section 4) hold, or the
+  games"). **`defect_analyzer.py`** is the run oracle: its four hard invariants (`docs/STANDARDS.md` section 4) hold, or the
   run fails. Its crash check gives every log of the
   directory exactly one owner: the game file its `[EVAL] jsonl` line names when that file is in the directory, else
   the file `pair_dir` paired it with (seat order, one claim per log), else none; a file's crash is the crash its owned
@@ -1551,11 +1548,8 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
     cleared in a `finally` so they never land on the next row (critique A39).
   - A game whose outcome cannot be read is `invalid`, not a draw: the game line's winner starts `invalid` and is
     `draw` only when the outcome says draw (`outcomeWinner`, critique A38).
-  - A training build (`make_sft_data.py`) refuses a game on a seed of `seed_policy`'s reserved blocks or of an
-    eval-only bank of `eval/seed_registry.json` (the panels' 7800-7999), unless `--allow-reserved-seeds`.
-  - The readers that take no score read it too (issue #430): `make_sft_data.py` (`load_complete_games` skips the game,
-    with a warning, so no training example comes from a dead bridge's fallbacks or a cut jsonl; the same loader feeds
-    `replay_match.py`, `process_metrics.py` and `puzzles/mine_puzzles.py`, which therefore skip it too), `line_compare.py`
+  - The readers that take no score read it too (issue #430): `puzzles/mine_puzzles.py` (`load_complete_games` skips
+    the game, with a warning, so no puzzle is mined from a dead bridge's fallbacks or a cut jsonl), `line_compare.py`
     (counted apart as `left out, unscorable`), `analyze_ab_stage0.py` (`unscorable=` beside `non-decisive=`, never a
     pair), `sanity_arms.py` (`aggregate.scored_winner`: an unscorable game is `invalid`, not an arm win, and any arm with
     one fails the check, so neither "the floor won" nor "a fake arm beat the floor" is hidden by the `invalid` reading),

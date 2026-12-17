@@ -514,7 +514,7 @@ public final class LlmSpikeGui {
 
     static final class EvalLog {
         private static volatile java.io.PrintWriter out; // volatile: on() reads unsynchronized from both seats
-        private static volatile java.io.File file; // the exact file `out` is writing (LlmSpikeFork reads it back)
+        private static volatile java.io.File file; // the exact file `out` is writing
         /** Whether a row of the open log failed to write (disk full): PrintWriter swallows the IOException, so
          *  RowWriter asks checkError() after every row (issue #427). The game line records it
          *  (eval_log_write_failed) and every scorer refuses the game, since its log may be cut. */
@@ -579,26 +579,18 @@ public final class LlmSpikeGui {
             System.out.println("[EVAL] row lost: " + what + " (" + e + "); the game is not scored");
         }
         static boolean on() { return out != null; }
-        /** The file currently being written (null if EVAL_OUT unset). LlmSpikeFork's check mode reads
-         *  this back after the game ends to compare the replayed decision stream against FORK_SOURCE. */
+        /** The file currently being written (null if EVAL_OUT unset). */
         static java.io.File currentFile() { return file; }
         /** Flush + detach the writer so a subsequent {@link #init}/{@link #initToDir} can open a fresh
-         *  file. Originally test-only; LlmSpikeFork's rollout mode also uses it deliberately (one fresh
-         *  per-game jsonl per rollout replay within a single JVM) — it is exactly flush+detach. */
+         *  file (a test seam: flush+detach). */
         static synchronized void closeForTest() {
             if (out != null) { out.flush(); out.close(); out = null; file = null; }
         }
     }
 
-    /** Fork-mode extension point (LlmSpikeFork, Milestone D — eval/EVAL-DESIGN.md §3.1). Null in
-     *  every normal run (GUI, headless, tests) — zero overhead, zero behavior change. When
-     *  LlmSpikeFork sets it before starting a game, {@link #emitDecisionRow} calls it synchronously
-     *  (today, the fork-mode game runs on a single worker thread — see LlmSpikeFork#playDeterministicGame
-     *  — so "synchronously" here means "inline with that one thread's call to emitDecisionRow", not a
-     *  tested guarantee across concurrently-deciding seats), immediately after each decision row is
-     *  written, with a 0-based index in EMISSION order (== the order decision rows land in the jsonl
-     *  file, since EvalLog.write is synchronized and both seats' calls funnel through one writer) —
-     *  the same "merged decision stream" index FORK_DECISION_INDEX addresses. */
+    /** Called after each decision row is written (by {@link #emitDecisionRow}), with a 0-based index in emission order;
+     *  null in every run that does not set it. A replayed puzzle line sets it to follow the recorded rows
+     *  (LlmSpikePuzzle, ReplayBridge). */
     interface ForkHook {
         void onDecision(int index, Player pl, String seat, String type, int nOptions,
                 int choice, List<String> options);
@@ -607,70 +599,31 @@ public final class LlmSpikeGui {
     static final java.util.concurrent.atomic.AtomicInteger FORK_DECISION_SEQ =
             new java.util.concurrent.atomic.AtomicInteger(-1);
 
-    // ==================== FORK ROLLOUT FORCER (Milestone D rollout — additive, inert) ====================
-    // Everything in this fenced block is a no-op in every normal run: FORK_FORCER is null unless
-    // LlmSpikeFork's rollout mode, or the keyword sweep (KeywordSurfaceSweepTest.chooseFromMenu), installs
-    // one, and forkForce() returns null immediately in that case.
-    // The seed-42 floor/floor canary is the regression gate proving inertness.
+    // ==================== DECISION FORCER (a test seam: inert unless installed) ====================
+    // FORK_FORCER is null unless the keyword sweep (KeywordSurfaceSweepTest.chooseFromMenu) installs one, and
+    // forkForce() returns null immediately then. The seed-42 floor/floor canary is the regression gate proving inertness.
 
-    /** Fork-mode decision forcer (LlmSpikeFork rollout, EVAL-DESIGN.md §3.1(b)). Consulted by exactly
-     *  two decision sites per controller — chooseSpellAbilityToPlay ("play") and mulliganKeepHand
-     *  ("mulligan"), in both PlayerControllerLLM and PlayerControllerAiLogging — the only v1 types
-     *  whose logged {@code choice} is index-encoded AND whose forced index maps unambiguously to an
-     *  engine object. Return {@code >= 0} to force that 0-based index into {@code options} (for
-     *  "play" the trailing PASS slot is a valid index), {@code -1} to force PASS/decline/KEEP, or
-     *  {@code null} to decide normally. */
+    /** Consulted by the LLM seat's chooseSpellAbilityToPlay ("play"): return {@code >= 0} to force that 0-based index
+     *  into {@code options} (the trailing PASS slot is a valid index), {@code -1} to force PASS, or {@code null} to
+     *  decide normally. */
     interface ForkForcer {
         Integer forceChoice(int index, Player pl, String seat, String type, int nOptions, List<String> options);
     }
     static volatile ForkForcer FORK_FORCER = null;
 
     /** Consult FORK_FORCER with the decision index {@code emitDecisionRow} is ABOUT to assign
-     *  ({@code FORK_DECISION_SEQ.get() + 1}). This is sound ONLY because fork-mode games run on a
-     *  single worker thread (LlmSpikeFork.playDeterministicGame): between this call and the same
-     *  decision's own emitDecisionRow no other row can be emitted on that thread. That is a stated
-     *  limitation of the fork harness, not a tested cross-thread guarantee — do not install a forcer
-     *  in a run where two seats can decide concurrently. Null forcer (every normal run) returns null
-     *  with zero side effects. */
+     *  ({@code FORK_DECISION_SEQ.get() + 1}); sound only on one deciding thread (do not install a forcer where two
+     *  seats can decide concurrently). Null forcer (every normal run) returns null with zero side effects. */
     static Integer forkForce(Player pl, String seat, String type, int nOptions, List<String> options) {
         ForkForcer f = FORK_FORCER;
         if (f == null) return null;
         return f.forceChoice(FORK_DECISION_SEQ.get() + 1, pl, seat, type, nOptions, options);
     }
 
-    /** Deterministic first-legal targeting for a fork-FORCED SpellAbility on an ai-log seat. The AI
-     *  cast path does no targeting for ordinary spells it did not itself evaluate, and an untargeted
-     *  cast fizzles ("Couldn't add to stack, failed to target") — this is the engine gotcha
-     *  PlayerControllerLLM.ensureTargetsSet exists for. That method is instance-private and logs
-     *  through the LLM seat's evalDec; this static mirror applies only its deterministic core (first
-     *  legal candidate, topped up to minTargets), no model call, no jsonl row. The first-legal pick
-     *  is a rollout-POLICY caveat (targets are not optimized), matching the floor arm's own
-     *  "target(no-model)->first" behavior; verify_keys.py surfaces it via rollout caveats. Called
-     *  only from the fork-forced play path in PlayerControllerAiLogging — inert otherwise. */
-    static void forceTargetsFirstLegal(Player activator, SpellAbility root) {
-        for (SpellAbility sa = root; sa != null; sa = sa.getSubAbility()) {
-            try {
-                if (!sa.usesTargeting()) continue;
-                if (sa.getTargets() != null && !sa.getTargets().isEmpty()) continue; // already targeted
-                if (sa.getActivatingPlayer() == null) sa.setActivatingPlayer(activator);
-                if (PlayerControllerLLM.noTargetAtX(root, sa)) continue;
-                TargetRestrictions tr = sa.getTargetRestrictions();
-                if (tr == null) continue;
-                List<forge.game.GameObject> cands = PlayerControllerLLM.targetCandidates(sa, tr);
-                if (cands == null || cands.isEmpty()) continue; // no legal target -> let engine cancel/handle
-                int min = Math.max(1, sa.getMinTargets());
-                sa.resetTargets();
-                sa.getTargets().add(cands.get(0));
-                for (int i = 1; sa.getTargets().size() < min && i < cands.size(); i++)
-                    sa.getTargets().add(cands.get(i));
-            } catch (Exception ignore) { /* leave targeting to the engine for this ability */ }
-        }
-    }
     // ==================== end FORK ROLLOUT FORCER block ====================
 
-    /** The seed applySeed() actually used. Read by the D4 shadow labeler to derive its ephemeral RNG
-     *  streams, so shadow draws differ across games in a batch instead of replaying one fixed stream.
-     *  Set at the single seeding point both runners share (GUI + headless). */
+    /** The seed applySeed() actually used: a replay seat finds the recording for it (ReplayBridge). Set at the single
+     *  seeding point both runners share (GUI + headless), and by the puzzle runner. */
     static long SEED_USED = 0L;
 
     /** A number from the environment: {@code dflt} when unset or blank, else the value, which must read as a whole number
@@ -1101,23 +1054,6 @@ public final class LlmSpikeGui {
         private static final boolean MULL_HEURISTIC = "1".equals(System.getenv("MULLIGAN_HEURISTIC"));
         // Not final: tests turn it off in-process (an env var cannot be set there).
         static boolean SKIP_HEUR = "1".equals(System.getenv("SKIP_HEURISTICS"));
-        // D4 DAgger shadow-labeling: when SHADOW_AI=1, four overrides also compute the Forge-AI's choice
-        // over the SAME option menu the student sees and stash it in lastShadowChoice, which emitDecisionRow
-        // writes as an additive `shadow_choice` field on the STUDENT'S existing decision row (never a
-        // sibling row — a sibling would inflate the defect_analyzer's model_consulted count and break the
-        // 1:1 silent-drop reconciliation). Every shadow helper is guarded `if (!SHADOW) return null` and
-        // wrapped in try/catch(Throwable)->null so a forge-ai throw can NEVER affect the student's decision
-        // or the game trajectory.
-        //
-        // MEASURED (do not assume otherwise): floor+SHADOW_AI=1 is NOT a free labeler. Floor mode
-        // short-circuits every play at `play(no-budget)->PASS` and returns BEFORE the shadow hook, which
-        // needs the enumerated menu (`po`) floor never builds — a seed-42 floor game yields 997 play rows
-        // and ZERO play labels (only the 2 mulligan rows label, that path being pre-budget). This is
-        // correct, not a gap to close: DAgger's premise is labeling states the STUDENT'S policy visits,
-        // and floor states aren't student states. build_dagger_examples already drops these rows anyway
-        // (no prompt -> drop_no_prompt). Real D4 data therefore requires llm-controller games, which
-        // cost student inference — budget DAgger rounds accordingly.
-        private static final boolean SHADOW = "1".equals(System.getenv("SHADOW_AI"));
 
         private final String seat;        // player label (for logs)
         private final String deckPlan;    // strategy framing for this seat
@@ -1182,10 +1118,6 @@ public final class LlmSpikeGui {
         // so callers handling decideOne's -1 return value can tell "already logged" apart from "still
         // unparseable after retry, never logged" without guessing — see decideOne below.
         private boolean lastDeclineLogged = false;
-        // D4 DAgger: the Forge-AI's shadow label over THIS decision's menu (same encoding as `choice`),
-        // or null when SHADOW is off, the shadow computation threw, or this decision has no shadow path.
-        // Reset every decision so a stale shadow can never attach to a later row (same discipline as lastPrompt).
-        private Integer lastShadowChoice = null;
         /** The 0-based option indices a multi-pick decision chose, for the decision row. `choice` on
          *  such a row is the COUNT of picks, so without this the row never said which were picked. */
         private List<Integer> lastPicks = null;
@@ -1196,7 +1128,7 @@ public final class LlmSpikeGui {
             lastPrompt = null; lastReply = null; lastTier = null; lastAskMs = 0; lastFinishReason = null;
             lastPromptTokens = -1; lastCompletionTokens = -1; lastCachedTokens = -1; lastCacheWriteTokens = -1;
             lastSuccessMs = 0; lastRetryMs = 0; lastAttempts = 0; lastFirstFailedReply = null; lastDeclineLogged = false;
-            lastShadowChoice = null; lastPicks = null;
+            lastPicks = null;
             nextAnswer = null; lastAnswer = null; answerVia = null; answerInvalid = 0; renderFailed = false; hookError = null;
         }
         /** The state of this decision could not be rendered: it was not asked (askModel), and its fallback row says
@@ -2898,7 +2830,7 @@ public final class LlmSpikeGui {
         }
 
         static String buildSnapshot(Player me, String seat, java.util.Collection<String> intel, String turnPlan, int planTurn) {
-            // Stateless callers (the ai-teacher logging seat, LlmSpikeFork's enumerate snapshot) have
+            // Stateless callers (the ai-teacher logging seat) have
             // no per-seat decision history, so they render with watermark -1: under FIXED_TAIL that is
             // the historical tail, and under the memory profiles it is "everything so far, capped at
             // recentEventsMax" — NOT the literal 10-event tail. Either way it is a tail, not a gap, so
@@ -3363,21 +3295,6 @@ public final class LlmSpikeGui {
         @Override
         public boolean mulliganKeepHand(Player firstPlayer, int cardsToReturn) {
             clearLast();
-            lastShadowChoice = shadowMulligan(firstPlayer, cardsToReturn); // all mulligan evalDec paths carry it
-            // FORK (rollout, additive — inert unless LlmSpikeFork installed a forcer): forced mulligan.
-            // 0 or -1 (decline) == KEEP, 1 == MULLIGAN. Deliberately consulted BEFORE the floor/heuristic
-            // guards — the forcer exists to explore the branch the policy would not take — and logged
-            // through the same evalDec funnel so the row records what actually happened.
-            Integer forkForcedMull = forkForce(player, seat, "mulligan", 2,
-                    java.util.Arrays.asList("KEEP", "MULLIGAN"));
-            if (forkForcedMull != null) {
-                boolean forcedKeep = forkForcedMull.intValue() != 1;
-                if (!forcedKeep) mulligansTaken++;
-                evalDec("mulligan", 2, forcedKeep ? 0 : 1, "auto", 0, null,
-                        java.util.Arrays.asList("KEEP", "MULLIGAN"));
-                p("[ROUTER] mulligan: FORK-FORCED " + (forcedKeep ? "KEEP" : "MULLIGAN"));
-                return forcedKeep;
-            }
             CardCollectionView hand = player.getCardsIn(ZoneType.Hand);
             int lands = CardLists.filter(hand, CardPredicates.LANDS).size();
             int size = hand.size();
@@ -3516,13 +3433,6 @@ public final class LlmSpikeGui {
                 // keeps were taken from the model across 24 recorded games (runs/lines/ctl2, blocks). The
                 // shortcut came from reading n_options==1 as "forced", which is true of a pick-exactly-
                 // one menu and false of a subset: a subset of one candidate has two outcomes.
-                // D4 shadow: computed on pre-decision state, before the real
-                // combat is mutated, into a scratch combat (real combat untouched). Stash in a LOCAL: the
-                // decideMany() call below begins with clearLast() (nulling lastShadowChoice) BEFORE this
-                // decision's row is emitted, so we re-attach the shadow label to lastShadowChoice immediately
-                // before the evalDec("attackers") site — mirroring how the play path sets it right before its
-                // own evalDec. (The no-model/bridge-down paths below emit no evalDec row, so they need nothing.)
-                Integer shadowAtk = shadowAttackers(attacker, combat, legal.size());
                 // No model available (floor arm / budget) -> deterministic ALL-IN, the classic goldfish
                 // baseline. Never the engine AI.
                 if (!smartOk()) {
@@ -3546,7 +3456,7 @@ public final class LlmSpikeGui {
                         : c.getName() + " (" + c.getNetPower() + "/" + c.getNetToughness() + ")");
                 if (!proposesCombat()) p("[ROUTER] attackers: " + legal.size() + " can attack -> " + routeLabel(smart.getModel(), rnd != null));
                 if (proposesCombat()) {   // no outlook: it names which attackers could be blocked by what
-                    proposeAttackers(attacker, combat, legal, labels, shadowAtk, attackersQuestion(combat, legal, false));
+                    proposeAttackers(attacker, combat, legal, labels, attackersQuestion(combat, legal, false));
                     return;
                 }
                 // Shared question template (single source; the ai-teacher seat rebuilds byte-identically).
@@ -3587,7 +3497,6 @@ public final class LlmSpikeGui {
                     if (!makeAttackLegal(combat, why)) auto("attackers(" + why + ")->none");
                     return;
                 }
-                lastShadowChoice = shadowAtk; // re-attach: decideMany's clearLast() nulled it above
                 evalDec("attackers", legal.size(), picks.size(), tierOf(true), 0, null, labels); // choice = # declared
                 p("[ROUTER] attackers: " + (picks.isEmpty() ? "none" : namesOf(legal, picks)));
                 formBands(combat);
@@ -3630,7 +3539,7 @@ public final class LlmSpikeGui {
          *  ask of {@link AnswerTool#MAX_INVALID_PROPOSALS} tries. Lost, no creature attacks (or the engine's legal declaration
          *  when attacking with none breaks a requirement, as on the menu), never Forge's AI. */
         private void proposeAttackers(Player attacker, Combat combat, CardCollection legal, List<String> labels,
-                                      Integer shadow, String question) {
+                                      String question) {
             String prompt = snapshot() + refusedEarlier() + "\nPRIORITY: you\nDECISION: " + question + "\n" + PROPOSE_ATTACK_PROMPT;
             Map<Card, GameEntity> declared = new java.util.LinkedHashMap<>();
             AnswerTool.Spec spec = AnswerTool.Spec.attackProposal(labels).check(a -> {
@@ -3654,7 +3563,6 @@ public final class LlmSpikeGui {
                 return;
             }
             for (Map.Entry<Card, GameEntity> e : declared.entrySet()) combat.addAttacker(e.getKey(), e.getValue());
-            lastShadowChoice = shadow;
             lastPicks = ta.zeroBased();
             evalDec("attackers", legal.size(), declared.size(), tierOf(true), 0, null, labels);
             p("[ROUTER] attackers: " + AnswerTool.renderDeclared(ta.declared, true));
@@ -3665,7 +3573,7 @@ public final class LlmSpikeGui {
          *  ask of {@link AnswerTool#MAX_INVALID_PROPOSALS} tries. Lost, the fixed fallback ({@link #fallbackBlocks}: none, or
          *  the smallest legal set when a requirement forbids none), never Forge's AI. */
         private void proposeBlockers(Player defender, Combat combat, String incoming, List<String> blkLabels, List<String> atkLabels,
-                                     List<Card> blkList, List<Card> atkList, Integer shadow) {
+                                     List<Card> blkList, List<Card> atkList) {
             String prompt = snapshot() + refusedEarlier() + "\nDECISION: COMBAT — declare blockers. Incoming: " + incoming + ". " + PROPOSE_BLOCK_PROMPT;
             List<Card[]> declared = new ArrayList<>();
             AnswerTool.Spec spec = AnswerTool.Spec.blockProposal(blkLabels, atkLabels).check(a -> {
@@ -3690,7 +3598,6 @@ public final class LlmSpikeGui {
                 return;
             }
             for (Card[] pr : declared) combat.addBlocker(pr[1], pr[0]);
-            lastShadowChoice = shadow;
             evalDec("blockers", blkLabels.size(), declared.size(), tierOf(true), 0, null, blkLabels);
             p("[ROUTER] blockers: " + (declared.isEmpty() ? "NONE" : AnswerTool.renderDeclared(ta.declared, false)));
         }
@@ -4377,13 +4284,6 @@ public final class LlmSpikeGui {
                 if (attackers == null || attackers.isEmpty()) return;
                 CardCollection blockers = new CardCollection(ableBlockers(defender, combat));
                 if (blockers.isEmpty()) return;
-                // D4 shadow: capture pool size NOW (the assignment loop below mutates `blockers`), compute
-                // the AI's block count into a scratch combat carrying the real attackers (real combat untouched).
-                // Held in a LOCAL and attached only at the two genuine (model-consulted) evalDec sites — the
-                // auto() returns below (random arm / no-model / bridge-down) are harness-made decisions the
-                // student never faced, so labeling them would poison the divergence report with rows whose
-                // "student choice" was never a choice at all.
-                final Integer shadowBlk = shadowBlockers(defender, combat, blockers.size());
                 if (rnd != null) { // random arm: each legal blocker blocks a random attacker or not, 50/50
                     // The prover picks among the legal block sets, one draw for the whole set (each set is one line).
                     if (rnd instanceof PuzzleArms.Search) {
@@ -4451,7 +4351,7 @@ public final class LlmSpikeGui {
                 List<String> atkLabels = new ArrayList<>();
                 for (Card a : attackers) atkLabels.add(observer != null ? observer.shortRef(a) : a.getName() + " (" + a.getNetPower() + "/" + a.getNetToughness() + ")");
                 final List<Card> blkList = new ArrayList<>(blockers), atkList = new ArrayList<>(attackers);
-                if (proposesCombat()) { proposeBlockers(defender, combat, atk.toString(), blkLabels, atkLabels, blkList, atkList, shadowBlk); return; }
+                if (proposesCombat()) { proposeBlockers(defender, combat, atk.toString(), blkLabels, atkLabels, blkList, atkList); return; }
                 AnswerTool.Spec blockSpec = AnswerTool.Spec.blocks(blkLabels, atkLabels, blkLimits).check(ans -> {
                     List<Card[]> pairs = new ArrayList<>();
                     for (int[] pr : ans.blocks) pairs.add(new Card[] {blkList.get(pr[0] - 1), atkList.get(pr[1] - 1)});
@@ -4484,7 +4384,6 @@ public final class LlmSpikeGui {
                             Card b = blkList.get(pr[0] - 1), a = atkList.get(pr[1] - 1);
                             combat.addBlocker(a, b); assigned++; blockers.remove(b);
                         }
-                        lastShadowChoice = shadowBlk; // genuine model-consulted decision -> label it
                         evalDec("blockers", blkLabels.size(), assigned, "smart", 0, null, blkLabels); // choice = # blocks
                         p("[ROUTER] blockers: " + (assigned == 0 ? "NONE" : "assigned " + assigned));
                         return;
@@ -4499,7 +4398,6 @@ public final class LlmSpikeGui {
                     // the silent-drop gap (report iter-1 D2): the ask() succeeded and counted in the log's
                     // "-> asking" tally, but this branch returned with no evalDec call, so the jsonl side
                     // came up one row short whenever the model chose not to block at all.
-                    lastShadowChoice = shadowBlk; // genuine model-consulted decision -> label it
                     evalDec("blockers", blkLabels.size(), 0, "smart", 0, null, blkLabels);
                     p("[ROUTER] blockers: NONE");
                     String none = blocksError(combat, defender, new ArrayList<>());
@@ -4533,7 +4431,6 @@ public final class LlmSpikeGui {
                     dropped.addAll(written);   // over the cap nothing is declared: every pair is not used, and the re-ask says why
                 }
                 int assigned = cap == null ? pairs.size() : 0;
-                lastShadowChoice = shadowBlk; // genuine model-consulted decision -> label it
                 // A pair that named no legal block used to vanish; the row says how many were not used.
                 evalDec("blockers", able, assigned, "smart", 0,
                         dropped.isEmpty() ? null : "blockers(unparsed-pairs:" + dropped.size() + ")", blkLabels); // choice = # blocks
@@ -5002,18 +4899,13 @@ public final class LlmSpikeGui {
                     }
                     choice = textNumber(reply, "CHOICE:");
                 }
-                // FORK (rollout, additive — inert unless LlmSpikeFork installed a forcer): replace the
+                // FORCER (a test seam, inert unless installed: the keyword sweep): replace the
                 // computed choice at exactly one decision index so evalDec below still logs what
                 // ACTUALLY happened, and the forced pick takes the SAME branches the normal path would
                 // (incl. ensureTargetsSet — the AI cast path does no targeting and an untargeted cast
                 // fizzles). forced < 0 or forced == the PASS slot both map to the PASS menu number.
                 Integer forkForced = forkForce(me, seat, "play", passIdx, playLabels);
                 if (forkForced != null) choice = forkForced.intValue() < 0 ? passIdx : forkForced.intValue() + 1;
-                // D4 shadow: the AI's play over the SAME menu (choice resolved, before the row is written
-                // and before the chosen SA is targeted). shadowPlay's getAi() eval may set targets/X on the
-                // shared candidate SA objects; the SHADOW-guarded chosen.resetTargets() in the cast branch
-                // below erases any target it set, and the engine re-announces X at cast time.
-                lastShadowChoice = shadowPlay(po);
                 // ms=0 -> evalDec substitutes lastSuccessMs (successful-attempt-only time); see decideOne.
                 // A reply with no usable CHOICE becomes a PASS; the row says so rather than reading as a real
                 // PASS (it used to be identical to one: choice -1, no fallback).
@@ -5049,15 +4941,6 @@ public final class LlmSpikeGui {
                 }
                 SpellAbility chosen = options.get(choice - 1);
                 chose = true;
-                // D4 shadow guard (MANDATORY): shadowPlay's AI eval (canPlaySa/canPlayWithSubs) may have set
-                // targets AND X on this SAME SA object *and its sub-abilities*; without a full-chain reset,
-                // ensureTargetsSet would see a sub-ability "already targeted" (see :1449 below) and skip it —
-                // casting a sub-targeted / multi-target spell against the AI's shadow target instead of the
-                // LLM's. forge SpellAbility.resetTargets() clears only THIS SA (not recursive), so we walk the
-                // whole getSubAbility() chain, and null xManaCostPaid so any shadow-set X is re-announced at
-                // cast (X is normally re-announced anyway, but sVar/XAlternative X can retain a stale value).
-                // No-op when SHADOW is off.
-                if (SHADOW) for (SpellAbility s = chosen; s != null; s = s.getSubAbility()) { s.resetTargets(); s.setXManaCostPaid(null); }
                 if (observer != null && rnd == null) {
                     actionIntent = verbOf(chosen) + " " + labelOf(chosen) + ". What you wrote when you chose it: \"" + reasoningOf(lastReply) + "\"";
                     actionIntentTurn = turn;
@@ -9550,7 +9433,7 @@ public final class LlmSpikeGui {
                 LOST_ROW.set(",\"lost_reason\":\"" + lastAnswer.lostReason + "\"");
             emitDecisionRow(getPlayer(), seat, type, nOptions, choice, tier, ms, fallback, options,
                     lastPrompt, lastReply, lastRetryMs, lastAttempts, lastFinishReason, lastFirstFailedReply,
-                    lastPromptTokens, lastCompletionTokens, lastShadowChoice, lastPicks, answerVia, answerInvalid, lastCachedTokens, lastCacheWriteTokens);
+                    lastPromptTokens, lastCompletionTokens, lastPicks, answerVia, answerInvalid, lastCachedTokens, lastCacheWriteTokens);
             lastPicks = null;
         }
         /** Tier label for asked decisions: random arm decisions are harness-made, not model-made. */
@@ -9595,262 +9478,6 @@ public final class LlmSpikeGui {
         private boolean okFor(String type) { return smartTierFor(type) ? smartOk() : fastOk(); }
 
         private String tierOf(boolean smartTier) { return rnd != null ? "auto" : (smartTier ? "smart" : "fast"); }
-        // ---------------- D4 DAgger shadow labeling (SHADOW_AI=1) ----------------
-        // Each helper computes the Forge-AI's choice over the SAME menu the student just faced, encoded
-        // identically to the student's own `choice` for that type, and returns it for lastShadowChoice.
-        // ALL are guarded `if (!SHADOW) return null` and wrapped try/catch(Throwable)->null: the shadow is
-        // pure observation and must NEVER mutate the real game object or throw into the student's path.
-        // The AI's choice is computed on the SAME player (getAi() is this seat's own brains) — DAgger's
-        // "what would the expert do in the state the student actually reached" query.
-        //
-        // FOUR isolation axes, all mandatory for the bit-reproducibility invariant (shadow must produce an
-        // IDENTICAL winner+turn-count with vs without SHADOW_AI=1). Axes 3 and 4 were found by pre-commit
-        // audit AFTER axes 1-2 were believed sufficient — do not trim this list without re-running the
-        // random-arm canary below:
-        //   1. STATE: combat helpers write only a SCRATCH Combat (pattern: getPredictedCombat); the real
-        //      combat/game objects are never mutated.
-        //   2. RNG: the Forge AI's attacker/blocker/play evaluators draw from the shared static MyRandom
-        //      (AiAttackController/AiBlockController/isSafeToHoldLandDrop all call percentTrue). Left
-        //      un-isolated, shadow's extra draws would advance the game's RNG stream and desync every later
-        //      shuffle/coin-flip. shadowRun() swaps in an EPHEMERAL, deterministically-seeded Random and
-        //      restores the game RNG in a finally — shadow consumes ZERO of the game's RNG.
-        //   3. AI CARD MEMORY: chooseSpellAbilityToPlay reserves mana sources that OUTLIVE the call and that
-        //      the student's own cast then honors (this seat IS a PlayerControllerAi). See shadowRun.
-        //   4. SVARS: the AI writes scoring SVars onto the real candidate SAs. See shadowPlay.
-        //
-        // VALIDATING THIS: use the RANDOM arm, never floor. floor short-circuits every play before the menu
-        // is built, so a floor A/B exercises ONLY shadowMulligan — which is pure reads and cannot perturb
-        // anything, i.e. the one path that proves nothing. random reaches shadowPlay/shadowAttackers/
-        // shadowBlockers while staying zero-model and deterministic:
-        //   GAME_SEED=42 CONTROLLER_A=random CONTROLLER_B=random [SHADOW_AI=1] bash run-llm-headless.sh
-        // Pinned results (seeds 42, 7): B|23|AllOpponentsLost and B|19|AllOpponentsLost, identical with and
-        // without the flag, decision-row counts identical, zero labels when the flag is off.
-
-        /** Monotonic per-seat shadow counter: makes each shadow call's ephemeral RNG stream distinct.
-         *  Without it every decision in a turn (and BOTH seats) replayed the identical stream, so the
-         *  AI's percentTrue(50) tie-breaks resolved the same way corpus-wide — a silent label bias. */
-        private long shadowSeq = 0L;
-
-        /** Run an isolated shadow computation, then restore EVERY channel the Forge AI can write through.
-         *  Returns null on any throw (the shadow never affects the game).
-         *
-         *  Restoring the RNG alone is NOT enough — measured, not assumed. Two channels:
-         *
-         *   1. RNG: the AI's evaluators draw from the shared static MyRandom. Swap in an ephemeral seeded
-         *      Random so shadow consumes ZERO of the game's stream, restore in the finally.
-         *   2. AiCardMemory: chooseSpellAbilityToPlay reserves mana sources
-         *      (AiController:770 -> HELD_MANA_SOURCES_FOR_NEXT_SPELL) and the combat/fog evaluators write
-         *      MANDATORY_ATTACKERS / TRICK_ATTACKERS / CHOSEN_FOG_EFFECT / PAYS_*_COST. These SURVIVE the
-         *      call, and PlayerControllerLLM extends PlayerControllerAi, so ComputerUtilMana:935's
-         *      isManaSourceReserved check (which early-returns only for NON-PlayerControllerAi controllers)
-         *      DOES apply to the student's real cast — its payManaCost override still pays through it. A stale
-         *      shadow reservation would therefore change which lands the student taps, and the reserved
-         *      branch short-circuits before a percentTrue draw, desyncing the RNG too. Snapshot every
-         *      MemorySet before the call and restore it after. getMemorySet returns the LIVE set, so the
-         *      snapshot copies.
-         *
-         *  The ephemeral seed mixes game seed + seat + turn + a monotonic counter, never the game RNG, so
-         *  shadow draws stay deterministic (reproducible labels) yet cost the game stream nothing. */
-        private Integer shadowRun(java.util.concurrent.Callable<Integer> body) {
-            if (!SHADOW) return null;
-            java.util.Random savedRng = MyRandom.getRandom();
-            java.util.Map<AiCardMemory.MemorySet, java.util.List<Card>> savedMem = snapshotAiMemory();
-            try {
-                long turn = 0;
-                try { turn = getPlayer().getGame().getPhaseHandler().getTurn(); } catch (Throwable ignore) { }
-                long seatMix = 0L;
-                try { seatMix = getPlayer().getName().hashCode() & 0xFFFFFFFFL; } catch (Throwable ignore) { }
-                MyRandom.setRandom(new java.util.Random(
-                        SEED_USED * 1000003L + seatMix * 31L + turn * 131L + (++shadowSeq)));
-                return body.call();
-            } catch (Throwable t) {
-                return null;
-            } finally {
-                MyRandom.setRandom(savedRng);   // game RNG stream restored byte-for-byte
-                restoreAiMemory(savedMem);      // AI reservations/markers rolled back
-            }
-        }
-
-        /** Copy every AiCardMemory set (getMemorySet hands back the live collection). Null on any failure,
-         *  which restoreAiMemory treats as "nothing to restore" rather than clobbering real state. */
-        private java.util.Map<AiCardMemory.MemorySet, java.util.List<Card>> snapshotAiMemory() {
-            try {
-                java.util.Map<AiCardMemory.MemorySet, java.util.List<Card>> snap =
-                        new java.util.EnumMap<>(AiCardMemory.MemorySet.class);
-                for (AiCardMemory.MemorySet ms : AiCardMemory.MemorySet.values()) {
-                    java.util.Set<Card> live = AiCardMemory.getMemorySet(getPlayer(), ms);
-                    snap.put(ms, live == null ? null : new java.util.ArrayList<>(live));
-                }
-                return snap;
-            } catch (Throwable t) { return null; }
-        }
-
-        /** Restore the snapshot taken by snapshotAiMemory: clear each set, re-add exactly what was there. */
-        private void restoreAiMemory(java.util.Map<AiCardMemory.MemorySet, java.util.List<Card>> snap) {
-            if (snap == null) return;
-            try {
-                for (java.util.Map.Entry<AiCardMemory.MemorySet, java.util.List<Card>> e : snap.entrySet()) {
-                    if (e.getValue() == null) continue;
-                    AiCardMemory.clearMemorySet(getPlayer(), e.getKey());
-                    for (Card c : e.getValue()) AiCardMemory.rememberCard(getPlayer(), c, e.getKey());
-                }
-            } catch (Throwable ignore) { }
-        }
-
-        /** Shadow label for chooseSpellAbilityToPlay: the AI's play as a menu index (or -1 for PASS),
-         *  reusing the ai-log seat's indexOfPlay mapper. SAFE: chooseSpellAbilityToPlay's only real
-         *  game-object mutation is canPlaySa setting targets/X on the SAME candidate SA objects the
-         *  student enumerates — the caller's mandatory `chosen.resetTargets()` guard (in the cast branch)
-         *  erases any such shadow-set target before ensureTargetsSet re-derives the LLM's targets, and the
-         *  engine re-announces X at cast time (PlaySpellAbility.announceValuesLikeX). */
-        private Integer shadowPlay(final PlayOptions po) {
-            // MUST be first: everything below touches real SAs, so none of it may run when the labeler is
-            // off. (An earlier revision snapshotted before delegating to shadowRun's own !SHADOW guard,
-            // which silently mutated SAs in every non-shadow config — the exact class of bug this method
-            // exists to prevent.)
-            if (!SHADOW) return null;
-            // The AI's play evaluation writes SVars on the REAL candidate SAs it scores — DamageDealAi /
-            // PumpAi do root.setSVar("EnergyToPay", ...) and AiController reads it back in the number/cost
-            // path. resetTargets() clears TargetChoices but never SVars, so a shadow-written SVar would ride
-            // onto the student's actual cast (deck B is Mardu Energy — a live pool, not a hypothetical).
-            //
-            // RESTORE THE DELTA, NEVER THE MAP. getSVars() returns a MERGED view (host card + card state,
-            // then the SA's own on top) while setSVars() REPLACES the SA's private map. So the obvious
-            // snapshot/restore round-trip (setSVars(getSVars())) permanently flattens the card's whole SVar
-            // table into the SA — and since getSVar() consults the private map first, every later card SVar
-            // change or card-state switch (transform/MDFC/adventure) would be shadowed for the rest of the
-            // game. Instead: diff merged-before against merged-after, and undo only what changed, via
-            // removeSVar/setSVar (which touch the private map alone).
-            //
-            // KNOWN RESIDUAL COVERAGE GAPS (accepted; the delta below is surgical, not total):
-            //   * `chain` covers the MENU (po.spells, every castable entry, + po.landPlays capped at 4) and their sub-chains. The
-            //     AI additionally walks getAvailableCards()/getPossibleETBCounters() over graveyard, exile
-            //     and library-top, so SVar writes to SAs OUTSIDE the menu are not rolled back. The menu is
-            //     what the student can actually cast, so those are the SAs that matter for the cast itself.
-            //   * CARD-level SVars are untouched: ChangeZoneAi does source.setSVar("AIPreferenceOverride")
-            //     on the Card, not the SA, and nothing here rolls that back.
-            // If a future DAgger corpus shows unexplained divergence, widen the snapshot to the same source
-            // the AI walks before suspecting anything else.
-            final java.util.List<SpellAbility> chain = new ArrayList<>();
-            for (List<SpellAbility> grp : java.util.Arrays.asList(po.spells, po.landPlays))
-                if (grp != null) for (SpellAbility s : grp)
-                    for (SpellAbility w = s; w != null; w = w.getSubAbility()) chain.add(w);
-            final java.util.List<java.util.Map<String, String>> savedSVars = new ArrayList<>();
-            for (SpellAbility s : chain) {
-                java.util.Map<String, String> m = null;
-                try { m = new java.util.HashMap<>(s.getSVars()); } catch (Throwable ignore) { }
-                savedSVars.add(m);
-            }
-            try {
-            return shadowRun(new java.util.concurrent.Callable<Integer>() {
-                public Integer call() {
-                    // AiController.chooseSpellAbilityToPlayFromList runs the eval on a separate
-                    // "Game AI Eval" thread with future.get(game.getAITimeout(), SECONDS) and returns NULL
-                    // on Timeout/Execution/Interrupted (AiController:1685-1688). A null from THAT path is
-                    // "the expert didn't answer", not "the expert passed" — minting it as -1/PASS would
-                    // teach the student to pass under exactly the states the AI finds hardest, and
-                    // over-passing is this student's known pathology. Time the call and withhold the label
-                    // when the elapsed time says we hit the timeout.
-                    long t0 = System.nanoTime();
-                    List<SpellAbility> r = getAi().chooseSpellAbilityToPlay();
-                    long elapsedMs = (System.nanoTime() - t0) / 1_000_000L;
-                    if (r == null || r.isEmpty()) {
-                        long timeoutMs = 5_000L;
-                        try { timeoutMs = getPlayer().getGame().getAITimeout() * 1000L; } catch (Throwable ignore) { }
-                        // 90% of the budget: a genuine "nothing worth casting" verdict returns fast.
-                        if (elapsedMs >= (timeoutMs * 9L) / 10L) {
-                            // KNOWN RESIDUAL RISK (accepted, not solved): on timeout Forge cancels the
-                            // "Game AI Eval" thread and its own source comment warns the thread may leave
-                            // "partially mutated shared state". A thread that outlives this call draws from
-                            // the RESTORED game RNG and could touch SAs after our SVar/target rollback.
-                            // Withholding the label is the cheap half of the fix; the expensive half is
-                            // aborting the game. This is loud on purpose — if it ever fires in a real
-                            // corpus run, treat that game as suspect rather than trusting the invariant.
-                            p("[SHADOW] play eval hit the AI timeout (" + elapsedMs + "ms) — label withheld;"
-                              + " this game's isolation guarantee is WEAKENED, review before using its rows");
-                            return null;
-                        }
-                        return -1; // genuine PASS — same as the student's play-PASS (-1)
-                    }
-                    int idx = PlayerControllerAiLogging.indexOfPlay(r.get(0), po);
-                    // AI picked an ability OUTSIDE our play menu (an activated/mana ability the menu
-                    // excludes, or a land past the 4-land cap): this is NOT a pass. Return null so build_dagger_examples drops the row
-                    // instead of minting a false CHOICE:PASS target — mirroring the ai-log seat's
-                    // "ai-choice-not-in-menu" fallback (which build_ai_teacher_examples drops via drop_fallback).
-                    // Only a genuine empty AI reply maps to -1/PASS.
-                    return idx < 0 ? null : idx;
-                }
-            });
-            } finally {
-                for (int i = 0; i < chain.size(); i++) {
-                    java.util.Map<String, String> before = savedSVars.get(i);
-                    if (before == null) continue;
-                    SpellAbility sa = chain.get(i);
-                    try {
-                        java.util.Map<String, String> after = new java.util.HashMap<>(sa.getSVars());
-                        for (java.util.Map.Entry<String, String> e : after.entrySet()) {
-                            String k = e.getKey(), was = before.get(k);
-                            if (was != null && was.equals(e.getValue())) continue; // untouched
-                            // Drop the SA-private entry; the merged view then falls back to the card.
-                            sa.removeSVar(k);
-                            // Only re-assert when the fallback doesn't already reproduce the original
-                            // (i.e. the original really was an SA-private value). A key absent before
-                            // (was == null) was AI-added: removing it is the whole restore.
-                            if (was != null && !was.equals(sa.getSVar(k))) sa.setSVar(k, was);
-                        }
-                        // Keys the AI deleted outright: re-assert if the fallback no longer yields them.
-                        for (java.util.Map.Entry<String, String> e : before.entrySet()) {
-                            if (after.containsKey(e.getKey())) continue;
-                            if (!e.getValue().equals(sa.getSVar(e.getKey())))
-                                sa.setSVar(e.getKey(), e.getValue());
-                        }
-                    } catch (Throwable ignore) { }
-                }
-            }
-        }
-
-        /** Shadow label for declareAttackers: the AI's attacker COUNT, computed into a SCRATCH Combat so
-         *  the real combat is never touched (proven pattern: AiController.getPredictedCombat). */
-        private Integer shadowAttackers(final Player attacker, final Combat real, final int legalCount) {
-            return shadowRun(new java.util.concurrent.Callable<Integer>() {
-                public Integer call() {
-                    Combat scratch = new Combat(attacker);
-                    getAi().declareAttackers(attacker, scratch);
-                    CardCollection atks = scratch.getAttackers();
-                    int n = atks == null ? 0 : atks.size();
-                    return Math.min(n, legalCount); // COUNT encoding, matches the student's `attackers` choice
-                }
-            });
-        }
-
-        /** Shadow label for declareBlockers: the AI's block COUNT, computed into a SCRATCH Combat that
-         *  carries the SAME real attackers (copied via addAttacker, a pure data-structure op) so the AI
-         *  blocks against the true board; the real combat is never touched. */
-        private Integer shadowBlockers(final Player defender, final Combat real, final int poolSize) {
-            return shadowRun(new java.util.concurrent.Callable<Integer>() {
-                public Integer call() {
-                    Combat scratch = new Combat(real.getAttackingPlayer());
-                    for (Card atk : real.getAttackers())
-                        scratch.addAttacker(atk, real.getDefenderByAttacker(atk));
-                    getAi().declareBlockersFor(defender, scratch);
-                    CardCollection blk = scratch.getAllBlockers();
-                    int n = blk == null ? 0 : blk.size();
-                    return Math.min(n, poolSize); // COUNT encoding, matches the student's `blockers` choice
-                }
-            });
-        }
-
-        /** Shadow label for mulliganKeepHand: 0=keep, 1=mulligan. SAFE: super.mulliganKeepHand is a pure
-         *  read (!ComputerUtil.wantMulligan) — no game or SA mutation. Isolated for uniformity. */
-        private Integer shadowMulligan(final Player firstPlayer, final int cardsToReturn) {
-            return shadowRun(new java.util.concurrent.Callable<Integer>() {
-                public Integer call() {
-                    boolean keep = PlayerControllerLLM.super.mulliganKeepHand(firstPlayer, cardsToReturn);
-                    return keep ? 0 : 1; // same 0/1 encoding as the student's mulligan `choice`
-                }
-            });
-        }
-
         /** Deterministic legal fallback for "pick some cards": take the first n (a legal set), never the AI. */
         private CardCollection firstN(List<Card> opts, int n, String why) {
             CardCollection out = new CardCollection();
@@ -11405,8 +11032,8 @@ public final class LlmSpikeGui {
          *  the model literally cannot say which one it means, and the suite survived only by a
          *  select_suite guard plus luck). ORDINALS, not Forge ids, deliberately: decideOne/decideMany
          *  see only pre-built strings and can never do better than an ordinal, while buildPlayLabels
-         *  has the real Card — a hybrid would make the two call sites inconsistent, and the teacher/
-         *  student prompt pairing (process_metrics state_key) needs them byte-identical. This is a
+         *  has the real Card — a hybrid would make the two call sites inconsistent, and the ai-teacher
+         *  seat's rows must read the same menu as the LLM seat's. This is a
          *  DATA change, not a contract change: the menu is baked into row prompts by the game, so
          *  contract_sha and all existing artifacts are untouched. */
         static List<String> disambiguate(List<String> labels) {
@@ -11426,9 +11053,8 @@ public final class LlmSpikeGui {
 
         // ---- shared prompt-template builders --------------------------------------------------------
         // The LLM seat and the ai-teacher seat MUST send the byte-identical (snapshot + question +
-        // numbered-menu) prompt for a given decision, or the process-metrics state-hash join
-        // (eval/process_metrics.py state_key hashes `prompt`+options) never pairs teacher and student
-        // rows, and the ai-teacher SFT user-message loses the decision framing + menu entirely. These
+        // numbered-menu) prompt for a given decision, so an ai-teacher row can be read beside a model's
+        // row for the same spot (the decision framing and the menu, not a bare snapshot). These
         // builders are the single source of that template — decideOne/decideMany/chooseSpellAbilityToPlay
         // call them so the ai-teacher's reconstruction is identical by construction, not by copy.
 
@@ -11728,10 +11354,11 @@ public final class LlmSpikeGui {
     }
 
     /**
-     * D0 — Forge-AI distillation seat. A sibling of {@link PlayerControllerLLM} that lets Forge's
+     * The ai-log seat (controller {@code ai-log}): a sibling of {@link PlayerControllerLLM} that lets Forge's
      * built-in heuristic AI actually make each decision (via {@code super.*}) while logging that
      * decision in the SAME jsonl schema the LLM seat emits, tagged {@code tier="ai-teacher"}, so the
-     * AI's argmax becomes an SFT label. Per method: (a) build the byte-format-identical option menu the
+     * AI baseline's decisions (the puzzle runner's ai arm) read like a model's. It was built as a
+     * distillation teacher (D0); the training track that read it was removed on 2026-12-17. Per method: (a) build the byte-format-identical option menu the
      * LLM seat would build (reusing {@code enumeratePlayOptions}/{@code buildPlayLabels}/{@code saLabel}/
      * {@code entityLabel}/{@code candidateLabel}); (b) call super for the AI's real choice; (c) map the
      * returned object / combat mutation back to a menu index (or COUNT, matching the LLM seat's own
@@ -11739,10 +11366,7 @@ public final class LlmSpikeGui {
      * templated prompt the LLM seat would have sent — reconstructed via the shared prompt-template
      * builders ({@code playPromptPrefix}/{@code buildDecideOnePrompt}/{@code buildDecideManyPrompt}),
      * so {@code prompt} = snapshot + the decision question + the numbered option menu, byte-identical to
-     * the LLM seat's non-plan prompt for the same state. This is load-bearing: eval/process_metrics.py's
-     * teacher-decision-match join hashes {@code prompt}+options, and make_sft_data builds the SFT
-     * user-message from {@code prompt} — a bare board snapshot would never pair with a student row and
-     * would strip the menu from the training example. For the void combat methods (declareAttackers /
+     * the LLM seat's non-plan prompt for the same state, so a row reads with its menu. For the void combat methods (declareAttackers /
      * declareBlockers) the prompt (incl. its snapshot) is captured BEFORE {@code super} so it reflects
      * pre-decision state, not the AI's own just-made choice. The ai seat carries no model, no intel, and
      * no turn plan, so it always uses the non-plan template and an empty-intel snapshot; against a
@@ -11758,7 +11382,7 @@ public final class LlmSpikeGui {
      * one special case: a PASS is logged as {@code choice = -1} (n_options still {@code = labels.size()}),
      * identical to the LLM seat's own play-PASS encoding ({@code chooseSpellAbilityToPlay}'s
      * {@code (choice>=1 && choice<passIdx) ? choice-1 : -1}), so that the two seats' PASS rows reconcile
-     * in the decision-match join (process_metrics maps a play {@code choice==-1} to the same PASS token).
+     * when the two are read side by side.
      * A choice that cannot be mapped into the menu (AI picked outside our capped enumeration, an
      * MDFC/duplicate-key collision with no free slot) is logged as a NON-enumerable diagnostic
      * ({@code n_options = -1}, choice {@code -1}) rather than a wrong index — never a degenerate
@@ -11795,7 +11419,7 @@ public final class LlmSpikeGui {
         }
         private void emit(String type, int nOptions, int choice, String fallback, List<String> options, String prompt) {
             try {
-                // Same log-choke dedupe as evalDec: shadow rows' options must match their prompt
+                // Same log-choke dedupe as evalDec: ai-teacher rows' options must match their prompt
                 // (built via buildDecideOne/ManyPrompt, which disambiguates). Idempotent.
                 if (options != null) options = PlayerControllerLLM.disambiguate(options);
                 emitDecisionRow(getPlayer(), seat, type, nOptions, choice, "ai-teacher", 0, fallback, options,
@@ -11818,16 +11442,6 @@ public final class LlmSpikeGui {
                 prompt = PlayerControllerLLM.buildMulliganPrompt(size, lands, n.toString(),
                         getPlayer() == firstPlayer);
             } catch (Exception ignore) { }
-            // FORK (rollout, additive — inert unless LlmSpikeFork installed a forcer): forced mulligan
-            // on the ai-log seat. 0 or -1 (decline) == KEEP, 1 == MULLIGAN. Skips super entirely — the
-            // forced decision REPLACES the AI's, and the row logs what actually happened.
-            Integer forced = LlmSpikeGui.forkForce(getPlayer(), seat, "mulligan", 2,
-                    java.util.Arrays.asList("KEEP", "MULLIGAN"));
-            if (forced != null) {
-                boolean forcedKeep = forced.intValue() != 1;
-                emit("mulligan", 2, forcedKeep ? 0 : 1, java.util.Arrays.asList("KEEP", "MULLIGAN"), prompt);
-                return forcedKeep;
-            }
             boolean keep = super.mulliganKeepHand(firstPlayer, cardsToReturn);
             emit("mulligan", 2, keep ? 0 : 1, java.util.Arrays.asList("KEEP", "MULLIGAN"), prompt);
             return keep;
@@ -11877,28 +11491,6 @@ public final class LlmSpikeGui {
                             + PlayerControllerLLM.PLAY_PROMPT_TAIL;
                 }
             } catch (Exception ignore) { }
-            // FORK (rollout, additive — inert unless LlmSpikeFork installed a forcer): forced play on
-            // the ai-log seat. Skips super entirely (the forced decision replaces the AI's). A forced
-            // SPELL gets deterministic first-legal targets via forceTargetsFirstLegal — the AI cast
-            // path does no targeting for a spell it did not evaluate, and an untargeted cast fizzles.
-            // forced == -1 or the PASS slot -> pass priority with null (never an empty list — empty
-            // spins the 999-iteration priority loop, see chooseSpellAbilityToPlay's own PASS note).
-            if (genuine && labels != null && po != null) {
-                Integer forced = LlmSpikeGui.forkForce(getPlayer(), seat, "play", labels.size(), labels);
-                if (forced != null) {
-                    int f = forced.intValue();
-                    int nSpells = po.spells.size();
-                    int passSlot = labels.size() - 1;
-                    if (f < 0 || f >= passSlot) {
-                        emit("play", labels.size(), -1, labels, prompt);
-                        return null;
-                    }
-                    SpellAbility chosen = f < nSpells ? po.spells.get(f) : po.landPlays.get(f - nSpells);
-                    if (f < nSpells) LlmSpikeGui.forceTargetsFirstLegal(getPlayer(), chosen);
-                    emit("play", labels.size(), f, labels, prompt);
-                    return Lists.newArrayList(chosen);
-                }
-            }
             List<SpellAbility> r = super.chooseSpellAbilityToPlay(); // the AI's real decision, returned unchanged
             try {
                 if (genuine && labels != null) {
@@ -12248,7 +11840,7 @@ public final class LlmSpikeGui {
             + "run-llm-spike.sh), not a headless, fork or puzzle run";
 
     /** Map a CONTROLLER_A/B value to its LobbyPlayer ("human" refused: see {@link #HUMAN}): "ai" = plain Forge AI
-     *  (untouched), "ai-log" = the Forge AI that logs every decision as an ai-teacher SFT row, anything else = the LLM
+     *  (untouched), "ai-log" = the Forge AI that logs every decision as an ai-teacher row, anything else = the LLM
      *  seat / one of its baseline arms (llm|random|floor), which carries the plan + model specs + arm mode.
      *  No AI profile: the compiled AiProps defaults, as every seat was built before the switch. */
     static LobbyPlayer seatFor(String ctl, String name, String plan, String smartModel, String fastModel) {
@@ -12761,21 +12353,13 @@ public final class LlmSpikeGui {
      *  passes its captured per-decision model provenance (prompt/raw_reply/retry_ms/attempts/…); the
      *  ai-teacher seat, which never consults a model, passes prompt = the snapshot the LLM seat would
      *  have sent, raw_reply = null, and the model-only fields as null/-1/0. */
-    /** Legacy 18-arg form (ai-teacher seat + any un-migrated caller): no shadow label, logs shadow_choice=null. */
+    /** The ai-teacher seat's form: no picks and no model provenance. */
     static void emitDecisionRow(Player pl, String seat, String type, int nOptions, int choice, String tier,
             long ms, String fallback, List<String> options, String prompt, String rawReply,
             long retryMs, int attempts, String finishReason, String firstFailedReply,
             int promptTokens, int completionTokens) {
         emitDecisionRow(pl, seat, type, nOptions, choice, tier, ms, fallback, options, prompt, rawReply,
-                retryMs, attempts, finishReason, firstFailedReply, promptTokens, completionTokens, null, null);
-    }
-    /** `picks`: additive, present only on multi-pick rows (0-based indices into `options`). */
-    static void emitDecisionRow(Player pl, String seat, String type, int nOptions, int choice, String tier,
-            long ms, String fallback, List<String> options, String prompt, String rawReply,
-            long retryMs, int attempts, String finishReason, String firstFailedReply,
-            int promptTokens, int completionTokens, Integer shadowChoice, List<Integer> picks) {
-        emitDecisionRow(pl, seat, type, nOptions, choice, tier, ms, fallback, options, prompt, rawReply, retryMs,
-                attempts, finishReason, firstFailedReply, promptTokens, completionTokens, shadowChoice, picks, null, 0, -1, -1);
+                retryMs, attempts, finishReason, firstFailedReply, promptTokens, completionTokens, null, null, 0, -1, -1);
     }
     /** The proposal fields of the next decision row (PROPOSE_ACTIONS), set by the play decision on its own thread. */
     static final ThreadLocal<String> PROPOSAL_ROW = new ThreadLocal<>();
@@ -12805,13 +12389,14 @@ public final class LlmSpikeGui {
         return sb.append(']').toString();
     }
 
-    /** `cachedTokens` / `cacheWriteTokens`: additive, written only when the provider reported them.
+    /** `picks`: additive, present only on multi-pick rows (0-based indices into `options`).
+     *  `cachedTokens` / `cacheWriteTokens`: additive, written only when the provider reported them.
      *  `answerVia`: additive, present only when the ask offered the answer tool (AnswerTool): "tool",
      *  "text", "reask" or "lost"; `answer_invalid` counts the invalid calls corrected on the way. */
     static void emitDecisionRow(Player pl, String seat, String type, int nOptions, int choice, String tier,
             long ms, String fallback, List<String> options, String prompt, String rawReply,
             long retryMs, int attempts, String finishReason, String firstFailedReply,
-            int promptTokens, int completionTokens, Integer shadowChoice, List<Integer> picks,
+            int promptTokens, int completionTokens, List<Integer> picks,
             String answerVia, int answerInvalid, int cachedTokens, int cacheWriteTokens) {
         try {
             if (!EvalLog.on()) return;
@@ -12843,8 +12428,8 @@ public final class LlmSpikeGui {
                     .append(firstFailedReply == null ? "null" : "\"" + jsonEscape(firstFailedReply) + "\"")
                     .append(",\"prompt_tokens\":").append(promptTokens < 0 ? "null" : promptTokens)
                     .append(",\"completion_tokens\":").append(completionTokens < 0 ? "null" : completionTokens)
-                    // D4 DAgger additive field: the Forge-AI's shadow label over this row's menu, or null.
-                    .append(",\"shadow_choice\":").append(shadowChoice == null ? "null" : shadowChoice);
+                    // Kept for readers of older rows (JSONL is additive-only); the shadow labeller that filled it is gone.
+                    .append(",\"shadow_choice\":null");
             if (picks != null) sb.append(",\"picks\":").append(picks.toString().replace(" ", ""));
             if (answerVia != null) sb.append(",\"answer_via\":\"").append(jsonEscape(answerVia)).append("\",\"answer_invalid\":").append(answerInvalid);
             // PROPOSE_ACTIONS: the play's proposals, set by the play decision just before its row (additive fields).
@@ -13638,9 +13223,8 @@ public final class LlmSpikeGui {
                 // (board, hand, deck plan) to a third-party API. Holding an API key is a
                 // configuration fact, not consent — require the dedicated opt-in flag too.
                 //
-                // LOOPBACK IS EXEMPT, matching eval/replay_match.egress_allowed, which has always
-                // exempted it. A request to localhost leaves nothing and receives no key, so gating
-                // it protects nobody — and the cost of gating it is worse than nothing: it forces an
+                // LOOPBACK IS EXEMPT, as the eval scripts' egress gates exempt it. A request to localhost leaves
+                // nothing and receives no key, so gating it protects nobody — and the cost of gating it is worse than nothing: it forces an
                 // operator running a FREE local model to set the egress flag out of habit, which is
                 // exactly how a consent flag stops meaning consent. The gate must fire on real
                 // egress and only on real egress.
@@ -13810,8 +13394,7 @@ public final class LlmSpikeGui {
                     + "set OPENROUTER_ALLOW_EGRESS=1 to consent (" + label + ")");
         }
 
-        /** True when {@code url} names a loopback host. Mirrors eval/replay_match.py's
-         *  LOCAL_HOSTS/endpoint_host pair: a URL with no parseable host (a bare "host/path", an unset
+        /** True when {@code url} names a loopback host. A URL with no parseable host (a bare "host/path", an unset
          *  OPENROUTER_BASE_URL, which means the real openrouter.ai) is NON-local, so the gate fails closed. */
         static boolean isLoopbackEndpoint(String url) {
             if (url == null || url.trim().isEmpty()) return false;   // unset => the real API
@@ -14240,7 +13823,7 @@ public final class LlmSpikeGui {
                 + ",\"propose_terse\":" + AnswerTool.proposeTerse()
                 + ",\"propose_notebook\":" + AnswerTool.proposeNotebook()
                 + ",\"propose_audit\":" + PlayerControllerLLM.PROPOSE_AUDIT
-                + ",\"shadow_ai\":" + PlayerControllerLLM.SHADOW
+                + ",\"shadow_ai\":false"
                 + ",\"tier_fast_types\":\"" + jsonEscape(PlayerControllerLLM.tierFastTypesLabel()) + "\""
                 // Wired, not asked for: RULES_TOOL=1 without MEMORY_TOOLS=1 offers nothing (pr-review of PR #272).
                 + ",\"rules_tool\":" + PlayerControllerLLM.rulesToolWired(PlayerControllerLLM.MEMORY_TOOLS, PlayerControllerLLM.RULES_TOOL)

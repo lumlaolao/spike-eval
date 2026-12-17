@@ -105,7 +105,7 @@ Install the commit hook once with `bash scripts/install_hooks.sh`.
 | `docs/harness/` | what the harness does and what was measured | a claim cites a file, a test or a run |
 | `docs/harness/evidence/<date>-<topic>/` | the saved data behind a note or a PR (compact rows, input hashes), and the script that produced it when one did | a README names the command, the build and the input hash; raw run folders are not kept; a script here is a record, not a tool, so it has no `eval/tests/test_<name>.py`; `eval/tests/test_evidence_scripts.py` checks that it parses, has a module docstring, has no relative import, imports only the standard library and the repository's own modules (that part runs on Python 3.10 and later, skipped on the 3.9 floor), and names no absolute path under `/home`, `/root`, `/Users`, `/tmp`, `/var`, `/mnt`, `/opt`, `/private`, `/Volumes` or `C:\Users`; review checks that the docstring says what it does and what it cannot, and that a script used twice moves to `eval/` with a test |
 | `.claude/skills/` | the skills every agent must use; Claude Code and OpenCode both discover them here, so they are not copied elsewhere | tracked; local settings and worktrees are not |
-| `runs/`, `datasets/` | generated data | never committed; never `git add -A` at the root |
+| `runs/` | generated data | never committed; never `git add -A` at the root |
 
 One concept, one home. Before adding a file, look for the one that already does the job
 (`defect_analyzer.py`, `plan_audit.py`, `line_report.py`, `tool_audit.py`, `mine_puzzles.py` cover
@@ -154,16 +154,16 @@ most log questions).
   stamped on the game line and keyed by `aggregate.PROVENANCE_FIELDS`, and refused on resume into a
   directory made under a different value. The puzzle runner, `puzzle_baselines.Build.run` (so
   `puzzle_solve.py` and the baselines), drops it from the shell unless its own flag sets it: it strips
-  every name in `run_batch.PINNED_ENV_KEYS` (`CONDITION_ENV_KEYS` and `SHADOW_AI`)
+  every name in `run_batch.PINNED_ENV_KEYS` (`CONDITION_ENV_KEYS`)
   (`test_a_puzzle_game_never_inherits_a_condition_from_the_shell` builds the same names from `CONDITION_ENV_KEYS`
-  and `SHADOW_AI` and checks them against `PINNED_ENV_KEYS`), as does the tournament
+  and checks them against `PINNED_ENV_KEYS`), as does the tournament
   (`tournament._match_env`) and the RL environment (`eval/rl/mtg_env.py`, `scrubbed_environ`, which also strips the
   `OPENROUTER`, `PZL_`, `FORK_` and `CLAUDE_` prefixes and sets its own conditions in `DECISION_ONLY`; its episodes
   are training data, never a score). The puzzle runner also strips every `OPENROUTER*` name by prefix, and
   `CLAUDE_DEADLINE_MS`, which `puzzle_solve.py` sets from `--call-timeout-minutes`
   (`test_a_puzzle_game_never_inherits_the_cli_seats_deadline_from_the_shell`). A launcher that goes
   through `run_batch.py` (`improve_loop.py`) inherits its pinning; the diagnostics that launch a game JVM directly
-  (`keyword_gauntlet.sh`, `shadow_canary.sh`, `demo_compare.py --fake` and the acceptance canaries in
+  (`keyword_gauntlet.sh`, `demo_compare.py --fake` and the acceptance canaries in
   `harness_acceptance.sh`) are never scored and rely on the game-line stamps; `play-vs-llm.sh`, never scored
   either, scrubs `RUN_DEFINING_KEYS` and `CITED_FORCED_KEYS` except the seed and the operator's Claude CLI
   effort and thinking settings (`test_play_vs_llm`).

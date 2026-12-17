@@ -38,7 +38,7 @@ def make_args(**kw):
                 name_a="Identity-A", name_b="Identity-B",
                 smart_a="haiku", smart_b=None, fast_a="haiku", fast_b=None,
                 controller_a="llm", controller_b="random",
-                plan_a=None, plan_b=None, shadow_ai=False, checkpoint=None,
+                plan_a=None, plan_b=None, checkpoint=None,
                 env=None, context_profile=None, memory_tools=False,
                 forced_env={"ENGINE_SHA": "e" * 12, "OVERLAY_SHA": "o" * 12,
                             "DECK_SHA": "d" * 12, "CHECKPOINT_SHA": "unknown",
@@ -167,13 +167,15 @@ class TestSeedGuardWiring(unittest.TestCase):
     def test_contaminated_student_eval_seeds_are_refused(self):
         """501-525 carried both student evals. seed_policy.py reserves the block
         and calls it burned for held-out measurement, so the guard must refuse
-        it — on the burn AND on the live corpus scan, independently."""
+        it — on the burn AND on the corpus scan, independently. No corpus is committed (the training track was
+        removed, 2026-12-17), so the corpus is handed in, as for the DAgger seeds below."""
         registry = run_batch.seed_registry.load_registry()
-        problems = run_batch.seed_registry.cited_seed_violations(
-            registry, list(range(501, 526)))
+        problems = run_batch.seed_registry.cited_seed_violations(registry, list(range(501, 526)))
         self.assertTrue(any("BURNED" in p for p in problems))
+        problems = run_batch.seed_registry.cited_seed_violations(
+            registry, list(range(501, 526)), seeds_by_corpus={"stage1-v0": set(range(501, 526))})
         self.assertTrue(any("training corpus" in p for p in problems),
-                        "the live corpus scan should also fire on 501-525")
+                        "the corpus scan should also fire on 501-525")
 
     def test_the_claimed_holdout_band_is_accepted(self):
         """stage3-holdout (7000-7999), claimed from seed_policy's open lane and
@@ -471,10 +473,9 @@ class TestProposeActions(unittest.TestCase):
 
     def test_a_shadow_labelled_game_never_resumes_into_a_plain_batch(self):
         off = run_batch.resume_expectation(make_args())
-        on = run_batch.resume_expectation(make_args(shadow_ai=True))
         self.assertTrue(run_batch.game_line_matches(game_line(1, False), off))   # a line from before the stamp
+        self.assertTrue(run_batch.game_line_matches(game_line(1, False, shadow_ai=False), off))
         self.assertFalse(run_batch.game_line_matches(game_line(1, False, shadow_ai=True), off))
-        self.assertTrue(run_batch.game_line_matches(game_line(1, False, shadow_ai=True), on))
 
     def test_refused_outside_an_exploratory_answer_tool_run_without_the_preview(self):
         self.assertIsNone(run_batch.propose_refusal(make_args(propose_actions=True)))

@@ -69,7 +69,7 @@ Read by the code named; the table above holds the ones a game's condition is usu
 | `OPENROUTER_ALLOW_EGRESS` | `LlmSpikeGui.java` | unset | `1` is the user's consent to send game state to openrouter.ai; without it an `openrouter:` spec is refused. Never set by an agent (CLAUDE.md) |
 | `OPENROUTER_MAX_PRICE`, `OPENROUTER_QUANTIZATIONS` | `LlmSpikeGui.java` | none | a price ceiling and a precision filter in the provider routing (`puzzle_solve.py --max-price-at-list` / `--quantizations` set them); stamped on the row, scrubbed by a batch |
 | `OPENROUTER_HTTP_REFERER`, `OPENROUTER_HTTP_TITLE` | `LlmSpikeGui.java` | none | the `HTTP-Referer` and `X-Title` headers sent to OpenRouter (attribution only) |
-| `ENGINE_SHA`, `OVERLAY_SHA`, `DECK_SHA`, `CHECKPOINT_SHA` | `LlmSpikeGui.java`, `LlmSpikeFork.java` | `unknown`; unset, the JVM reads `ENGINE_SHA` from its checkout's git HEAD and `DECK_SHA` as sha256[:12] of `DECK_A` (critique E10) | provenance `run_batch.py` sets and the game line records; a fork compares them with its source game's. A panel refuses games whose `overlay_sha` is `unknown` (`benchmark_version`) |
+| `ENGINE_SHA`, `OVERLAY_SHA`, `DECK_SHA`, `CHECKPOINT_SHA` | `LlmSpikeGui.java` | `unknown`; unset, the JVM reads `ENGINE_SHA` from its checkout's git HEAD and `DECK_SHA` as sha256[:12] of `DECK_A` (critique E10) | provenance `run_batch.py` sets and the game line records. A panel refuses games whose `overlay_sha` is `unknown` (`benchmark_version`) |
 | `RUN_DISCIPLINE`, `SEED_BANK` | `LlmSpikeGui.java` | `unspecified`, `unregistered` | provenance `run_batch.py` sets (`discipline`, `seed_bank` on the game line) |
 | `MATCH_GAMES` | `LlmSpikeGui.java` | 3 | games per GUI match (1 for a best-of-one) |
 | `RULES_FILE` | `LlmSpikeGui.java` | found from the working directory | the Comprehensive Rules text the rules tool reads |
@@ -82,8 +82,6 @@ Read by the code named; the table above holds the ones a game's condition is usu
 | `PZL_SUITE_SHA256` | `LlmSpikePuzzle.java` | none | the frozen suite an attempt ran for, recorded on its row (`puzzle_score.py` refuses to pool versions) |
 | `PZL_ALLOW_UNENFORCED_GOAL` | `LlmSpikePuzzle.java` | 0 | 1: run a puzzle whose goal Forge does not enforce, with a warning (otherwise refused) |
 | `REPLAY_FORCE` | `LlmSpikePuzzle.java` | empty | with `REPLAY_HANDOVER`: the step search's forced first steps |
-| `FORK_SOURCE`, `FORK_DECISION_INDEX` | `LlmSpikeFork.java` | none | the recorded game a fork replays and the decision it forks at |
-| `FORK_ROLLOUT_N`, `FORK_ROLLOUT_SEED_BASE`, `FORK_ROLLOUT_OPTION`, `FORK_ROLLOUT_J_OFFSET`, `FORK_ROLLOUT_DETERMINIZE`, `FORK_ROLLOUT_OUT` | `LlmSpikeFork.java` | 16, the game seed, `all`, 0, `library`, `EVAL_OUT` | rollouts per option, their seeds, which option, the key offset, whether the library is redrawn (`library` or `none`; anything else is refused), and where the rollouts go |
 | `JAVA` | `eval/puzzles/puzzle_baselines.py`, `eval/rl/mtg_env.py` | `java` | the JVM the puzzle runner and the RL environment start |
 | `HARNESS_ENV_SEED` | `eval/harness_env/harness_env_generate.py`, `harness_env_episode.py` | none | the secret seed of the held-out task set; required for the held-out split |
 | `HARNESS_DEPS_FILE` | `eval/harness_env/harness_env_task_grade.py` | found in the repository | the dependency classpath file the grader compiles against |
@@ -109,8 +107,5 @@ three; only the headless runner, or the GUI with `AUTO_EXIT=1`, writes the game 
   to 8; Claude CLI specs 1. Never rebuild the checkout while a game runs. `docs/eval/CONCURRENCY.md`.
 - **A capped game** grants in-flight asks a grace window sized to the slowest model timeout before the JVM exits;
   `run_batch.py`'s backstop stays wider than cap plus grace.
-- **The shadow labeller** (`SHADOW_AI`, `run_batch.py --shadow-ai`) has its own two-gate check: `bash eval/shadow_canary.sh`.
-  It is a condition, stamped `shadow_ai` on the game line: an AI timeout during its side evaluation weakens the
-  game's isolation (`[SHADOW] ... WEAKENED`), so a shadow-labelled game never pools with a plain one.
 - `secrets.env` (git-ignored, mode 600, written by `setup.sh`; template `secrets.env.example`) is read by the eval
   drivers and `play-vs-llm.sh`; none of them writes the egress consent.

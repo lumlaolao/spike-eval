@@ -21,7 +21,7 @@ LAUNCHERS = {
     "eval/run_batch.py": "pins",
     # Launches through run_batch.py, so it inherits the pinning.
     "eval/improve_loop.py": "through run_batch",
-    # Strips run_batch.CONDITION_ENV_KEYS and SHADOW_AI, then sets its own (test_puzzle_baselines).
+    # Strips run_batch.CONDITION_ENV_KEYS, then sets its own (test_puzzle_baselines).
     "eval/puzzles/puzzle_baselines.py": "strips",
     "eval/tournament.py": "strips",   # _match_env (test_tournament; pr-review of #347)
     # The RL env: scrubbed_environ drops every OPENROUTER*/PZL_/FORK_/CLAUDE_ name and run_batch.PINNED_ENV_KEYS and
@@ -32,7 +32,6 @@ LAUNCHERS = {
     # Diagnostics that launch with the shell's environment: never scored; their games carry the game-line stamps.
     "eval/harness_acceptance.sh": "diagnostic",
     "eval/keyword_gauntlet.sh": "diagnostic",
-    "eval/shadow_canary.sh": "diagnostic",
     "eval/demo/demo_compare.py": "diagnostic",
     # The launchers themselves, and the installer that copies them into $FORGE_HOME.
     "forge-overlay/run-llm-headless.sh": "launcher",
@@ -129,14 +128,6 @@ class GauntletBuildTest(unittest.TestCase):
             p = self.gauntlet(tmp, "20261101T000000Z", "unknown")
             self.assertEqual(p.returncode, 2, p.stdout)
             self.assertIn("this checkout's is unreadable", p.stdout)
-
-    def test_shadow_canary_builds_with_install(self):
-        # A game loads an engine patch from its module jar in ~/.m2: only `mvn install` writes it, and the launchers
-        # refuse a game whose jar is older than the patched source.
-        text = (evalpath.EVAL / "shadow_canary.sh").read_text()
-        build = text[text.index("build() {"):text.index("\n}\n", text.index("build() {"))]
-        self.assertRegex(build, r"mvn [^\n]* install >")
-        self.assertNotRegex(build, r"mvn [^\n]* compile ")
 
 
 def jvm_flags(text):

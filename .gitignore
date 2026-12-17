@@ -14,11 +14,6 @@ secrets.env
 # where setup.sh put Forge (play-vs-llm.sh reads it)
 .forge-home
 
-# MLX fine-tuning: local venv, downloaded base models + LoRA adapters, staged data dir
-.venv-mlx/
-models/
-datasets/stage1-v0-mlx/
-
 # Every game, batch, acceptance and puzzle run writes here: full model transcripts and logs, hundreds of MB.
 # They are run outputs, not source; the docs name the run a number came from.
 runs/

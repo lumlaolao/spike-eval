@@ -222,13 +222,8 @@ are citable only when they come from a validated suite run.
   the declaration is frozen and labeled, not hidden — so a held-out deck is
   a valid generalization measure only for models trained on corpora built
   after its declaration date.
-- `eval/check_holdouts.py` — audits `datasets/*/meta.jsonl` against the
-  registry: prints deck presence per dataset/split and derivable matchups,
-  warns on meta-less dataset dirs (invisible to the audit), and exits **1**
-  if a held-out deck leaks into a non-grandfathered dataset. Run it after
-  every corpus build.
 - `eval/seed_registry.json` + `eval/seed_registry.py` — the seed-side
-  equivalent, and the artifact `stage3-v1.json`'s `seed_policy` deferred to.
+  equivalent; a suite's `seed_policy` defers to it.
   Every seed band is declared `eval-only`, `train`, or `harness`; a band may
   also list `burned` seeds (harvested *before* the band was declared — the
   seed analogue of a deck's `grandfathered` list). `check` exits **1** if an
@@ -237,45 +232,14 @@ are citable only when they come from a validated suite run.
   `audit` retroactively labels every dir in `runs/` with how contaminated it
   was. `run_batch.py` refuses a cited batch on both counts: seeds outside an
   eval-only band, and seeds already present in a corpus.
-- `eval/run_suite.py` — validates a suite against the registry and the
-  `run_batch.py` CLI contract (role/deck-status consistency, disjoint
-  in-bank seed ranges, cited discipline, gates), then prints the exact
-  per-arm commands. Exit **2** on any violation. It launches nothing.
-
-- `eval/build_report.py` — the report builder. Points at the per-arm output
-  dirs (default `runs/<suite>-<arm>`, overridable with `--arm-dir`), shells
-  out to `aggregate.py --json` / `defect_analyzer.py` / `check_holdouts.py`
-  (no statistics are recomputed — those tools stay the single source), and
-  writes a frozen report folder: `suite.json` copy, `report.json`,
-  `report.md`, and per-arm defect evidence. Verdicts: **PASS** (every arm
-  present, all gates green) / **FAIL** (a gate broke — exit 1) /
-  **INCOMPLETE** (an arm has no usable data or fewer games than its seeds
-  name, or the holdout audit did not run — exit 3). Per-arm gates: fallback
-  rate, harness-decided rate and model identity (read from `aggregate.py
-  --json`), defect invariants (`defect_analyzer.py`'s exit code),
-  `discipline=cited`, unmixed provenance, and one experiment per arm dir.
-  One report per checkpoint; never quote arms added after the fact.
 
 ```bash
 python3 eval/seed_registry.py check                     # seed contamination gate
 python3 eval/seed_registry.py audit                     # label past runs
-python3 eval/check_holdouts.py                          # corpus audit
-# A self-hosted student needs a row priced at $0 in eval/pricing/prices.json first
-# ({"prompt": 0, "completion": 0}): run_batch.py refuses a model with no price row.
-python3 eval/run_suite.py eval/suites/stage3-v1.json \
-    --student openrouter:default_model                  # validate + plan
-# ... run the printed run_batch.py commands ...
-python3 eval/build_report.py eval/suites/stage3-v1.json \
-    --student openrouter:default_model                  # frozen report
 ```
 
-`eval/suites/stage3-v1.json` is the first suite: two cheap sanity arms
-(floor, random), two 200-pair in-distribution headline arms vs Forge AI
-(ur-delver, burn), one 200-pair generalization arm (painter, held-out
-2026-07-26), and a disabled teacher-mirror arm pending a frozen teacher
-spec. All arms are mirror-deck so they run under cited discipline;
-asymmetric student-deck-vs-AI-deck matchups need a `cited-nomirror` mode in
-`run_batch.py` (both deck SHAs pinned) and are deliberately not in v1.
+The student-training track (corpus builders, the stage3 student suite, its runner and report builder,
+`datasets/`) was removed on 2026-12-17: the repository is a benchmark.
 
 ## Improvement loop
 

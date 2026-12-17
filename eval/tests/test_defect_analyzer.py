@@ -98,7 +98,7 @@ def test_a_block_set_that_stood_illegal_is_counted():
         check("and rendered", "illegal block sets that stood: 2" in text)
 
 
-def test_normalize_fallback_matches_analyze_corpus_convention():
+def test_normalize_fallback_strips_the_payload():
     n = da.normalize_fallback
     check("norm strips ->payload", n("mulligan(no-model)->KEEP") == "mulligan(no-model)")
     check("norm strips x-count", n("attackers(no-model)->all-in x3") == "attackers(no-model)")
@@ -542,7 +542,7 @@ def main():
     test_a_game_whose_log_failed_to_write_fails_the_invariants()
     test_one_candidate_in_a_subset_decision_is_not_a_forced_pick()
     test_parse_log_text()
-    test_normalize_fallback_matches_analyze_corpus_convention()
+    test_normalize_fallback_strips_the_payload()
     test_clean_game_no_defects()
     test_silent_drop_detected()
     test_ai_tier_forced_pick_and_missing_mulligan()

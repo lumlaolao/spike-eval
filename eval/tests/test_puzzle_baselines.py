@@ -532,7 +532,7 @@ class BuildFreshnessTest(unittest.TestCase):
                                           "checkout_overlay_sha": "aaaaaaaaaaaa", "stale_build_allowed": False})
 
     def test_a_puzzle_game_never_inherits_a_condition_from_the_shell(self):
-        # Every condition run_batch.py pins (CONDITION_ENV_KEYS) and the shadow labeller it pins apart: a value in the
+        # Every condition run_batch.py pins (CONDITION_ENV_KEYS): a value in the
         # operator's shell never reaches a puzzle game unrecorded; puzzle_solve.py sets the ones a puzzle uses through
         # env_extra (#342 PROPOSE_AUDIT, #345 SHADOW_AI each needed a review round to close this by hand).
         b = pb.Build(self.make("b2", "aaaaaaaaaaaa"), self.forge)
@@ -540,7 +540,7 @@ class BuildFreshnessTest(unittest.TestCase):
         def call(cmd, **kw):
             seen.update(kw["env"])
             return 0
-        names = {n: "1" for n in run_batch.CONDITION_ENV_KEYS + ("SHADOW_AI",)}
+        names = {n: "1" for n in run_batch.CONDITION_ENV_KEYS}
         # A name added to PINNED_ENV_KEYS alone (the list the runner strips) must still be tested here.
         self.assertEqual(tuple(names), run_batch.PINNED_ENV_KEYS)
         with mock.patch.dict(os.environ, names), mock.patch.object(pb.subprocess, "call", call):

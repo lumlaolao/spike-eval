@@ -2,7 +2,6 @@
 paths:
   - "eval/**"
   - "runs/**"
-  - "datasets/**"
 ---
 
 # Working on the eval and its runs
@@ -14,9 +13,8 @@ on held-out seeds), PUZ (the puzzle suite). Design: `docs/eval/EVAL-DESIGN.md`; 
 ## Every number reports its floor (the 88% lesson)
 
 Replay match against the Forge-AI teacher read 88.1% while the student won 10%: 78.2% of rows had PASS as the answer,
-so doing nothing scored 78.2%. Report the majority-class or trivial baseline next to any accuracy
-(`replay_match.py` emits `majority_class_baseline`); prefer metrics whose trivial baseline is near zero; class-balance
-training corpora (`--cap-per-source`).
+so doing nothing scored 78.2%. Report the majority-class or trivial baseline next to any accuracy; prefer metrics whose
+trivial baseline is near zero.
 
 ## Rules
 
@@ -30,7 +28,7 @@ training corpora (`--cap-per-source`).
   pass a run.
 - Seed governance (`eval/seed_policy.py`, `eval/seed_registry.json`): 501-525, 20000-29999 and 30000-30099 are
   eval-only and never training data, as is every eval-only bank of `eval/seed_registry.json` (the panels'
-  7800-7999). `make_sft_data.py` refuses both; `run_batch.py` warns on the reserved blocks.
+  7800-7999). `seed_registry.py` refuses a cited eval on them; `run_batch.py` warns on the reserved blocks.
 - Cited mode (`run_batch.py` without `--exploratory`) forces the mirror deck, the confounds off and held-out seeds, and
   refuses a seat on the Claude CLI (`claude-cli:`: a development lane, owner 2026-10-24). A panel's llm pilot plays the pinned `pilot_condition` (`eval/suites/panels-v1.json`).
 - Parallel games: openrouter 6 to 10 JVMs (RAM-bound, about 1 GB each, counted across every batch), floor 4 to 8

@@ -98,7 +98,7 @@ class PlayVsLlmTest(unittest.TestCase):
         return p, got
 
     def test_shortcuts_plans_and_overrides_from_the_shell_never_reach_the_seat(self):
-        leaks = dict(MULLIGAN_HEURISTIC="1", SKIP_HEURISTICS="1", PLAN_B="win", CTX_RECENT="9", SHADOW_AI="1",
+        leaks = dict(MULLIGAN_HEURISTIC="1", SKIP_HEURISTICS="1", PLAN_B="win", CTX_RECENT="9",
                      AUTO_EXIT="1", SMART_MODEL="other", SWAP_SEATS="1", ANSWER_SCHEMA="per-decision",
                      ANSWER_TOOL_CHOICE="auto", OPENROUTER_MODEL_CFG="{}", PROMPT_CACHE="0", DECKLIST="0",
                      PUZZLE="x.pzl", FORK_MODE="check", PZL_SEEDS="3", SMART_BUDGET="50", FAST_BUDGET="50",

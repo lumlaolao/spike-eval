@@ -83,8 +83,9 @@ Report every rate next to its trivial baseline and never pool runs whose `contex
 
 A MODEL finding with `"puzzle": true` is a position where the prompt held everything needed and the
 model still chose badly. Add its `src` to the candidates from `mine_puzzles.py`. Candidates are
-unverified: they become puzzles only after the fork verifier replays the position
-(`docs/eval/EVAL-DESIGN.md` section 3). Do not write an answer key by hand.
+unverified: a candidate becomes a puzzle only once the engine re-reaches the position and proves it
+(`docs/eval/PUZZLES.md`; the old fork verifier, `LlmSpikeFork`, was removed on 2026-12-17 and nothing replaces it
+yet for a mined game position). Do not write an answer key by hand.
 
 A HARNESS finding is never a puzzle. It is a ticket where the fixers look: a `harness-defect` issue filed as the
 `defect-hunt` skill's step 5 says, or an OPEN line in `docs/harness/GAME-LOOP-LOG.md`, each with its evidence; or fix

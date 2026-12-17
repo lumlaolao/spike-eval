@@ -12,12 +12,12 @@ Single source of truth for the reserved seed ranges defined in
   certification-holdout   30000-30099  STR + PUZ held-out certification runs;
                                         opened at release time, then retired.
 
-Threat model: a future SFT/training-data build (`make_sft_data.py`,
-`mine_puzzles.py`, or anything downstream) accidentally consumes games played
-on one of these seeds, contaminating the held-out measurement those seeds
-exist to protect. This module is the shared guard EVAL-DESIGN.md §6.5 calls
-for ("`make_sft_data.py` and `mine_puzzles.py` must both refuse seed-block
-overlap — one shared guard, `eval/seed_policy.py`").
+Threat model: anyone's training data (mined puzzles, game corpora, anything
+downstream) consumes games played on one of these seeds, contaminating the
+held-out measurement those seeds exist to protect. This module is the shared
+guard EVAL-DESIGN.md §6.5 calls for. The repository builds no training corpus
+(the student-training track was removed, 2026-12-17); mine_puzzles.py tags each
+candidate with its block, and seed_registry.py refuses a cited eval on them.
 
 Seeds 1000-8999 (dev/exploratory/SPRT lanes) and the 42/7 harness canaries are
 NOT reserved by this module — they are open for any use, including SFT.

@@ -26,7 +26,7 @@ sections as they apply (1-2 before a PR). This file only points at them and repe
   a text command parsed out of the reply.
 - `forge-overlay/` is the source of truth; never edit the Forge checkout.
 - **Path-scoped rules** live in `.claude/rules/` (Claude Code loads them by path; other runtimes do not): before
-  touching `forge-overlay/` read `forge-overlay.md`, `eval/`, `runs/` or `datasets/` read `eval.md`, the seat's prompts or
+  touching `forge-overlay/` read `forge-overlay.md`, `eval/` or `runs/` read `eval.md`, the seat's prompts or
   tools read `seat-prompts.md`.
 - Never fall back to Forge's AI for strategy.
 - **Game model:** GPT-6 Luna for every seat and tier unless the owner names another; never Opus (CLAUDE.md,
@@ -35,4 +35,4 @@ sections as they apply (1-2 before a PR). This file only points at them and repe
   `run_batch.py --budget-usd`, and its expected cost is said before it starts.
 - Run `FORGE_HOME=/root/forge bash eval/harness_acceptance.sh` (the Forge checkout; `~/code/forge` is the default)
   before claiming a harness change works.
-- Never `git add -A` at the repository root; `runs/` and `datasets/` are generated.
+- Never `git add -A` at the repository root; `runs/` is generated.

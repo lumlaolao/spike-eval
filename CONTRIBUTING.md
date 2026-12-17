@@ -104,8 +104,8 @@ FORGE_HOME=~/code/forge bash install.sh                # 2. copy the overlay int
 ### What must never be committed
 
 - `secrets.env` (git-ignored) — the real `OPENROUTER_API_KEY` never enters history.
-- generated training data under `datasets/` (only each corpus's `meta.jsonl` and README are kept, as the
-  seed record the held-out guard reads) and new `runs/` output beyond the JSONL evidence a doc cites.
+- new `runs/` output beyond the JSONL evidence a doc cites (the repository keeps no training data: the
+  student-training track and its datasets directory were removed, 2026-12-17).
   Stage files explicitly; `git add -A` at the repo root is always wrong.
 - `*.mp4` recordings — archive out-of-band.
 - Anything under `models/` or `.venv-mlx/`.

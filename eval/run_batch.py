@@ -104,9 +104,9 @@ CONDITION_ENV_KEYS = ("CONTEXT_PROFILE", "MEMORY_TOOLS", "RULES_TOOL", "NATIVE_T
                       "ONE_CHAT_TURNS", "OPENROUTER_IDLE_MS",
                       # Measurement arms with no flag (the docstring, docs/harness/SETTINGS.md): pinned to their defaults.
                       "DECKLIST", "PLAN_SIDECAR")
-# Every name run_batch.py pins from its flags: CONDITION_ENV_KEYS, and SHADOW_AI (pinned apart, by --shadow-ai). A
-# launcher that does not go through run_batch.py strips these from the shell (STANDARDS section 4).
-PINNED_ENV_KEYS = CONDITION_ENV_KEYS + ("SHADOW_AI",)
+# Every name run_batch.py pins from its flags. A launcher that does not go through run_batch.py strips these from the
+# shell (STANDARDS section 4).
+PINNED_ENV_KEYS = CONDITION_ENV_KEYS
 # Condition env keys that a pre-flag manifest could only have recorded as an --env override. The
 # resume comparison folds them out of `env_overrides` and back into their own condition field, so a
 # directory made with `--env LOOKAHEAD=1` (or PLAN_EXECUTE / TIER_FAST_TYPES) resumes under the flag.
@@ -355,11 +355,6 @@ def build_env(args, seed, swap, out_dir):
     env["EVAL_OUT"] = str(out_dir)
     if args.cap_minutes > 0:
         env["GAME_CAP_MS"] = str(int(args.cap_minutes * 60_000))
-    # D4 DAgger: SHADOW_AI is controlled ONLY by --shadow-ai (scrub any ambient
-    # value first so a stray export can't silently label — or un-label — a run).
-    env.pop("SHADOW_AI", None)
-    if getattr(args, "shadow_ai", False):
-        env["SHADOW_AI"] = "1"
     # A claude-cli: seat's effort and thinking budget are the flags', never the shell's (cost_report.cli_env).
     if has_cli_seat(args):
         env.update(cost_report.cli_env(getattr(args, "claude_cli_effort", None),
@@ -660,8 +655,8 @@ def resume_expectation(args):
     for ident in ("a", "b"):
         p = ai_profile(args, ident)
         expect["ai_profile_" + ident] = [p] if p else ["", ABSENT]
-    # The shadow labeler is stamped on the game line (aggregate.PROVENANCE_FIELDS); older lines carry no stamp.
-    expect["shadow_ai"] = [True] if getattr(args, "shadow_ai", False) else [False, ABSENT]
+    # The shadow labeller (removed 2026-12-17) was stamped on the game line: a labelled game never resumes into a batch.
+    expect["shadow_ai"] = [False, ABSENT]
     # The two opt-in play switches (issue #117). A line with no stamp is read as what a pre-flag
     # manifest recorded (an --env override), else off, so a batch run with `--env TIER_FAST_TYPES=...`
     # before the flag resumes instead of replaying its finished games as "a DIFFERENT condition".
@@ -802,7 +797,7 @@ def batch_condition(args, cited):
         "overlay_sha": forced.get("OVERLAY_SHA"),
         "deck_sha": forced.get("DECK_SHA"),
         "cap_minutes": args.cap_minutes,
-        "shadow_ai": bool(getattr(args, "shadow_ai", False)),
+        "shadow_ai": False,   # the labeller is gone; kept so an older manifest still compares
         # A sanity arm's seat on the loopback fake model (sanity_arms.py): which policy answers.
         "fake_policy": getattr(args, "fake_policy", None),
         "env_overrides": {k: v for k, v in overrides.items()
@@ -1581,8 +1576,7 @@ def warn_parallel_jobs(args):
 # aimed at a reserved block (deliberately) is not blocked, but a batch that
 # reserved seeds slipped into BY ACCIDENT (e.g. a copy-pasted --seeds range)
 # gets a loud reminder before the games it writes are later fed to
-# make_sft_data.py (which refuses a reserved block and an eval-only registry
-# bank) or mine_puzzles.py (which tags each mined puzzle with its seed block
+# mine_puzzles.py (which tags each mined puzzle with its seed block
 # (seed_block) and does not refuse: whoever trains on mined puzzles must
 # filter on that tag).
 
@@ -1598,7 +1592,7 @@ def warn_reserved_seeds(seeds):
         % seed_policy.DOC_POINTER)
     log("  That's fine if this run IS the frozen-anchor/mining/certification")
     log("  use those blocks exist for — but games on these seeds must NEVER")
-    log("  be fed into make_sft_data.py / mine_puzzles.py as SFT/training data.")
+    log("  be fed into mine_puzzles.py or any training data.")
     for block in sorted(offenders):
         log("  [%s] %s" % (block, ", ".join(str(s) for s in offenders[block])))
     log(bar)
@@ -1740,14 +1734,6 @@ def build_parser():
         ap.add_argument("--fast-" + ident, help=argparse.SUPPRESS)
     ap.add_argument("--plan-a", help="PLAN_A (forbidden in cited mode)")
     ap.add_argument("--plan-b", help="PLAN_B (forbidden in cited mode)")
-    ap.add_argument("--shadow-ai", action="store_true",
-                    help="set SHADOW_AI=1: overlay the Forge-AI DAgger labeler "
-                         "(D4). Additive shadow_choice field only — does NOT "
-                         "change the game trajectory (bit-reproducible either "
-                         "way). Use with --controller-a llm: floor games label "
-                         "almost nothing (they short-circuit before the play "
-                         "menu the shadow needs), so DAgger data costs student "
-                         "inference.")
     ap.add_argument("--checkpoint",
                     help="identity of the weights under test: a path (adapter dir "
                          "or file, hashed) or an opaque tag. Stamped as "

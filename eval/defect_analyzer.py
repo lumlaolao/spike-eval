@@ -259,8 +259,7 @@ _FALLBACK_HOST = re.compile(r"\s*\[[^\]]*\]")
 
 def normalize_fallback(reason):
     """Group key for a fallback reason string: strip bracketed host-card
-    names, then everything after '->'/': '/' x<n>' (mirrors
-    analyze_corpus.normalize_fallback so the two tools agree on grouping)."""
+    names, then everything after '->'/': '/' x<n>'."""
     s = _FALLBACK_HOST.sub("", str(reason))
     for sep in ("->", ": "):
         i = s.find(sep)

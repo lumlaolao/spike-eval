@@ -54,7 +54,7 @@ from pathlib import Path
 DEFAULT_RESAMPLES = 10_000
 DEFAULT_BOOTSTRAP_SEED = 20260715  # fixed for reproducible CIs
 DEFAULT_MAX_FALLBACK_RATE = 0.10
-# The command's exit codes, one per failed gate (the first that failed; build_report.py reads them). 0 is clean, 1 a
+# The command's exit codes, one per failed gate (the first that failed). 0 is clean, 1 a
 # usage or read error.
 EXIT_FALLBACK_GATE = 2
 EXIT_MODEL_IDENTITY_GATE = 3
@@ -197,8 +197,8 @@ PROVENANCE_FIELDS = (
     ("ai_profile_b", ""),
     # PROPOSE_NOTEBOOK (harness-epoch-81): a proposal decision listed the game's earlier refusals; no line before it did.
     ("propose_notebook", False),
-    # SHADOW_AI asks Forge's AI on the side for a label (a DAgger corpus). Its targets are reset before the seat's cast
-    # and the RNG restored, but an AI timeout weakens that isolation ([SHADOW] ... WEAKENED): a condition (#345).
+    # SHADOW_AI asked Forge's AI on the side for a label (a DAgger corpus), and an AI timeout weakened the game's
+    # isolation: a condition (#345). The labeller was removed with the training track (2026-12-17); lines say false.
     ("shadow_ai", False),
 )
 

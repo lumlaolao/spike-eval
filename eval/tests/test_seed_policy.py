@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
-"""Self-test for seed_policy.py: boundary seeds, aggregation, CLI exit codes,
-plus the make_sft_data.py integration (the refusal actually fires and
---allow-reserved-seeds actually overrides it).
+"""Self-test for seed_policy.py: boundary seeds, aggregation, CLI exit codes. The training-corpus builder that refused
+a reserved seed was removed with the training track (2026-12-17); mine_puzzles.py tags each candidate with its block,
+and run_batch.py checks cited seeds against the registry (test_run_batch.py).
 
 Run: python3 eval/tests/test_seed_policy.py
 """
 
-import json
 import subprocess
 import sys
-import tempfile
-from pathlib import Path
 
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # eval/
@@ -125,119 +122,6 @@ def test_cli_no_args_exits_2():
 def test_cli_bad_arg_exits_2():
     code, out, err = run_cli("not-an-int")
     check("non-integer arg -> exit 2", code == 2, "exit %d" % code)
-
-
-# ------------------------------------- make_sft_data.py integration (D-2)
-#
-# Proves the wiring actually fires end-to-end (subprocess, not a direct
-# function call) so this test FAILS if someone later deletes the guard from
-# make_sft_data.py (rather than only testing seed_policy.py in isolation,
-# which would stay green even if the integration point were removed).
-
-def _game_line(seed, winner="A"):
-    return {"t": "game", "seed": seed, "swap": False,
-            "deck_a": "UR Delver", "deck_b": "Burn",
-            "controller_a": "llm", "controller_b": "ai",
-            "smart_a": "deepseek", "smart_b": "opus",
-            "fast_a": "deepseek", "fast_b": "haiku",
-            "winner": winner, "turns": 9, "win_condition": "life",
-            "duration_ms": 1000, "plan_a": "", "plan_b": "",
-            "engine_sha": "eng", "overlay_sha": "ov", "deck_sha": "dk"}
-
-
-def _decision_line(seat="UR Delver"):
-    return {"t": "decision", "seat": seat, "turn": 3, "phase": "MAIN1",
-            "type": "play", "n_options": 2, "choice": 0, "tier": "smart",
-            "latency_ms": 10, "fallback": None, "options": ["a", "b"],
-            "prompt": "state-x", "raw_reply": "CHOICE: 1",
-            "finish_reason": "stop"}
-
-
-def _write_win_source(d, seed, winner="A"):
-    """A minimal Stage-1 'win' source: one game dir with one game the LLM
-    seat won, seeded `seed`."""
-    src = Path(d) / "src"
-    src.mkdir()
-    with open(src / ("game-%d-1000.jsonl" % seed), "w", encoding="utf-8") as f:
-        f.write(json.dumps(_decision_line()) + "\n")
-        f.write(json.dumps(_game_line(seed, winner)) + "\n")
-    return src
-
-
-# Sources are tagged :FIX, not :STAGE0, deliberately. These tests are about SEED
-# GOVERNANCE; the build tag is incidental. STAGE0 pins static_reference_len=7492
-# (what its runs actually saw) while the working tree's STATIC_REFERENCE has grown
-# past it, so make_sft_data.py rightly REFUSES to reconstruct STAGE0 smart-tier
-# system messages rather than append text those games never saw. That refusal
-# wrote no output, and these tests then failed reading a README that was never
-# created: a real guard breaking an unrelated test, not a bug in either. FIX
-# sets static_reference_on_smart=False, so it never needs the appendix and is
-# stable across that drift. Do not "fix" this back to STAGE0 — re-pin
-# BUILDS["STAGE0"] only from a checkout at its commit.
-def run_make_sft(*args):
-    proc = subprocess.run(
-        [sys.executable, str(EVAL / "make_sft_data.py")] + list(args),
-        capture_output=True, text=True)
-    return proc.returncode, proc.stdout, proc.stderr
-
-
-def test_make_sft_data_refuses_reserved_seed():
-    """A 'win' source whose only game is on a frozen-legacy seed (510) must
-    refuse (exit 2) BEFORE writing any output."""
-    with tempfile.TemporaryDirectory() as d:
-        src = _write_win_source(d, 510)
-        out = Path(d) / "out"
-        code, _out, err = run_make_sft("%s:FIX" % src, "--out-dir", str(out))
-        check("refuses on a frozen-legacy seed -> exit 2", code == 2,
-              "exit %d stderr=%s" % (code, err))
-        check("refusal names the reserved block", "frozen-legacy" in err, err)
-        check("refusal names the offending seed", "510" in err, err)
-        check("refusal points at the policy doc", sp.DOC_POINTER in err, err)
-        check("no output directory written on refusal", not out.exists())
-
-
-def test_make_sft_data_refuses_a_panel_seed_of_an_eval_only_bank():
-    """The STR-AI panels play 7800-7999 (eval/suites/panels-v1.json), in the registry's eval-only bank
-    stage3-holdout, which seed_policy does not list: a build from such games must refuse too."""
-    with tempfile.TemporaryDirectory() as d:
-        src = _write_win_source(d, 7800)
-        out = Path(d) / "out"
-        code, _out, err = run_make_sft("%s:FIX" % src, "--out-dir", str(out))
-        check("refuses on a panel seed -> exit 2", code == 2, "exit %d stderr=%s" % (code, err))
-        check("refusal names the eval-only bank", "stage3-holdout" in err, err)
-        check("no output directory written on refusal", not out.exists())
-
-
-def test_make_sft_data_allow_reserved_seeds_overrides():
-    """--allow-reserved-seeds lets the same source through: loud banner,
-    build proceeds, reserved_seed_override is recorded in the README."""
-    with tempfile.TemporaryDirectory() as d:
-        src = _write_win_source(d, 510)
-        out = Path(d) / "out"
-        code, _out, err = run_make_sft(
-            "%s:FIX" % src, "--out-dir", str(out), "--allow-reserved-seeds")
-        check("override lets the build proceed -> exit 0", code == 0,
-              "exit %d stderr=%s" % (code, err))
-        check("loud override banner printed to stderr", "OVERRIDDEN" in err, err)
-        check("output actually written", (out / "train.jsonl").exists())
-        readme = (out / "README.md").read_text(encoding="utf-8")
-        check("README records the contamination banner",
-              "CONTAMINATED" in readme and "Seed governance" in readme)
-
-
-def test_make_sft_data_clean_seed_unaffected():
-    """A source on an open dev-lane seed (5000, outside every reserved
-    block) builds normally with no seed-governance banner anywhere."""
-    with tempfile.TemporaryDirectory() as d:
-        src = _write_win_source(d, 5000)
-        out = Path(d) / "out"
-        code, _out, err = run_make_sft("%s:FIX" % src, "--out-dir", str(out))
-        check("clean seed builds normally -> exit 0", code == 0,
-              "exit %d stderr=%s" % (code, err))
-        check("no reserved/override banner for a clean seed",
-              "RESERVED" not in err and "OVERRIDDEN" not in err
-              and "REFUSING" not in err, err)
-        check("output actually written", (out / "train.jsonl").exists())
 
 
 def main():

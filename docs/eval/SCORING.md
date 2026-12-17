@@ -25,8 +25,8 @@ stamps as `deck_sha`).
 - **Cross panel**: 16 cells of the cyclic Latin square *d* vs *d+5* (mod 16, pool sorted by name), so
   every deck appears once on each side. Each cell has an **AI-vs-AI control** on the same deck pair.
 
-Seeds come from the `stage3-holdout` eval-only bank (`seed_registry.json`), above the 7000-7799 that
-`stage3-v1.json` uses: the pilot plays `7800..7849` in both seat orders (100 games per cell), the
+Seeds come from the `stage3-holdout` eval-only bank (`seed_registry.json`), above the 7000-7799 that the
+retired student suite (`stage3-v1.json`, removed 2026-12-17) used: the pilot plays `7800..7849` in both seat orders (100 games per cell), the
 control `7800..7999`. They are not a `seed_policy.py` reserved block, so `seed_registry.py check` is
 what keeps them out of training corpora; it also reconciles a panels file's seeds. Every pilot
 plays the same list, so pilot-vs-pilot differences are seed-paired. A smaller block uses a subset.

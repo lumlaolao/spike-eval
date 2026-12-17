@@ -27,7 +27,7 @@
 #              eval/play_gaps.txt may only shrink
 #   pytests    every eval/tests/test_*.py through python3 -m unittest, in shards run side by side (PYTEST_SHARDS:
 #              each file in exactly one, or the stage fails); eval/tests/test_script_suites.py runs the script-style
-#              files (module-level test_ functions, no TestCase: test_aggregate, test_make_sft_data, ...) in it; fails
+#              files (module-level test_ functions, no TestCase: test_aggregate, test_seed_policy, ...) in it; fails
 #              on any failing shard, on no unittest verdict line, on more skips (summed) than pytests.skipped_max,
 #              and when anything is left in the tests' TMPDIR ($OUT/pytests-tmp) at the end (eval/tests/module_tmp.py)
 #   canary     seed-42 floor/floor and random/random games on the freshly compiled classes; asserts the JVM

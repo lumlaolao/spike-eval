@@ -38,7 +38,7 @@ Usage:
       [--s0 0.5 --s1 0.55 --alpha 0.05 --beta 0.05] [--json]
   python3 eval/sprt.py los --wins 15 --losses 32 [--json]
 
-Exit codes: 0 success, 1 usage/input error (matching replay_match.py; NOTE
+Exit codes: 0 success, 1 usage/input error (NOTE
 this differs from aggregate.py/run_batch.py, which reserve 2 for usage errors
 and use 1 for data-quality gate failures — rc=1 means different things across
 the two families, so pipelines scripting both should branch on the tool, not

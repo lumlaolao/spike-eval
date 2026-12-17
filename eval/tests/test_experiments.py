@@ -443,7 +443,6 @@ class GameLineStampCoverageTest(unittest.TestCase):
                "NativeTools.java", "HttpDeadline.java", "DemoFeed.java", "Transcript.java", "DecisionsBridge.java",
                "JevAsk.java", "JevSearch.java")
     NOT_GAME_LINE = {
-        "LlmSpikeFork.java": "the fork tool: its rollouts write their own rows, not a game line",
         "LlmSpikeHeadless.java": "the launcher: picks a game, a puzzle or a fork; GAME_CAP_MS is stamped by the game",
         "LlmSpikePuzzle.java": "the puzzle runner: its row stamps its own condition (puzzle_score.BRIDGE_CONDITIONS)",
         "PuzzleArms.java": "the puzzle search arms: a search budget, not the seat",
@@ -487,10 +486,11 @@ class GameLineStampCoverageTest(unittest.TestCase):
         self.assertIn("RULES_FILE", self.RECORDED_ELSEWHERE)
         self.assertIn("rules_effective", set(game_line_keys()))
 
-    def test_the_shadow_label_is_a_stamped_condition(self):
-        # A shadow eval that hits the AI timeout weakens the game's isolation (LlmSpikeGui, "[SHADOW] ... WEAKENED").
-        self.assertNotIn("SHADOW_AI", self.NON_CONDITION_ENV)
+    def test_the_removed_shadow_labeller_still_stamps_its_field(self):
+        # The labeller is gone (2026-12-17); the game line keeps shadow_ai, always false (JSONL is additive-only), and
+        # nothing reads SHADOW_AI any more.
         self.assertIn("shadow_ai", set(game_line_keys()))
+        self.assertNotIn("SHADOW_AI", self.env_reads())
 
     def test_the_terse_refusal_is_a_stamped_condition(self):
         # PROPOSE_TERSE changes what an illegal proposal is told: stamped, keyed, never pooled with the detailed arm.
