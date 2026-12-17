@@ -13216,6 +13216,8 @@ public final class LlmSpikeGui {
             this.baseUrl = baseUrl;
             this.fastTier = label != null && label.endsWith("/fast");
             this.cfg = ModelCfg.forModel(model);
+            String effortRefused = fastTier ? null : effortRefusal(model, cfg.reasoningEffort);
+            if (effortRefused != null) throw new IllegalArgumentException(effortRefused);
             this.maxPrice = maxPriceField(maxPriceEnv, model);
             this.quantizations = quantizationsField(quantizationsEnv, model);
             this.timeoutMs = timeoutMs;
@@ -13591,6 +13593,25 @@ public final class LlmSpikeGui {
                 Map.entry("google/gemini-4-argon", "low"), Map.entry("google/gemini-3.8-flash", "low"),
                 Map.entry("meta/muse-wonder", "minimal"), Map.entry("meta/muse-spark-1.3", "minimal"),
                 Map.entry("z-ai/glm-5.3-prime", "low"), Map.entry("z-ai/glm-5.3", "low"));
+
+        /** The reasoning efforts OpenRouter's request schema names, and "none" (our sentinel: reasoning off). */
+        static final java.util.Set<String> EFFORTS = java.util.Set.of("none", "minimal", "low", "medium", "high", "xhigh", "max");
+        /** Models whose endpoints list only some efforts (OpenRouter /api/v1/models `supported_efforts`): the game model
+         *  lists max/high/low (ModelCfg's table comment) and can turn reasoning off. Mirrored by
+         *  eval/run_batch.py MODEL_EFFORTS, which refuses the same values before a batch starts (test_run_batch). */
+        static final Map<String, java.util.Set<String>> MODEL_EFFORTS = Map.of(
+                "openai/gpt-6-luna", java.util.Set.of("none", "low", "high", "max"));
+
+        /** Why {@code effort} cannot be sent to {@code model}, or null when it can (null effort: none is sent). Checked
+         *  when the smart bridge is made, so a value the endpoint would refuse stops the run before its first call. */
+        static String effortRefusal(String model, String effort) {
+            if (effort == null) return null;
+            java.util.Set<String> ok = model == null ? null : MODEL_EFFORTS.get(model.toLowerCase(java.util.Locale.ROOT));
+            if (!EFFORTS.contains(effort) || (ok != null && !ok.contains(effort)))
+                return "SMART_REASONING_EFFORT=" + effort + " is not an effort " + model + " accepts (it takes "
+                        + new java.util.TreeSet<>(ok != null ? ok : EFFORTS) + "; unset sends none, the provider's default)";
+            return null;
+        }
 
         /** What "none" becomes for {@code model}: "none" itself, or a mandatory reasoner's floor. */
         static String reasoningFloor(String model) {

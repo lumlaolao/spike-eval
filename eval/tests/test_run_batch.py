@@ -362,6 +362,62 @@ class TestOneTier(unittest.TestCase):
         self.assertEqual(run_batch.condition_diff(base, one), [("one_tier", False, True)])
 
 
+class TestReasoningEffort(unittest.TestCase):
+    """Reasoning effort is a named condition (owner, 2026-12-17): only --reasoning-effort sets it, the manifest records
+    it and a resume or pool with another value is refused, and a value the model does not list is refused before any
+    game starts."""
+    LUNA = "openrouter:openai/gpt-6-luna"
+
+    def test_only_the_flag_sets_it_and_the_manifest_keeps_directories_apart(self):
+        with mock.patch.dict(os.environ, {"SMART_REASONING_EFFORT": "max"}, clear=False), tempfile.TemporaryDirectory() as d:
+            unset = make_args(smart_a=self.LUNA, fast_a=self.LUNA, controller_b="ai")
+            high = make_args(smart_a=self.LUNA, fast_a=self.LUNA, controller_b="ai", reasoning_effort="high")
+            self.assertEqual(run_batch.build_env(unset, 7100, False, Path(d))["SMART_REASONING_EFFORT"], "")
+            self.assertEqual(run_batch.build_env(high, 7100, False, Path(d))["SMART_REASONING_EFFORT"], "high")
+        base = run_batch.batch_condition(unset, cited=False)
+        self.assertEqual(base["reasoning_effort"], "provider-default")
+        self.assertEqual(run_batch.condition_diff(base, run_batch.batch_condition(high, cited=False)),
+                         [("reasoning_effort", "provider-default", "high")])
+        old = dict(base); del old["reasoning_effort"]            # a manifest from before the flag sent none
+        self.assertEqual(run_batch.condition_diff(old, base), [])
+        p = subprocess.run([sys.executable, str(RUN_BATCH), "--seeds", "7100", "--exploratory",
+                            "--env", "SMART_REASONING_EFFORT=high", "--forge-home", "/nonexistent"],
+                           capture_output=True, text=True)
+        self.assertNotEqual(p.returncode, 0)
+
+    def test_a_game_line_under_another_effort_is_not_this_batchs(self):
+        on = run_batch.resume_expectation(make_args(smart_a=self.LUNA, reasoning_effort="high"))
+        off = run_batch.resume_expectation(make_args(smart_a=self.LUNA))
+        self.assertTrue(run_batch.game_line_matches(game_line(1, False, smart_a=self.LUNA, reasoning_effort_a="high",
+                                                              reasoning_effort_b="n/a"), on))
+        self.assertFalse(run_batch.game_line_matches(game_line(1, False, smart_a=self.LUNA, reasoning_effort_a="provider-default"), on))
+        self.assertFalse(run_batch.game_line_matches(game_line(1, False, smart_a=self.LUNA), on))          # predates the stamp: sent none
+        self.assertTrue(run_batch.game_line_matches(game_line(1, False, smart_a=self.LUNA), off))
+        self.assertFalse(run_batch.game_line_matches(game_line(1, False, smart_a=self.LUNA, reasoning_effort_a="high"), off))
+
+    def test_a_value_the_model_does_not_list_is_refused_before_anything_runs(self):
+        p = subprocess.run([sys.executable, str(RUN_BATCH), "--seeds", "7100", "--exploratory", "--budget-usd", "1",
+                            "--deck", "/tmp/deck.txt", "--controller-b", "ai", "--smart-a", self.LUNA,
+                            "--fast-a", self.LUNA, "--reasoning-effort", "medium", "--forge-home", "/nonexistent"],
+                           capture_output=True, text=True)
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertIn("--reasoning-effort medium is not an effort openai/gpt-6-luna accepts", p.stderr)
+        self.assertIsNone(run_batch.reasoning_effort_refusal(
+            make_args(smart_a=self.LUNA, fast_a=self.LUNA, controller_b="ai", reasoning_effort="high")))
+
+    def test_an_effort_with_no_openrouter_smart_seat_is_refused(self):
+        why = run_batch.reasoning_effort_refusal(make_args(controller_a="ai", controller_b="ai", reasoning_effort="low"))
+        self.assertIn("needs an llm seat", why)
+
+    def test_the_effort_tables_match_the_bridge(self):
+        src = (evalpath.REPO / "forge-overlay/forge-gui-desktop/src/main/java/forge/spike/LlmSpikeGui.java").read_text()
+        efforts = re.search(r"Set<String> EFFORTS = java\.util\.Set\.of\(([^)]*)\)", src).group(1)
+        self.assertEqual(sorted(re.findall(r'"([^"]+)"', efforts)), sorted(run_batch.EFFORTS))
+        luna = re.search(r'"openai/gpt-6-luna", java\.util\.Set\.of\(([^)]*)\)', src).group(1)
+        self.assertEqual(sorted(re.findall(r'"([^"]+)"', luna)), sorted(run_batch.MODEL_EFFORTS["openai/gpt-6-luna"]))
+        self.assertEqual(len(re.findall(r'java\.util\.Set\.of\("none", "low"', src)), len(run_batch.MODEL_EFFORTS))
+
+
 class TestProposeActions(unittest.TestCase):
     """PROPOSE_ACTIONS hides the play menu (harness-epoch-74): a measurement arm, set only by --propose-actions,
     recorded, checked against `propose_actions`, and refused where it cannot mean what it says."""

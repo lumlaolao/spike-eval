@@ -1321,7 +1321,12 @@ opt-in, `CLAUDE_CLI_SEAT=1` (owner, 2026-10-24).
 **Batch 8 of the critique (harness-epoch-106).** A reply truncated at `max_tokens` is retried once with the same
 reasoning and twice the room (it was retried with reasoning off, so the hardest decisions were decided without
 thinking, unstamped; V2). `SMART_REASONING_EFFORT` sends an explicit effort for the smart tier and stamps it
-(`reasoning_effort_a/_b`, a condition in `aggregate.PROVENANCE_FIELDS`; V1); unset, no field is sent, as before. A
+(`reasoning_effort_a/_b`, a condition in `aggregate.PROVENANCE_FIELDS`; V1); unset, no field is sent, as before.
+Since the owner's decision of 2026-12-17 it is a named benchmark condition: a batch sets it only by `run_batch.py
+--reasoning-effort` (manifest field `reasoning_effort`, a resume or pool under another value refused), the bridge and
+the batch both refuse a value the model does not list (`OpenRouterBridge.effortRefusal`, `MODEL_EFFORTS`: the game
+model takes low, high, max or none) before the first call, and `panel_score.py` reports the effort a score was
+measured at (`reasoning_effort`). A
 provider's 429 or 5xx is retried after 5 s and 20 s with jitter (`PROVIDER_RETRY_BACKOFF_MS`; V5). The connect timeout is
 10 s (V9). The API key goes only to openrouter.ai or the host `OPENROUTER_KEY_HOST` names (V20). A bad
 `OPENROUTER_MODEL_CFG` stops the run (V7). No default model name (V15). The Claude CLI lane no longer passes
