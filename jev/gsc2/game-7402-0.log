@@ -1,0 +1,656 @@
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=38323 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+[HEADLESS] initializing Forge model (no GUI)...
+Language 'en-US' loaded successfully.
+(ThreadUtil first call): Running with priority 5
+Read cards: 34086 files in 0 ms (25 parts) using thread pool
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+The card A-Alrund's Epiphany was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Baba Lysaga, Night Witch was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Divide by Zero was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Esika's Chariot was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Faceless Haven was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Fires of Invention was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Goldspan Dragon was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Hullbreaker Horror was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Kumano Faces Kakkazan was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Luminarch Aspirant was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Monster Manual was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Omnath, Locus of Creation was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-The Meathook Massacre was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Unholy Heat was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Blinding Radiance was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Goblin Bruiser was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Ogre Painbringer was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Titanic Pelagosaur was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Treetop Recluse was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+Read cards: 857 files in 0 ms (8 parts) using thread pool
+[SEED] 7402
+[EVAL] jsonl game-7402-1796746952132.jsonl
+[PLAN] sidecar -> /home/user/wt-jev/eval/decks/death-and-taxes.plan
+[PLAN] sidecar -> /home/user/wt-jev/eval/decks/death-and-taxes.plan
+[DECK] loaded 'Seat': 60 main, 0 sideboard  (/home/user/wt-jev/eval/decks/death-and-taxes.txt)
+[DECK] loaded 'ForgeAI': 60 main, 0 sideboard  (/home/user/wt-jev/eval/decks/death-and-taxes.txt)
+[SEATS] A=Seat(llm,jev:typesafe/jev-1.14) B=ForgeAI(ai,-)
+[Seat] [OBSERVATION] observation-faithful-v46 (profile v4-faithful/6a7daaaaef43)
+[HEADLESS] game starting (cap=60min)
+[TRANSCRIPT] transcript-v1 http http-1796746952837-7615-1.jsonl
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=5718, input_tokens=2193, cost so far $0.000092)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.57) (jev 0, partner 0, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 1591 ms with 1 tool call(s)
+[Seat] [ROUTER] mulligan: 3/7 lands -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna KEEP -> answer {"keep":true} (requests=1, state_bytes=6049, input_tokens=2258, cost so far $0.000187)
+[HYBRID Seat/smart] cascade: jev answered (p=0.67) (jev 1, partner 1, re-asked 0)
+[Seat] [ROUTER] mulligan: KEEP
+[Seat] [TALLY] smart=2 fast=0 auto=0 ai=0 textParses=0 avgSmart=728ms
+[Seat] [ROUTER] play(main): 0 castable + 2 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+hidden has neither ManaCost nor Color
+[Seat] [ROUTER] lookahead 1: if you play Plains: you board 0 -> 1; hand 7 -> 6; entered the battlefield: Plains; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you play Rishadan Port: you board 0 -> 1; hand 7 -> 6; entered the battlefield: Rishadan Port; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {1=2.35, 2=2.22, 3=1.95} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=6518, input_tokens=2967, cost so far $0.000406)
+[Seat] [ROUTER] play: land Plains
+[Seat] [TALLY] smart=4 fast=0 auto=0 ai=0 textParses=0 avgSmart=546ms
+[Seat] [ROUTER] play(main): 1 castable + 2 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 3: if you play Plains: you board 1 -> 2; hand 7 -> 6; entered the battlefield: Plains; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you play Rishadan Port: you board 1 -> 2; hand 7 -> 6; entered the battlefield: Rishadan Port; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {3=2.77, 2=2.73, 1=2.61} -> option 3
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":3} (requests=2, state_bytes=7253, input_tokens=3249, cost so far $0.000650)
+[Seat] [ROUTER] play: land Plains
+[Seat] [TALLY] smart=6 fast=0 auto=0 ai=0 textParses=0 avgSmart=437ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 1: if you cast Phyrexian Revoker: you board 2 -> 3; hand 6 -> 5; entered the battlefield: Phyrexian Revoker; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {1=2.87, 2=2.71, 3=2.68} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=7440, input_tokens=3297, cost so far $0.000896)
+[Seat] [ROUTER] play: casts Phyrexian Revoker 2/1 @1 {2} [As Phyrexian Revoker enters, choose a nonland card name. Activated abilities of sources with the chosen name can't be activated.]
+[Seat] [AUTO-LEGAL] replacement-order(forced-only-legal)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna CARD -> answer {"card":"Stoneforge Mystic"} (requests=112, state_bytes=7153, input_tokens=4206, cost so far $0.041762)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.14) (jev 7, partner 1, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 1988 ms with 1 tool call(s)
+[Seat] [ROUTER] card-name: Mother of Runes [Phyrexian Revoker]
+[Seat] [TALLY] smart=9 fast=0 auto=1 ai=0 textParses=0 avgSmart=4185ms
+[Seat] [ROUTER] play(main): 1 castable + 2 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 3: if you play Plains: you board 3 -> 4; hand 6 -> 5; entered the battlefield: Plains; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you play Rishadan Port: you board 3 -> 4; hand 6 -> 5; entered the battlefield: Rishadan Port; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {3=2.78, 2=2.78, 1=2.58} -> option 3
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":3} (requests=2, state_bytes=7963, input_tokens=3532, cost so far $0.042029)
+[Seat] [ROUTER] play: land Plains
+[Seat] [TALLY] smart=11 fast=0 auto=1 ai=0 textParses=0 avgSmart=3720ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 1: if you cast Recruiter of the Guard: you board 4 -> 5; library 51 -> 50; entered the battlefield: Recruiter of the Guard; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you cast Mirran Crusader: you board 4 -> 5; hand 5 -> 4; entered the battlefield: Mirran Crusader; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you cast Flickerwisp: you board 4 -> 5; hand 5 -> 4; entered the battlefield: Flickerwisp; ForgeAI board 4 -> 3; exile 0 -> 1; left the battlefield: Thalia, Guardian of Thraben
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {1=2.83, 2=2.84, 3=2.92} -> option 3
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":3} (requests=2, state_bytes=8606, input_tokens=3731, cost so far $0.042313)
+[Seat] [ROUTER] play: casts Flickerwisp 3/1 @15 1{W}{W} [Flying When Flickerwisp enters, exile another target permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":8} (requests=1, state_bytes=8354, input_tokens=3661, cost so far $0.042466)
+[HYBRID Seat/smart] cascade: jev answered (p=0.68) (jev 12, partner 2, re-asked 0)
+[Seat] [ROUTER] target: Thalia, Guardian of Thraben 2/1 [untapped] [sick] [first strike] @17 [Battlefield, opponent's] <- Flickerwisp 3/1 @19 [When Flickerwisp enters, exile another target permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step.]
+[Seat] [ROUTER] attackers: 1 can attack -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna MANY -> answer {"options":[1]} (requests=1, state_bytes=8611, input_tokens=3148, cost so far $0.042599)
+[HYBRID Seat/smart] cascade: jev answered (p=0.61) (jev 13, partner 2, re-asked 0)
+[Seat] [ROUTER] attackers: Phyrexian Revoker
+[Seat] [ROUTER] blockers: 1 atk / 1 blk -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna BLOCKS -> answer {"blocks":[{"blocker":1,"attacker":1}]} (requests=1, state_bytes=8493, input_tokens=3244, cost so far $0.042735)
+[HYBRID Seat/smart] cascade: jev answered (p=0.72) (jev 14, partner 2, re-asked 0)
+[Seat] [ROUTER] blockers: assigned 1
+[Seat] [TALLY] smart=16 fast=0 auto=1 ai=0 textParses=0 avgSmart=2622ms
+[Seat] [ROUTER] play(main): 3 castable + 1 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 4: if you play Rishadan Port: you board 4 -> 5; hand 5 -> 4; entered the battlefield: Rishadan Port; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you cast Mirran Crusader: you board 4 -> 5; hand 5 -> 4; entered the battlefield: Mirran Crusader; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you cast Recruiter of the Guard: you board 4 -> 5; library 50 -> 49; entered the battlefield: Recruiter of the Guard; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {4=2.68, 2=2.74, 1=2.66} -> option 2
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":2} (requests=2, state_bytes=9598, input_tokens=4075, cost so far $0.043048)
+[Seat] [ROUTER] play: casts Mirran Crusader 2/2 @7 1{W}{W} [Double strike, protection from black and from green]
+[Seat] [TALLY] smart=18 fast=0 auto=1 ai=0 textParses=0 avgSmart=2435ms
+[Seat] [ROUTER] play(main): 0 castable + 1 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 1: if you play Rishadan Port: you board 5 -> 6; hand 4 -> 3; entered the battlefield: Rishadan Port; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 2 lines: {1=2.82, 2=2.67} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=9223, input_tokens=3687, cost so far $0.043339)
+[Seat] [ROUTER] play: land Rishadan Port
+[Seat] [ROUTER] attackers: 1 can attack -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna MANY -> answer {"options":[1]} (requests=1, state_bytes=9314, input_tokens=3397, cost so far $0.043482)
+[HYBRID Seat/smart] cascade: jev answered (p=0.75) (jev 19, partner 2, re-asked 0)
+[Seat] [ROUTER] attackers: Phyrexian Revoker
+[Seat] [ROUTER] damage-assign: all 2 -> Mother of Runes (forced)
+[Seat] [ROUTER] play(react): 3 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 3: if you activate Rishadan Port [assuming target: Cavern of Souls]: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {4=1.59, 3=1.55, 1=1.62} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=10752, input_tokens=4504, cost so far $0.043832)
+[Seat] [ROUTER] play: activates Plains @9 [{T}: Add {W}.]
+[Seat] [ROUTER] play(react): 3 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool {W:1} -> {W:2}; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Rishadan Port [assuming target: Cavern of Souls]: you mana pool {W:1} -> empty; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {1=1.57, 4=1.41, 3=1.32} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=10783, input_tokens=4440, cost so far $0.044177)
+[Seat] [ROUTER] play: activates Plains @12 [{T}: Add {W}.]
+[Seat] [ROUTER] play(react): 3 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool {W:2} -> {W:3}; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Rishadan Port [assuming target: Cavern of Souls]: you mana pool {W:2} -> {W:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {1=1.66, 4=1.54, 3=1.6} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=10893, input_tokens=4478, cost so far $0.044525)
+[Seat] [ROUTER] play: activates Plains @18 [{T}: Add {W}.]
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 2: if you activate Rishadan Port [assuming target: Cavern of Souls]: you mana pool {W:3} -> {W:2}; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you activate Rishadan Port: you no change; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {3=1.55, 2=1.63, 1=1.63} -> option 2
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":2} (requests=2, state_bytes=10976, input_tokens=4500, cost so far $0.044873)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=10947, input_tokens=4549, cost so far $0.045064)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.29) (jev 27, partner 2, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 2236 ms with 1 tool call(s)
+[Seat] [ROUTER] play: cancelled Rishadan Port @27 [{1}, {T}: Tap target land.] -> re-ask
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 2: if you activate Rishadan Port [assuming target: Cavern of Souls]: you mana pool {W:3} -> {W:2}; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you activate Rishadan Port: you no change; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {2=1.66, 3=1.55, 1=1.6} -> option 2
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":2} (requests=2, state_bytes=11447, input_tokens=4638, cost so far $0.045424)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=11282, input_tokens=4650, cost so far $0.045620)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.35) (jev 29, partner 3, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 2432 ms with 1 tool call(s)
+[Seat] [ROUTER] play: cancelled Rishadan Port @27 [{1}, {T}: Tap target land.] -> re-ask
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 2: if you activate Rishadan Port [assuming target: Cavern of Souls]: you mana pool {W:3} -> {W:2}; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you activate Rishadan Port: you no change; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {3=1.51, 2=1.71, 1=1.67} -> option 2
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":2} (requests=2, state_bytes=11782, input_tokens=4739, cost so far $0.045988)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=11617, input_tokens=4678, cost so far $0.046184)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.49) (jev 31, partner 4, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3105 ms with 1 tool call(s)
+[Seat] [ROUTER] target: Cavern of Souls [tapped] [chosen type: Human] @8 [Battlefield, opponent's] <- Rishadan Port @27 [{1}, {T}: Tap target land.]
+[Seat] [ROUTER] play: activates Rishadan Port @27 [{1}, {T}: Tap target land.]
+[Seat] [TALLY] smart=36 fast=0 auto=1 ai=0 textParses=0 avgSmart=1530ms
+[Seat] [ROUTER] play(main): 0 castable + 1 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 1: if you play Plains: you board 4 -> 5; hand 4 -> 3; entered the battlefield: Plains; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 2 lines: {1=1.69, 2=1.4} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=11747, input_tokens=4493, cost so far $0.046543)
+[Seat] [ROUTER] play: land Plains
+[Seat] [ROUTER] play(react): 3 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 3: if you activate Rishadan Port [assuming target: Cavern of Souls]: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {4=0.71, 3=0.81, 1=0.89} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=12854, input_tokens=5174, cost so far $0.046950)
+[Seat] [ROUTER] play: activates Plains @9 [{T}: Add {W}.]
+[Seat] [ROUTER] play(react): 3 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool {W:1} -> {W:2}; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Rishadan Port [assuming target: Cavern of Souls]: you mana pool {W:1} -> empty; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {1=0.83, 4=0.75, 3=0.72} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=12886, input_tokens=5116, cost so far $0.047352)
+[Seat] [ROUTER] play: activates Plains @12 [{T}: Add {W}.]
+[Seat] [ROUTER] play(react): 3 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool {W:2} -> {W:3}; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Rishadan Port [assuming target: Cavern of Souls]: you mana pool {W:2} -> {W:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {1=0.88, 4=0.67, 3=0.82} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=12996, input_tokens=5154, cost so far $0.047756)
+[Seat] [ROUTER] play: activates Plains @18 [{T}: Add {W}.]
+[Seat] [ROUTER] play(react): 3 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 3: if you activate Plains: you mana pool {W:3} -> {W:4}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Rishadan Port [assuming target: Cavern of Souls]: you mana pool {W:3} -> {W:2}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {3=0.83, 4=0.63, 2=0.91} -> option 2
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":2} (requests=2, state_bytes=13106, input_tokens=5189, cost so far $0.048164)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":6} (requests=1, state_bytes=13077, input_tokens=5380, cost so far $0.048390)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.24) (jev 41, partner 5, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 4191 ms with 1 tool call(s)
+[Seat] [ROUTER] play: cancelled Rishadan Port @27 [{1}, {T}: Tap target land.] -> re-ask
+[Seat] [ROUTER] play(react): 3 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 2: if you activate Rishadan Port [assuming target: Cavern of Souls]: you mana pool {W:3} -> {W:2}; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you activate Rishadan Port: you no change; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {4=0.82, 2=0.89, 1=0.89} -> option 2
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":2} (requests=2, state_bytes=13576, input_tokens=5323, cost so far $0.048809)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":6} (requests=1, state_bytes=13412, input_tokens=5481, cost so far $0.049039)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.43) (jev 43, partner 6, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3742 ms with 1 tool call(s)
+[Seat] [ROUTER] target: Cavern of Souls [tapped] [chosen type: Human] @8 [Battlefield, opponent's] <- Rishadan Port @27 [{1}, {T}: Tap target land.]
+[Seat] [ROUTER] play: activates Rishadan Port @27 [{1}, {T}: Tap target land.]
+[Seat] [TALLY] smart=50 fast=0 auto=1 ai=0 textParses=0 avgSmart=1348ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 2: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you cast Mother of Runes: you board 5 -> 6; hand 4 -> 3; entered the battlefield: Mother of Runes; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {2=0.96, 1=1.09, 3=0.76} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=13976, input_tokens=5455, cost so far $0.049467)
+[Seat] [ROUTER] play: casts Mother of Runes 1/1 @42 {W} [{T}: Target creature you control gains protection from the color of your choice until end of turn.]
+[Seat] [ROUTER] blockers: 4 atk / 1 blk -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna BLOCKS -> answer {"blocks":[{"blocker":1,"attacker":1}]} (requests=1, state_bytes=13199, input_tokens=5027, cost so far $0.049679)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.32) (jev 45, partner 7, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 2867 ms with 1 tool call(s)
+[Seat] [ROUTER] blockers: assigned 1
+[Seat] [ROUTER] play(react): 3 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Rishadan Port [assuming target: Cavern of Souls]: you no change; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {4=0.58, 1=0.75, 3=0.64} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=14034, input_tokens=5553, cost so far $0.050117)
+[Seat] [ROUTER] play: activates Plains @9 [{T}: Add {W}.]
+[Seat] [ROUTER] play(react): 3 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool {W:1} -> {W:2}; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Rishadan Port [assuming target: Cavern of Souls]: you mana pool {W:1} -> empty; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {1=0.58, 4=0.41, 3=0.5} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=14127, input_tokens=5541, cost so far $0.050555)
+[Seat] [ROUTER] play: activates Plains @12 [{T}: Add {W}.]
+[Seat] [ROUTER] play(react): 3 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool {W:2} -> {W:3}; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Rishadan Port [assuming target: Cavern of Souls]: you mana pool {W:2} -> {W:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {1=0.58, 4=0.49, 3=0.65} -> option 3
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":3} (requests=2, state_bytes=14237, input_tokens=5579, cost so far $0.050995)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":6} (requests=1, state_bytes=14208, input_tokens=5844, cost so far $0.051241)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.36) (jev 51, partner 8, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 1989 ms with 1 tool call(s)
+[Seat] [ROUTER] play: cancelled Rishadan Port @27 [{1}, {T}: Tap target land.] -> re-ask
+[Seat] [ROUTER] play(react): 3 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 3: if you activate Rishadan Port [assuming target: Cavern of Souls]: you mana pool {W:2} -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool {W:2} -> {W:3}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {4=0.61, 3=0.79, 1=0.76} -> option 3
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":3} (requests=2, state_bytes=14708, input_tokens=5717, cost so far $0.051693)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":6} (requests=1, state_bytes=14543, input_tokens=5945, cost so far $0.051942)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.43) (jev 53, partner 9, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 5425 ms with 1 tool call(s)
+[Seat] [ROUTER] play: cancelled Rishadan Port @27 [{1}, {T}: Tap target land.] -> re-ask
+[Seat] [ROUTER] play(react): 3 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 3: if you activate Rishadan Port [assuming target: Cavern of Souls]: you mana pool {W:2} -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool {W:2} -> {W:3}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {4=0.55, 3=0.74, 1=0.72} -> option 3
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":3} (requests=2, state_bytes=15043, input_tokens=5818, cost so far $0.052403)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":6} (requests=1, state_bytes=14878, input_tokens=5973, cost so far $0.052654)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.54) (jev 55, partner 10, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3826 ms with 1 tool call(s)
+[Seat] [ROUTER] target: Rishadan Port [tapped] @22 [Battlefield, opponent's] <- Rishadan Port @27 [{1}, {T}: Tap target land.]
+[Seat] [ROUTER] play: activates Rishadan Port @27 [{1}, {T}: Tap target land.]
+[Seat] [TALLY] smart=66 fast=0 auto=1 ai=0 textParses=0 avgSmart=1275ms
+[Seat] [ROUTER] play(main): 1 castable + 1 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 2: if you play Wasteland: you board 5 -> 6; hand 4 -> 3; entered the battlefield: Wasteland; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {2=0.77, 1=0.69, 3=0.4} -> option 2
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":2} (requests=2, state_bytes=15298, input_tokens=5909, cost so far $0.053120)
+[Seat] [ROUTER] play: land Wasteland
+[Seat] [TALLY] smart=68 fast=0 auto=1 ai=0 textParses=0 avgSmart=1251ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 1: if you cast Recruiter of the Guard: you board 6 -> 7; library 47 -> 46; entered the battlefield: Recruiter of the Guard; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Cavern of Souls]: you board 6 -> 5; graveyard 3 -> 4; left the battlefield: Wasteland; ForgeAI board 14 -> 13; graveyard 1 -> 2; left the battlefield: Cavern of Souls. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {1=0.82, 4=0.96, 5=0.38} -> option 4
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":4} (requests=2, state_bytes=15871, input_tokens=6073, cost so far $0.053601)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":3} (requests=1, state_bytes=15456, input_tokens=5862, cost so far $0.053847)
+[HYBRID Seat/smart] cascade: jev answered (p=0.77) (jev 60, partner 11, re-asked 0)
+[Seat] [ROUTER] target: Cavern of Souls [tapped] [chosen type: Human] @8 [Battlefield, opponent's] <- Wasteland @49 [{T}, Sacrifice Wasteland: Destroy target nonbasic land.]
+[Seat] [ROUTER] play: activates Wasteland @49 [{T}, Sacrifice Wasteland: Destroy target nonbasic land.]
+========== GAME OVER ==========
+outcome: B after 14 turns (AllOpponentsLost) in 84s
+--- full game log ---
+  MULLIGAN: Seat has kept a hand of 7 cards
+  MULLIGAN: ForgeAI has kept a hand of 7 cards
+  TURN: Turn 1 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Plains (54)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 2 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  EFFECT_REPLACED: As Cavern of Souls enters, choose a creature type.
+  LAND: ForgeAI played Cavern of Souls (62)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Cavern of Souls (62) - {T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered.
+  STACK_ADD: ForgeAI cast Mother of Runes
+  STACK_RESOLVE: Mother of Runes - Creature 1 / 1
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 3 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Plains (55)
+  MANA: Plains (54) - {T}: Add {W}.
+  MANA: Plains (55) - {T}: Add {W}.
+  STACK_ADD: Seat cast Phyrexian Revoker
+  EFFECT_REPLACED: As Phyrexian Revoker enters, choose a nonland card name.
+  STACK_RESOLVE: Phyrexian Revoker - Creature 2 / 1
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 4 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Plains (116)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Plains (116) - {T}: Add {W}.
+  MANA: Cavern of Souls (62) - {T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered.
+  STACK_ADD: ForgeAI cast Thalia, Guardian of Thraben
+  STACK_RESOLVE: Thalia, Guardian of Thraben - Creature 2 / 1
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 5 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Plains (48)
+  MANA: Plains (54) - {T}: Add {W}.
+  MANA: Plains (55) - {T}: Add {W}.
+  MANA: Plains (48) - {T}: Add {W}.
+  STACK_ADD: Seat cast Flickerwisp
+  STACK_RESOLVE: Flickerwisp - Creature 3 / 1
+  STACK_ADD: Seat triggered Flickerwisp targeting [Thalia, Guardian of Thraben (73)]
+  ZONE_CHANGE: Thalia, Guardian of Thraben (73) was put into Exile from Battlefield.
+  STACK_RESOLVE: When Flickerwisp enters, exile another target permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step. (Targeting: [[Thalia, Guardian of Thraben (73)]]) [Zone Changer: Flickerwisp (26)]
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Phyrexian Revoker (20) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI didn't block Phyrexian Revoker (20).
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Phyrexian Revoker (20) deals 2 combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 20 > 18
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  STACK_ADD: Seat triggered Flickerwisp
+  STACK_RESOLVE: Return exiled permanent to the battlefield. ([Thalia, Guardian of Thraben (73)]) [Phase: Seat]
+  PHASE: Seat's Cleanup step
+  TURN: Turn 6 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Rishadan Port (99)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Thalia, Guardian of Thraben (73) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat assigned Flickerwisp (26) to block Thalia, Guardian of Thraben (73).
+  PHASE: ForgeAI's First Strike Damage Step
+  DAMAGE: Thalia, Guardian of Thraben (73) deals 2 damage to Flickerwisp (26).
+  ZONE_CHANGE: Flickerwisp (26) was put into Graveyard from Battlefield.
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Plains (116) - {T}: Add {W}.
+  MANA: Cavern of Souls (62) - {T}: Add {C}.
+  STACK_ADD: ForgeAI cast Aether Vial
+  STACK_RESOLVE: Aether Vial
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 7 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  MANA: Plains (54) - {T}: Add {W}.
+  MANA: Plains (55) - {T}: Add {W}.
+  MANA: Plains (48) - {T}: Add {W}.
+  STACK_ADD: Seat cast Mirran Crusader
+  STACK_RESOLVE: Mirran Crusader - Creature 2 / 2
+  LAND: Seat played Rishadan Port (36)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Phyrexian Revoker (20) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI assigned Mother of Runes (102) to block Phyrexian Revoker (20).
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Phyrexian Revoker (20) deals 2 damage to Mother of Runes (102).
+  DAMAGE: Mother of Runes (102) deals 1 damage to Phyrexian Revoker (20).
+  ZONE_CHANGE: Phyrexian Revoker (20) was put into Graveyard from Battlefield.
+  ZONE_CHANGE: Mother of Runes (102) was put into Graveyard from Battlefield.
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 8 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Rishadan Port (97)
+  MANA: Plains (116) - {T}: Add {W}.
+  MANA: Cavern of Souls (62) - {T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered.
+  MANA: Rishadan Port (99) - {T}: Add {C}.
+  MANA: Rishadan Port (97) - {T}: Add {C}.
+  STACK_ADD: ForgeAI cast Palace Jailer
+  STACK_RESOLVE: Palace Jailer - Creature 2 / 2
+  STACK_ADD: ForgeAI triggered Palace Jailer
+  STACK_ADD: ForgeAI triggered Palace Jailer targeting [Mirran Crusader (18)]
+  ZONE_CHANGE: Mirran Crusader (18) was put into Exile from Battlefield.
+  STACK_RESOLVE: When Palace Jailer enters, exile target creature an opponent controls until an opponent becomes the monarch. (Targeting: [[Mirran Crusader (18)]]) [Zone Changer: Palace Jailer (68)]
+  STACK_RESOLVE: When Palace Jailer enters, you become the monarch. [Zone Changer: Palace Jailer (68)]
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Thalia, Guardian of Thraben (73) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Thalia, Guardian of Thraben (73).
+  PHASE: ForgeAI's First Strike Damage Step
+  DAMAGE: Thalia, Guardian of Thraben (73) deals 2 combat damage to Seat.
+  LIFE: Life: Seat 20 > 18
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  STACK_ADD: ForgeAI triggered The Monarch
+  STACK_RESOLVE: At the beginning of your end step, draw a card. [Phase: ForgeAI]
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 9 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  MANA: Plains (54) - {T}: Add {W}.
+  MANA: Plains (55) - {T}: Add {W}.
+  MANA: Plains (48) - {T}: Add {W}.
+  STACK_ADD: Seat activated Rishadan Port targeting [Cavern of Souls (62)]
+  STACK_RESOLVE: Rishadan Port (36) - Tap Cavern of Souls (62).
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Plains (50)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 10 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  STACK_ADD: ForgeAI activated Aether Vial
+  STACK_RESOLVE: Aether Vial (64) - You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.
+  STACK_ADD: ForgeAI triggered Stoneforge Mystic
+  STACK_RESOLVE: When Stoneforge Mystic enters, you may search your library for an Equipment card, reveal it, put it into your hand, then shuffle. [Zone Changer: Stoneforge Mystic (91)]
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Plains (120)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Thalia, Guardian of Thraben (73) and Palace Jailer (68) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Thalia, Guardian of Thraben (73).
+Seat didn't block Palace Jailer (68).
+  PHASE: ForgeAI's First Strike Damage Step
+  DAMAGE: Thalia, Guardian of Thraben (73) deals 2 combat damage to Seat.
+  LIFE: Life: Seat 18 > 16
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Palace Jailer (68) deals 2 combat damage to Seat.
+  LIFE: Life: Seat 16 > 14
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Plains (116) - {T}: Add {W}.
+  MANA: Plains (120) - {T}: Add {W}.
+  MANA: Cavern of Souls (62) - {T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered.
+  STACK_ADD: ForgeAI cast Mirran Crusader
+  STACK_RESOLVE: Mirran Crusader - Creature 2 / 2
+  MANA: Rishadan Port (99) - {T}: Add {C}.
+  MANA: Rishadan Port (97) - {T}: Add {C}.
+  STACK_ADD: ForgeAI cast Aether Vial
+  STACK_RESOLVE: Aether Vial
+  PHASE: ForgeAI's End step
+  STACK_ADD: ForgeAI triggered The Monarch
+  STACK_RESOLVE: At the beginning of your end step, draw a card. [Phase: ForgeAI]
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 11 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  MANA: Plains (54) - {T}: Add {W}.
+  MANA: Plains (55) - {T}: Add {W}.
+  MANA: Plains (48) - {T}: Add {W}.
+  STACK_ADD: Seat activated Rishadan Port targeting [Cavern of Souls (62)]
+  STACK_RESOLVE: Rishadan Port (36) - Tap Cavern of Souls (62).
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  MANA: Plains (50) - {T}: Add {W}.
+  STACK_ADD: Seat cast Mother of Runes
+  STACK_RESOLVE: Mother of Runes - Creature 1 / 1
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 12 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Rishadan Port (96)
+  MANA: Plains (116) - {T}: Add {W}.
+  MANA: Plains (120) - {T}: Add {W}.
+  MANA: Cavern of Souls (62) - {T}: Add {C}.
+  MANA: Rishadan Port (99) - {T}: Add {C}.
+  MANA: Rishadan Port (97) - {T}: Add {C}.
+  MANA: Rishadan Port (96) - {T}: Add {C}.
+  STACK_ADD: ForgeAI cast Batterskull
+  STACK_RESOLVE: Batterskull
+  STACK_ADD: ForgeAI triggered Batterskull
+  STACK_RESOLVE: Living Weapon (When this Equipment enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it.) [Zone Changer: Batterskull (63)]
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Thalia, Guardian of Thraben (73), Palace Jailer (68), Mirran Crusader (79) and Stoneforge Mystic (91) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Thalia, Guardian of Thraben (73).
+Seat didn't block Palace Jailer (68).
+Seat assigned Mother of Runes (42) to block Mirran Crusader (79).
+Seat didn't block Stoneforge Mystic (91).
+  PHASE: ForgeAI's First Strike Damage Step
+  DAMAGE: Thalia, Guardian of Thraben (73) deals 2 combat damage to Seat.
+  DAMAGE: Mirran Crusader (79) deals 2 damage to Mother of Runes (42).
+  LIFE: Life: Seat 14 > 12
+  ZONE_CHANGE: Mother of Runes (42) was put into Graveyard from Battlefield.
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Palace Jailer (68) deals 2 combat damage to Seat.
+  DAMAGE: Stoneforge Mystic (91) deals 1 combat damage to Seat.
+  LIFE: Life: Seat 12 > 9
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  STACK_ADD: ForgeAI triggered The Monarch
+  STACK_RESOLVE: At the beginning of your end step, draw a card. [Phase: ForgeAI]
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 13 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  MANA: Plains (54) - {T}: Add {W}.
+  MANA: Plains (55) - {T}: Add {W}.
+  STACK_ADD: Seat activated Rishadan Port targeting [Rishadan Port (99)]
+  STACK_RESOLVE: Rishadan Port (36) - Tap Rishadan Port (99).
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Wasteland (35)
+  ZONE_CHANGE: Wasteland (35) was put into Graveyard from Battlefield.
+  STACK_ADD: Seat activated Wasteland targeting [Cavern of Souls (62)]
+  ZONE_CHANGE: Cavern of Souls (62) was put into Graveyard from Battlefield.
+  STACK_RESOLVE: Wasteland (35) - Destroy Cavern of Souls (62).
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 14 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  PHASE: ForgeAI's Draw step
+  STACK_ADD: ForgeAI activated Aether Vial
+  STACK_RESOLVE: Aether Vial (64) - You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.
+  STACK_ADD: ForgeAI triggered Flickerwisp targeting [Batterskull (63)]
+  ZONE_CHANGE: Batterskull (63) was put into Exile from Battlefield.
+  STACK_RESOLVE: When Flickerwisp enters, exile another target permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step. (Targeting: [[Batterskull (63)]]) [Zone Changer: Flickerwisp (88)]
+  ZONE_CHANGE: Phyrexian Germ Token (134) was put into Graveyard from Battlefield.
+  PHASE: ForgeAI's Main phase, precombat
+  EFFECT_REPLACED: As Cavern of Souls enters, choose a creature type.
+  LAND: ForgeAI played Cavern of Souls (61)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Thalia, Guardian of Thraben (73), Palace Jailer (68), Mirran Crusader (79) and Stoneforge Mystic (91) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Thalia, Guardian of Thraben (73).
+Seat didn't block Palace Jailer (68).
+Seat didn't block Mirran Crusader (79).
+Seat didn't block Stoneforge Mystic (91).
+  PHASE: ForgeAI's First Strike Damage Step
+  DAMAGE: Thalia, Guardian of Thraben (73) deals 2 combat damage to Seat.
+  DAMAGE: Mirran Crusader (79) deals 2 combat damage to Seat.
+  LIFE: Life: Seat 9 > 5
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Palace Jailer (68) deals 2 combat damage to Seat.
+  DAMAGE: Mirran Crusader (79) deals 2 combat damage to Seat.
+  DAMAGE: Stoneforge Mystic (91) deals 1 combat damage to Seat.
+  LIFE: Life: Seat 5 > 0
+  PLAYER_CONTROL: Seat has restored control over themself
+  PLAYER_CONTROL: ForgeAI has restored control over themself
+  GAME_OUTCOME: Match Duration 1m : 21s
+  GAME_OUTCOME: Turn 7
+  GAME_OUTCOME: Seat has lost because life total reached 0
+  GAME_OUTCOME: ForgeAI has won because all opponents have lost
+  MATCH_RESULTS: Seat: 0 ForgeAI: 1 
+===============================

@@ -1,0 +1,474 @@
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=39701 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+[HEADLESS] initializing Forge model (no GUI)...
+Language 'en-US' loaded successfully.
+(ThreadUtil first call): Running with priority 5
+Read cards: 34086 files in 0 ms (25 parts) using thread pool
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+The card A-Alrund's Epiphany was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Baba Lysaga, Night Witch was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Divide by Zero was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Esika's Chariot was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Faceless Haven was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Fires of Invention was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Goldspan Dragon was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Hullbreaker Horror was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Kumano Faces Kakkazan was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Luminarch Aspirant was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Monster Manual was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Omnath, Locus of Creation was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-The Meathook Massacre was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Unholy Heat was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Blinding Radiance was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Goblin Bruiser was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Ogre Painbringer was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Titanic Pelagosaur was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Treetop Recluse was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+Read cards: 857 files in 0 ms (8 parts) using thread pool
+[SEED] 7105
+[EVAL] jsonl game-7105-1796262684119.jsonl
+[PLAN] sidecar -> /home/user/wt-jev/eval/decks/grixis-reanimator.plan
+[PLAN] sidecar -> /home/user/wt-jev/eval/decks/grixis-reanimator.plan
+[DECK] loaded 'Seat': 60 main, 15 sideboard  (/home/user/wt-jev/eval/decks/grixis-reanimator.txt)
+[DECK] loaded 'ForgeAI': 60 main, 15 sideboard  (/home/user/wt-jev/eval/decks/grixis-reanimator.txt)
+[SEATS] A=Seat(llm,jev:typesafe/jev-1.14) B=ForgeAI(ai,-)
+[Seat] [OBSERVATION] observation-faithful-v46 (profile v4-faithful/6a7daaaaef43)
+[HEADLESS] game starting (cap=60min)
+[Seat] [ROUTER] mulligan: 1/7 lands -> asking typesafe/jev-1.14...
+[TRANSCRIPT] transcript-v1 http http-1796262685144-7280-1.jsonl
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 KEEP -> answer {"keep":false} (requests=1, state_bytes=6843, input_tokens=2443, cost so far $0.000103)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[3]} (requests=1, state_bytes=6920, input_tokens=2777, cost so far $0.000219)
+[Seat] [ROUTER] mulligan-bottom: Badlands
+[Seat] [ROUTER] mulligan: 0/6 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 KEEP -> answer {"keep":false} (requests=1, state_bytes=7277, input_tokens=2586, cost so far $0.000328)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[1,2]} (requests=1, state_bytes=7329, input_tokens=3807, cost so far $0.000488)
+[Seat] [ROUTER] mulligan-bottom: Undercity Sewers, Raucous Theater
+[Seat] [ROUTER] mulligan: 1/5 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 KEEP -> answer {"keep":true} (requests=1, state_bytes=7629, input_tokens=2666, cost so far $0.000600)
+[Seat] [ROUTER] mulligan: KEEP
+[Seat] [TALLY] smart=5 fast=0 auto=0 ai=0 textParses=0 avgSmart=357ms
+[Seat] [ROUTER] play(main): 2 castable + 1 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=6693, input_tokens=2633, cost so far $0.000710)
+[Seat] [ROUTER] play: land Badlands
+[Seat] [TALLY] smart=6 fast=0 auto=0 ai=0 textParses=0 avgSmart=333ms
+[Seat] [ROUTER] play(main): 5 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=6977, input_tokens=2824, cost so far $0.000829)
+[Seat] [ROUTER] play: casts Lotus Petal @19 [Lotus Petal]
+[Seat] [TALLY] smart=7 fast=0 auto=0 ai=0 textParses=0 avgSmart=323ms
+[Seat] [ROUTER] play(main): 6 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":6} (requests=1, state_bytes=7088, input_tokens=2960, cost so far $0.000953)
+[Seat] [ROUTER] play: activates Lotus Petal @24 [{T}, Sacrifice Lotus Petal: Add one mana of any color.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=7668, input_tokens=2857, cost so far $0.001073)
+[Seat] [TALLY] smart=9 fast=0 auto=0 ai=0 textParses=0 avgSmart=305ms
+[Seat] [ROUTER] play(main): 5 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":4} (requests=1, state_bytes=7407, input_tokens=2988, cost so far $0.001199)
+[Seat] [ROUTER] play: activates Badlands @23 [{T}: Add {B}.]
+[Seat] [TALLY] smart=10 fast=0 auto=0 ai=0 textParses=0 avgSmart=300ms
+[Seat] [ROUTER] play(main): 3 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=7504, input_tokens=2928, cost so far $0.001322)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":2} (requests=1, state_bytes=8583, input_tokens=3032, cost so far $0.001449)
+[Seat] [ROUTER] target: opponent (ForgeAI) <- Unmask @20 — cost: Exile another black card from your hand [You may exile a black card from your hand rather than pay this spell's mana cost. Target player reveals their hand. You choose a nonland card from it. That player discards that card.]
+[Seat] [ROUTER] play: casts Unmask @20 — cost: Exile another black card from your hand [You may exile a black card from your hand rather than pay this spell's mana cost. Target player reveals their hand. You choose a nonland card from it. That player discards that card.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[1]} (requests=1, state_bytes=8742, input_tokens=3255, cost so far $0.001586)
+[Seat] [TALLY] smart=13 fast=0 auto=0 ai=0 textParses=0 avgSmart=284ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":2} (requests=1, state_bytes=8414, input_tokens=3027, cost so far $0.001713)
+[Seat] [ROUTER] play: PASS
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[3]} (requests=1, state_bytes=10826, input_tokens=3835, cost so far $0.001874)
+[Seat] [ROUTER] discard(strip ForgeAI): Thoughtseize
+[Seat] [TALLY] smart=15 fast=0 auto=0 ai=0 textParses=0 avgSmart=279ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":2} (requests=1, state_bytes=10302, input_tokens=3711, cost so far $0.002030)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":2} (requests=1, state_bytes=10883, input_tokens=3773, cost so far $0.002188)
+[Seat] [ROUTER] target: opponent (ForgeAI) <- Cabal Therapy @22 in your HAND
+[Seat] [ROUTER] play: casts Cabal Therapy @22 {B} [Choose a nonland card name. Target player reveals their hand and discards all cards with that name.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 CARD -> answer {"card":"Dark Ritual"} (requests=112, state_bytes=11509, input_tokens=5132, cost so far $0.046711)
+[Seat] [ROUTER] card-name: Dark Ritual [Cabal Therapy]
+[Seat] [TALLY] smart=18 fast=0 auto=0 ai=0 textParses=0 avgSmart=2090ms
+[Seat] [ROUTER] play(main): 3 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=9612, input_tokens=3635, cost so far $0.046863)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":2} (requests=1, state_bytes=10395, input_tokens=3747, cost so far $0.047021)
+[Seat] [ROUTER] target: opponent (ForgeAI) <- Thoughtseize @36 {B} [Target player reveals their hand. You choose a nonland card from it. That player discards that card. You lose 2 life.]
+[Seat] [ROUTER] play: casts Thoughtseize @36 {B} [Target player reveals their hand. You choose a nonland card from it. That player discards that card. You lose 2 life.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[5]} (requests=1, state_bytes=11566, input_tokens=4266, cost so far $0.047200)
+[Seat] [ROUTER] discard(strip ForgeAI): Griselbrand
+[Seat] [TALLY] smart=21 fast=0 auto=0 ai=0 textParses=0 avgSmart=1822ms
+[Seat] [ROUTER] play(main): 3 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":2} (requests=1, state_bytes=11103, input_tokens=4220, cost so far $0.047377)
+[Seat] [ROUTER] play: activates Badlands @23 [{T}: Add {B}.]
+[Seat] [TALLY] smart=22 fast=0 auto=0 ai=0 textParses=0 avgSmart=1748ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=11238, input_tokens=4168, cost so far $0.047552)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":2} (requests=1, state_bytes=12318, input_tokens=4411, cost so far $0.047737)
+[Seat] [ROUTER] target: opponent (ForgeAI) <- Unmask @43 — cost: Exile another black card from your hand [You may exile a black card from your hand rather than pay this spell's mana cost. Target player reveals their hand. You choose a nonland card from it. That player discards that card.]
+[Seat] [ROUTER] play: casts Unmask @43 — cost: Exile another black card from your hand [You may exile a black card from your hand rather than pay this spell's mana cost. Target player reveals their hand. You choose a nonland card from it. That player discards that card.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[1]} (requests=1, state_bytes=12477, input_tokens=4649, cost so far $0.047933)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[5]} (requests=1, state_bytes=13804, input_tokens=5099, cost so far $0.048147)
+[Seat] [ROUTER] discard(strip ForgeAI): Atraxa, Grand Unifier
+[Seat] [TALLY] smart=26 fast=0 auto=0 ai=0 textParses=0 avgSmart=1509ms
+[Seat] [ROUTER] play(main): 2 castable + 1 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=13240, input_tokens=4973, cost so far $0.048356)
+[Seat] [ROUTER] play: land Polluted Delta
+[Seat] [TALLY] smart=27 fast=0 auto=0 ai=0 textParses=0 avgSmart=1460ms
+[Seat] [ROUTER] play(main): 3 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=13324, input_tokens=4990, cost so far $0.048565)
+[Seat] [ROUTER] play: activates Badlands @23 [{T}: Add {B}.]
+[Seat] [TALLY] smart=28 fast=0 auto=0 ai=0 textParses=0 avgSmart=1415ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=13393, input_tokens=4920, cost so far $0.048772)
+[Seat] [ROUTER] play: activates Polluted Delta @57 [{T}, Pay 1 life, Sacrifice Polluted Delta: Search your library for a Island or Swamp card, put it onto the battlefield, then shuffle.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":4} (requests=1, state_bytes=25728, input_tokens=9206, cost so far $0.049158)
+[Seat] [ROUTER] zone-change: Swamp @87 [Library, yours] -> Battlefield [Polluted Delta]
+[Seat] [TALLY] smart=30 fast=0 auto=0 ai=0 textParses=0 avgSmart=1334ms
+[Seat] [ROUTER] play(main): 3 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=22358, input_tokens=8175, cost so far $0.049502)
+[Seat] [ROUTER] play: activates Swamp @110 [{T}: Add {B}.]
+[Seat] [TALLY] smart=31 fast=0 auto=0 ai=0 textParses=0 avgSmart=1297ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=22431, input_tokens=8150, cost so far $0.049844)
+[Seat] [ROUTER] play: casts Shallow Grave @39 1{B} [Return the top creature card of your graveyard to the battlefield. That creature gains haste until end of turn. Exile it at the beginning of the next end step.]
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=27665, input_tokens=10031, cost so far $0.050265)
+[Seat] [ROUTER] play: casts Dark Ritual @123 {B} [Add {B}{B}{B}.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[]} (requests=1, state_bytes=27669, input_tokens=9949, cost so far $0.050683)
+========== GAME OVER ==========
+outcome: B after 17 turns (AllOpponentsLost) in 45s
+--- full game log ---
+  MULLIGAN: ForgeAI has mulliganed down to 6 cards.
+  MULLIGAN: Seat has mulliganed down to 6 cards.
+  MULLIGAN: ForgeAI has mulliganed down to 5 cards.
+  MULLIGAN: Seat has mulliganed down to 5 cards.
+  MULLIGAN: ForgeAI has kept a hand of 5 cards
+  MULLIGAN: Seat has kept a hand of 5 cards
+  TURN: Turn 1 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 2 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Badlands (2)
+  STACK_ADD: Seat cast Lotus Petal
+  STACK_RESOLVE: Lotus Petal
+  ZONE_CHANGE: Lotus Petal (57) was put into Graveyard from Battlefield.
+  MANA: Lotus Petal (57) - {T}, Sacrifice Lotus Petal: Add one mana of any color.
+  MANA: Badlands (2) - {T}: Add {B}.
+  STACK_ADD: Seat cast Unmask targeting [ForgeAI]
+  DISCARD: ForgeAI discards Thoughtseize (122).
+  STACK_RESOLVE: Unmask (41) - ForgeAI reveals their hand. Seat chooses a nonland card from it. ForgeAI discards that card.
+  STACK_ADD: Seat cast Cabal Therapy
+  DISCARD: ForgeAI discards Dark Ritual (127).
+  STACK_RESOLVE: Cabal Therapy (7) - Seat names a card. ForgeAI reveals their hand. They discard all of type: Card.NamedCard card.
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 3 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 4 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 5 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 6 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  MANA: Badlands (2) - {T}: Add {B}.
+  STACK_ADD: Seat cast Thoughtseize targeting [ForgeAI]
+  DISCARD: ForgeAI discards Griselbrand (108).
+  LIFE: Life: Seat 20 > 18
+  STACK_RESOLVE: Thoughtseize (50) - ForgeAI reveals their hand. Seat chooses a nonland card from it. ForgeAI discards that card. Seat loses 2 life.
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 7 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 8 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 9 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 10 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  MANA: Badlands (2) - {T}: Add {B}.
+  STACK_ADD: Seat cast Unmask targeting [ForgeAI]
+  DISCARD: ForgeAI discards Atraxa, Grand Unifier (85).
+  STACK_RESOLVE: Unmask (42) - ForgeAI reveals their hand. Seat chooses a nonland card from it. ForgeAI discards that card.
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 11 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Bloodstained Mire (101)
+  LIFE: Life: ForgeAI 20 > 19
+  ZONE_CHANGE: Bloodstained Mire (101) was put into Graveyard from Battlefield.
+  STACK_ADD: ForgeAI activated Bloodstained Mire
+  EFFECT_REPLACED: Undercity Sewers enters tapped.
+  STACK_RESOLVE: Bloodstained Mire (101) - ForgeAI searches their library for a Swamp or Mountain card, puts it onto the battlefield, then shuffles.
+  STACK_ADD: ForgeAI triggered Undercity Sewers
+  STACK_RESOLVE: ForgeAI surveiled 1 card(s) to the graveyard
+  STACK_RESOLVE: When Undercity Sewers enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.) [Zone Changer: Undercity Sewers (81)]
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 12 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Polluted Delta (37)
+  MANA: Badlands (2) - {T}: Add {B}.
+  LIFE: Life: Seat 18 > 17
+  ZONE_CHANGE: Polluted Delta (37) was put into Graveyard from Battlefield.
+  STACK_ADD: Seat activated Polluted Delta
+  STACK_RESOLVE: Polluted Delta (37) - Seat searches their library for an Island or Swamp card, puts it onto the battlefield, then shuffles.
+  MANA: Swamp (45) - {T}: Add {B}.
+  STACK_ADD: Seat cast Shallow Grave
+  STACK_RESOLVE: Shallow Grave (29) - Seat returns a Creature.TopGraveyardCreature+YouCtrl card from their graveyard to the battlefield.   gains haste until end of turn. Exile it at the beginning of the next end step. 
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 13 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  STACK_ADD: ForgeAI cast Lotus Petal
+  STACK_RESOLVE: Lotus Petal
+  MANA: Undercity Sewers (81) - {T}: Add {B}.
+  ZONE_CHANGE: Lotus Petal (133) was put into Graveyard from Battlefield.
+  MANA: Lotus Petal (133) - {T}, Sacrifice Lotus Petal: Add one mana of any color.
+  STACK_ADD: ForgeAI cast Animate Dead targeting [Atraxa, Grand Unifier (85)]
+  STACK_RESOLVE: Animate Dead (93) -  Attach to Atraxa, Grand Unifier (85)
+  STACK_ADD: ForgeAI triggered Animate Dead
+  STACK_RESOLVE: When Animate Dead enters, if it's on the battlefield, it loses "enchant creature card in a graveyard" and gains "enchant creature put onto the battlefield with Animate Dead." Return enchanted creature card to the battlefield under your control and attach Animate Dead to it. When Animate Dead leaves the battlefield, that creature's controller sacrifices it. [Zone Changer: Animate Dead (93)]
+  STACK_ADD: ForgeAI triggered Atraxa, Grand Unifier
+  STACK_RESOLVE: When Atraxa, Grand Unifier enters, reveal the top ten cards of your library. For each card type, you may put a card of that type from among the revealed cards into your hand. Put the rest on the bottom of your library in a random order. (Artifact, battle, creature, enchantment, instant, kindred, land, planeswalker, and sorcery are card types.) [Zone Changer: Atraxa, Grand Unifier (85)]
+  EFFECT_REPLACED: Raucous Theater enters tapped.
+  LAND: ForgeAI played Raucous Theater (118)
+  STACK_ADD: ForgeAI triggered Raucous Theater
+  STACK_RESOLVE: ForgeAI surveiled 1 card(s) to the top of the library
+  STACK_RESOLVE: When Raucous Theater enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.) [Zone Changer: Raucous Theater (118)]
+  STACK_ADD: ForgeAI cast Lotus Petal
+  STACK_RESOLVE: Lotus Petal
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  ZONE_CHANGE: Lotus Petal (132) was put into Graveyard from Battlefield.
+  MANA: Lotus Petal (132) - {T}, Sacrifice Lotus Petal: Add one mana of any color.
+  STACK_ADD: ForgeAI cast Thoughtseize targeting [Seat]
+  DISCARD: Seat discards Shallow Grave (28).
+  LIFE: Life: ForgeAI 19 > 17
+  STACK_RESOLVE: Thoughtseize (125) - Seat reveals their hand. ForgeAI chooses a nonland card from it. Seat discards that card. ForgeAI loses 2 life.
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 14 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  MANA: Swamp (45) - {T}: Add {B}.
+  STACK_ADD: Seat cast Dark Ritual
+  STACK_RESOLVE: Dark Ritual (54) - Seat adds {B}{B}{B}.
+  PHASE: Seat's Main phase, precombat
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 15 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  MANA: Undercity Sewers (81) - {T}: Add {B}.
+  MANA: Raucous Theater (118) - {T}: Add {R}.
+  STACK_ADD: ForgeAI cast Shallow Grave
+  STACK_RESOLVE: Shallow Grave (103) - ForgeAI returns a Creature.TopGraveyardCreature+YouCtrl card from their graveyard to the battlefield.   gains haste until end of turn. Exile it at the beginning of the next end step. 
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Badlands (77)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Griselbrand (108) and Atraxa, Grand Unifier (85) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Griselbrand (108).
+Seat didn't block Atraxa, Grand Unifier (85).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Griselbrand (108) deals 7 combat damage to Seat.
+  LIFE: Life: ForgeAI 17 > 24
+  DAMAGE: Atraxa, Grand Unifier (85) deals 6 combat damage to Seat.
+  LIFE: Life: ForgeAI 24 > 30
+  LIFE: Life: Seat 17 > 4
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  STACK_ADD: ForgeAI triggered Shallow Grave
+  ZONE_CHANGE: Griselbrand (108) was put into Exile from Battlefield.
+  STACK_RESOLVE: Exile Griselbrand (108) at the beginning of the next end step. ([Griselbrand (108)]) [Phase: ForgeAI]
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 16 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 17 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Atraxa, Grand Unifier (85) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Atraxa, Grand Unifier (85).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Atraxa, Grand Unifier (85) deals 6 combat damage to Seat.
+  LIFE: Life: ForgeAI 30 > 36
+  LIFE: Life: Seat 4 > -2
+  PLAYER_CONTROL: Seat has restored control over themself
+  PLAYER_CONTROL: ForgeAI has restored control over themself
+  GAME_OUTCOME: Match Duration 0m : 42s
+  GAME_OUTCOME: Turn 9
+  GAME_OUTCOME: Seat has lost because life total reached 0
+  GAME_OUTCOME: ForgeAI has won because all opponents have lost
+  MATCH_RESULTS: Seat: 0 ForgeAI: 1 
+===============================

@@ -1,0 +1,441 @@
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=39701 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+[HEADLESS] initializing Forge model (no GUI)...
+Language 'en-US' loaded successfully.
+(ThreadUtil first call): Running with priority 5
+Read cards: 34086 files in 1 ms (25 parts) using thread pool
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+The card A-Alrund's Epiphany was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Baba Lysaga, Night Witch was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Divide by Zero was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Esika's Chariot was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Faceless Haven was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Fires of Invention was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Goldspan Dragon was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Hullbreaker Horror was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Kumano Faces Kakkazan was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Luminarch Aspirant was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Monster Manual was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Omnath, Locus of Creation was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-The Meathook Massacre was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Unholy Heat was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Blinding Radiance was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Goblin Bruiser was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Ogre Painbringer was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Titanic Pelagosaur was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Treetop Recluse was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+Read cards: 857 files in 0 ms (8 parts) using thread pool
+[SEED] 7109
+[EVAL] jsonl game-7109-1796262955060.jsonl
+[PLAN] sidecar -> /home/user/wt-jev/eval/decks/burn.plan
+[PLAN] sidecar -> /home/user/wt-jev/eval/decks/burn.plan
+[DECK] loaded 'Seat': 60 main, 0 sideboard  (/home/user/wt-jev/eval/decks/burn.txt)
+[DECK] loaded 'ForgeAI': 60 main, 0 sideboard  (/home/user/wt-jev/eval/decks/burn.txt)
+[SEATS] A=Seat(llm,jev:typesafe/jev-1.14) B=ForgeAI(ai,-)
+[Seat] [OBSERVATION] observation-faithful-v46 (profile v4-faithful/6a7daaaaef43)
+[HEADLESS] game starting (cap=60min)
+[TRANSCRIPT] transcript-v1 http http-1796262955925-10213-1.jsonl
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=5330, input_tokens=2081, cost so far $0.000087)
+[Seat] [ROUTER] mulligan: 3/7 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews KEEP -> answer {"keep":true} (requests=1, state_bytes=5349, input_tokens=1958, cost so far $0.000170)
+[Seat] [ROUTER] mulligan: KEEP
+Mountain Did not have activator set in SpellAbilityRestriction.canPlay()
+Mountain Did not have activator set in SpellAbilityRestriction.canPlay()
+[Seat] [TALLY] smart=3 fast=0 auto=0 ai=0 textParses=0 avgSmart=393ms
+[Seat] [ROUTER] play(main): 0 castable + 3 land -> asking typesafe/jev-1.14...
+hidden has neither ManaCost nor Color
+[Seat] [ROUTER] lookahead 1: if you play Bloodstained Mire: you board 0 -> 1; hand 7 -> 6; entered the battlefield: Bloodstained Mire; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you play Mountain: you board 0 -> 1; hand 7 -> 6; entered the battlefield: Mountain; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you play Sunbaked Canyon: you board 0 -> 1; hand 7 -> 6; entered the battlefield: Sunbaked Canyon; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=5511, input_tokens=2374, cost so far $0.000269)
+[Seat] [ROUTER] play: land Mountain
+[Seat] [TALLY] smart=5 fast=0 auto=0 ai=0 textParses=0 avgSmart=327ms
+[Seat] [ROUTER] play(main): 3 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Monastery Swiftspear: you board 1 -> 2; hand 6 -> 5; entered the battlefield: Monastery Swiftspear; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you cast Lightning Bolt [assuming target: ForgeAI]: you graveyard 0 -> 1; hand 6 -> 5; ForgeAI life 20 -> 17
+[Seat] [ROUTER] lookahead 3: if you activate Mountain: you mana pool empty -> {R:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=5779, input_tokens=2486, cost so far $0.000374)
+[Seat] [ROUTER] lookahead target 1: if you cast Lightning Bolt [assuming target: Seat]: you life 20 -> 17; graveyard 0 -> 1; hand 6 -> 5; ForgeAI no change
+[Seat] [ROUTER] lookahead target 2: if you cast Lightning Bolt [assuming target: ForgeAI]: you graveyard 0 -> 1; hand 6 -> 5; ForgeAI life 20 -> 17
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=6278, input_tokens=2475, cost so far $0.000478)
+[Seat] [ROUTER] target: opponent (ForgeAI) <- Lightning Bolt @7 {R} [Lightning Bolt deals 3 damage to any target.]
+[Seat] [ROUTER] play: casts Lightning Bolt @7 {R} [Lightning Bolt deals 3 damage to any target.]
+Mountain Did not have activator set in SpellAbilityRestriction.canPlay()
+[Seat] [TALLY] smart=9 fast=0 auto=0 ai=0 textParses=0 avgSmart=287ms
+[Seat] [ROUTER] play(main): 3 castable + 2 land -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Monastery Swiftspear: you board 1 -> 2; hand 6 -> 5; entered the battlefield: Monastery Swiftspear; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you cast Chain Lightning [assuming target: ForgeAI]: you graveyard 1 -> 2; hand 6 -> 5; ForgeAI life 17 -> 14
+[Seat] [ROUTER] lookahead 3: if you activate Mountain: you mana pool empty -> {R:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you play Bloodstained Mire: you board 1 -> 2; hand 6 -> 5; entered the battlefield: Bloodstained Mire; ForgeAI no change
+[Seat] [ROUTER] lookahead 5: if you play Sunbaked Canyon: you board 1 -> 2; hand 6 -> 5; entered the battlefield: Sunbaked Canyon; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=6156, input_tokens=2863, cost so far $0.000598)
+[Seat] [ROUTER] lookahead target 1: if you cast Chain Lightning [assuming target: Seat]: you life 20 -> 17; graveyard 1 -> 2; hand 6 -> 5; ForgeAI no change
+[Seat] [ROUTER] lookahead target 2: if you cast Chain Lightning [assuming target: ForgeAI]: you graveyard 1 -> 2; hand 6 -> 5; ForgeAI life 17 -> 14
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=7124, input_tokens=2706, cost so far $0.000712)
+[Seat] [ROUTER] target: opponent (ForgeAI) <- Chain Lightning @9 {R} [Chain Lightning deals 3 damage to any target. Then that player or that permanent's controller may pay {R}{R}. If the player does, they may copy this spell and may choose a new target for that copy.]
+[Seat] [ROUTER] play: casts Chain Lightning @9 {R} [Chain Lightning deals 3 damage to any target. Then that player or that permanent's controller may pay {R}{R}. If the player does, they may copy this spell and may choose a new target for that copy.]
+[Seat] [TALLY] smart=13 fast=0 auto=0 ai=0 textParses=0 avgSmart=262ms
+[Seat] [ROUTER] play(main): 0 castable + 2 land -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you play Bloodstained Mire: you board 1 -> 2; hand 5 -> 4; entered the battlefield: Bloodstained Mire; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you play Sunbaked Canyon: you board 1 -> 2; hand 5 -> 4; entered the battlefield: Sunbaked Canyon; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=6735, input_tokens=2664, cost so far $0.000823)
+[Seat] [ROUTER] play: land Bloodstained Mire
+[Seat] [TALLY] smart=15 fast=0 auto=0 ai=0 textParses=0 avgSmart=252ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Bloodstained Mire: you life 20 -> 19; graveyard 2 -> 3; library 52 -> 51; left the battlefield: Bloodstained Mire; entered the battlefield: Mountain; ForgeAI no change. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=6841, input_tokens=2651, cost so far $0.000935)
+[Seat] [ROUTER] play: activates Bloodstained Mire @13 [{T}, Pay 1 life, Sacrifice Bloodstained Mire: Search your library for a Swamp or Mountain card, put it onto the battlefield, then shuffle.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=19460, input_tokens=7701, cost so far $0.001258)
+[Seat] [ROUTER] zone-change: Mountain @21 [Library, yours] -> Battlefield [Bloodstained Mire]
+[Seat] [TALLY] smart=19 fast=0 auto=0 ai=0 textParses=0 avgSmart=243ms
+[Seat] [ROUTER] play(main): 3 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Monastery Swiftspear: you board 2 -> 3; hand 4 -> 3; entered the battlefield: Monastery Swiftspear; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you cast Fireblast [assuming target: ForgeAI]: you board 2 -> 0; graveyard 3 -> 6; hand 4 -> 3; left the battlefield: Mountain, Mountain; ForgeAI life 14 -> 10. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[Seat] [ROUTER] lookahead 3: if you activate Mountain: you mana pool empty -> {R:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=15341, input_tokens=5582, cost so far $0.001493)
+[Seat] [ROUTER] lookahead target 1: if you cast Fireblast [assuming target: Seat]: you life 19 -> 15; board 2 -> 0; graveyard 3 -> 6; hand 4 -> 3; left the battlefield: Mountain, Mountain; ForgeAI no change. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[Seat] [ROUTER] lookahead target 2: if you cast Fireblast [assuming target: ForgeAI]: you board 2 -> 0; graveyard 3 -> 6; hand 4 -> 3; left the battlefield: Mountain, Mountain; ForgeAI life 14 -> 10. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=16140, input_tokens=5646, cost so far $0.001730)
+[Seat] [ROUTER] target: opponent (ForgeAI) <- Fireblast @6 — cost: Sacrifice two Mountains [You may sacrifice two Mountains rather than pay this spell's mana cost. Fireblast deals 4 damage to any target.]
+[Seat] [ROUTER] play: casts Fireblast @6 — cost: Sacrifice two Mountains [You may sacrifice two Mountains rather than pay this spell's mana cost. Fireblast deals 4 damage to any target.]
+[Seat] [AUTO-LEGAL] sacrifice(forced) [Fireblast] -> Mountain, Mountain
+[Seat] [TALLY] smart=23 fast=0 auto=1 ai=0 textParses=0 avgSmart=237ms
+[Seat] [ROUTER] play(main): 0 castable + 1 land -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you play Sunbaked Canyon: you board 0 -> 1; hand 4 -> 3; entered the battlefield: Sunbaked Canyon; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=16162, input_tokens=5737, cost so far $0.001971)
+[Seat] [ROUTER] play: land Sunbaked Canyon
+[Seat] [TALLY] smart=25 fast=0 auto=1 ai=0 textParses=0 avgSmart=232ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Monastery Swiftspear: you life 17 -> 16; board 1 -> 2; hand 3 -> 2; entered the battlefield: Monastery Swiftspear; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Sunbaked Canyon: you life 17 -> 16; mana pool empty -> {R:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=16352, input_tokens=5899, cost so far $0.002219)
+[Seat] [ROUTER] play: casts Monastery Swiftspear 1/2 @3 {R} [Haste Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)]
+[Seat] [AUTO-LEGAL] color(forced)->first
+[Seat] [ROUTER] attackers: 1 can attack -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews MANY -> answer {"options":[1]} (requests=1, state_bytes=16868, input_tokens=5951, cost so far $0.002469)
+[Seat] [ROUTER] attackers: Monastery Swiftspear
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Sunbaked Canyon: you life 14 -> 13; mana pool empty -> {R:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=17257, input_tokens=6106, cost so far $0.002725)
+[Seat] [ROUTER] play: activates Sunbaked Canyon @76 [{T}, Pay 1 life: Add {R} or {W}.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=17745, input_tokens=6222, cost so far $0.002986)
+[Seat] [ROUTER] attackers: 1 can attack -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews MANY -> answer {"options":[1]} (requests=1, state_bytes=17586, input_tokens=6214, cost so far $0.003247)
+[Seat] [ROUTER] attackers: Monastery Swiftspear
+Lava Spike Did not have activator set in SpellAbilityRestriction.canPlay()
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Sunbaked Canyon: you life 1 -> 0; mana pool empty -> {R:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=18942, input_tokens=6751, cost so far $0.003531)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Sunbaked Canyon: you life 1 -> 0; mana pool empty -> {R:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=18839, input_tokens=6600, cost so far $0.003808)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=37 fast=0 auto=2 ai=0 textParses=0 avgSmart=235ms
+[Seat] [ROUTER] play(main): 1 castable + 1 land -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Sunbaked Canyon: you life 1 -> 0; mana pool empty -> {R:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you play Mountain: you board 2 -> 3; hand 5 -> 4; entered the battlefield: Mountain; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=18926, input_tokens=6714, cost so far $0.004090)
+[Seat] [ROUTER] play: land Mountain
+[Seat] [TALLY] smart=39 fast=0 auto=2 ai=0 textParses=0 avgSmart=235ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Goblin Guide: you board 3 -> 4; hand 4 -> 3; entered the battlefield: Goblin Guide; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Sunbaked Canyon: you life 1 -> 0; mana pool empty -> {R:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Sunbaked Canyon: you board 3 -> 2; graveyard 6 -> 7; hand 4 -> 5; library 47 -> 46; left the battlefield: Sunbaked Canyon; ForgeAI no change. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[Seat] [ROUTER] lookahead 4: if you activate Mountain: you mana pool empty -> {R:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=19085, input_tokens=7041, cost so far $0.004386)
+[Seat] [ROUTER] play: casts Goblin Guide 2/2 @79 {R} [Haste Whenever Goblin Guide attacks, defending player reveals the top card of their library. If it's a land card, that player puts it into their hand.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews MANY -> answer {"options":[]} (requests=1, state_bytes=19576, input_tokens=6902, cost so far $0.004676)
+[Seat] [TALLY] smart=42 fast=0 auto=2 ai=0 textParses=0 avgSmart=232ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Sunbaked Canyon: you life 1 -> 0; mana pool empty -> {R:1}; ForgeAI no change. What was already on the stack resolved after it, in order, with no other responses
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=19589, input_tokens=6835, cost so far $0.004963)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=44 fast=0 auto=2 ai=0 textParses=0 avgSmart=230ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Sunbaked Canyon: you life 1 -> 0; mana pool empty -> {R:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=19632, input_tokens=6837, cost so far $0.005250)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Sunbaked Canyon: you life 1 -> 0; mana pool empty -> {R:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=19743, input_tokens=6854, cost so far $0.005538)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] attackers: 2 can attack -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews MANY -> answer {"options":[1,2]} (requests=1, state_bytes=20131, input_tokens=7064, cost so far $0.005834)
+[Seat] [ROUTER] attackers: Monastery Swiftspear, Goblin Guide
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Sunbaked Canyon: you life 1 -> 0; mana pool empty -> {R:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=20537, input_tokens=7104, cost so far $0.006133)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Sunbaked Canyon: you life 1 -> 0; mana pool empty -> {R:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=20912, input_tokens=7223, cost so far $0.006436)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Sunbaked Canyon: you life 1 -> 0; mana pool empty -> {R:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=21091, input_tokens=7265, cost so far $0.006741)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Sunbaked Canyon: you life 1 -> 0; mana pool empty -> {R:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=21329, input_tokens=7345, cost so far $0.007050)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Sunbaked Canyon: you life 1 -> 0; mana pool empty -> {R:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=21380, input_tokens=7339, cost so far $0.007358)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=59 fast=0 auto=2 ai=0 textParses=0 avgSmart=227ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Sunbaked Canyon: you life 1 -> 0; mana pool empty -> {R:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=21354, input_tokens=7321, cost so far $0.007665)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Sunbaked Canyon: you life 1 -> 0; mana pool empty -> {R:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=21457, input_tokens=7349, cost so far $0.007974)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Sunbaked Canyon: you life 1 -> 0; mana pool empty -> {R:1}; ForgeAI no change. What was already on the stack resolved after it, in order, with no other responses
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=20090, input_tokens=7017, cost so far $0.008269)
+[Seat] [ROUTER] play: PASS
+========== GAME OVER ==========
+outcome: B after 10 turns (AllOpponentsLost) in 11s
+--- full game log ---
+  MULLIGAN: Seat has kept a hand of 7 cards
+  MULLIGAN: ForgeAI has kept a hand of 7 cards
+  TURN: Turn 1 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Mountain (32)
+  MANA: Mountain (32) - {T}: Add {R}.
+  STACK_ADD: Seat cast Lightning Bolt targeting [ForgeAI]
+  DAMAGE: Lightning Bolt (6) deals 3 non-combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 20 > 17
+  STACK_RESOLVE: Lightning Bolt (6) - Lightning Bolt (6) deals 3 damage to ForgeAI.
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 2 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Mountain (94)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 3 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  MANA: Mountain (32) - {T}: Add {R}.
+  STACK_ADD: Seat cast Chain Lightning targeting [ForgeAI]
+  DAMAGE: Chain Lightning (49) deals 3 non-combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 17 > 14
+  STACK_RESOLVE: Chain Lightning (49) - Chain Lightning (49) deals 3 damage to ForgeAI. 
+  LAND: Seat played Bloodstained Mire (37)
+  LIFE: Life: Seat 20 > 19
+  ZONE_CHANGE: Bloodstained Mire (37) was put into Graveyard from Battlefield.
+  STACK_ADD: Seat activated Bloodstained Mire
+  STACK_RESOLVE: Bloodstained Mire (37) - Seat searches their library for a Swamp or Mountain card, puts it onto the battlefield, then shuffles.
+  ZONE_CHANGE: Mountain (32) was put into Graveyard from Battlefield.
+  ZONE_CHANGE: Mountain (23) was put into Graveyard from Battlefield.
+  STACK_ADD: Seat cast Fireblast targeting [ForgeAI]
+  DAMAGE: Fireblast (39) deals 4 non-combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 14 > 10
+  STACK_RESOLVE: Fireblast (39) - Fireblast (39) deals 4 damage to ForgeAI.
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 4 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Sunbaked Canyon (79)
+  MANA: Mountain (94) - {T}: Add {R}.
+  STACK_ADD: ForgeAI cast Goblin Guide
+  STACK_RESOLVE: Goblin Guide - Creature 2 / 2
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Goblin Guide (70) to attack Seat.
+  STACK_ADD: ForgeAI triggered Goblin Guide
+  STACK_RESOLVE: Whenever Goblin Guide attacks, defending player reveals the top card of their library. If it's a land card, that player puts it into their hand. [Attacker: Goblin Guide (70)]
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Goblin Guide (70).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Goblin Guide (70) deals 2 combat damage to Seat.
+  LIFE: Life: Seat 19 > 17
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 5 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Sunbaked Canyon (19)
+  LIFE: Life: Seat 17 > 16
+  MANA: Sunbaked Canyon (19) - {T}, Pay 1 life: Add {R} or {W}.
+  STACK_ADD: Seat cast Monastery Swiftspear
+  STACK_RESOLVE: Monastery Swiftspear - Creature 1 / 2
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Monastery Swiftspear (2) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI didn't block Monastery Swiftspear (2).
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Monastery Swiftspear (2) deals 1 combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 10 > 9
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 6 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Mountain (90)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Goblin Guide (70) to attack Seat.
+  STACK_ADD: ForgeAI triggered Goblin Guide
+  STACK_RESOLVE: Whenever Goblin Guide attacks, defending player reveals the top card of their library. If it's a land card, that player puts it into their hand. [Attacker: Goblin Guide (70)]
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Goblin Guide (70).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Goblin Guide (70) deals 2 combat damage to Seat.
+  LIFE: Life: Seat 16 > 14
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 7 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  LIFE: Life: Seat 14 > 13
+  MANA: Sunbaked Canyon (19) - {T}, Pay 1 life: Add {R} or {W}.
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Monastery Swiftspear (2) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI didn't block Monastery Swiftspear (2).
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Monastery Swiftspear (2) deals 1 combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 9 > 8
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  ZONE_CHANGE: Mountain (90) was put into Graveyard from Battlefield.
+  ZONE_CHANGE: Mountain (94) was put into Graveyard from Battlefield.
+  STACK_ADD: ForgeAI cast Fireblast targeting [Seat]
+  DAMAGE: Fireblast (100) deals 4 non-combat damage to Seat.
+  LIFE: Life: Seat 13 > 9
+  STACK_RESOLVE: Fireblast (100) - Fireblast (100) deals 4 damage to Seat.
+  PHASE: Seat's Cleanup step
+  TURN: Turn 8 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Mountain (89)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Goblin Guide (70) to attack Seat.
+  STACK_ADD: ForgeAI triggered Goblin Guide
+  STACK_RESOLVE: Whenever Goblin Guide attacks, defending player reveals the top card of their library. If it's a land card, that player puts it into their hand. [Attacker: Goblin Guide (70)]
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Goblin Guide (70).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Goblin Guide (70) deals 2 combat damage to Seat.
+  LIFE: Life: Seat 9 > 7
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Mountain (89) - {T}: Add {R}.
+  STACK_ADD: ForgeAI cast Lava Spike targeting [Seat]
+  DAMAGE: Lava Spike (76) deals 3 non-combat damage to Seat.
+  LIFE: Life: Seat 7 > 4
+  STACK_RESOLVE: Lava Spike (76) - Lava Spike (76) deals 3 damage to Seat.
+  LIFE: Life: ForgeAI 8 > 7
+  MANA: Sunbaked Canyon (79) - {T}, Pay 1 life: Add {R} or {W}.
+  STACK_ADD: ForgeAI cast Lava Spike targeting [Seat]
+  DAMAGE: Lava Spike (75) deals 3 non-combat damage to Seat.
+  LIFE: Life: Seat 4 > 1
+  STACK_RESOLVE: Lava Spike (75) - Lava Spike (75) deals 3 damage to Seat.
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 9 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Mountain (24)
+  MANA: Mountain (24) - {T}: Add {R}.
+  STACK_ADD: Seat cast Goblin Guide
+  STACK_RESOLVE: Goblin Guide - Creature 2 / 2
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Monastery Swiftspear (2) and Goblin Guide (11) to attack ForgeAI.
+  STACK_ADD: Seat triggered Goblin Guide
+  STACK_RESOLVE: Whenever Goblin Guide attacks, defending player reveals the top card of their library. If it's a land card, that player puts it into their hand. [Attacker: Goblin Guide (11)]
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI didn't block Monastery Swiftspear (2).
+ForgeAI didn't block Goblin Guide (11).
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Monastery Swiftspear (2) deals 1 combat damage to ForgeAI.
+  DAMAGE: Goblin Guide (11) deals 2 combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 7 > 4
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 10 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  MANA: Mountain (89) - {T}: Add {R}.
+  LIFE: Life: ForgeAI 4 > 3
+  MANA: Sunbaked Canyon (79) - {T}, Pay 1 life: Add {R} or {W}.
+  STACK_ADD: ForgeAI cast Price of Progress
+  DAMAGE: Price of Progress (113) deals 2 non-combat damage to ForgeAI.
+  DAMAGE: Price of Progress (113) deals 2 non-combat damage to Seat.
+  LIFE: Life: Seat 1 > -1
+  LIFE: Life: ForgeAI 3 > 1
+  STACK_RESOLVE: Price of Progress (113) - Price of Progress deals 2 damage to each player for each nonbasic land they control.
+  PLAYER_CONTROL: Seat has restored control over themself
+  PLAYER_CONTROL: ForgeAI has restored control over themself
+  GAME_OUTCOME: Match Duration 0m : 10s
+  GAME_OUTCOME: Turn 5
+  GAME_OUTCOME: Seat has lost because life total reached 0
+  GAME_OUTCOME: ForgeAI has won because all opponents have lost
+  MATCH_RESULTS: Seat: 0 ForgeAI: 1 
+===============================

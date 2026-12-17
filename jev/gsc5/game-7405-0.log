@@ -1,0 +1,669 @@
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=38323 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+[HEADLESS] initializing Forge model (no GUI)...
+Language 'en-US' loaded successfully.
+(ThreadUtil first call): Running with priority 5
+Read cards: 34086 files in 0 ms (25 parts) using thread pool
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+The card A-Alrund's Epiphany was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Baba Lysaga, Night Witch was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Divide by Zero was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Esika's Chariot was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Faceless Haven was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Fires of Invention was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Goldspan Dragon was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Hullbreaker Horror was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Kumano Faces Kakkazan was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Luminarch Aspirant was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Monster Manual was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Omnath, Locus of Creation was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-The Meathook Massacre was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Unholy Heat was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Blinding Radiance was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Goblin Bruiser was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Ogre Painbringer was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Titanic Pelagosaur was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Treetop Recluse was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+Read cards: 857 files in 0 ms (8 parts) using thread pool
+[SEED] 7405
+[EVAL] jsonl game-7405-1796747135870.jsonl
+[PLAN] sidecar -> /home/user/wt-jev/eval/decks/goblins.plan
+[PLAN] sidecar -> /home/user/wt-jev/eval/decks/goblins.plan
+[DECK] loaded 'Seat': 60 main, 0 sideboard  (/home/user/wt-jev/eval/decks/goblins.txt)
+[DECK] loaded 'ForgeAI': 60 main, 0 sideboard  (/home/user/wt-jev/eval/decks/goblins.txt)
+[SEATS] A=Seat(llm,jev:typesafe/jev-1.14) B=ForgeAI(ai,-)
+[Seat] [OBSERVATION] observation-faithful-v46 (profile v4-faithful/6a7daaaaef43)
+[HEADLESS] game starting (cap=60min)
+[Seat] [ROUTER] mulligan: 2/7 lands -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[TRANSCRIPT] transcript-v1 http http-1796747136556-8659-1.jsonl
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna KEEP -> answer {"keep":true} (requests=1, state_bytes=6011, input_tokens=2271, cost so far $0.000095)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.53) (jev 0, partner 0, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3035 ms with 1 tool call(s)
+[Seat] [ROUTER] mulligan: KEEP
+[Seat] [TALLY] smart=1 fast=0 auto=0 ai=0 textParses=0 avgSmart=1707ms
+[Seat] [ROUTER] play(main): 0 castable + 3 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+hidden has neither ManaCost nor Color
+[Seat] [ROUTER] lookahead 1: if you play Mountain: you board 0 -> 1; hand 8 -> 7; entered the battlefield: Mountain; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you play Wasteland: you board 0 -> 1; hand 8 -> 7; entered the battlefield: Wasteland; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you play Rishadan Port: you board 0 -> 1; hand 8 -> 7; entered the battlefield: Rishadan Port; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {1=2.71, 2=2.63, 3=2.47} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=6818, input_tokens=3107, cost so far $0.000327)
+[Seat] [ROUTER] play: land Mountain
+[Seat] [TALLY] smart=3 fast=0 auto=0 ai=0 textParses=0 avgSmart=1138ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 2: if you cast Goblin Lackey: you board 1 -> 2; hand 7 -> 6; entered the battlefield: Goblin Lackey; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you cast Aether Vial: you board 1 -> 2; hand 7 -> 6; entered the battlefield: Aether Vial; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Mountain: you mana pool empty -> {R:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {2=2.64, 1=2.52, 4=2.5} -> option 2
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":2} (requests=2, state_bytes=7196, input_tokens=3226, cost so far $0.000569)
+[Seat] [ROUTER] play: casts Goblin Lackey 1/1 @6 {R} [Whenever Goblin Lackey deals damage to a player, you may put a Goblin permanent card from your hand onto the battlefield.]
+[Seat] [TALLY] smart=5 fast=0 auto=0 ai=0 textParses=0 avgSmart=853ms
+[Seat] [ROUTER] play(main): 3 castable + 2 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 4: if you play Wasteland: you board 2 -> 3; hand 7 -> 6; entered the battlefield: Wasteland; ForgeAI no change
+[Seat] [ROUTER] lookahead 5: if you play Rishadan Port: you board 2 -> 3; hand 7 -> 6; entered the battlefield: Rishadan Port; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Mountain: you mana pool empty -> {R:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {4=2.77, 5=2.74, 3=2.64} -> option 4
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":4} (requests=2, state_bytes=7249, input_tokens=3284, cost so far $0.000819)
+[Seat] [ROUTER] play: land Wasteland
+[Seat] [TALLY] smart=7 fast=0 auto=0 ai=0 textParses=0 avgSmart=682ms
+[Seat] [ROUTER] play(main): 6 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 2: if you cast Mogg War Marshal: you board 3 -> 5; hand 6 -> 5; entered the battlefield: Goblin Token, Mogg War Marshal; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Mountain: you mana pool empty -> {R:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 6: if you activate Wasteland [assuming target: Karakas]: you board 3 -> 2; graveyard 0 -> 1; left the battlefield: Wasteland; ForgeAI board 2 -> 1; graveyard 0 -> 1; left the battlefield: Karakas. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {2=3.04, 4=2.71, 6=2.94} -> option 2
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":2} (requests=2, state_bytes=7871, input_tokens=3457, cost so far $0.001084)
+[Seat] [ROUTER] play: casts Mogg War Marshal 1/1 @4 1{R} [Echo {1}{R} (At the beginning of your upkeep, if this came under your control since the beginning of your last upkeep, sacrifice it unless you pay its echo cost.) When Mogg War Marshal enters or dies, create a 1/1 red Goblin creature token.]
+[Seat] [ROUTER] attackers: 1 can attack -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna MANY -> answer {"options":[1]} (requests=1, state_bytes=7682, input_tokens=2836, cost so far $0.001203)
+[HYBRID Seat/smart] cascade: jev answered (p=0.79) (jev 9, partner 1, re-asked 0)
+[Seat] [ROUTER] attackers: Goblin Lackey
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=8598, input_tokens=3315, cost so far $0.001342)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.46) (jev 9, partner 1, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 2278 ms with 1 tool call(s)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=9115, input_tokens=3455, cost so far $0.001487)
+[HYBRID Seat/smart] cascade: jev answered (p=0.69) (jev 10, partner 2, re-asked 0)
+[Seat] [ROUTER] zone-change: Goblin Ringleader 3{R} 2/2 @5 [Hand, yours] -> Battlefield [Goblin Lackey]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna MANY -> answer {"options":[1,2]} (requests=1, state_bytes=10116, input_tokens=3676, cost so far $0.001641)
+[HYBRID Seat/smart] cascade: jev answered (p=0.61) (jev 11, partner 2, re-asked 0)
+[Seat] [ROUTER] order [Goblin Ringleader] -> Library: Wasteland, Wasteland
+[Seat] [ROUTER] play(react): 3 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland [assuming target: Karakas]: you board 6 -> 5; graveyard 0 -> 1; left the battlefield: Wasteland; ForgeAI board 5 -> 4; graveyard 0 -> 1; left the battlefield: Karakas. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[Seat] [ROUTER] lookahead 1: if you activate Mountain: you mana pool empty -> {R:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {4=2.9, 3=3.15, 1=3.13} -> option 3
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":3} (requests=2, state_bytes=10059, input_tokens=4180, cost so far $0.001963)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":2} (requests=1, state_bytes=9829, input_tokens=3764, cost so far $0.002121)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.52) (jev 13, partner 2, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 2399 ms with 1 tool call(s)
+[Seat] [ROUTER] target: Karakas [untapped] @9 [Battlefield, opponent's] <- Wasteland @14 [{T}, Sacrifice Wasteland: Destroy target nonbasic land.]
+[Seat] [ROUTER] play: activates Wasteland @14 [{T}, Sacrifice Wasteland: Destroy target nonbasic land.]
+[Seat] [ROUTER] prevent-effect: cannot pay {1}{R} -> decline (forced)
+[Seat] [TALLY] smart=16 fast=0 auto=0 ai=0 textParses=0 avgSmart=653ms
+[Seat] [ROUTER] play(main): 3 castable + 1 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 3: if you activate Mountain: you mana pool empty -> {R:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you play Rishadan Port: you board 5 -> 6; hand 7 -> 6; entered the battlefield: Rishadan Port; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {3=3.11, 4=3.23, 5=3.08} -> option 4
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":4} (requests=2, state_bytes=10338, input_tokens=4280, cost so far $0.002454)
+[Seat] [ROUTER] play: land Rishadan Port
+[Seat] [TALLY] smart=18 fast=0 auto=0 ai=0 textParses=0 avgSmart=610ms
+[Seat] [ROUTER] play(main): 5 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 3: if you activate Mountain: you mana pool empty -> {R:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 5: if you activate Rishadan Port [assuming target: Rishadan Port]: you no change; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {3=3.19, 6=3.21, 5=3.22} -> option 5
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=2, state_bytes=10417, input_tokens=4277, cost so far $0.002789)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=10375, input_tokens=4019, cost so far $0.002958)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.36) (jev 17, partner 3, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3775 ms with 1 tool call(s)
+[Seat] [ROUTER] play: cancelled Rishadan Port @32 [{1}, {T}: Tap target land.] -> re-ask
+[Seat] [TALLY] smart=21 fast=0 auto=0 ai=0 textParses=0 avgSmart=735ms
+[Seat] [ROUTER] play(main): 5 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 5: if you activate Rishadan Port [assuming target: Rishadan Port]: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Mountain: you mana pool empty -> {R:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {5=3.17, 3=3.21, 6=3.16} -> option 3
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":3} (requests=2, state_bytes=10842, input_tokens=4392, cost so far $0.003303)
+[Seat] [ROUTER] play: activates Mountain @10 [{T}: Add {R}.]
+[Seat] [TALLY] smart=23 fast=0 auto=0 ai=0 textParses=0 avgSmart=696ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 4: if you activate Rishadan Port [assuming target: Rishadan Port]: you mana pool {R:1} -> empty; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you cast Aether Vial: you board 6 -> 7; mana pool {R:1} -> empty; hand 6 -> 5; entered the battlefield: Aether Vial; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {4=3.09, 1=3.31, 5=3.13} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=10910, input_tokens=4433, cost so far $0.003648)
+[Seat] [ROUTER] play: casts Aether Vial @2 {1} [Aether Vial]
+[Seat] [TALLY] smart=25 fast=0 auto=0 ai=0 textParses=0 avgSmart=661ms
+[Seat] [ROUTER] play(main): 3 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 3: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you cast Aether Vial: you board 7 -> 8; hand 5 -> 4; entered the battlefield: Aether Vial; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {3=3.08, 4=3.11, 1=3.16} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=11097, input_tokens=4486, cost so far $0.003997)
+[Seat] [ROUTER] play: casts Aether Vial @7 {1} [Aether Vial]
+[Seat] [TALLY] smart=27 fast=0 auto=0 ai=0 textParses=0 avgSmart=630ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 1: if you activate Aether Vial: you board 7 -> 8; entered the battlefield: Aether Vial; ForgeAI no change. What was already on the stack resolved after it, in order, with no other responses
+[JEV-SEARCH] +search=d1w3g0.85 scored 2 lines: {1=3.07, 2=2.98} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=11094, input_tokens=4220, cost so far $0.004332)
+[Seat] [ROUTER] play: activates Aether Vial @33 [{T}: You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=11619, input_tokens=4121, cost so far $0.004505)
+[HYBRID Seat/smart] cascade: jev answered (p=0.61) (jev 26, partner 4, re-asked 0)
+[Seat] [ROUTER] confirm(Search your hand?): YES
+[Seat] [TALLY] smart=30 fast=0 auto=0 ai=0 textParses=0 avgSmart=586ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 1: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 2 lines: {1=2.97, 2=2.84} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=11501, input_tokens=4338, cost so far $0.004851)
+[Seat] [ROUTER] play: activates Aether Vial @35 [{T}: You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=12201, input_tokens=4276, cost so far $0.005031)
+[HYBRID Seat/smart] cascade: jev answered (p=0.62) (jev 29, partner 4, re-asked 0)
+[Seat] [ROUTER] confirm(Search your hand?): YES
+[Seat] [ROUTER] attackers: 3 can attack -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna MANY -> answer {"options":[1,2,3]} (requests=1, state_bytes=12027, input_tokens=4622, cost so far $0.005225)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.52) (jev 29, partner 4, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 1939 ms with 1 tool call(s)
+[Seat] [ROUTER] attackers: Goblin Lackey, Goblin Token, Goblin Ringleader
+[Seat] [ROUTER] damage-assign: all 1 -> Goblin Token (forced)
+[Seat] [AUTO-LEGAL] trigger-order(forced: 2 identical, any order is the same)->as-is
+[Seat] [ROUTER] play(react): 5 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 5: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {6=2.98, 5=3.05, 4=3.08} -> option 4
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":4} (requests=2, state_bytes=11942, input_tokens=4742, cost so far $0.005600)
+[Seat] [ROUTER] play: activates Aether Vial @33 [{T}: You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.]
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 4: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Rishadan Port [assuming target: Rishadan Port]: you no change; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {4=3.17, 5=3.06, 3=3.03} -> option 4
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":4} (requests=2, state_bytes=12191, input_tokens=4752, cost so far $0.005974)
+[Seat] [ROUTER] play: activates Aether Vial @35 [{T}: You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.]
+[Seat] [ROUTER] play(react): 3 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 3: if you activate Rishadan Port [assuming target: Rishadan Port]: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you activate Mountain: you mana pool empty -> {R:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {4=2.99, 3=3.07, 1=3.13} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=12533, input_tokens=4848, cost so far $0.006353)
+[Seat] [ROUTER] play: activates Mountain @10 [{T}: Add {R}.]
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 2: if you activate Rishadan Port [assuming target: Rishadan Port]: you mana pool {R:1} -> empty; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you activate Rishadan Port: you no change; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {3=2.98, 2=2.94, 1=3.19} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=12624, input_tokens=4881, cost so far $0.006734)
+[Seat] [ROUTER] play: activates Rishadan Port @32 [{T}: Add {C}.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=12709, input_tokens=4412, cost so far $0.006919)
+[HYBRID Seat/smart] cascade: jev answered (p=0.70) (jev 38, partner 5, re-asked 0)
+[Seat] [ROUTER] confirm(Search your hand?): YES
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=12877, input_tokens=4463, cost so far $0.007106)
+[HYBRID Seat/smart] cascade: jev answered (p=0.74) (jev 39, partner 5, re-asked 0)
+[Seat] [ROUTER] confirm(Search your hand?): YES
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=13236, input_tokens=4551, cost so far $0.007297)
+[HYBRID Seat/smart] cascade: jev answered (p=0.90) (jev 40, partner 5, re-asked 0)
+[Seat] [ROUTER] confirm-trigger [Aether Vial]: YES
+[Seat] [AUTO-LEGAL] counter-type(forced-only-legal)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=13319, input_tokens=4574, cost so far $0.007490)
+[HYBRID Seat/smart] cascade: jev answered (p=0.87) (jev 41, partner 5, re-asked 0)
+[Seat] [ROUTER] confirm-trigger [Aether Vial]: YES
+[Seat] [AUTO-LEGAL] counter-type(forced-only-legal)
+[Seat] [TALLY] smart=46 fast=0 auto=3 ai=0 textParses=0 avgSmart=473ms
+[Seat] [ROUTER] play(main): 0 castable + 2 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 2: if you play Cavern of Souls: you board 7 -> 8; hand 5 -> 4; entered the battlefield: Cavern of Souls; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you play Rishadan Port: you board 7 -> 8; hand 5 -> 4; entered the battlefield: Rishadan Port; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {2=3.26, 1=3.18, 3=2.79} -> option 2
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":2} (requests=2, state_bytes=13064, input_tokens=5012, cost so far $0.007880)
+[Seat] [ROUTER] play: land Cavern of Souls
+[Seat] [AUTO-LEGAL] replacement-order(forced-only-legal)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":96} (requests=2, state_bytes=12993, input_tokens=5876, cost so far $0.008405)
+[HYBRID Seat/smart] cascade: jev answered (p=0.95) (jev 44, partner 5, re-asked 0)
+[Seat] [ROUTER] attackers: 3 can attack -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna MANY -> answer {"options":[1,2,3]} (requests=1, state_bytes=13330, input_tokens=4994, cost so far $0.008614)
+[HYBRID Seat/smart] cascade: jev answered (p=0.64) (jev 45, partner 5, re-asked 0)
+[Seat] [ROUTER] attackers: Goblin Token, Goblin Ringleader, Goblin Token
+[Seat] [AUTO-LEGAL] trigger-order(forced: 2 identical, any order is the same)->as-is
+[Seat] [ROUTER] play(react): 5 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {6=3.04, 2=3.17, 3=3.22} -> option 3
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":3} (requests=2, state_bytes=13625, input_tokens=5283, cost so far $0.009036)
+[Seat] [ROUTER] play: activates Aether Vial @35 [{T}: You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.]
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you activate Mountain: you mana pool empty -> {R:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {2=3.08, 5=3.08, 1=3.01} -> option 2
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":2} (requests=2, state_bytes=13798, input_tokens=5250, cost so far $0.009453)
+[Seat] [ROUTER] play: activates Aether Vial @33 [{T}: You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=14290, input_tokens=4886, cost so far $0.009659)
+[HYBRID Seat/smart] cascade: jev answered (p=0.71) (jev 50, partner 5, re-asked 0)
+[Seat] [ROUTER] confirm(Search your hand?): YES
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=14409, input_tokens=4920, cost so far $0.009865)
+[HYBRID Seat/smart] cascade: jev answered (p=0.76) (jev 51, partner 5, re-asked 0)
+[Seat] [ROUTER] confirm(Search your hand?): YES
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=14768, input_tokens=5008, cost so far $0.010076)
+[HYBRID Seat/smart] cascade: jev answered (p=0.89) (jev 52, partner 5, re-asked 0)
+[Seat] [ROUTER] confirm-trigger [Aether Vial]: YES
+[Seat] [AUTO-LEGAL] counter-type(forced-only-legal)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=14839, input_tokens=5026, cost so far $0.010287)
+[HYBRID Seat/smart] cascade: jev answered (p=0.86) (jev 53, partner 5, re-asked 0)
+[Seat] [ROUTER] confirm-trigger [Aether Vial]: YES
+[Seat] [AUTO-LEGAL] counter-type(forced-only-legal)
+[Seat] [TALLY] smart=58 fast=0 auto=7 ai=0 textParses=0 avgSmart=413ms
+[Seat] [ROUTER] play(main): 3 castable + 2 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 5: if you play Mountain: you board 7 -> 8; hand 5 -> 4; entered the battlefield: Mountain; ForgeAI no change
+[Seat] [ROUTER] lookahead 1: if you activate Mountain: you mana pool empty -> {R:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Cavern of Souls: you mana pool empty -> {R:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {5=3.25, 1=3.19, 3=3.25} -> option 5
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=2, state_bytes=14710, input_tokens=5508, cost so far $0.010724)
+[Seat] [ROUTER] play: land Mountain
+[Seat] [TALLY] smart=60 fast=0 auto=7 ai=0 textParses=0 avgSmart=403ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 1: if you cast Goblin Chieftain: you board 8 -> 9; hand 4 -> 3; entered the battlefield: Goblin Chieftain; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Mountain: you mana pool empty -> {R:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {1=3.51, 5=3.1, 2=3.27} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=14730, input_tokens=5523, cost so far $0.011164)
+[Seat] [ROUTER] play: casts Goblin Chieftain 2/2 @22 1{R}{R} [Haste (This creature can attack and {T} as soon as it comes under your control.) Other Goblin creatures you control get +1/+1 and have haste.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":4} (requests=1, state_bytes=14757, input_tokens=5209, cost so far $0.011382)
+[HYBRID Seat/smart] cascade: jev answered (p=0.92) (jev 58, partner 5, re-asked 0)
+[Seat] [ROUTER] attackers: 4 can attack -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna MANY -> answer {"options":[1,2,3,4]} (requests=1, state_bytes=14673, input_tokens=5955, cost so far $0.011632)
+[HYBRID Seat/smart] cascade: jev answered (p=0.66) (jev 59, partner 5, re-asked 0)
+[Seat] [ROUTER] attackers: Goblin Token, Goblin Ringleader, Goblin Token, Goblin Chieftain
+[Seat] [ROUTER] damage-assign: all 3 -> Goblin Sharpshooter (forced)
+[Seat] [AUTO-LEGAL] trigger-order(forced: 2 identical, any order is the same)->as-is
+[Seat] [ROUTER] play(react): 5 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {6=3.43, 2=3.47, 3=3.49} -> option 3
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":3} (requests=2, state_bytes=16479, input_tokens=6186, cost so far $0.012130)
+[Seat] [ROUTER] play: activates Aether Vial @35 [{T}: You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.]
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Cavern of Souls: you mana pool empty -> {R:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {2=3.49, 5=3.34, 4=3.42} -> option 2
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":2} (requests=2, state_bytes=16689, input_tokens=6158, cost so far $0.012622)
+[Seat] [ROUTER] play: activates Aether Vial @33 [{T}: You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=17047, input_tokens=5762, cost so far $0.012864)
+[HYBRID Seat/smart] cascade: jev answered (p=0.72) (jev 64, partner 5, re-asked 0)
+[Seat] [ROUTER] confirm(Search your hand?): YES
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=17165, input_tokens=5795, cost so far $0.013108)
+[HYBRID Seat/smart] cascade: jev answered (p=0.73) (jev 65, partner 5, re-asked 0)
+[Seat] [ROUTER] confirm(Search your hand?): YES
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=17524, input_tokens=5883, cost so far $0.013355)
+[HYBRID Seat/smart] cascade: jev answered (p=0.86) (jev 66, partner 5, re-asked 0)
+[Seat] [ROUTER] confirm-trigger [Aether Vial]: YES
+[Seat] [AUTO-LEGAL] counter-type(forced-only-legal)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=17595, input_tokens=5901, cost so far $0.013602)
+[HYBRID Seat/smart] cascade: jev answered (p=0.88) (jev 67, partner 5, re-asked 0)
+[Seat] [ROUTER] confirm-trigger [Aether Vial]: YES
+[Seat] [AUTO-LEGAL] counter-type(forced-only-legal)
+[Seat] [TALLY] smart=72 fast=0 auto=10 ai=0 textParses=0 avgSmart=358ms
+[Seat] [ROUTER] play(main): 3 castable + 2 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 5: if you play Mountain: you board 9 -> 10; hand 4 -> 3; entered the battlefield: Mountain; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you play Rishadan Port: you board 9 -> 10; hand 4 -> 3; entered the battlefield: Rishadan Port; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {5=3.6, 4=3.48, 6=3.36} -> option 5
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=2, state_bytes=17312, input_tokens=6338, cost so far $0.014112)
+[Seat] [ROUTER] play: land Mountain
+[Seat] [TALLY] smart=74 fast=0 auto=10 ai=0 textParses=0 avgSmart=352ms
+[Seat] [ROUTER] play(main): 5 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[Seat] [ROUTER] lookahead 1: if you cast Krenko, Mob Boss: you board 10 -> 11; hand 3 -> 2; entered the battlefield: Krenko, Mob Boss; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you cast Goblin Ringleader: you board 10 -> 11; library 45 -> 44; entered the battlefield: Goblin Ringleader; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {1=3.7, 2=3.57, 6=3.22} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=2, state_bytes=17747, input_tokens=6482, cost so far $0.014633)
+[Seat] [ROUTER] play: casts Krenko, Mob Boss 3/3 @12 2{R}{R} [{T}: Create X 1/1 red Goblin creature tokens, where X is the number of Goblins you control.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":4} (requests=1, state_bytes=17360, input_tokens=6056, cost so far $0.014887)
+[HYBRID Seat/smart] cascade: jev answered (p=0.94) (jev 72, partner 5, re-asked 0)
+[Seat] [TALLY] smart=77 fast=0 auto=10 ai=0 textParses=0 avgSmart=343ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=16537, input_tokens=5698, cost so far $0.015126)
+[Seat] [ROUTER] play: activates Krenko, Mob Boss 4/4 @57 [{T}: Create X 1/1 red Goblin creature tokens, where X is the number of Goblins you control.]
+[Seat] [ROUTER] attackers: 9 can attack -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85+hybrid=cascade@0.6/openai/gpt-6-luna MANY -> answer {"options":[1,2,4,3,5,6,7]} (requests=8, state_bytes=18400, input_tokens=6341, cost so far $0.017295)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.27) (jev 73, partner 5, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 1443 ms with 1 tool call(s)
+[Seat] [ROUTER] attackers: Goblin Token, Goblin Ringleader, Goblin Token, Goblin Chieftain, Goblin Token, Goblin Token, Goblin Token, Goblin Token, Goblin Token
+[Seat] [ROUTER] damage-assign: all 3 -> Mogg War Marshal (forced)
+[Seat] [ROUTER] damage-assign: all 2 -> Goblin Ringleader (forced)
+========== GAME OVER ==========
+outcome: A after 12 turns (AllOpponentsLost) in 41s
+--- full game log ---
+  MULLIGAN: ForgeAI has kept a hand of 7 cards
+  MULLIGAN: Seat has kept a hand of 7 cards
+  TURN: Turn 1 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Karakas (77)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 2 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Mountain (22)
+  MANA: Mountain (22) - {T}: Add {R}.
+  STACK_ADD: Seat cast Goblin Lackey
+  STACK_RESOLVE: Goblin Lackey - Creature 1 / 1
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 3 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Rishadan Port (118)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 4 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Wasteland (51)
+  MANA: Mountain (22) - {T}: Add {R}.
+  MANA: Wasteland (51) - {T}: Add {C}.
+  STACK_ADD: Seat cast Mogg War Marshal
+  STACK_RESOLVE: Mogg War Marshal - Creature 1 / 1
+  STACK_ADD: Seat triggered Mogg War Marshal
+  STACK_RESOLVE: When Mogg War Marshal enters or dies, create a 1/1 red Goblin creature token. [Zone Changer: Mogg War Marshal (42)]
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Goblin Lackey (8) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI didn't block Goblin Lackey (8).
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Goblin Lackey (8) deals 1 combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 20 > 19
+  STACK_ADD: Seat triggered Goblin Lackey
+  STACK_RESOLVE: Whenever Goblin Lackey deals damage to a player, you may put a Goblin permanent card from your hand onto the battlefield. [Damage Source: Goblin Lackey (8), Damaged: ForgeAI, Amount: 1]
+  STACK_ADD: Seat triggered Goblin Ringleader
+  STACK_RESOLVE: When Goblin Ringleader enters, reveal the top four cards of your library. Put all Goblin cards revealed this way into your hand and the rest on the bottom of your library in any order. [Zone Changer: Goblin Ringleader (5)]
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 5 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Mountain (92)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Mountain (92) - {T}: Add {R}.
+  MANA: Rishadan Port (118) - {T}: Add {C}.
+  STACK_ADD: ForgeAI cast Mogg War Marshal
+  STACK_RESOLVE: Mogg War Marshal - Creature 1 / 1
+  STACK_ADD: ForgeAI triggered Mogg War Marshal
+  STACK_RESOLVE: When Mogg War Marshal enters or dies, create a 1/1 red Goblin creature token. [Zone Changer: Mogg War Marshal (101)]
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 6 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  STACK_ADD: Seat triggered Mogg War Marshal
+  ZONE_CHANGE: Wasteland (51) was put into Graveyard from Battlefield.
+  STACK_ADD: Seat activated Wasteland targeting [Karakas (77)]
+  ZONE_CHANGE: Karakas (77) was put into Graveyard from Battlefield.
+  STACK_RESOLVE: Wasteland (51) - Destroy Karakas (77).
+  ZONE_CHANGE: Mogg War Marshal (42) was put into Graveyard from Battlefield.
+  STACK_RESOLVE: At the beginning of your upkeep, if this permanent came under your control since the beginning of your last upkeep, sacrifice it unless you pay its echo cost. [Phase: Seat]
+  STACK_ADD: Seat triggered Mogg War Marshal
+  STACK_RESOLVE: When Mogg War Marshal enters or dies, create a 1/1 red Goblin creature token. [Zone Changer: Mogg War Marshal (42)]
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Rishadan Port (59)
+  MANA: Mountain (22) - {T}: Add {R}.
+  STACK_ADD: Seat cast Aether Vial
+  STACK_RESOLVE: Aether Vial
+  MANA: Rishadan Port (59) - {T}: Add {C}.
+  STACK_ADD: Seat cast Aether Vial
+  STACK_ADD: Seat activated Aether Vial
+  STACK_RESOLVE: Aether Vial (13) - You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.
+  STACK_RESOLVE: Aether Vial
+  STACK_ADD: Seat activated Aether Vial
+  STACK_RESOLVE: Aether Vial (12) - You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Goblin Lackey (8), Goblin Token (122) and Goblin Ringleader (5) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI assigned Goblin Token (126) to block Goblin Lackey (8).
+ForgeAI didn't block Goblin Token (122).
+ForgeAI didn't block Goblin Ringleader (5).
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Goblin Lackey (8) deals 1 damage to Goblin Token (126).
+  DAMAGE: Goblin Token (122) deals 1 combat damage to ForgeAI.
+  DAMAGE: Goblin Ringleader (5) deals 2 combat damage to ForgeAI.
+  DAMAGE: Goblin Token (126) deals 1 damage to Goblin Lackey (8).
+  LIFE: Life: ForgeAI 19 > 16
+  ZONE_CHANGE: Goblin Lackey (8) was put into Graveyard from Battlefield.
+  ZONE_CHANGE: Goblin Token (126) was put into Graveyard from Battlefield.
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 7 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  STACK_ADD: ForgeAI triggered Mogg War Marshal
+  MANA: Mountain (92) - {T}: Add {R}.
+  MANA: Rishadan Port (118) - {T}: Add {C}.
+  STACK_RESOLVE: At the beginning of your upkeep, if this permanent came under your control since the beginning of your last upkeep, sacrifice it unless you pay its echo cost. [Phase: ForgeAI]
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Mountain (78)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 8 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  STACK_ADD: Seat triggered Aether Vial
+  STACK_ADD: Seat triggered Aether Vial
+  STACK_ADD: Seat activated Aether Vial
+  STACK_ADD: Seat activated Aether Vial
+  MANA: Mountain (22) - {T}: Add {R}.
+  MANA: Rishadan Port (59) - {T}: Add {C}.
+  STACK_RESOLVE: Aether Vial (12) - You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.
+  STACK_RESOLVE: Aether Vial (13) - You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: Seat]
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: Seat]
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  EFFECT_REPLACED: As Cavern of Souls enters, choose a creature type.
+  LAND: Seat played Cavern of Souls (1)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Goblin Token (122), Goblin Ringleader (5) and Goblin Token (128) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI didn't block Goblin Token (122).
+ForgeAI didn't block Goblin Ringleader (5).
+ForgeAI didn't block Goblin Token (128).
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Goblin Token (122) deals 1 combat damage to ForgeAI.
+  DAMAGE: Goblin Ringleader (5) deals 2 combat damage to ForgeAI.
+  DAMAGE: Goblin Token (128) deals 1 combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 16 > 12
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 9 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Wasteland (111)
+  ZONE_CHANGE: Wasteland (111) was put into Graveyard from Battlefield.
+  STACK_ADD: ForgeAI activated Wasteland targeting [Rishadan Port (59)]
+  ZONE_CHANGE: Rishadan Port (59) was put into Graveyard from Battlefield.
+  STACK_RESOLVE: Wasteland (111) - Destroy Rishadan Port (59).
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Mogg War Marshal (101) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Mogg War Marshal (101).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Mogg War Marshal (101) deals 1 combat damage to Seat.
+  LIFE: Life: Seat 20 > 19
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Mountain (92) - {T}: Add {R}.
+  MANA: Mountain (78) - {T}: Add {R}.
+  MANA: Rishadan Port (118) - {T}: Add {C}.
+  STACK_ADD: ForgeAI cast Goblin Sharpshooter
+  STACK_RESOLVE: Goblin Sharpshooter - Creature 1 / 1
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 10 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  STACK_ADD: Seat triggered Aether Vial
+  STACK_ADD: Seat triggered Aether Vial
+  STACK_ADD: Seat activated Aether Vial
+  STACK_ADD: Seat activated Aether Vial
+  STACK_RESOLVE: Aether Vial (13) - You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.
+  STACK_RESOLVE: Aether Vial (12) - You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: Seat]
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: Seat]
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Mountain (24)
+  MANA: Mountain (22) - {T}: Add {R}.
+  MANA: Mountain (24) - {T}: Add {R}.
+  MANA: Cavern of Souls (1) - {T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered.
+  STACK_ADD: Seat cast Goblin Chieftain
+  STACK_RESOLVE: Goblin Chieftain - Creature 2 / 2
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Goblin Token (122), Goblin Ringleader (5), Goblin Token (128) and Goblin Chieftain (45) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI didn't block Goblin Token (122).
+ForgeAI assigned Goblin Sharpshooter (74) to block Goblin Ringleader (5).
+ForgeAI didn't block Goblin Token (128).
+ForgeAI didn't block Goblin Chieftain (45).
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Goblin Token (122) deals 2 combat damage to ForgeAI.
+  DAMAGE: Goblin Ringleader (5) deals 3 damage to Goblin Sharpshooter (74).
+  DAMAGE: Goblin Token (128) deals 2 combat damage to ForgeAI.
+  DAMAGE: Goblin Chieftain (45) deals 2 combat damage to ForgeAI.
+  DAMAGE: Goblin Sharpshooter (74) deals 1 damage to Goblin Ringleader (5).
+  LIFE: Life: ForgeAI 12 > 6
+  ZONE_CHANGE: Goblin Sharpshooter (74) was put into Graveyard from Battlefield.
+  STACK_ADD: ForgeAI triggered Goblin Sharpshooter
+  STACK_RESOLVE: Whenever a creature dies, untap this creature. [Zone Changer: Goblin Sharpshooter (74)]
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 11 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Rishadan Port (117)
+  MANA: Mountain (92) - {T}: Add {R}.
+  MANA: Mountain (78) - {T}: Add {R}.
+  MANA: Rishadan Port (118) - {T}: Add {C}.
+  MANA: Rishadan Port (117) - {T}: Add {C}.
+  STACK_ADD: ForgeAI cast Goblin Ringleader
+  STACK_RESOLVE: Goblin Ringleader - Creature 2 / 2
+  STACK_ADD: ForgeAI triggered Goblin Ringleader
+  STACK_RESOLVE: When Goblin Ringleader enters, reveal the top four cards of your library. Put all Goblin cards revealed this way into your hand and the rest on the bottom of your library in any order. [Zone Changer: Goblin Ringleader (63)]
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 12 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  STACK_ADD: Seat triggered Aether Vial
+  STACK_ADD: Seat triggered Aether Vial
+  STACK_ADD: Seat activated Aether Vial
+  STACK_ADD: Seat activated Aether Vial
+  STACK_RESOLVE: Aether Vial (13) - You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.
+  STACK_RESOLVE: Aether Vial (12) - You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: Seat]
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: Seat]
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Mountain (26)
+  MANA: Mountain (22) - {T}: Add {R}.
+  MANA: Mountain (24) - {T}: Add {R}.
+  MANA: Mountain (26) - {T}: Add {R}.
+  MANA: Cavern of Souls (1) - {T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered.
+  STACK_ADD: Seat cast Krenko, Mob Boss
+  STACK_RESOLVE: Krenko, Mob Boss - Creature 3 / 3
+  STACK_ADD: Seat activated Krenko, Mob Boss
+  STACK_RESOLVE: Krenko, Mob Boss (46) - Seat creates five 1/1 red Goblin creature tokens.
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Goblin Token (122), Goblin Ringleader (5), Goblin Token (128), Goblin Chieftain (45), Goblin Token (132), Goblin Token (133), Goblin Token (134), Goblin Token (135) and Goblin Token (136) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI didn't block Goblin Token (122).
+ForgeAI assigned Mogg War Marshal (101) to block Goblin Ringleader (5).
+ForgeAI didn't block Goblin Token (128).
+ForgeAI assigned Goblin Ringleader (63) to block Goblin Chieftain (45).
+ForgeAI didn't block Goblin Token (132).
+ForgeAI didn't block Goblin Token (133).
+ForgeAI didn't block Goblin Token (134).
+ForgeAI didn't block Goblin Token (135).
+ForgeAI didn't block Goblin Token (136).
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Goblin Token (122) deals 2 combat damage to ForgeAI.
+  DAMAGE: Goblin Ringleader (5) deals 3 damage to Mogg War Marshal (101).
+  DAMAGE: Goblin Token (128) deals 2 combat damage to ForgeAI.
+  DAMAGE: Goblin Chieftain (45) deals 2 damage to Goblin Ringleader (63).
+  DAMAGE: Goblin Token (132) deals 2 combat damage to ForgeAI.
+  DAMAGE: Goblin Token (133) deals 2 combat damage to ForgeAI.
+  DAMAGE: Goblin Token (134) deals 2 combat damage to ForgeAI.
+  DAMAGE: Goblin Token (135) deals 2 combat damage to ForgeAI.
+  DAMAGE: Goblin Token (136) deals 2 combat damage to ForgeAI.
+  DAMAGE: Mogg War Marshal (101) deals 1 damage to Goblin Ringleader (5).
+  DAMAGE: Goblin Ringleader (63) deals 2 damage to Goblin Chieftain (45).
+  LIFE: Life: ForgeAI 6 > -8
+  PLAYER_CONTROL: Seat has restored control over themself
+  PLAYER_CONTROL: ForgeAI has restored control over themself
+  GAME_OUTCOME: Match Duration 0m : 36s
+  GAME_OUTCOME: Turn 6
+  GAME_OUTCOME: Seat has won because all opponents have lost
+  GAME_OUTCOME: ForgeAI has lost because life total reached 0
+  MATCH_RESULTS: Seat: 1 ForgeAI: 0 
+===============================

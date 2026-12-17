@@ -1,0 +1,1394 @@
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=39701 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+[HEADLESS] initializing Forge model (no GUI)...
+Language 'en-US' loaded successfully.
+(ThreadUtil first call): Running with priority 5
+Read cards: 34086 files in 1 ms (25 parts) using thread pool
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+The card A-Alrund's Epiphany was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Baba Lysaga, Night Witch was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Divide by Zero was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Esika's Chariot was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Faceless Haven was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Fires of Invention was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Goldspan Dragon was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Hullbreaker Horror was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Kumano Faces Kakkazan was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Luminarch Aspirant was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Monster Manual was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Omnath, Locus of Creation was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-The Meathook Massacre was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Unholy Heat was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Blinding Radiance was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Goblin Bruiser was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Ogre Painbringer was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Titanic Pelagosaur was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Treetop Recluse was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+Read cards: 857 files in 0 ms (8 parts) using thread pool
+[SEED] 7108
+[EVAL] jsonl game-7108-1796262897282.jsonl
+[PLAN] sidecar -> /home/user/wt-jev/eval/decks/death-and-taxes.plan
+[PLAN] sidecar -> /home/user/wt-jev/eval/decks/death-and-taxes.plan
+[DECK] loaded 'Seat': 60 main, 0 sideboard  (/home/user/wt-jev/eval/decks/death-and-taxes.txt)
+[DECK] loaded 'ForgeAI': 60 main, 0 sideboard  (/home/user/wt-jev/eval/decks/death-and-taxes.txt)
+[SEATS] A=Seat(llm,jev:typesafe/jev-1.14) B=ForgeAI(ai,-)
+[Seat] [OBSERVATION] observation-faithful-v46 (profile v4-faithful/6a7daaaaef43)
+[HEADLESS] game starting (cap=60min)
+[Seat] [ROUTER] mulligan: 3/7 lands -> asking typesafe/jev-1.14...
+[TRANSCRIPT] transcript-v1 http http-1796262898321-9434-1.jsonl
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews KEEP -> answer {"keep":true} (requests=1, state_bytes=5872, input_tokens=2185, cost so far $0.000092)
+[Seat] [ROUTER] mulligan: KEEP
+[Seat] [TALLY] smart=1 fast=0 auto=0 ai=0 textParses=0 avgSmart=447ms
+[Seat] [ROUTER] play(main): 0 castable + 2 land -> asking typesafe/jev-1.14...
+hidden has neither ManaCost nor Color
+[Seat] [ROUTER] lookahead 1: if you play Plains: you board 0 -> 1; hand 8 -> 7; entered the battlefield: Plains; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you play Wasteland: you board 0 -> 1; hand 8 -> 7; entered the battlefield: Wasteland; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=6316, input_tokens=2589, cost so far $0.000201)
+[Seat] [ROUTER] play: land Plains
+[Seat] [TALLY] smart=3 fast=0 auto=0 ai=0 textParses=0 avgSmart=319ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Mother of Runes: you board 1 -> 2; hand 7 -> 6; entered the battlefield: Mother of Runes; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=6548, input_tokens=2672, cost so far $0.000313)
+[Seat] [ROUTER] play: casts Mother of Runes 1/1 @1 {W} [{T}: Target creature you control gains protection from the color of your choice until end of turn.]
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=6841, input_tokens=2793, cost so far $0.000430)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=6925, input_tokens=2800, cost so far $0.000548)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=9 fast=0 auto=0 ai=0 textParses=0 avgSmart=261ms
+[Seat] [ROUTER] play(main): 2 castable + 2 land -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you play Plains: you board 2 -> 3; hand 7 -> 6; entered the battlefield: Plains; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you play Wasteland: you board 2 -> 3; hand 7 -> 6; entered the battlefield: Wasteland; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":4} (requests=1, state_bytes=7012, input_tokens=3006, cost so far $0.000674)
+[Seat] [ROUTER] play: land Wasteland
+[Seat] [TALLY] smart=11 fast=0 auto=0 ai=0 textParses=0 avgSmart=251ms
+[Seat] [ROUTER] play(main): 6 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Stoneforge Mystic: you board 3 -> 4; library 51 -> 50; entered the battlefield: Stoneforge Mystic; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you cast Aether Vial: you board 3 -> 4; hand 6 -> 5; entered the battlefield: Aether Vial; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 5: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 6: if you activate Wasteland [assuming target: Rishadan Port]: you board 3 -> 2; graveyard 0 -> 1; left the battlefield: Wasteland; ForgeAI board 3 -> 2; graveyard 0 -> 1; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=7161, input_tokens=3374, cost so far $0.000816)
+[Seat] [ROUTER] play: casts Stoneforge Mystic 1/2 @5 1{W} [When Stoneforge Mystic enters, you may search your library for an Equipment card, reveal it, put it into your hand, then shuffle. {1}{W}, {T}: You may put an Equipment card from your hand onto the battlefield.]
+[Seat] [TALLY] smart=13 fast=0 auto=0 ai=0 textParses=0 avgSmart=245ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you board 3 -> 4; hand 5 -> 6; library 51 -> 50; entered the battlefield: Stoneforge Mystic; ForgeAI no change. What was already on the stack resolved after it, in order, with no other responses
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=7463, input_tokens=2924, cost so far $0.000938)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=15 fast=0 auto=0 ai=0 textParses=0 avgSmart=244ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=7781, input_tokens=2970, cost so far $0.001063)
+[Seat] [ROUTER] play: PASS
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=8917, input_tokens=3243, cost so far $0.001199)
+[Seat] [ROUTER] confirm-trigger [Stoneforge Mystic]: YES
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=20149, input_tokens=7090, cost so far $0.001497)
+[Seat] [ROUTER] zone-change: Umezawa's Jitte {2} @49 [Library, yours] -> Hand [Stoneforge Mystic]
+[Seat] [TALLY] smart=21 fast=0 auto=0 ai=0 textParses=0 avgSmart=233ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=16152, input_tokens=5872, cost so far $0.001744)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=16264, input_tokens=5890, cost so far $0.001991)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] attackers: 1 can attack -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews MANY -> answer {"options":[]} (requests=1, state_bytes=16673, input_tokens=6025, cost so far $0.002244)
+[Seat] [ROUTER] attackers: none
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=16560, input_tokens=5975, cost so far $0.002495)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=16642, input_tokens=5997, cost so far $0.002747)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=30 fast=0 auto=0 ai=0 textParses=0 avgSmart=223ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=16691, input_tokens=6015, cost so far $0.003000)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=16794, input_tokens=6043, cost so far $0.003253)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=15833, input_tokens=5863, cost so far $0.003500)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=15917, input_tokens=5883, cost so far $0.003747)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=16104, input_tokens=5947, cost so far $0.003997)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=16195, input_tokens=5957, cost so far $0.004247)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=16439, input_tokens=6037, cost so far $0.004500)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] blockers: 1 atk / 2 blk -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews BLOCKS -> answer {"blocks":[{"blocker":1,"attacker":1},{"blocker":2,"attacker":1}]} (requests=1, state_bytes=16434, input_tokens=6213, cost so far $0.004761)
+[Seat] [ROUTER] blockers: assigned 2
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=17008, input_tokens=6228, cost so far $0.005023)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=17220, input_tokens=6284, cost so far $0.005287)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] damage-assign: all 1 -> Thalia, Guardian of Thraben (forced)
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=17329, input_tokens=6303, cost so far $0.005551)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=17390, input_tokens=6307, cost so far $0.005816)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI board 3 -> 4; entered the battlefield: Thalia, Guardian of Thraben. What was already on the stack resolved after it, in order, with no other responses
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=17722, input_tokens=6451, cost so far $0.006087)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=17830, input_tokens=6457, cost so far $0.006359)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=17908, input_tokens=6472, cost so far $0.006630)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 3 -> 2; graveyard 1 -> 2; left the battlefield: Wasteland; ForgeAI board 4 -> 3; graveyard 1 -> 2; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=16728, input_tokens=6449, cost so far $0.006901)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 3 -> 2; graveyard 1 -> 2; left the battlefield: Wasteland; ForgeAI board 4 -> 3; graveyard 1 -> 2; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=16871, input_tokens=6496, cost so far $0.007174)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=63 fast=0 auto=0 ai=0 textParses=0 avgSmart=217ms
+[Seat] [ROUTER] play(main): 5 castable + 1 land -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Aether Vial: you board 3 -> 4; hand 7 -> 6; entered the battlefield: Aether Vial; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 5: if you activate Wasteland [assuming target: Rishadan Port]: you board 3 -> 2; graveyard 1 -> 2; left the battlefield: Wasteland; ForgeAI board 4 -> 3; graveyard 1 -> 2; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[Seat] [ROUTER] lookahead 6: if you play Plains: you board 3 -> 4; hand 7 -> 6; entered the battlefield: Plains; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":6} (requests=1, state_bytes=16941, input_tokens=6702, cost so far $0.007456)
+[Seat] [ROUTER] play: land Plains
+[Seat] [TALLY] smart=65 fast=0 auto=0 ai=0 textParses=0 avgSmart=217ms
+[Seat] [ROUTER] play(main): 9 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Flickerwisp: you board 4 -> 5; hand 6 -> 5; entered the battlefield: Flickerwisp; ForgeAI board 4 -> 3; exile 0 -> 1; left the battlefield: Thalia, Guardian of Thraben
+[Seat] [ROUTER] lookahead 2: if you cast Mirran Crusader: you board 4 -> 5; hand 6 -> 5; entered the battlefield: Mirran Crusader; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you cast Aether Vial: you board 4 -> 5; hand 6 -> 5; entered the battlefield: Aether Vial; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you cast Umezawa's Jitte: you board 4 -> 5; hand 6 -> 5; entered the battlefield: Umezawa's Jitte; ForgeAI no change
+[Seat] [ROUTER] lookahead 5: if you cast Recruiter of the Guard: you board 4 -> 5; library 49 -> 48; entered the battlefield: Recruiter of the Guard; ForgeAI no change
+[Seat] [ROUTER] lookahead 6: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 7: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 8: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 9: if you activate Wasteland [assuming target: Rishadan Port]: you board 4 -> 3; graveyard 1 -> 2; left the battlefield: Wasteland; ForgeAI board 4 -> 3; graveyard 1 -> 2; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=17048, input_tokens=7206, cost so far $0.007758)
+[Seat] [ROUTER] play: casts Flickerwisp 3/1 @6 1{W}{W} [Flying When Flickerwisp enters, exile another target permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step.]
+[Seat] [TALLY] smart=67 fast=0 auto=0 ai=0 textParses=0 avgSmart=217ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you board 4 -> 5; entered the battlefield: Flickerwisp; ForgeAI board 4 -> 3; exile 0 -> 1; left the battlefield: Thalia, Guardian of Thraben. What was already on the stack resolved after it, in order, with no other responses
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=17305, input_tokens=6364, cost so far $0.008025)
+[Seat] [ROUTER] play: PASS
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":8} (requests=1, state_bytes=18104, input_tokens=7177, cost so far $0.008327)
+[Seat] [ROUTER] target: Thalia, Guardian of Thraben 2/1 [untapped] [sick] [first strike] @74 (was @73) [Battlefield, opponent's] <- Flickerwisp 3/1 @78 [When Flickerwisp enters, exile another target permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step.]
+[Seat] [TALLY] smart=71 fast=0 auto=0 ai=0 textParses=0 avgSmart=216ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=18056, input_tokens=6539, cost so far $0.008602)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=73 fast=0 auto=0 ai=0 textParses=0 avgSmart=216ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=17987, input_tokens=6512, cost so far $0.008875)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=18092, input_tokens=6522, cost so far $0.009149)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] attackers: 1 can attack -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews MANY -> answer {"options":[1]} (requests=1, state_bytes=18469, input_tokens=6646, cost so far $0.009428)
+[Seat] [ROUTER] attackers: Mother of Runes
+[Seat] [ROUTER] blockers: 1 atk / 1 blk -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews BLOCKS -> answer {"blocks":[{"blocker":1,"attacker":1}]} (requests=1, state_bytes=17462, input_tokens=6348, cost so far $0.009695)
+[Seat] [ROUTER] blockers: assigned 1
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 4 -> 3; graveyard 2 -> 3; left the battlefield: Wasteland; ForgeAI board 5 -> 4; graveyard 1 -> 2; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=18801, input_tokens=7133, cost so far $0.009994)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 4 -> 3; graveyard 2 -> 3; left the battlefield: Wasteland; ForgeAI board 5 -> 4; graveyard 1 -> 2; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=18833, input_tokens=7097, cost so far $0.010292)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=83 fast=0 auto=0 ai=0 textParses=0 avgSmart=220ms
+[Seat] [ROUTER] play(main): 8 castable + 1 land -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Mirran Crusader: you board 4 -> 5; hand 6 -> 5; entered the battlefield: Mirran Crusader; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you cast Aether Vial: you board 4 -> 5; hand 6 -> 5; entered the battlefield: Aether Vial; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you cast Umezawa's Jitte: you board 4 -> 5; hand 6 -> 5; entered the battlefield: Umezawa's Jitte; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you cast Recruiter of the Guard: you board 4 -> 5; library 48 -> 47; entered the battlefield: Recruiter of the Guard; ForgeAI no change
+[Seat] [ROUTER] lookahead 5: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 6: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 7: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 8: if you activate Wasteland [assuming target: Rishadan Port]: you board 4 -> 3; graveyard 2 -> 3; left the battlefield: Wasteland; ForgeAI board 5 -> 4; graveyard 1 -> 2; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[Seat] [ROUTER] lookahead 9: if you play Plains: you board 4 -> 5; hand 6 -> 5; entered the battlefield: Plains; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=18852, input_tokens=7675, cost so far $0.010615)
+[Seat] [ROUTER] play: casts Mirran Crusader 2/2 @7 1{W}{W} [Double strike, protection from black and from green]
+[Seat] [TALLY] smart=85 fast=0 auto=0 ai=0 textParses=0 avgSmart=221ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you board 4 -> 5; entered the battlefield: Mirran Crusader; ForgeAI no change. What was already on the stack resolved after it, in order, with no other responses
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=19054, input_tokens=6886, cost so far $0.010904)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=87 fast=0 auto=0 ai=0 textParses=0 avgSmart=221ms
+[Seat] [ROUTER] play(main): 1 castable + 1 land -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you play Plains: you board 5 -> 6; hand 5 -> 4; entered the battlefield: Plains; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=19133, input_tokens=6964, cost so far $0.011196)
+[Seat] [ROUTER] play: land Plains
+[Seat] [TALLY] smart=89 fast=0 auto=0 ai=0 textParses=0 avgSmart=221ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=19376, input_tokens=7027, cost so far $0.011492)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Mother of Runes [assuming target: Mother of Runes]: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=19487, input_tokens=7044, cost so far $0.011787)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] attackers: 1 can attack -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews MANY -> answer {"options":[1]} (requests=1, state_bytes=19729, input_tokens=7059, cost so far $0.012084)
+[Seat] [ROUTER] attackers: Mother of Runes
+[Seat] [ROUTER] damage-assign: all 1 -> Stoneforge Mystic (forced)
+[Seat] [ROUTER] play(react): 3 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland [assuming target: Rishadan Port]: you board 4 -> 3; graveyard 3 -> 4; left the battlefield: Wasteland; ForgeAI board 7 -> 6; graveyard 1 -> 2; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":4} (requests=1, state_bytes=20159, input_tokens=7517, cost so far $0.012400)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 3 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland [assuming target: Rishadan Port]: you board 4 -> 3; graveyard 3 -> 4; left the battlefield: Wasteland; ForgeAI board 7 -> 6; graveyard 1 -> 2; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":4} (requests=1, state_bytes=20140, input_tokens=7408, cost so far $0.012711)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=98 fast=0 auto=0 ai=0 textParses=0 avgSmart=222ms
+[Seat] [ROUTER] play(main): 7 castable + 1 land -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Aether Vial: you board 4 -> 5; hand 5 -> 4; entered the battlefield: Aether Vial; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you cast Umezawa's Jitte: you board 4 -> 5; hand 5 -> 4; entered the battlefield: Umezawa's Jitte; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you cast Recruiter of the Guard: you board 4 -> 5; library 47 -> 46; entered the battlefield: Recruiter of the Guard; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you cast Thalia, Guardian of Thraben: you board 4 -> 5; hand 5 -> 4; entered the battlefield: Thalia, Guardian of Thraben; ForgeAI no change
+[Seat] [ROUTER] lookahead 5: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 6: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 7: if you activate Wasteland [assuming target: Rishadan Port]: you board 4 -> 3; graveyard 3 -> 4; left the battlefield: Wasteland; ForgeAI board 7 -> 6; graveyard 1 -> 2; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[Seat] [ROUTER] lookahead 8: if you play Plains: you board 4 -> 5; hand 5 -> 4; entered the battlefield: Plains; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":4} (requests=1, state_bytes=20159, input_tokens=7999, cost so far $0.013047)
+[Seat] [ROUTER] play: casts Thalia, Guardian of Thraben 2/1 @94 1{W} [First strike Noncreature spells cost {1} more to cast.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews MANY -> answer {"options":[]} (requests=1, state_bytes=20449, input_tokens=8011, cost so far $0.013383)
+[Seat] [TALLY] smart=101 fast=0 auto=0 ai=0 textParses=0 avgSmart=221ms
+[Seat] [ROUTER] play(main): 3 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Wasteland: you board 4 -> 5; mana pool empty -> {}; entered the battlefield: Thalia, Guardian of Thraben; ForgeAI no change. What was already on the stack resolved after it, in order, with no other responses
+[Seat] [ROUTER] lookahead 2: if you activate Wasteland [assuming target: Rishadan Port]: you graveyard 3 -> 4; left the battlefield: Wasteland; entered the battlefield: Thalia, Guardian of Thraben; ForgeAI board 7 -> 6; graveyard 1 -> 2; left the battlefield: Rishadan Port. What was already on the stack resolved after it, in order, with no other responses. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[Seat] [ROUTER] lookahead 3: if you activate Plains: you board 4 -> 5; mana pool empty -> {W:1}; entered the battlefield: Thalia, Guardian of Thraben; ForgeAI no change. What was already on the stack resolved after it, in order, with no other responses
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":4} (requests=1, state_bytes=20724, input_tokens=7691, cost so far $0.013706)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=103 fast=0 auto=0 ai=0 textParses=0 avgSmart=221ms
+[Seat] [ROUTER] play(main): 3 castable + 1 land -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Wasteland [assuming target: Rishadan Port]: you board 5 -> 4; graveyard 3 -> 4; left the battlefield: Wasteland; ForgeAI board 7 -> 6; graveyard 1 -> 2; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[Seat] [ROUTER] lookahead 3: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you play Plains: you board 5 -> 6; hand 4 -> 3; entered the battlefield: Plains; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":4} (requests=1, state_bytes=20797, input_tokens=7712, cost so far $0.014030)
+[Seat] [ROUTER] play: land Plains
+[Seat] [TALLY] smart=105 fast=0 auto=0 ai=0 textParses=0 avgSmart=220ms
+[Seat] [ROUTER] play(main): 5 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Aether Vial: you board 6 -> 7; hand 3 -> 2; entered the battlefield: Aether Vial; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you cast Recruiter of the Guard: you board 6 -> 7; library 47 -> 46; entered the battlefield: Recruiter of the Guard; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 6 -> 5; graveyard 3 -> 4; left the battlefield: Wasteland; ForgeAI board 7 -> 6; graveyard 1 -> 2; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[Seat] [ROUTER] lookahead 5: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=20890, input_tokens=7911, cost so far $0.014362)
+[Seat] [ROUTER] play: casts Recruiter of the Guard 1/1 @75 2{W} [When Recruiter of the Guard enters, you may search your library for a creature card with toughness 2 or less, reveal it, put it into your hand, then shuffle.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=22462, input_tokens=7883, cost so far $0.014693)
+[Seat] [ROUTER] confirm-trigger [Recruiter of the Guard]: YES
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":18} (requests=1, state_bytes=24591, input_tokens=10731, cost so far $0.015144)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=24778, input_tokens=9015, cost so far $0.015523)
+[Seat] [ROUTER] confirm(Cancel Search? Up to 1 more card(s) can be selected.): YES
+[Seat] [ROUTER] blockers: 1 atk / 2 blk -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews BLOCKS -> answer {"blocks":[{"blocker":1,"attacker":1}]} (requests=1, state_bytes=23009, input_tokens=8783, cost so far $0.015892)
+[Seat] [ROUTER] blockers: assigned 1
+[Seat] [ROUTER] damage-assign: all 2 -> Thalia, Guardian of Thraben (forced)
+[Seat] [TALLY] smart=114 fast=0 auto=0 ai=0 textParses=0 avgSmart=221ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Aether Vial: you board 5 -> 6; hand 3 -> 2; entered the battlefield: Aether Vial; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you cast Umezawa's Jitte: you board 5 -> 6; hand 3 -> 2; entered the battlefield: Umezawa's Jitte; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you cast Flickerwisp: you exile 1 -> 2; hand 3 -> 2; left the battlefield: Recruiter of the Guard; entered the battlefield: Flickerwisp; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=23556, input_tokens=9110, cost so far $0.016274)
+[Seat] [ROUTER] play: casts Flickerwisp 3/1 @103 1{W}{W} [Flying When Flickerwisp enters, exile another target permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":10} (requests=1, state_bytes=24655, input_tokens=10113, cost so far $0.016699)
+[Seat] [ROUTER] target: Palace Jailer 2/2 [untapped] @92 [Battlefield, opponent's] <- Flickerwisp 3/1 @106 [When Flickerwisp enters, exile another target permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step.]
+[Seat] [TALLY] smart=118 fast=0 auto=0 ai=0 textParses=0 avgSmart=222ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Aether Vial: you board 6 -> 7; hand 2 -> 1; entered the battlefield: Aether Vial; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=24425, input_tokens=9083, cost so far $0.017080)
+[Seat] [ROUTER] play: activates Plains @97 [{T}: Add {W}.]
+[Seat] [TALLY] smart=120 fast=0 auto=0 ai=0 textParses=0 avgSmart=223ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Aether Vial: you board 6 -> 7; mana pool {W:1} -> empty; hand 2 -> 1; entered the battlefield: Aether Vial; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=24490, input_tokens=9020, cost so far $0.017459)
+[Seat] [ROUTER] play: casts Aether Vial @14 {1} [Aether Vial]
+[Seat] [TALLY] smart=122 fast=0 auto=0 ai=0 textParses=0 avgSmart=222ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=24539, input_tokens=9051, cost so far $0.017839)
+[Seat] [ROUTER] play: activates Aether Vial @108 [{T}: You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":2} (requests=1, state_bytes=25771, input_tokens=9362, cost so far $0.018233)
+[Seat] [ROUTER] confirm(Search your hand?): NO
+[Seat] [ROUTER] attackers: 1 can attack -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews MANY -> answer {"options":[1]} (requests=1, state_bytes=25411, input_tokens=9306, cost so far $0.018624)
+[Seat] [ROUTER] attackers: Recruiter of the Guard
+[Seat] [ROUTER] damage-assign: all 1 -> Stoneforge Mystic (forced)
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=26418, input_tokens=9838, cost so far $0.019037)
+[Seat] [ROUTER] play: PASS
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=26825, input_tokens=9716, cost so far $0.019445)
+[Seat] [ROUTER] confirm-trigger [Aether Vial]: YES
+[Seat] [AUTO-LEGAL] counter-type(forced-only-legal)
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=26337, input_tokens=9691, cost so far $0.019852)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=26412, input_tokens=9704, cost so far $0.020259)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=135 fast=0 auto=1 ai=0 textParses=0 avgSmart=228ms
+[Seat] [ROUTER] play(main): 3 castable + 1 land -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Umezawa's Jitte: you board 5 -> 6; hand 2 -> 1; entered the battlefield: Umezawa's Jitte; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you play Plains: you board 5 -> 6; hand 2 -> 1; entered the battlefield: Plains; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":4} (requests=1, state_bytes=26482, input_tokens=9923, cost so far $0.020676)
+[Seat] [ROUTER] play: land Plains
+[Seat] [TALLY] smart=137 fast=0 auto=1 ai=0 textParses=0 avgSmart=229ms
+[Seat] [ROUTER] play(main): 3 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Umezawa's Jitte: you board 6 -> 7; hand 1 -> 0; entered the battlefield: Umezawa's Jitte; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":4} (requests=1, state_bytes=26620, input_tokens=9887, cost so far $0.021091)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=26748, input_tokens=9798, cost so far $0.021503)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=26870, input_tokens=9829, cost so far $0.021916)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=26952, input_tokens=9851, cost so far $0.022329)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=145 fast=0 auto=1 ai=0 textParses=0 avgSmart=229ms
+[Seat] [ROUTER] play(main): 3 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Umezawa's Jitte: you board 6 -> 7; hand 1 -> 0; entered the battlefield: Umezawa's Jitte; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=26984, input_tokens=9974, cost so far $0.022748)
+[Seat] [ROUTER] play: casts Umezawa's Jitte @69 {2} [Umezawa's Jitte]
+[Seat] [TALLY] smart=147 fast=0 auto=1 ai=0 textParses=0 avgSmart=229ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you board 6 -> 7; mana pool empty -> {W:1}; entered the battlefield: Umezawa's Jitte; ForgeAI no change. What was already on the stack resolved after it, in order, with no other responses
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you board 6 -> 7; entered the battlefield: Umezawa's Jitte; ForgeAI no change. What was already on the stack resolved after it, in order, with no other responses
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=27256, input_tokens=10024, cost so far $0.023169)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=149 fast=0 auto=1 ai=0 textParses=0 avgSmart=229ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=27292, input_tokens=9972, cost so far $0.023588)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=27369, input_tokens=9986, cost so far $0.024008)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=27671, input_tokens=10084, cost so far $0.024431)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=27696, input_tokens=10099, cost so far $0.024855)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=27952, input_tokens=10171, cost so far $0.025282)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=27945, input_tokens=10178, cost so far $0.025710)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=26380, input_tokens=9739, cost so far $0.026119)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=26465, input_tokens=9760, cost so far $0.026529)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=26616, input_tokens=9812, cost so far $0.026941)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=26706, input_tokens=9821, cost so far $0.027354)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=26995, input_tokens=9924, cost so far $0.027770)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=27183, input_tokens=9978, cost so far $0.028189)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=27651, input_tokens=10123, cost so far $0.028615)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=27635, input_tokens=10099, cost so far $0.029039)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=27702, input_tokens=10110, cost so far $0.029463)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI board 9 -> 10; entered the battlefield: Mirran Crusader. What was already on the stack resolved after it, in order, with no other responses
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI board 9 -> 10; entered the battlefield: Mirran Crusader. What was already on the stack resolved after it, in order, with no other responses
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=27889, input_tokens=10230, cost so far $0.029893)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI board 10 -> 11; hand 3 -> 4; library 43 -> 42; entered the battlefield: Recruiter of the Guard. What was already on the stack resolved after it, in order, with no other responses
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI board 10 -> 11; hand 3 -> 4; library 43 -> 42; entered the battlefield: Recruiter of the Guard. What was already on the stack resolved after it, in order, with no other responses
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=27986, input_tokens=10330, cost so far $0.030327)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=28306, input_tokens=10312, cost so far $0.030760)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=28892, input_tokens=10513, cost so far $0.031202)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29157, input_tokens=10573, cost so far $0.031646)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29156, input_tokens=10572, cost so far $0.032090)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=28031, input_tokens=10293, cost so far $0.032522)
+[Seat] [ROUTER] play: PASS
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=28639, input_tokens=10355, cost so far $0.032957)
+[Seat] [ROUTER] confirm-trigger [Aether Vial]: YES
+[Seat] [AUTO-LEGAL] counter-type(forced-only-legal)
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=28139, input_tokens=10325, cost so far $0.033390)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=28205, input_tokens=10335, cost so far $0.033825)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=199 fast=0 auto=2 ai=0 textParses=0 avgSmart=231ms
+[Seat] [ROUTER] play(main): 2 castable + 1 land -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you play Plains: you board 7 -> 8; hand 1 -> 0; entered the battlefield: Plains; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":4} (requests=1, state_bytes=28292, input_tokens=10449, cost so far $0.034263)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=28429, input_tokens=10391, cost so far $0.034700)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=28551, input_tokens=10422, cost so far $0.035138)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=28633, input_tokens=10444, cost so far $0.035576)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=207 fast=0 auto=2 ai=0 textParses=0 avgSmart=230ms
+[Seat] [ROUTER] play(main): 2 castable + 1 land -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you play Plains: you board 7 -> 8; hand 1 -> 0; entered the battlefield: Plains; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":4} (requests=1, state_bytes=28682, input_tokens=10551, cost so far $0.036019)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=28785, input_tokens=10490, cost so far $0.036460)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29087, input_tokens=10588, cost so far $0.036905)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29112, input_tokens=10602, cost so far $0.037350)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29368, input_tokens=10674, cost so far $0.037798)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29361, input_tokens=10681, cost so far $0.038247)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=28388, input_tokens=10406, cost so far $0.038684)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=28473, input_tokens=10427, cost so far $0.039122)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=28624, input_tokens=10479, cost so far $0.039562)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=28714, input_tokens=10488, cost so far $0.040002)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29147, input_tokens=10655, cost so far $0.040450)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29422, input_tokens=10739, cost so far $0.040901)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29615, input_tokens=10799, cost so far $0.041355)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29913, input_tokens=10889, cost so far $0.041812)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29877, input_tokens=10862, cost so far $0.042268)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29871, input_tokens=10845, cost so far $0.042724)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI board 12 -> 13; entered the battlefield: Mirran Crusader. What was already on the stack resolved after it, in order, with no other responses
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI board 12 -> 13; entered the battlefield: Mirran Crusader. What was already on the stack resolved after it, in order, with no other responses
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29685, input_tokens=10837, cost so far $0.043179)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI board 13 -> 14; hand 3 -> 4; library 40 -> 39; entered the battlefield: Recruiter of the Guard. What was already on the stack resolved after it, in order, with no other responses
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI board 13 -> 14; hand 3 -> 4; library 40 -> 39; entered the battlefield: Recruiter of the Guard. What was already on the stack resolved after it, in order, with no other responses
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29496, input_tokens=10847, cost so far $0.043634)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29859, input_tokens=10847, cost so far $0.044090)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI board 14 -> 15; entered the battlefield: Aether Vial. What was already on the stack resolved after it, in order, with no other responses
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI board 14 -> 15; entered the battlefield: Aether Vial. What was already on the stack resolved after it, in order, with no other responses
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29591, input_tokens=10852, cost so far $0.044546)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29947, input_tokens=10882, cost so far $0.045003)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29933, input_tokens=10867, cost so far $0.045459)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29914, input_tokens=10861, cost so far $0.045915)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29838, input_tokens=10929, cost so far $0.046374)
+[Seat] [ROUTER] play: PASS
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":1} (requests=1, state_bytes=30089, input_tokens=10878, cost so far $0.046831)
+[Seat] [ROUTER] confirm-trigger [Aether Vial]: YES
+[Seat] [AUTO-LEGAL] counter-type(forced-only-legal)
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29862, input_tokens=10935, cost so far $0.047290)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":3} (requests=1, state_bytes=29847, input_tokens=10921, cost so far $0.047749)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=261 fast=0 auto=3 ai=0 textParses=0 avgSmart=229ms
+[Seat] [ROUTER] play(main): 2 castable + 2 land -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you play Plains: you board 7 -> 8; hand 2 -> 1; entered the battlefield: Plains; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you play Wasteland: you board 7 -> 8; hand 2 -> 1; entered the battlefield: Wasteland; ForgeAI no change
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":4} (requests=1, state_bytes=29397, input_tokens=10960, cost so far $0.048209)
+[Seat] [ROUTER] play: land Wasteland
+[Seat] [TALLY] smart=263 fast=0 auto=3 ai=0 textParses=0 avgSmart=229ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 8 -> 7; graveyard 6 -> 7; left the battlefield: Wasteland; ForgeAI board 15 -> 14; graveyard 3 -> 4; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=29201, input_tokens=10965, cost so far $0.048670)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 8 -> 7; graveyard 6 -> 7; left the battlefield: Wasteland; ForgeAI board 15 -> 14; graveyard 3 -> 4; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=29214, input_tokens=10949, cost so far $0.049130)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 8 -> 7; graveyard 6 -> 7; left the battlefield: Wasteland; ForgeAI board 15 -> 14; graveyard 3 -> 4; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=29202, input_tokens=10943, cost so far $0.049589)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 8 -> 7; graveyard 6 -> 7; left the battlefield: Wasteland; ForgeAI board 15 -> 14; graveyard 3 -> 4; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=29179, input_tokens=10933, cost so far $0.050049)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=271 fast=0 auto=3 ai=0 textParses=0 avgSmart=230ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 8 -> 7; graveyard 6 -> 7; left the battlefield: Wasteland; ForgeAI board 15 -> 14; graveyard 3 -> 4; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=29185, input_tokens=10933, cost so far $0.050508)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 8 -> 7; graveyard 6 -> 7; left the battlefield: Wasteland; ForgeAI board 15 -> 14; graveyard 3 -> 4; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=29195, input_tokens=10932, cost so far $0.050967)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 8 -> 7; graveyard 6 -> 7; left the battlefield: Wasteland; ForgeAI board 15 -> 14; graveyard 3 -> 4; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=29277, input_tokens=10955, cost so far $0.051427)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 8 -> 7; graveyard 6 -> 7; left the battlefield: Wasteland; ForgeAI board 15 -> 14; graveyard 3 -> 4; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=29201, input_tokens=10946, cost so far $0.051887)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 8 -> 7; graveyard 6 -> 7; left the battlefield: Wasteland; ForgeAI board 15 -> 14; graveyard 3 -> 4; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=29279, input_tokens=10953, cost so far $0.052347)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 8 -> 7; graveyard 6 -> 7; left the battlefield: Wasteland; ForgeAI board 15 -> 14; graveyard 3 -> 4; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=29283, input_tokens=10957, cost so far $0.052807)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 8 -> 7; graveyard 6 -> 7; left the battlefield: Wasteland; ForgeAI board 15 -> 14; graveyard 3 -> 4; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=29279, input_tokens=10982, cost so far $0.053268)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 8 -> 7; graveyard 6 -> 7; left the battlefield: Wasteland; ForgeAI board 15 -> 14; graveyard 3 -> 4; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=29214, input_tokens=10962, cost so far $0.053729)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 8 -> 7; graveyard 6 -> 7; left the battlefield: Wasteland; ForgeAI board 16 -> 15; graveyard 3 -> 4; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=29198, input_tokens=10961, cost so far $0.054189)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 8 -> 7; graveyard 6 -> 7; left the battlefield: Wasteland; ForgeAI board 16 -> 15; graveyard 3 -> 4; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=29217, input_tokens=10950, cost so far $0.054649)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 8 -> 7; graveyard 6 -> 7; left the battlefield: Wasteland; ForgeAI board 17 -> 16; graveyard 3 -> 4; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=29193, input_tokens=10947, cost so far $0.055109)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 8 -> 7; graveyard 6 -> 7; left the battlefield: Wasteland; ForgeAI board 17 -> 16; graveyard 3 -> 4; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=29208, input_tokens=10932, cost so far $0.055568)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 8 -> 7; graveyard 6 -> 7; left the battlefield: Wasteland; ForgeAI board 17 -> 16; graveyard 3 -> 4; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=29110, input_tokens=10936, cost so far $0.056027)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Plains: you mana pool empty -> {W:1}; ForgeAI no change
+[Seat] [ROUTER] lookahead 2: if you activate Aether Vial: you no change; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Wasteland: you mana pool empty -> {}; ForgeAI no change
+[Seat] [ROUTER] lookahead 4: if you activate Wasteland [assuming target: Rishadan Port]: you board 8 -> 7; graveyard 6 -> 7; left the battlefield: Wasteland; ForgeAI board 17 -> 16; graveyard 3 -> 4; left the battlefield: Rishadan Port. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews ONE -> answer {"option":5} (requests=1, state_bytes=29046, input_tokens=10917, cost so far $0.056486)
+[Seat] [ROUTER] play: PASS
+========== GAME OVER ==========
+outcome: B after 19 turns (AllOpponentsLost) in 49s
+--- full game log ---
+  MULLIGAN: ForgeAI has mulliganed down to 6 cards.
+  MULLIGAN: ForgeAI has kept a hand of 6 cards
+  MULLIGAN: Seat has kept a hand of 7 cards
+  TURN: Turn 1 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Rishadan Port (97)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 2 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Plains (60)
+  MANA: Plains (60) - {T}: Add {W}.
+  STACK_ADD: Seat cast Mother of Runes
+  STACK_RESOLVE: Mother of Runes - Creature 1 / 1
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 3 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Plains (113)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Plains (113) - {T}: Add {W}.
+  MANA: Rishadan Port (97) - {T}: Add {C}.
+  STACK_ADD: ForgeAI cast Thalia, Guardian of Thraben
+  STACK_RESOLVE: Thalia, Guardian of Thraben - Creature 2 / 1
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 4 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Wasteland (35)
+  MANA: Plains (60) - {T}: Add {W}.
+  MANA: Wasteland (35) - {T}: Add {C}.
+  STACK_ADD: Seat cast Stoneforge Mystic
+  STACK_RESOLVE: Stoneforge Mystic - Creature 1 / 2
+  STACK_ADD: Seat triggered Stoneforge Mystic
+  STACK_RESOLVE: When Stoneforge Mystic enters, you may search your library for an Equipment card, reveal it, put it into your hand, then shuffle. [Zone Changer: Stoneforge Mystic (30)]
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 5 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Wasteland (95)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Thalia, Guardian of Thraben (71) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat assigned Mother of Runes (41) and Stoneforge Mystic (30) to block Thalia, Guardian of Thraben (71).
+  PHASE: ForgeAI's First Strike Damage Step
+  DAMAGE: Thalia, Guardian of Thraben (71) deals 2 damage to Stoneforge Mystic (30).
+  ZONE_CHANGE: Stoneforge Mystic (30) was put into Graveyard from Battlefield.
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Mother of Runes (41) deals 1 damage to Thalia, Guardian of Thraben (71).
+  ZONE_CHANGE: Thalia, Guardian of Thraben (71) was put into Graveyard from Battlefield.
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Plains (113) - {T}: Add {W}.
+  MANA: Rishadan Port (97) - {T}: Add {C}.
+  STACK_ADD: ForgeAI cast Thalia, Guardian of Thraben
+  STACK_RESOLVE: Thalia, Guardian of Thraben - Creature 2 / 1
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 6 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Plains (58)
+  MANA: Plains (60) - {T}: Add {W}.
+  MANA: Plains (58) - {T}: Add {W}.
+  MANA: Wasteland (35) - {T}: Add {C}.
+  STACK_ADD: Seat cast Flickerwisp
+  STACK_RESOLVE: Flickerwisp - Creature 3 / 1
+  STACK_ADD: Seat triggered Flickerwisp targeting [Thalia, Guardian of Thraben (73)]
+  ZONE_CHANGE: Thalia, Guardian of Thraben (73) was put into Exile from Battlefield.
+  STACK_RESOLVE: When Flickerwisp enters, exile another target permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step. (Targeting: [[Thalia, Guardian of Thraben (73)]]) [Zone Changer: Flickerwisp (29)]
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Mother of Runes (41) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI didn't block Mother of Runes (41).
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Mother of Runes (41) deals 1 combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 20 > 19
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  STACK_ADD: Seat triggered Flickerwisp
+  STACK_RESOLVE: Return exiled permanent to the battlefield. ([Thalia, Guardian of Thraben (73)]) [Phase: Seat]
+  PHASE: Seat's Cleanup step
+  TURN: Turn 7 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Thalia, Guardian of Thraben (73) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat assigned Flickerwisp (29) to block Thalia, Guardian of Thraben (73).
+  PHASE: ForgeAI's First Strike Damage Step
+  DAMAGE: Thalia, Guardian of Thraben (73) deals 2 damage to Flickerwisp (29).
+  ZONE_CHANGE: Flickerwisp (29) was put into Graveyard from Battlefield.
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Plains (113) - {T}: Add {W}.
+  MANA: Rishadan Port (97) - {T}: Add {C}.
+  STACK_ADD: ForgeAI cast Stoneforge Mystic
+  STACK_RESOLVE: Stoneforge Mystic - Creature 1 / 2
+  STACK_ADD: ForgeAI triggered Stoneforge Mystic
+  STACK_RESOLVE: When Stoneforge Mystic enters, you may search your library for an Equipment card, reveal it, put it into your hand, then shuffle. [Zone Changer: Stoneforge Mystic (90)]
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 8 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  MANA: Plains (60) - {T}: Add {W}.
+  MANA: Plains (58) - {T}: Add {W}.
+  MANA: Wasteland (35) - {T}: Add {C}.
+  STACK_ADD: Seat cast Mirran Crusader
+  STACK_RESOLVE: Mirran Crusader - Creature 2 / 2
+  LAND: Seat played Plains (51)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Mother of Runes (41) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI assigned Stoneforge Mystic (90) to block Mother of Runes (41).
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Mother of Runes (41) deals 1 damage to Stoneforge Mystic (90).
+  DAMAGE: Stoneforge Mystic (90) deals 1 damage to Mother of Runes (41).
+  ZONE_CHANGE: Mother of Runes (41) was put into Graveyard from Battlefield.
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 9 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Plains (115)
+  MANA: Plains (113) - {T}: Add {W}.
+  MANA: Plains (115) - {T}: Add {W}.
+  MANA: Rishadan Port (97) - {T}: Add {C}.
+  MANA: Wasteland (95) - {T}: Add {C}.
+  STACK_ADD: ForgeAI cast Palace Jailer
+  STACK_RESOLVE: Palace Jailer - Creature 2 / 2
+  STACK_ADD: ForgeAI triggered Palace Jailer
+  STACK_ADD: ForgeAI triggered Palace Jailer targeting [Mirran Crusader (18)]
+  ZONE_CHANGE: Mirran Crusader (18) was put into Exile from Battlefield.
+  STACK_RESOLVE: When Palace Jailer enters, exile target creature an opponent controls until an opponent becomes the monarch. (Targeting: [[Mirran Crusader (18)]]) [Zone Changer: Palace Jailer (68)]
+  STACK_RESOLVE: When Palace Jailer enters, you become the monarch. [Zone Changer: Palace Jailer (68)]
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Thalia, Guardian of Thraben (73) and Stoneforge Mystic (90) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Thalia, Guardian of Thraben (73).
+Seat didn't block Stoneforge Mystic (90).
+  PHASE: ForgeAI's First Strike Damage Step
+  DAMAGE: Thalia, Guardian of Thraben (73) deals 2 combat damage to Seat.
+  LIFE: Life: Seat 20 > 18
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Stoneforge Mystic (90) deals 1 combat damage to Seat.
+  LIFE: Life: Seat 18 > 17
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  STACK_ADD: ForgeAI triggered The Monarch
+  STACK_RESOLVE: At the beginning of your end step, draw a card. [Phase: ForgeAI]
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 10 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  MANA: Plains (60) - {T}: Add {W}.
+  MANA: Plains (58) - {T}: Add {W}.
+  STACK_ADD: Seat cast Thalia, Guardian of Thraben
+  STACK_RESOLVE: Thalia, Guardian of Thraben - Creature 2 / 1
+  LAND: Seat played Plains (48)
+  MANA: Plains (51) - {T}: Add {W}.
+  MANA: Plains (48) - {T}: Add {W}.
+  MANA: Wasteland (35) - {T}: Add {C}.
+  STACK_ADD: Seat cast Recruiter of the Guard
+  STACK_RESOLVE: Recruiter of the Guard - Creature 1 / 1
+  STACK_ADD: Seat triggered Recruiter of the Guard
+  STACK_RESOLVE: When Recruiter of the Guard enters, you may search your library for a creature card with toughness 2 or less, reveal it, put it into your hand, then shuffle. [Zone Changer: Recruiter of the Guard (16)]
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 11 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  ZONE_CHANGE: Wasteland (95) was put into Graveyard from Battlefield.
+  STACK_ADD: ForgeAI activated Wasteland targeting [Wasteland (35)]
+  ZONE_CHANGE: Wasteland (35) was put into Graveyard from Battlefield.
+  STACK_RESOLVE: Wasteland (95) - Destroy Wasteland (35).
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  EFFECT_REPLACED: As Cavern of Souls enters, choose a creature type.
+  LAND: ForgeAI played Cavern of Souls (62)
+  MANA: Plains (113) - {T}: Add {W}.
+  MANA: Plains (115) - {T}: Add {W}.
+  MANA: Cavern of Souls (62) - {T}: Add {C}.
+  MANA: Rishadan Port (97) - {T}: Add {C}.
+  STACK_ADD: ForgeAI cast Umezawa's Jitte
+  STACK_RESOLVE: Umezawa's Jitte
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Thalia, Guardian of Thraben (73) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat assigned Thalia, Guardian of Thraben (11) to block Thalia, Guardian of Thraben (73).
+  PHASE: ForgeAI's First Strike Damage Step
+  DAMAGE: Thalia, Guardian of Thraben (73) deals 2 damage to Thalia, Guardian of Thraben (11).
+  DAMAGE: Thalia, Guardian of Thraben (11) deals 2 damage to Thalia, Guardian of Thraben (73).
+  ZONE_CHANGE: Thalia, Guardian of Thraben (73) was put into Graveyard from Battlefield.
+  ZONE_CHANGE: Thalia, Guardian of Thraben (11) was put into Graveyard from Battlefield.
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  STACK_ADD: ForgeAI triggered The Monarch
+  STACK_RESOLVE: At the beginning of your end step, draw a card. [Phase: ForgeAI]
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 12 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  MANA: Plains (60) - {T}: Add {W}.
+  MANA: Plains (58) - {T}: Add {W}.
+  MANA: Plains (51) - {T}: Add {W}.
+  STACK_ADD: Seat cast Flickerwisp
+  STACK_RESOLVE: Flickerwisp - Creature 3 / 1
+  STACK_ADD: Seat triggered Flickerwisp targeting [Palace Jailer (68)]
+  ZONE_CHANGE: Palace Jailer (68) was put into Exile from Battlefield.
+  STACK_RESOLVE: When Flickerwisp enters, exile another target permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step. (Targeting: [[Palace Jailer (68)]]) [Zone Changer: Flickerwisp (28)]
+  MANA: Plains (48) - {T}: Add {W}.
+  STACK_ADD: Seat cast Aether Vial
+  STACK_RESOLVE: Aether Vial
+  STACK_ADD: Seat activated Aether Vial
+  STACK_RESOLVE: Aether Vial (4) - You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Recruiter of the Guard (16) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI assigned Stoneforge Mystic (90) to block Recruiter of the Guard (16).
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Recruiter of the Guard (16) deals 1 damage to Stoneforge Mystic (90).
+  DAMAGE: Stoneforge Mystic (90) deals 1 damage to Recruiter of the Guard (16).
+  ZONE_CHANGE: Recruiter of the Guard (16) was put into Graveyard from Battlefield.
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  STACK_ADD: Seat triggered Flickerwisp
+  STACK_RESOLVE: Return exiled permanent to the battlefield. ([Palace Jailer (68)]) [Phase: Seat]
+  STACK_ADD: ForgeAI triggered Palace Jailer
+  STACK_ADD: ForgeAI triggered Palace Jailer targeting [Flickerwisp (28)]
+  ZONE_CHANGE: Flickerwisp (28) was put into Exile from Battlefield.
+  STACK_RESOLVE: When Palace Jailer enters, exile target creature an opponent controls until an opponent becomes the monarch. (Targeting: [[Flickerwisp (28)]]) [Zone Changer: Palace Jailer (68)]
+  STACK_RESOLVE: When Palace Jailer enters, you become the monarch. [Zone Changer: Palace Jailer (68)]
+  PHASE: Seat's Cleanup step
+  TURN: Turn 13 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Rishadan Port (98)
+  MANA: Plains (113) - {T}: Add {W}.
+  MANA: Plains (115) - {T}: Add {W}.
+  STACK_ADD: ForgeAI activated Umezawa's Jitte targeting [Palace Jailer (68)]
+  STACK_RESOLVE: Umezawa's Jitte (100) -  Attach to Palace Jailer (68)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Palace Jailer (68) and Stoneforge Mystic (90) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Palace Jailer (68).
+Seat didn't block Stoneforge Mystic (90).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Palace Jailer (68) deals 2 combat damage to Seat.
+  DAMAGE: Stoneforge Mystic (90) deals 1 combat damage to Seat.
+  LIFE: Life: Seat 17 > 14
+  STACK_ADD: ForgeAI triggered Umezawa's Jitte
+  STACK_RESOLVE: Whenever equipped creature deals combat damage, put two charge counters on Umezawa's Jitte. [Damage Source: Palace Jailer (68), Damaged: [Seat], Amount: 2]
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  STACK_ADD: ForgeAI triggered The Monarch
+  STACK_RESOLVE: At the beginning of your end step, draw a card. [Phase: ForgeAI]
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 14 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  STACK_ADD: Seat triggered Aether Vial
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: Seat]
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Plains (47)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  MANA: Plains (60) - {T}: Add {W}.
+  MANA: Plains (58) - {T}: Add {W}.
+  STACK_ADD: Seat cast Umezawa's Jitte
+  STACK_RESOLVE: Umezawa's Jitte
+  PHASE: Seat's End step
+  STACK_ADD: ForgeAI activated Umezawa's Jitte
+  LIFE: Life: ForgeAI 19 > 21
+  STACK_RESOLVE: Umezawa's Jitte (100) -  You gain 2 life.
+  STACK_ADD: ForgeAI activated Umezawa's Jitte
+  LIFE: Life: ForgeAI 21 > 23
+  STACK_RESOLVE: Umezawa's Jitte (100) -  You gain 2 life.
+  PHASE: Seat's Cleanup step
+  TURN: Turn 15 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Plains (114)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Palace Jailer (68) and Stoneforge Mystic (90) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Palace Jailer (68).
+Seat didn't block Stoneforge Mystic (90).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Palace Jailer (68) deals 2 combat damage to Seat.
+  DAMAGE: Stoneforge Mystic (90) deals 1 combat damage to Seat.
+  LIFE: Life: Seat 14 > 11
+  STACK_ADD: ForgeAI triggered Umezawa's Jitte
+  STACK_RESOLVE: Whenever equipped creature deals combat damage, put two charge counters on Umezawa's Jitte. [Damage Source: Palace Jailer (68), Damaged: [Seat], Amount: 2]
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Plains (113) - {T}: Add {W}.
+  MANA: Plains (115) - {T}: Add {W}.
+  MANA: Plains (114) - {T}: Add {W}.
+  STACK_ADD: ForgeAI cast Mirran Crusader
+  STACK_RESOLVE: Mirran Crusader - Creature 2 / 2
+  MANA: Cavern of Souls (62) - {T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered.
+  MANA: Rishadan Port (97) - {T}: Add {C}.
+  MANA: Rishadan Port (98) - {T}: Add {C}.
+  STACK_ADD: ForgeAI cast Recruiter of the Guard
+  STACK_RESOLVE: Recruiter of the Guard - Creature 1 / 1
+  STACK_ADD: ForgeAI triggered Recruiter of the Guard
+  STACK_RESOLVE: When Recruiter of the Guard enters, you may search your library for a creature card with toughness 2 or less, reveal it, put it into your hand, then shuffle. [Zone Changer: Recruiter of the Guard (77)]
+  PHASE: ForgeAI's End step
+  STACK_ADD: ForgeAI triggered The Monarch
+  STACK_RESOLVE: At the beginning of your end step, draw a card. [Phase: ForgeAI]
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 16 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  STACK_ADD: Seat triggered Aether Vial
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: Seat]
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  STACK_ADD: ForgeAI activated Umezawa's Jitte
+  LIFE: Life: ForgeAI 23 > 25
+  STACK_RESOLVE: Umezawa's Jitte (100) -  You gain 2 life.
+  STACK_ADD: ForgeAI activated Umezawa's Jitte
+  LIFE: Life: ForgeAI 25 > 27
+  STACK_RESOLVE: Umezawa's Jitte (100) -  You gain 2 life.
+  PHASE: Seat's Cleanup step
+  TURN: Turn 17 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Plains (117)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Palace Jailer (68), Mirran Crusader (78), Stoneforge Mystic (90) and Recruiter of the Guard (77) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Palace Jailer (68).
+Seat didn't block Mirran Crusader (78).
+Seat didn't block Stoneforge Mystic (90).
+Seat didn't block Recruiter of the Guard (77).
+  PHASE: ForgeAI's First Strike Damage Step
+  DAMAGE: Mirran Crusader (78) deals 2 combat damage to Seat.
+  LIFE: Life: Seat 11 > 9
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Palace Jailer (68) deals 2 combat damage to Seat.
+  DAMAGE: Mirran Crusader (78) deals 2 combat damage to Seat.
+  DAMAGE: Stoneforge Mystic (90) deals 1 combat damage to Seat.
+  DAMAGE: Recruiter of the Guard (77) deals 1 combat damage to Seat.
+  LIFE: Life: Seat 9 > 3
+  STACK_ADD: ForgeAI triggered Umezawa's Jitte
+  STACK_RESOLVE: Whenever equipped creature deals combat damage, put two charge counters on Umezawa's Jitte. [Damage Source: Palace Jailer (68), Damaged: [Seat], Amount: 2]
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Plains (113) - {T}: Add {W}.
+  MANA: Plains (115) - {T}: Add {W}.
+  MANA: Plains (114) - {T}: Add {W}.
+  STACK_ADD: ForgeAI cast Mirran Crusader
+  STACK_RESOLVE: Mirran Crusader - Creature 2 / 2
+  MANA: Plains (117) - {T}: Add {W}.
+  MANA: Cavern of Souls (62) - {T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered.
+  MANA: Rishadan Port (97) - {T}: Add {C}.
+  STACK_ADD: ForgeAI cast Recruiter of the Guard
+  STACK_RESOLVE: Recruiter of the Guard - Creature 1 / 1
+  STACK_ADD: ForgeAI triggered Recruiter of the Guard
+  STACK_RESOLVE: When Recruiter of the Guard enters, you may search your library for a creature card with toughness 2 or less, reveal it, put it into your hand, then shuffle. [Zone Changer: Recruiter of the Guard (76)]
+  MANA: Rishadan Port (98) - {T}: Add {C}.
+  STACK_ADD: ForgeAI cast Aether Vial
+  STACK_RESOLVE: Aether Vial
+  PHASE: ForgeAI's End step
+  STACK_ADD: ForgeAI triggered The Monarch
+  STACK_RESOLVE: At the beginning of your end step, draw a card. [Phase: ForgeAI]
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 18 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  STACK_ADD: Seat triggered Aether Vial
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: Seat]
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Wasteland (33)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  STACK_ADD: ForgeAI activated Umezawa's Jitte
+  LIFE: Life: ForgeAI 27 > 29
+  STACK_RESOLVE: Umezawa's Jitte (100) -  You gain 2 life.
+  STACK_ADD: ForgeAI activated Umezawa's Jitte
+  LIFE: Life: ForgeAI 29 > 31
+  STACK_RESOLVE: Umezawa's Jitte (100) -  You gain 2 life.
+  PHASE: Seat's Cleanup step
+  TURN: Turn 19 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  STACK_ADD: ForgeAI activated Aether Vial
+  STACK_RESOLVE: Aether Vial (66) - You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Plains (105)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Palace Jailer (68), Mirran Crusader (78), Mirran Crusader (79), Stoneforge Mystic (90), Recruiter of the Guard (77) and Recruiter of the Guard (76) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Palace Jailer (68).
+Seat didn't block Mirran Crusader (78).
+Seat didn't block Mirran Crusader (79).
+Seat didn't block Stoneforge Mystic (90).
+Seat didn't block Recruiter of the Guard (77).
+Seat didn't block Recruiter of the Guard (76).
+  PHASE: ForgeAI's First Strike Damage Step
+  DAMAGE: Mirran Crusader (78) deals 2 combat damage to Seat.
+  DAMAGE: Mirran Crusader (79) deals 2 combat damage to Seat.
+  LIFE: Life: Seat 3 > -1
+  PLAYER_CONTROL: Seat has restored control over themself
+  PLAYER_CONTROL: ForgeAI has restored control over themself
+  GAME_OUTCOME: Match Duration 0m : 48s
+  GAME_OUTCOME: Turn 10
+  GAME_OUTCOME: Seat has lost because life total reached 0
+  GAME_OUTCOME: ForgeAI has won because all opponents have lost
+  MATCH_RESULTS: Seat: 0 ForgeAI: 1 
+===============================

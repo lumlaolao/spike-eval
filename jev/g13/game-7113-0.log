@@ -1,0 +1,714 @@
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=39701 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+[HEADLESS] initializing Forge model (no GUI)...
+Language 'en-US' loaded successfully.
+(ThreadUtil first call): Running with priority 5
+Read cards: 34086 files in 1 ms (25 parts) using thread pool
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+The card A-Alrund's Epiphany was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Baba Lysaga, Night Witch was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Divide by Zero was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Esika's Chariot was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Faceless Haven was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Fires of Invention was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Goldspan Dragon was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Hullbreaker Horror was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Kumano Faces Kakkazan was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Luminarch Aspirant was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Monster Manual was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Omnath, Locus of Creation was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-The Meathook Massacre was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Unholy Heat was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Blinding Radiance was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Goblin Bruiser was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Ogre Painbringer was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Titanic Pelagosaur was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Treetop Recluse was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+Read cards: 857 files in 0 ms (8 parts) using thread pool
+[SEED] 7113
+[EVAL] jsonl game-7113-1796264215602.jsonl
+[PLAN] sidecar -> /home/user/wt-jev/eval/decks/grixis-reanimator.plan
+[PLAN] sidecar -> /home/user/wt-jev/eval/decks/grixis-reanimator.plan
+[DECK] loaded 'Seat': 60 main, 15 sideboard  (/home/user/wt-jev/eval/decks/grixis-reanimator.txt)
+[DECK] loaded 'ForgeAI': 60 main, 15 sideboard  (/home/user/wt-jev/eval/decks/grixis-reanimator.txt)
+[SEATS] A=Seat(llm,jev:typesafe/jev-1.14) B=ForgeAI(ai,-)
+[Seat] [OBSERVATION] observation-faithful-v46 (profile v4-faithful/6a7daaaaef43)
+[HEADLESS] game starting (cap=60min)
+[Seat] [ROUTER] mulligan: 3/7 lands -> asking typesafe/jev-1.14...
+[TRANSCRIPT] transcript-v1 http http-1796264216547-19816-1.jsonl
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=6736, input_tokens=2398, cost so far $0.000101)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 MANY -> answer {"options":[3]} (requests=1, state_bytes=6869, input_tokens=2732, cost so far $0.000215)
+[Seat] [ROUTER] mulligan-bottom: Atraxa, Grand Unifier
+[Seat] [ROUTER] mulligan: 3/6 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=7117, input_tokens=2509, cost so far $0.000321)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 MANY -> answer {"options":[3,4]} (requests=1, state_bytes=7358, input_tokens=4157, cost so far $0.000495)
+[Seat] [ROUTER] mulligan-bottom: Raph & Mikey, Troublemakers, Archon of Cruelty
+[Seat] [ROUTER] mulligan: 1/5 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=7635, input_tokens=2691, cost so far $0.000608)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 MANY -> answer {"options":[1,5,6]} (requests=1, state_bytes=7986, input_tokens=6813, cost so far $0.000895)
+[Seat] [ROUTER] mulligan-bottom: Atraxa, Grand Unifier, Atraxa, Grand Unifier, Raph & Mikey, Troublemakers
+[Seat] [ROUTER] mulligan: 1/4 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=8168, input_tokens=2880, cost so far $0.001016)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 MANY -> answer {"options":[1,2,3,7]} (requests=1, state_bytes=8421, input_tokens=7488, cost so far $0.001330)
+[Seat] [ROUTER] mulligan-bottom: Griselbrand, Shallow Grave, Dark Ritual, Raph & Mikey, Troublemakers
+[Seat] [ROUTER] mulligan: 1/3 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=8668, input_tokens=3045, cost so far $0.001458)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 MANY -> answer {"options":[2,4,5,6,7]} (requests=1, state_bytes=9033, input_tokens=6338, cost so far $0.001724)
+[Seat] [ROUTER] mulligan-bottom: Unmask, Bloodstained Mire, Reanimate, Dark Ritual, Unmask
+[Seat] [ROUTER] mulligan: 0/2 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=9306, input_tokens=3271, cost so far $0.001862)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 MANY -> answer {"options":[1,2,3,4,5,6]} (requests=1, state_bytes=9463, input_tokens=4282, cost so far $0.002041)
+[Seat] [ROUTER] mulligan-bottom: Unmask, Shallow Grave, Reanimate, Reanimate, Polluted Delta, Badlands
+[Seat] [ROUTER] mulligan: 0/1 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=9711, input_tokens=3385, cost so far $0.002184)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [AUTO-LEGAL] mulligan-bottom(forced-all) -> Faithless Looting, Bloodstained Mire, Raph & Mikey, Troublemakers, Raph & Mikey, Troublemakers, Cabal Therapy, Lotus Petal, Raucous Theater
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=9888, input_tokens=3433, cost so far $0.002328)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=10042, input_tokens=3473, cost so far $0.002474)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=10220, input_tokens=3526, cost so far $0.002622)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=10398, input_tokens=3579, cost so far $0.002772)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=10576, input_tokens=3632, cost so far $0.002925)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=10754, input_tokens=3685, cost so far $0.003079)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=10932, input_tokens=3738, cost so far $0.003236)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=11110, input_tokens=3791, cost so far $0.003396)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=11288, input_tokens=3844, cost so far $0.003557)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=11466, input_tokens=3897, cost so far $0.003721)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=11644, input_tokens=3950, cost so far $0.003887)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=11822, input_tokens=4003, cost so far $0.004055)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=12000, input_tokens=4056, cost so far $0.004225)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=12178, input_tokens=4109, cost so far $0.004398)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=12356, input_tokens=4162, cost so far $0.004572)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=12534, input_tokens=4215, cost so far $0.004749)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=12712, input_tokens=4268, cost so far $0.004929)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=12890, input_tokens=4321, cost so far $0.005110)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=13068, input_tokens=4374, cost so far $0.005294)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=13246, input_tokens=4427, cost so far $0.005480)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=13424, input_tokens=4480, cost so far $0.005668)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=13602, input_tokens=4533, cost so far $0.005858)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=13780, input_tokens=4586, cost so far $0.006051)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=13958, input_tokens=4639, cost so far $0.006246)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=14136, input_tokens=4692, cost so far $0.006443)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=14314, input_tokens=4745, cost so far $0.006642)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=14492, input_tokens=4798, cost so far $0.006844)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=14670, input_tokens=4851, cost so far $0.007047)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=14848, input_tokens=4904, cost so far $0.007253)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=15026, input_tokens=4957, cost so far $0.007462)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=15204, input_tokens=5010, cost so far $0.007672)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=15382, input_tokens=5063, cost so far $0.007885)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=15560, input_tokens=5116, cost so far $0.008100)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=15738, input_tokens=5169, cost so far $0.008317)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=15916, input_tokens=5222, cost so far $0.008536)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=16094, input_tokens=5275, cost so far $0.008758)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=16272, input_tokens=5328, cost so far $0.008981)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=16450, input_tokens=5381, cost so far $0.009207)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=16628, input_tokens=5434, cost so far $0.009436)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=16806, input_tokens=5487, cost so far $0.009666)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=16984, input_tokens=5540, cost so far $0.009899)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=17162, input_tokens=5593, cost so far $0.010134)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=17340, input_tokens=5646, cost so far $0.010371)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=17518, input_tokens=5699, cost so far $0.010610)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=17696, input_tokens=5752, cost so far $0.010852)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=17874, input_tokens=5805, cost so far $0.011095)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=18052, input_tokens=5858, cost so far $0.011341)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=18230, input_tokens=5911, cost so far $0.011590)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=18408, input_tokens=5964, cost so far $0.011840)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=18586, input_tokens=6017, cost so far $0.012093)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=18764, input_tokens=6070, cost so far $0.012348)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=18942, input_tokens=6123, cost so far $0.012605)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=19120, input_tokens=6176, cost so far $0.012864)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=19298, input_tokens=6229, cost so far $0.013126)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=19476, input_tokens=6282, cost so far $0.013390)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=19654, input_tokens=6335, cost so far $0.013656)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=19832, input_tokens=6388, cost so far $0.013924)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=20010, input_tokens=6441, cost so far $0.014195)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=20188, input_tokens=6494, cost so far $0.014468)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=20366, input_tokens=6547, cost so far $0.014743)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=20544, input_tokens=6600, cost so far $0.015020)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=20722, input_tokens=6653, cost so far $0.015299)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=20900, input_tokens=6706, cost so far $0.015581)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=21078, input_tokens=6759, cost so far $0.015865)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=21256, input_tokens=6812, cost so far $0.016151)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=21434, input_tokens=6865, cost so far $0.016439)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=21612, input_tokens=6918, cost so far $0.016730)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=21790, input_tokens=6971, cost so far $0.017022)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=21968, input_tokens=7024, cost so far $0.017317)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=22146, input_tokens=7077, cost so far $0.017615)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=22324, input_tokens=7130, cost so far $0.017914)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=22502, input_tokens=7183, cost so far $0.018216)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=22680, input_tokens=7236, cost so far $0.018520)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=22858, input_tokens=7289, cost so far $0.018826)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=23036, input_tokens=7342, cost so far $0.019134)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=23214, input_tokens=7395, cost so far $0.019445)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=23392, input_tokens=7448, cost so far $0.019758)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=23570, input_tokens=7501, cost so far $0.020073)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=23748, input_tokens=7554, cost so far $0.020390)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=23926, input_tokens=7607, cost so far $0.020709)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=24104, input_tokens=7660, cost so far $0.021031)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=24282, input_tokens=7713, cost so far $0.021355)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=24460, input_tokens=7766, cost so far $0.021681)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=24638, input_tokens=7819, cost so far $0.022010)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=24816, input_tokens=7872, cost so far $0.022340)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=24994, input_tokens=7925, cost so far $0.022673)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=25172, input_tokens=7978, cost so far $0.023008)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=25350, input_tokens=8031, cost so far $0.023346)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=25528, input_tokens=8084, cost so far $0.023685)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=25706, input_tokens=8137, cost so far $0.024027)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=25884, input_tokens=8190, cost so far $0.024371)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=26062, input_tokens=8243, cost so far $0.024717)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=26240, input_tokens=8296, cost so far $0.025065)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=26418, input_tokens=8349, cost so far $0.025416)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=26596, input_tokens=8402, cost so far $0.025769)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=26774, input_tokens=8455, cost so far $0.026124)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=26952, input_tokens=8508, cost so far $0.026481)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=27130, input_tokens=8561, cost so far $0.026841)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=27308, input_tokens=8614, cost so far $0.027203)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=27486, input_tokens=8667, cost so far $0.027567)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=27664, input_tokens=8720, cost so far $0.027933)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=27842, input_tokens=8773, cost so far $0.028301)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=28020, input_tokens=8826, cost so far $0.028672)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=28198, input_tokens=8879, cost so far $0.029045)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=28376, input_tokens=8932, cost so far $0.029420)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=28554, input_tokens=8985, cost so far $0.029798)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=28732, input_tokens=9038, cost so far $0.030177)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=28910, input_tokens=9091, cost so far $0.030559)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=29088, input_tokens=9144, cost so far $0.030943)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=29266, input_tokens=9197, cost so far $0.031329)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=29444, input_tokens=9250, cost so far $0.031718)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=29622, input_tokens=9303, cost so far $0.032109)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=29800, input_tokens=9356, cost so far $0.032502)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":false} (requests=1, state_bytes=29978, input_tokens=9409, cost so far $0.032897)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[Seat] [ROUTER] mulligan: 0/0 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 KEEP -> answer {"keep":true} (requests=1, state_bytes=30156, input_tokens=9462, cost so far $0.033294)
+[Seat] [ROUTER] mulligan: KEEP
+[Seat] [TALLY] smart=128 fast=0 auto=1 ai=0 textParses=0 avgSmart=219ms
+[Seat] [ROUTER] play(main): 0 castable + 1 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 ONE -> answer {"option":1} (requests=1, state_bytes=6809, input_tokens=2533, cost so far $0.033401)
+[Seat] [ROUTER] play: land Underground Sea
+[Seat] [TALLY] smart=129 fast=0 auto=1 ai=0 textParses=0 avgSmart=217ms
+[Seat] [ROUTER] play(main): 3 castable -> asking typesafe/jev-1.14...
+hidden has neither ManaCost nor Color
+[Seat] [ROUTER] lookahead 1: if you cast Lotus Petal: you board 1 -> 2; hand 1 -> 0; entered the battlefield: Lotus Petal; ForgeAI no change
+[Seat] [ROUTER] lookahead 3: if you activate Underground Sea: you mana pool empty -> {B:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {1=0.8, 4=0.55, 3=0.8} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 ONE -> answer {"option":1} (requests=2, state_bytes=8655, input_tokens=3674, cost so far $0.033681)
+[Seat] [ROUTER] play: casts Lotus Petal @53 [Lotus Petal]
+[Seat] [TALLY] smart=131 fast=0 auto=1 ai=0 textParses=0 avgSmart=216ms
+[Seat] [ROUTER] play(main): 3 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 3: if you activate Lotus Petal: you board 2 -> 1; graveyard 1 -> 2; mana pool empty -> {W:1}; left the battlefield: Lotus Petal; ForgeAI no change. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[Seat] [ROUTER] lookahead 2: if you activate Underground Sea: you mana pool empty -> {B:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {3=1.19, 4=1.17, 2=1.36} -> option 2
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 ONE -> answer {"option":2} (requests=2, state_bytes=8964, input_tokens=3763, cost so far $0.033968)
+[Seat] [ROUTER] play: activates Underground Sea @54 [{T}: Add {B}.]
+[Seat] [TALLY] smart=133 fast=0 auto=1 ai=0 textParses=0 avgSmart=214ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you activate Lotus Petal: you board 2 -> 1; graveyard 1 -> 2; mana pool {B:1} -> {W:1 B:1}; left the battlefield: Lotus Petal; ForgeAI no change. The engine chose what to sacrifice for this preview; in the real play YOU choose
+[JEV-SEARCH] +search=d1w3g0.85 scored 2 lines: {1=1.21, 2=1.05} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 ONE -> answer {"option":1} (requests=2, state_bytes=8865, input_tokens=3486, cost so far $0.034241)
+[Seat] [ROUTER] play: activates Lotus Petal @59 [{T}, Sacrifice Lotus Petal: Add one mana of any color.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 ONE -> answer {"option":3} (requests=1, state_bytes=8974, input_tokens=3445, cost so far $0.034385)
+[Seat] [TALLY] smart=136 fast=0 auto=1 ai=0 textParses=0 avgSmart=212ms
+[Seat] [ROUTER] play(main): 3 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Reanimate [assuming target: Griselbrand]: you life 14 -> 6; board 1 -> 2; graveyard 1 -> 2; hand 1 -> 0; entered the battlefield: Griselbrand; ForgeAI graveyard 9 -> 8
+[Seat] [ROUTER] lookahead 3: if you activate Underground Sea: you mana pool empty -> {B:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {1=2.1, 4=0.41, 3=0.79} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 ONE -> answer {"option":1} (requests=2, state_bytes=14845, input_tokens=5812, cost so far $0.034844)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 ONE -> answer {"option":3} (requests=1, state_bytes=14279, input_tokens=5103, cost so far $0.035059)
+[Seat] [ROUTER] play: cancelled Reanimate @72 {B} [Put target creature card from a graveyard onto the battlefield under your control. You lose life equal to its mana value.] -> re-ask
+[Seat] [TALLY] smart=139 fast=0 auto=1 ai=0 textParses=0 avgSmart=210ms
+[Seat] [ROUTER] play(main): 3 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Reanimate [assuming target: Griselbrand]: you life 14 -> 6; board 1 -> 2; graveyard 1 -> 2; hand 1 -> 0; entered the battlefield: Griselbrand; ForgeAI graveyard 9 -> 8
+[Seat] [ROUTER] lookahead 3: if you activate Underground Sea: you mana pool empty -> {B:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {4=0.31, 1=1.84, 3=0.63} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 ONE -> answer {"option":1} (requests=2, state_bytes=14877, input_tokens=5626, cost so far $0.035502)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 ONE -> answer {"option":3} (requests=1, state_bytes=14723, input_tokens=5215, cost so far $0.035721)
+[Seat] [ROUTER] play: cancelled Reanimate @72 {B} [Put target creature card from a graveyard onto the battlefield under your control. You lose life equal to its mana value.] -> re-ask
+[Seat] [TALLY] smart=142 fast=0 auto=1 ai=0 textParses=0 avgSmart=209ms
+[Seat] [ROUTER] play(main): 3 castable -> asking typesafe/jev-1.14...
+[Seat] [ROUTER] lookahead 1: if you cast Reanimate [assuming target: Griselbrand]: you life 14 -> 6; board 1 -> 2; graveyard 1 -> 2; hand 1 -> 0; entered the battlefield: Griselbrand; ForgeAI graveyard 9 -> 8
+[Seat] [ROUTER] lookahead 3: if you activate Underground Sea: you mana pool empty -> {B:1}; ForgeAI no change
+[JEV-SEARCH] +search=d1w3g0.85 scored 3 lines: {1=1.94, 4=0.3, 3=0.66} -> option 1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 ONE -> answer {"option":1} (requests=2, state_bytes=15321, input_tokens=5738, cost so far $0.036174)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+previews+search=d1w3g0.85 ONE -> answer {"option":1} (requests=1, state_bytes=15167, input_tokens=5254, cost so far $0.036395)
+[Seat] [ROUTER] target: Griselbrand 4{B}{B}{B}{B} 7/7 @83 [Graveyard, opponent's] <- Reanimate @72 {B} [Put target creature card from a graveyard onto the battlefield under your control. You lose life equal to its mana value.]
+[Seat] [ROUTER] play: casts Reanimate @72 {B} [Put target creature card from a graveyard onto the battlefield under your control. You lose life equal to its mana value.]
+========== GAME OVER ==========
+outcome: A after 11 turns (AllOpponentsLost) in 36s
+--- full game log ---
+  MULLIGAN: Seat has mulliganed down to 6 cards.
+  MULLIGAN: Seat has mulliganed down to 5 cards.
+  MULLIGAN: Seat has mulliganed down to 4 cards.
+  MULLIGAN: Seat has mulliganed down to 3 cards.
+  MULLIGAN: Seat has mulliganed down to 2 cards.
+  MULLIGAN: Seat has mulliganed down to 1 cards.
+  MULLIGAN: Seat has mulliganed down to 0 cards.
+  MULLIGAN: ForgeAI has kept a hand of 7 cards
+  MULLIGAN: Seat has kept a hand of 0 cards
+  TURN: Turn 1 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Swamp (119)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 2 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Underground Sea (59)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 3 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Swamp (121)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 4 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 5 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Swamp (120)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Swamp (119) - {T}: Add {B}.
+  STACK_ADD: ForgeAI cast Thoughtseize targeting [Seat]
+  DISCARD: Seat discards Griselbrand (32).
+  LIFE: Life: ForgeAI 20 > 18
+  STACK_RESOLVE: Thoughtseize (125) - Seat reveals their hand. ForgeAI chooses a nonland card from it. Seat discards that card. ForgeAI loses 2 life.
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 6 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  STACK_ADD: Seat cast Lotus Petal
+  STACK_RESOLVE: Lotus Petal
+  MANA: Underground Sea (59) - {T}: Add {B}.
+  ZONE_CHANGE: Lotus Petal (58) was put into Graveyard from Battlefield.
+  MANA: Lotus Petal (58) - {T}, Sacrifice Lotus Petal: Add one mana of any color.
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 7 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  MANA: Swamp (119) - {T}: Add {B}.
+  MANA: Swamp (121) - {T}: Add {B}.
+  STACK_ADD: ForgeAI cast Animate Dead targeting [Griselbrand (32)]
+  STACK_RESOLVE: Animate Dead (95) -  Attach to Griselbrand (32)
+  STACK_ADD: ForgeAI triggered Animate Dead
+  STACK_RESOLVE: When Animate Dead enters, if it's on the battlefield, it loses "enchant creature card in a graveyard" and gains "enchant creature put onto the battlefield with Animate Dead." Return enchanted creature card to the battlefield under your control and attach Animate Dead to it. When Animate Dead leaves the battlefield, that creature's controller sacrifices it. [Zone Changer: Animate Dead (95)]
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 8 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  LIFE: Life: ForgeAI 18 > 11
+  STACK_ADD: ForgeAI activated Griselbrand
+  STACK_RESOLVE: Griselbrand (32) - ForgeAI draws seven cards.
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 9 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  EFFECT_REPLACED: Undercity Sewers enters tapped.
+  LAND: ForgeAI played Undercity Sewers (81)
+  STACK_ADD: ForgeAI triggered Undercity Sewers
+  STACK_RESOLVE: ForgeAI surveiled 1 card(s) to the top of the library
+  STACK_RESOLVE: When Undercity Sewers enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.) [Zone Changer: Undercity Sewers (81)]
+  STACK_ADD: ForgeAI cast Lotus Petal
+  STACK_RESOLVE: Lotus Petal
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Griselbrand (32) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Griselbrand (32).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Griselbrand (32) deals 6 combat damage to Seat.
+  LIFE: Life: ForgeAI 11 > 17
+  LIFE: Life: Seat 20 > 14
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Swamp (119) - {T}: Add {B}.
+  STACK_ADD: ForgeAI cast Thoughtseize targeting [Seat]
+  DISCARD: Seat discards Atraxa, Grand Unifier (9).
+  LIFE: Life: ForgeAI 17 > 15
+  STACK_RESOLVE: Thoughtseize (124) - Seat reveals their hand. ForgeAI chooses a nonland card from it. Seat discards that card. ForgeAI loses 2 life.
+  MANA: Swamp (121) - {T}: Add {B}.
+  STACK_ADD: ForgeAI cast Reanimate targeting [Atraxa, Grand Unifier (9)]
+  LIFE: Life: ForgeAI 15 > 8
+  STACK_RESOLVE: Reanimate (99) - Return Atraxa, Grand Unifier (9) from the graveyard to the battlefield under your control. ForgeAI loses 0 life. 
+  STACK_ADD: ForgeAI triggered Atraxa, Grand Unifier
+  STACK_RESOLVE: When Atraxa, Grand Unifier enters, reveal the top ten cards of your library. For each card type, you may put a card of that type from among the revealed cards into your hand. Put the rest on the bottom of your library in a random order. (Artifact, battle, creature, enchantment, instant, kindred, land, planeswalker, and sorcery are card types.) [Zone Changer: Atraxa, Grand Unifier (9)]
+  STACK_ADD: ForgeAI cast Lotus Petal
+  STACK_RESOLVE: Lotus Petal
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  DISCARD: ForgeAI discards Raucous Theater (118).
+  DISCARD: ForgeAI discards Cabal Therapy (83).
+  DISCARD: ForgeAI discards Faithless Looting (91).
+  DISCARD: ForgeAI discards Bloodstained Mire (101).
+  DISCARD: ForgeAI discards Griselbrand (106).
+  DISCARD: ForgeAI discards Griselbrand (108).
+  TURN: Turn 10 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  MANA: Underground Sea (59) - {T}: Add {B}.
+  STACK_ADD: Seat cast Reanimate targeting [Griselbrand (106)]
+  LIFE: Life: Seat 14 > 6
+  STACK_RESOLVE: Reanimate (24) - Return Griselbrand (106) from the graveyard to the battlefield under your control. Seat loses 0 life. 
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 11 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Polluted Delta (110)
+  STACK_ADD: ForgeAI cast Lotus Petal
+  STACK_RESOLVE: Lotus Petal
+  LIFE: Life: ForgeAI 8 > 7
+  ZONE_CHANGE: Polluted Delta (110) was put into Graveyard from Battlefield.
+  STACK_ADD: ForgeAI activated Polluted Delta
+  STACK_RESOLVE: Polluted Delta (110) - ForgeAI searches their library for an Island or Swamp card, puts it onto the battlefield, then shuffles.
+  MANA: Badlands (77) - {T}: Add {R}.
+  ZONE_CHANGE: Lotus Petal (130) was put into Graveyard from Battlefield.
+  MANA: Lotus Petal (130) - {T}, Sacrifice Lotus Petal: Add one mana of any color.
+  MANA: Swamp (119) - {T}: Add {B}.
+  MANA: Swamp (121) - {T}: Add {B}.
+  MANA: Swamp (120) - {T}: Add {B}.
+  MANA: Undercity Sewers (81) - {T}: Add {B}.
+  ZONE_CHANGE: Lotus Petal (131) was put into Graveyard from Battlefield.
+  MANA: Lotus Petal (131) - {T}, Sacrifice Lotus Petal: Add one mana of any color.
+  STACK_ADD: ForgeAI cast Raph & Mikey, Troublemakers
+  STACK_RESOLVE: Raph & Mikey, Troublemakers - Creature 7 / 7
+  ZONE_CHANGE: Lotus Petal (133) was put into Graveyard from Battlefield.
+  MANA: Lotus Petal (133) - {T}, Sacrifice Lotus Petal: Add one mana of any color.
+  STACK_ADD: ForgeAI cast Reanimate targeting [Griselbrand (108)]
+  LIFE: Life: ForgeAI 7 > -1
+  STACK_RESOLVE: Reanimate (97) - Return Griselbrand (108) from the graveyard to the battlefield under your control. ForgeAI loses 0 life. 
+  PLAYER_CONTROL: Seat has restored control over themself
+  PLAYER_CONTROL: ForgeAI has restored control over themself
+  GAME_OUTCOME: Match Duration 0m : 05s
+  GAME_OUTCOME: Turn 6
+  GAME_OUTCOME: Seat has won because all opponents have lost
+  GAME_OUTCOME: ForgeAI has lost because life total reached 0
+  MATCH_RESULTS: Seat: 1 ForgeAI: 0 
+===============================

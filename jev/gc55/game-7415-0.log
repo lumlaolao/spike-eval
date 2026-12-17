@@ -1,0 +1,641 @@
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=38323 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+[HEADLESS] initializing Forge model (no GUI)...
+Language 'en-US' loaded successfully.
+(ThreadUtil first call): Running with priority 5
+Read cards: 34086 files in 0 ms (25 parts) using thread pool
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+The card A-Alrund's Epiphany was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Baba Lysaga, Night Witch was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Divide by Zero was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Esika's Chariot was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Faceless Haven was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Fires of Invention was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Goldspan Dragon was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Hullbreaker Horror was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Kumano Faces Kakkazan was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Luminarch Aspirant was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Monster Manual was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Omnath, Locus of Creation was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-The Meathook Massacre was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Unholy Heat was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Blinding Radiance was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Goblin Bruiser was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Ogre Painbringer was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Titanic Pelagosaur was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Treetop Recluse was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+Read cards: 857 files in 0 ms (8 parts) using thread pool
+[SEED] 7415
+[EVAL] jsonl game-7415-1796747699404.jsonl
+[PLAN] sidecar -> /home/user/wt-jev/eval/decks/goblins.plan
+[PLAN] sidecar -> /home/user/wt-jev/eval/decks/goblins.plan
+[DECK] loaded 'Seat': 60 main, 0 sideboard  (/home/user/wt-jev/eval/decks/goblins.txt)
+[DECK] loaded 'ForgeAI': 60 main, 0 sideboard  (/home/user/wt-jev/eval/decks/goblins.txt)
+[SEATS] A=Seat(llm,jev:typesafe/jev-1.14) B=ForgeAI(ai,-)
+[Seat] [OBSERVATION] observation-faithful-v46 (profile v4-faithful/6a7daaaaef43)
+[HEADLESS] game starting (cap=60min)
+[TRANSCRIPT] transcript-v1 http http-1796747700205-11339-1.jsonl
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=5272, input_tokens=2059, cost so far $0.000086)
+[HYBRID Seat/smart] cascade: jev answered (p=0.54) (jev 1, partner 0, re-asked 0)
+[Seat] [ROUTER] mulligan: 6/7 lands -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna KEEP -> answer {"keep":true} (requests=1, state_bytes=5918, input_tokens=2217, cost so far $0.000180)
+[HYBRID Seat/smart] cascade: jev answered (p=0.61) (jev 2, partner 0, re-asked 0)
+[Seat] [ROUTER] mulligan: KEEP
+[Seat] [TALLY] smart=2 fast=0 auto=0 ai=0 textParses=0 avgSmart=382ms
+[Seat] [ROUTER] play(main): 0 castable + 3 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":2} (requests=1, state_bytes=5475, input_tokens=2266, cost so far $0.000275)
+[HYBRID Seat/smart] cascade: jev answered (p=0.71) (jev 3, partner 0, re-asked 0)
+[Seat] [ROUTER] play: land Mountain
+[Seat] [TALLY] smart=3 fast=0 auto=0 ai=0 textParses=0 avgSmart=344ms
+[Seat] [ROUTER] play(main): 1 castable + 3 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":3} (requests=1, state_bytes=6135, input_tokens=2543, cost so far $0.000382)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.48) (jev 3, partner 0, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 1343 ms with 1 tool call(s)
+[Seat] [ROUTER] plan: GOAL: Develop Goblins board presence and use mana efficiently; preserve the option to deny opponent mana with Port. NEXT: Play Cavern of Souls naming Goblin, then plan to cast Goblin Matron once three mana are available; use Port to disrupt afterward.
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":3} (requests=1, state_bytes=6305, input_tokens=2590, cost so far $0.000490)
+[HYBRID Seat/smart] cascade: jev answered (p=0.73) (jev 4, partner 1, re-asked 0)
+[Seat] [ROUTER] play: land Mountain
+[Seat] [TALLY] smart=5 fast=0 auto=0 ai=0 textParses=0 avgSmart=489ms
+[Seat] [ROUTER] play(main): 1 castable + 3 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":3} (requests=1, state_bytes=7029, input_tokens=2846, cost so far $0.000610)
+[HYBRID Seat/smart] cascade: jev answered (p=0.55) (jev 5, partner 1, re-asked 0)
+[Seat] [ROUTER] play: land Cavern of Souls
+[Seat] [AUTO-LEGAL] replacement-order(forced-only-legal)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":96} (requests=2, state_bytes=7232, input_tokens=4137, cost so far $0.000988)
+[HYBRID Seat/smart] cascade: jev answered (p=0.98) (jev 6, partner 1, re-asked 0)
+[Seat] [TALLY] smart=7 fast=0 auto=1 ai=0 textParses=0 avgSmart=461ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=7502, input_tokens=3026, cost so far $0.001115)
+[HYBRID Seat/smart] cascade: jev answered (p=0.78) (jev 7, partner 1, re-asked 0)
+[Seat] [ROUTER] play: casts Goblin Matron 1/1 @7 2{R} [When Goblin Matron enters, you may search your library for a Goblin card, reveal that card, put it into your hand, then shuffle.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":4} (requests=1, state_bytes=8113, input_tokens=3049, cost so far $0.001243)
+[HYBRID Seat/smart] cascade: jev answered (p=0.94) (jev 8, partner 1, re-asked 0)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=8755, input_tokens=3157, cost so far $0.001376)
+[HYBRID Seat/smart] cascade: jev answered (p=0.95) (jev 9, partner 1, re-asked 0)
+[Seat] [ROUTER] confirm-trigger [Goblin Matron]: YES
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":16} (requests=1, state_bytes=19684, input_tokens=8063, cost so far $0.001714)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.18) (jev 9, partner 1, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3440 ms with 1 tool call(s)
+[Seat] [ROUTER] zone-change: Gempalm Incinerator 2{R} 2/1 @58 [Library, yours] -> Hand [Goblin Matron]
+[Seat] [ROUTER] blockers: 2 atk / 1 blk -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna BLOCKS -> answer {"blocks":[{"blocker":1,"attacker":1}]} (requests=1, state_bytes=16263, input_tokens=6052, cost so far $0.001969)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.34) (jev 9, partner 2, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 4297 ms with 1 tool call(s)
+[Seat] [ROUTER] blockers: NONE
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=16460, input_tokens=6209, cost so far $0.002229)
+[HYBRID Seat/smart] cascade: jev answered (p=0.57) (jev 10, partner 3, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=16574, input_tokens=6226, cost so far $0.002491)
+[HYBRID Seat/smart] cascade: jev answered (p=0.52) (jev 11, partner 3, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=14 fast=0 auto=1 ai=0 textParses=0 avgSmart=765ms
+[Seat] [ROUTER] play(main): 6 castable + 3 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":8} (requests=1, state_bytes=16627, input_tokens=6557, cost so far $0.002766)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.24) (jev 11, partner 3, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3918 ms with 1 tool call(s)
+[Seat] [ROUTER] plan(revised): GOAL: Survive the opposing Krenko engine while building Goblins and disrupting their mana. NEXT: Play Rishadan Port, cycle Gempalm to kill Krenko if the Goblin count allows, then cast Lackey; use Port to tap a land on their upkeep.
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":8} (requests=1, state_bytes=16798, input_tokens=6605, cost so far $0.003044)
+[HYBRID Seat/smart] cascade: jev answered (p=0.52) (jev 12, partner 4, re-asked 0)
+[Seat] [ROUTER] play: land Mountain
+[Seat] [TALLY] smart=16 fast=0 auto=1 ai=0 textParses=0 avgSmart=879ms
+[Seat] [ROUTER] play(main): 6 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=16826, input_tokens=6505, cost so far $0.003317)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.43) (jev 12, partner 4, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 2240 ms with 1 tool call(s)
+[Seat] [ROUTER] play: activates Gempalm Incinerator 2/1 @73 in your HAND [Cycling {1}{R} ({1}{R}, Discard this card: Draw a card.)]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna MANY -> answer {"options":[]} (requests=1, state_bytes=17810, input_tokens=7375, cost so far $0.003627)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.25) (jev 12, partner 5, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3478 ms with 1 tool call(s)
+[Seat] [ROUTER] mana: keep untapped 2 for ACTIVATE Gempalm Incinerator 2/1 @73 in your HAND [Cycling {1}{R} ({1}{R}, Discard this card: Draw a card.)]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":3} (requests=1, state_bytes=18233, input_tokens=6634, cost so far $0.003905)
+[HYBRID Seat/smart] cascade: jev answered (p=0.92) (jev 13, partner 6, re-asked 0)
+[Seat] [ROUTER] target: Krenko, Mob Boss 3/3 [tapped] [haste] @71 [Battlefield, opponent's] <- Gempalm Incinerator 2/1 @78 in your GRAVEYARD [When you cycle Gempalm Incinerator, you may have it deal X damage to target creature, where X is the number of Goblins on the battlefield.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=19140, input_tokens=6793, cost so far $0.004191)
+[HYBRID Seat/smart] cascade: jev answered (p=0.70) (jev 14, partner 6, re-asked 0)
+[Seat] [ROUTER] confirm-trigger [Gempalm Incinerator]: YES
+[Seat] [TALLY] smart=20 fast=0 auto=1 ai=0 textParses=0 avgSmart=932ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=18242, input_tokens=6788, cost so far $0.004476)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.42) (jev 14, partner 6, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 4176 ms with 1 tool call(s)
+[Seat] [ROUTER] play: casts Goblin Lackey 1/1 @74 {R} [Whenever Goblin Lackey deals damage to a player, you may put a Goblin permanent card from your hand onto the battlefield.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna MANY -> answer {"options":[1]} (requests=1, state_bytes=19220, input_tokens=7037, cost so far $0.004771)
+[HYBRID Seat/smart] cascade: jev answered (p=0.59) (jev 15, partner 7, re-asked 0)
+[Seat] [ROUTER] mana: keep untapped 1 for CAST Goblin Lackey 1/1 @83 {R} [Whenever Goblin Lackey deals damage to a player, you may put a Goblin permanent card from your hand onto the battlefield.]
+[Seat] [ROUTER] attackers: 1 can attack -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna MANY -> answer {"options":[1]} (requests=1, state_bytes=19625, input_tokens=6897, cost so far $0.005061)
+[HYBRID Seat/smart] cascade: jev answered (p=0.72) (jev 16, partner 7, re-asked 0)
+[Seat] [ROUTER] attackers: Goblin Matron
+[Seat] [ROUTER] blockers: 4 atk / 1 blk -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna BLOCKS -> answer {"blocks":[{"blocker":1,"attacker":4}]} (requests=1, state_bytes=19663, input_tokens=7311, cost so far $0.005368)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.27) (jev 16, partner 7, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 4353 ms with 1 tool call(s)
+[Seat] [ROUTER] blockers: assigned 1
+[Seat] [ROUTER] damage-assign: all 1 -> Goblin Warchief (forced)
+[Seat] [TALLY] smart=24 fast=0 auto=1 ai=0 textParses=0 avgSmart=1054ms
+[Seat] [ROUTER] play(main): 4 castable + 3 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=19571, input_tokens=7379, cost so far $0.005678)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.32) (jev 16, partner 8, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3898 ms with 2 tool call(s)
+[Seat] [ROUTER] plan(revised): GOAL: Survive the Goblins mirror while developing Vial and slowing their next turn. NEXT: Play Rishadan Port, cast Aether Vial, then use Port on their upkeep; keep Matron available to block.
+[Seat] [ROUTER] profile: Mirror Goblins aggro: respect their Warchief-enabled haste and possible Krenko rebuild; use Port to constrain their next turn.
+[Seat] [ROUTER] play: land Rishadan Port
+[Seat] [TALLY] smart=25 fast=0 auto=1 ai=0 textParses=0 avgSmart=1116ms
+[Seat] [ROUTER] play(main): 6 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=19862, input_tokens=7391, cost so far $0.005988)
+[HYBRID Seat/smart] cascade: jev answered (p=0.51) (jev 17, partner 9, re-asked 0)
+[Seat] [ROUTER] play: casts Aether Vial @93 {1} [Aether Vial]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna MANY -> answer {"options":[]} (requests=1, state_bytes=20343, input_tokens=11224, cost so far $0.006460)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.19) (jev 17, partner 9, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 1710 ms with 1 tool call(s)
+[Seat] [ROUTER] mana: keep untapped 4 for CAST Aether Vial @96 {1} [Aether Vial]
+[Seat] [TALLY] smart=27 fast=0 auto=1 ai=0 textParses=0 avgSmart=1086ms
+[Seat] [ROUTER] play(main): 5 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=20233, input_tokens=7458, cost so far $0.006773)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.46) (jev 17, partner 10, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 1903 ms with 1 tool call(s)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=28 fast=0 auto=1 ai=0 textParses=0 avgSmart=1088ms
+[Seat] [ROUTER] play(main): 6 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=20306, input_tokens=7559, cost so far $0.007090)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.46) (jev 17, partner 11, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3355 ms with 1 tool call(s)
+[Seat] [ROUTER] play: PASS, yield until end-of-turn
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] attackers: 1 can attack -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna MANY -> answer {"options":[1]} (requests=1, state_bytes=20866, input_tokens=7347, cost so far $0.007399)
+[HYBRID Seat/smart] cascade: jev answered (p=0.72) (jev 18, partner 12, re-asked 0)
+[Seat] [ROUTER] attackers: Goblin Matron
+[Seat] [TALLY] smart=30 fast=0 auto=1 ai=0 textParses=0 avgSmart=1102ms
+[Seat] [ROUTER] play(main): 6 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":6} (requests=1, state_bytes=20807, input_tokens=7740, cost so far $0.007724)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.37) (jev 18, partner 12, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 2185 ms with 1 tool call(s)
+[Seat] [ROUTER] play: PASS, yield until end-of-turn
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 6 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":7} (requests=1, state_bytes=20451, input_tokens=7582, cost so far $0.008043)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.44) (jev 18, partner 13, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 4521 ms with 1 tool call(s)
+[Seat] [ROUTER] plan(revised): GOAL: Survive the Goblins mirror by disrupting their next turn and preserving blockers. NEXT: Activate a Mountain for {R}, use Rishadan Port to tap an opponent land during upkeep; then develop a second Vial or creature while holding Matron to block.
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":7} (requests=1, state_bytes=20623, input_tokens=7630, cost so far $0.008363)
+[HYBRID Seat/smart] cascade: jev answered (p=0.53) (jev 19, partner 14, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 6 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=20595, input_tokens=7615, cost so far $0.008683)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.42) (jev 19, partner 14, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3313 ms with 1 tool call(s)
+[Seat] [ROUTER] play: activates Mountain @12 [{T}: Add {R}.]
+[Seat] [ROUTER] play(react): 6 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=20727, input_tokens=7653, cost so far $0.009004)
+[HYBRID Seat/smart] cascade: jev answered (p=0.66) (jev 20, partner 15, re-asked 0)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":8} (requests=1, state_bytes=21218, input_tokens=7874, cost so far $0.009335)
+[HYBRID Seat/smart] cascade: jev answered (p=0.50) (jev 21, partner 15, re-asked 0)
+[Seat] [ROUTER] target: Mountain [untapped] @72 [Battlefield, opponent's] <- Rishadan Port @95 [{1}, {T}: Tap target land.]
+[Seat] [ROUTER] play: activates Rishadan Port @95 [{1}, {T}: Tap target land.]
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=21248, input_tokens=7713, cost so far $0.009659)
+[HYBRID Seat/smart] cascade: jev answered (p=0.58) (jev 22, partner 15, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=21219, input_tokens=7704, cost so far $0.009983)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.43) (jev 22, partner 15, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3226 ms with 1 tool call(s)
+[Seat] [ROUTER] play: PASS, yield until end-of-turn
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=21396, input_tokens=7759, cost so far $0.010308)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.38) (jev 22, partner 16, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3639 ms with 1 tool call(s)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=21670, input_tokens=7845, cost so far $0.010638)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.31) (jev 22, partner 17, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 2206 ms with 1 tool call(s)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 6 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":6} (requests=1, state_bytes=21687, input_tokens=8041, cost so far $0.010976)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.47) (jev 22, partner 18, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3441 ms with 1 tool call(s)
+[Seat] [ROUTER] play: PASS
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=22257, input_tokens=7796, cost so far $0.011303)
+[HYBRID Seat/smart] cascade: jev answered (p=0.80) (jev 23, partner 19, re-asked 0)
+[Seat] [ROUTER] confirm-trigger [Aether Vial]: YES
+[Seat] [AUTO-LEGAL] counter-type(forced-only-legal)
+[Seat] [ROUTER] play(react): 6 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":6} (requests=1, state_bytes=21877, input_tokens=8036, cost so far $0.011641)
+[HYBRID Seat/smart] cascade: jev answered (p=0.70) (jev 24, partner 19, re-asked 0)
+[Seat] [ROUTER] play: activates Aether Vial @97 [{T}: You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.]
+[Seat] [ROUTER] play(react): 5 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":6} (requests=1, state_bytes=22392, input_tokens=8097, cost so far $0.011981)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.48) (jev 24, partner 19, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 5113 ms with 1 tool call(s)
+[Seat] [ROUTER] play: PASS
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=23073, input_tokens=8018, cost so far $0.012317)
+[HYBRID Seat/smart] cascade: jev answered (p=0.70) (jev 25, partner 20, re-asked 0)
+[Seat] [ROUTER] confirm(Search your hand?): YES
+[Seat] [ROUTER] play(react): 5 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":6} (requests=1, state_bytes=22571, input_tokens=8147, cost so far $0.012660)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.41) (jev 25, partner 20, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3148 ms with 1 tool call(s)
+[Seat] [ROUTER] plan(revised): GOAL: Avoid lethal from the opponent's next attack and find a way to stabilize. NEXT: Pass this upkeep; use the draw and main phase to develop any available creature, then preserve Matron as a blocker and block enough attackers to survive.
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":6} (requests=1, state_bytes=22744, input_tokens=8196, cost so far $0.013004)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.47) (jev 25, partner 21, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 1106 ms with 1 tool call(s)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 5 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":6} (requests=1, state_bytes=22766, input_tokens=8199, cost so far $0.013348)
+[HYBRID Seat/smart] cascade: jev answered (p=0.58) (jev 26, partner 22, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=48 fast=0 auto=2 ai=0 textParses=0 avgSmart=1185ms
+[Seat] [ROUTER] play(main): 6 castable + 3 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=22836, input_tokens=8432, cost so far $0.013702)
+[HYBRID Seat/smart] cascade: jev answered (p=0.52) (jev 27, partner 22, re-asked 0)
+[Seat] [ROUTER] play: casts Goblin Matron 1/1 @101 2{R} [When Goblin Matron enters, you may search your library for a Goblin card, reveal that card, put it into your hand, then shuffle.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna MANY -> answer {"options":[]} (requests=1, state_bytes=23739, input_tokens=9681, cost so far $0.014109)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.38) (jev 27, partner 22, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 6311 ms with 1 tool call(s)
+[Seat] [ROUTER] mana: keep untapped 2 for CAST Goblin Matron 1/1 @102 2{R} [When Goblin Matron enters, you may search your library for a Goblin card, reveal that card, put it into your hand, then shuffle.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":4} (requests=1, state_bytes=23813, input_tokens=8352, cost so far $0.014460)
+[HYBRID Seat/smart] cascade: jev answered (p=0.94) (jev 28, partner 23, re-asked 0)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=24405, input_tokens=8445, cost so far $0.014814)
+[HYBRID Seat/smart] cascade: jev answered (p=0.89) (jev 29, partner 23, re-asked 0)
+[Seat] [ROUTER] confirm-trigger [Goblin Matron]: YES
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":13} (requests=1, state_bytes=26421, input_tokens=10605, cost so far $0.015260)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.18) (jev 29, partner 23, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 16733 ms with 1 tool call(s)
+[Seat] [ROUTER] zone-change: Munitions Expert {B}{R} 1/1 @39 [Library, yours] -> Hand [Goblin Matron]
+[Seat] [TALLY] smart=53 fast=0 auto=2 ai=0 textParses=0 avgSmart=1391ms
+[Seat] [ROUTER] play(main): 1 castable + 3 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":3} (requests=1, state_bytes=26052, input_tokens=9550, cost so far $0.015661)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.40) (jev 29, partner 24, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 5503 ms with 1 tool call(s)
+[Seat] [ROUTER] play: land Cavern of Souls
+[Seat] [AUTO-LEGAL] replacement-order(forced-only-legal)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":96} (requests=2, state_bytes=26707, input_tokens=11003, cost so far $0.016613)
+[HYBRID Seat/smart] cascade: jev answered (p=0.97) (jev 30, partner 25, re-asked 0)
+[Seat] [TALLY] smart=55 fast=0 auto=3 ai=0 textParses=0 avgSmart=1422ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=26597, input_tokens=9787, cost so far $0.017024)
+[HYBRID Seat/smart] cascade: jev answered (p=0.53) (jev 31, partner 25, re-asked 0)
+[Seat] [ROUTER] play: casts Munitions Expert 1/1 @104 {B}{R} [Flash When Munitions Expert enters, you may have it deal damage to target creature or planeswalker equal to the number of Goblins you control.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna MANY -> answer {"options":[3]} (requests=1, state_bytes=27526, input_tokens=10096, cost so far $0.017448)
+[HYBRID Seat/smart] cascade: jev answered (p=0.54) (jev 32, partner 25, re-asked 0)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna MANY -> answer {"options":[3]} (requests=1, state_bytes=28026, input_tokens=10247, cost so far $0.017879)
+[HYBRID Seat/smart] cascade: jev answered (p=0.53) (jev 33, partner 25, re-asked 0)
+[Seat] [AUTO-LEGAL] mana-sources(cannot-pay-keeping-them)->kept 0 of the picks
+[Seat] [AUTO-LEGAL] color(forced)->first
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":4} (requests=1, state_bytes=28125, input_tokens=10506, cost so far $0.018320)
+[HYBRID Seat/smart] cascade: jev answered (p=0.66) (jev 34, partner 25, re-asked 0)
+[Seat] [ROUTER] target: Goblin Warchief 2/2 [tapped] [haste] @15 [Battlefield, opponent's] <- Munitions Expert 1/1 @107 [When Munitions Expert enters, you may have it deal damage to target creature or planeswalker equal to the number of Goblins you control.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=29010, input_tokens=10254, cost so far $0.018751)
+[HYBRID Seat/smart] cascade: jev answered (p=0.74) (jev 35, partner 25, re-asked 0)
+[Seat] [ROUTER] confirm-trigger [Munitions Expert]: YES
+[Seat] [ROUTER] attackers: 1 can attack -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna MANY -> answer {"options":[1]} (requests=1, state_bytes=28892, input_tokens=10200, cost so far $0.019179)
+[HYBRID Seat/smart] cascade: jev answered (p=0.70) (jev 36, partner 25, re-asked 0)
+[Seat] [ROUTER] attackers: Goblin Matron
+[Seat] [ROUTER] blockers: 5 atk / 2 blk -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.5/openai/gpt-6-luna BLOCKS -> answer {"blocks":[{"blocker":1,"attacker":1},{"blocker":2,"attacker":1}]} (requests=1, state_bytes=25879, input_tokens=10148, cost so far $0.019605)
+[HYBRID Seat/smart] cascade: jev answered (p=0.63) (jev 37, partner 25, re-asked 0)
+[Seat] [ROUTER] blockers: assigned 2
+[Seat] [ROUTER] damage-assign: all 1 -> Goblin Ringleader (forced)
+[Seat] [ROUTER] damage-assign: all 1 -> Goblin Ringleader (forced)
+========== GAME OVER ==========
+outcome: B after 12 turns (AllOpponentsLost) in 118s
+--- full game log ---
+  MULLIGAN: Seat has kept a hand of 7 cards
+  MULLIGAN: ForgeAI has kept a hand of 7 cards
+  TURN: Turn 1 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Mountain (26)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 2 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Mountain (93)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Mountain (93) - {T}: Add {R}.
+  STACK_ADD: ForgeAI cast Skirk Prospector
+  STACK_RESOLVE: Skirk Prospector - Creature 1 / 1
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 3 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Mountain (33)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 4 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Mountain (82)
+  MANA: Mountain (93) - {T}: Add {R}.
+  MANA: Mountain (82) - {T}: Add {R}.
+  ZONE_CHANGE: Skirk Prospector (99) was put into Graveyard from Battlefield.
+  MANA: Skirk Prospector (99) - Sacrifice a Goblin: Add {R}.
+  STACK_ADD: ForgeAI cast Goblin Warchief
+  STACK_RESOLVE: Goblin Warchief - Creature 2 / 2
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Goblin Warchief (75) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Goblin Warchief (75).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Goblin Warchief (75) deals 2 combat damage to Seat.
+  LIFE: Life: Seat 20 > 18
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 5 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  EFFECT_REPLACED: As Cavern of Souls enters, choose a creature type.
+  LAND: Seat played Cavern of Souls (1)
+  MANA: Mountain (26) - {T}: Add {R}.
+  MANA: Mountain (33) - {T}: Add {R}.
+  MANA: Cavern of Souls (1) - {T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered.
+  STACK_ADD: Seat cast Goblin Matron
+  STACK_RESOLVE: Goblin Matron - Creature 1 / 1
+  STACK_ADD: Seat triggered Goblin Matron
+  STACK_RESOLVE: When Goblin Matron enters, you may search your library for a Goblin card, reveal that card, put it into your hand, then shuffle. [Zone Changer: Goblin Matron (54)]
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 6 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Mountain (88)
+  MANA: Mountain (93) - {T}: Add {R}.
+  MANA: Mountain (82) - {T}: Add {R}.
+  MANA: Mountain (88) - {T}: Add {R}.
+  STACK_ADD: ForgeAI cast Krenko, Mob Boss
+  STACK_RESOLVE: Krenko, Mob Boss - Creature 3 / 3
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Krenko, Mob Boss (107) and Goblin Warchief (75) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Krenko, Mob Boss (107).
+Seat didn't block Goblin Warchief (75).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Krenko, Mob Boss (107) deals 3 combat damage to Seat.
+  DAMAGE: Goblin Warchief (75) deals 2 combat damage to Seat.
+  LIFE: Life: Seat 18 > 13
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 7 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Mountain (20)
+  MANA: Mountain (26) - {T}: Add {R}.
+  MANA: Mountain (33) - {T}: Add {R}.
+  DISCARD: Seat discards Gempalm Incinerator (56).
+  STACK_ADD: Seat activated Gempalm Incinerator
+  STACK_ADD: Seat triggered Gempalm Incinerator targeting [Krenko, Mob Boss (107)]
+  DAMAGE: Gempalm Incinerator (56) deals 3 damage to Krenko, Mob Boss (107).
+  STACK_RESOLVE: When you cycle Gempalm Incinerator, you may have it deal X damage to target creature, where X is the number of Goblins on the battlefield. (Targeting: [[Krenko, Mob Boss (107)]]) [Cycled: Gempalm Incinerator (56)]
+  ZONE_CHANGE: Krenko, Mob Boss (107) was put into Graveyard from Battlefield.
+  STACK_RESOLVE: Gempalm Incinerator (56) - Seat draws a card.
+  MANA: Mountain (20) - {T}: Add {R}.
+  STACK_ADD: Seat cast Goblin Lackey
+  STACK_RESOLVE: Goblin Lackey - Creature 1 / 1
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Goblin Matron (54) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI didn't block Goblin Matron (54).
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Goblin Matron (54) deals 1 combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 20 > 19
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 8 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Mountain (85)
+  MANA: Mountain (93) - {T}: Add {R}.
+  MANA: Mountain (82) - {T}: Add {R}.
+  MANA: Mountain (88) - {T}: Add {R}.
+  STACK_ADD: ForgeAI cast Goblin Ringleader
+  STACK_RESOLVE: Goblin Ringleader - Creature 2 / 2
+  STACK_ADD: ForgeAI triggered Goblin Ringleader
+  STACK_RESOLVE: When Goblin Ringleader enters, reveal the top four cards of your library. Put all Goblin cards revealed this way into your hand and the rest on the bottom of your library in any order. [Zone Changer: Goblin Ringleader (63)]
+  MANA: Mountain (85) - {T}: Add {R}.
+  STACK_ADD: ForgeAI cast Mogg War Marshal
+  STACK_RESOLVE: Mogg War Marshal - Creature 1 / 1
+  STACK_ADD: ForgeAI triggered Mogg War Marshal
+  STACK_RESOLVE: When Mogg War Marshal enters or dies, create a 1/1 red Goblin creature token. [Zone Changer: Mogg War Marshal (102)]
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Goblin Warchief (75), Goblin Ringleader (63), Mogg War Marshal (102) and Goblin Token (132) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat assigned Goblin Lackey (7) to block Goblin Warchief (75).
+Seat didn't block Goblin Ringleader (63).
+Seat didn't block Mogg War Marshal (102).
+Seat didn't block Goblin Token (132).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Goblin Warchief (75) deals 2 damage to Goblin Lackey (7).
+  DAMAGE: Goblin Ringleader (63) deals 2 combat damage to Seat.
+  DAMAGE: Mogg War Marshal (102) deals 1 combat damage to Seat.
+  DAMAGE: Goblin Token (132) deals 1 combat damage to Seat.
+  DAMAGE: Goblin Lackey (7) deals 1 damage to Goblin Warchief (75).
+  LIFE: Life: Seat 13 > 9
+  ZONE_CHANGE: Goblin Lackey (7) was put into Graveyard from Battlefield.
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 9 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Rishadan Port (58)
+  MANA: Mountain (26) - {T}: Add {R}.
+  STACK_ADD: Seat cast Aether Vial
+  STACK_RESOLVE: Aether Vial
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Goblin Matron (54) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI didn't block Goblin Matron (54).
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Goblin Matron (54) deals 1 combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 19 > 18
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 10 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  STACK_ADD: ForgeAI triggered Mogg War Marshal
+  MANA: Mountain (93) - {T}: Add {R}.
+  MANA: Mountain (82) - {T}: Add {R}.
+  STACK_RESOLVE: At the beginning of your upkeep, if this permanent came under your control since the beginning of your last upkeep, sacrifice it unless you pay its echo cost. [Phase: ForgeAI]
+  MANA: Mountain (33) - {T}: Add {R}.
+  STACK_ADD: Seat activated Rishadan Port targeting [Mountain (88)]
+  STACK_RESOLVE: Rishadan Port (58) - Tap Mountain (88).
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  MANA: Mountain (85) - {T}: Add {R}.
+  STACK_ADD: ForgeAI cast Mogg War Marshal
+  STACK_RESOLVE: Mogg War Marshal - Creature 1 / 1
+  STACK_ADD: ForgeAI triggered Mogg War Marshal
+  STACK_RESOLVE: When Mogg War Marshal enters or dies, create a 1/1 red Goblin creature token. [Zone Changer: Mogg War Marshal (101)]
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Goblin Warchief (75), Goblin Ringleader (63), Mogg War Marshal (102), Goblin Token (132), Mogg War Marshal (101) and Goblin Token (138) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Goblin Warchief (75).
+Seat didn't block Goblin Ringleader (63).
+Seat didn't block Mogg War Marshal (102).
+Seat didn't block Goblin Token (132).
+Seat didn't block Mogg War Marshal (101).
+Seat didn't block Goblin Token (138).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Goblin Warchief (75) deals 2 combat damage to Seat.
+  DAMAGE: Goblin Ringleader (63) deals 2 combat damage to Seat.
+  DAMAGE: Mogg War Marshal (102) deals 1 combat damage to Seat.
+  DAMAGE: Goblin Token (132) deals 1 combat damage to Seat.
+  DAMAGE: Mogg War Marshal (101) deals 1 combat damage to Seat.
+  DAMAGE: Goblin Token (138) deals 1 combat damage to Seat.
+  LIFE: Life: Seat 9 > 1
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 11 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  STACK_ADD: Seat triggered Aether Vial
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: Seat]
+  STACK_ADD: Seat activated Aether Vial
+  STACK_RESOLVE: Aether Vial (10) - You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  MANA: Mountain (20) - {T}: Add {R}.
+  MANA: Cavern of Souls (1) - {T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered.
+  MANA: Rishadan Port (58) - {T}: Add {C}.
+  STACK_ADD: Seat cast Goblin Matron
+  STACK_RESOLVE: Goblin Matron - Creature 1 / 1
+  STACK_ADD: Seat triggered Goblin Matron
+  STACK_RESOLVE: When Goblin Matron enters, you may search your library for a Goblin card, reveal that card, put it into your hand, then shuffle. [Zone Changer: Goblin Matron (53)]
+  EFFECT_REPLACED: As Cavern of Souls enters, choose a creature type.
+  LAND: Seat played Cavern of Souls (2)
+  MANA: Cavern of Souls (2) - {T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type, and that spell can't be countered.
+  MANA: Mountain (26) - {T}: Add {R}.
+  STACK_ADD: Seat cast Munitions Expert
+  STACK_RESOLVE: Munitions Expert - Creature 1 / 1
+  STACK_ADD: Seat triggered Munitions Expert targeting [Goblin Warchief (75)]
+  DAMAGE: Munitions Expert (44) deals 3 damage to Goblin Warchief (75).
+  STACK_RESOLVE: When Munitions Expert enters, you may have it deal damage to target creature or planeswalker equal to the number of Goblins you control. (Targeting: [[Goblin Warchief (75)]]) [Zone Changer: Munitions Expert (44)]
+  ZONE_CHANGE: Goblin Warchief (75) was put into Graveyard from Battlefield.
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Goblin Matron (54) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI didn't block Goblin Matron (54).
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Goblin Matron (54) deals 1 combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 18 > 17
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 12 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  STACK_ADD: ForgeAI triggered Mogg War Marshal
+  MANA: Mountain (93) - {T}: Add {R}.
+  MANA: Mountain (82) - {T}: Add {R}.
+  STACK_RESOLVE: At the beginning of your upkeep, if this permanent came under your control since the beginning of your last upkeep, sacrifice it unless you pay its echo cost. [Phase: ForgeAI]
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Goblin Ringleader (63), Mogg War Marshal (102), Goblin Token (132), Mogg War Marshal (101) and Goblin Token (138) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat assigned Goblin Matron (53) and Munitions Expert (44) to block Goblin Ringleader (63).
+Seat didn't block Mogg War Marshal (102).
+Seat didn't block Goblin Token (132).
+Seat didn't block Mogg War Marshal (101).
+Seat didn't block Goblin Token (138).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Goblin Ringleader (63) deals 1 damage to Goblin Matron (53).
+  DAMAGE: Goblin Ringleader (63) deals 1 damage to Munitions Expert (44).
+  DAMAGE: Mogg War Marshal (102) deals 1 combat damage to Seat.
+  DAMAGE: Goblin Token (132) deals 1 combat damage to Seat.
+  DAMAGE: Mogg War Marshal (101) deals 1 combat damage to Seat.
+  DAMAGE: Goblin Token (138) deals 1 combat damage to Seat.
+  DAMAGE: Goblin Matron (53) deals 1 damage to Goblin Ringleader (63).
+  DAMAGE: Munitions Expert (44) deals 1 damage to Goblin Ringleader (63).
+  LIFE: Life: Seat 1 > -3
+  PLAYER_CONTROL: Seat has restored control over themself
+  PLAYER_CONTROL: ForgeAI has restored control over themself
+  GAME_OUTCOME: Match Duration 1m : 57s
+  GAME_OUTCOME: Turn 6
+  GAME_OUTCOME: Seat has lost because life total reached 0
+  GAME_OUTCOME: ForgeAI has won because all opponents have lost
+  MATCH_RESULTS: Seat: 0 ForgeAI: 1 
+===============================

@@ -1,0 +1,1164 @@
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=39701 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+[HEADLESS] initializing Forge model (no GUI)...
+Language 'en-US' loaded successfully.
+(ThreadUtil first call): Running with priority 5
+Read cards: 34086 files in 1 ms (25 parts) using thread pool
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+The card A-Alrund's Epiphany was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Baba Lysaga, Night Witch was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Divide by Zero was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Esika's Chariot was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Faceless Haven was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Fires of Invention was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Goldspan Dragon was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Hullbreaker Horror was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Kumano Faces Kakkazan was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Luminarch Aspirant was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Monster Manual was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Omnath, Locus of Creation was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-The Meathook Massacre was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Unholy Heat was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Blinding Radiance was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Goblin Bruiser was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Ogre Painbringer was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Titanic Pelagosaur was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Treetop Recluse was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+Read cards: 857 files in 0 ms (8 parts) using thread pool
+[SEED] 7106
+[EVAL] jsonl game-7106-1796262737131.jsonl
+[PLAN] sidecar -> /home/user/wt-jev/eval/decks/death-and-taxes.plan
+[PLAN] sidecar -> /home/user/wt-jev/eval/decks/death-and-taxes.plan
+[DECK] loaded 'Seat': 60 main, 0 sideboard  (/home/user/wt-jev/eval/decks/death-and-taxes.txt)
+[DECK] loaded 'ForgeAI': 60 main, 0 sideboard  (/home/user/wt-jev/eval/decks/death-and-taxes.txt)
+[SEATS] A=Seat(llm,jev:typesafe/jev-1.14) B=ForgeAI(ai,-)
+[Seat] [OBSERVATION] observation-faithful-v46 (profile v4-faithful/6a7daaaaef43)
+[HEADLESS] game starting (cap=60min)
+[Seat] [ROUTER] mulligan: 5/7 lands -> asking typesafe/jev-1.14...
+[TRANSCRIPT] transcript-v1 http http-1796262738114-7613-1.jsonl
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 KEEP -> answer {"keep":true} (requests=1, state_bytes=5770, input_tokens=2126, cost so far $0.000089)
+[Seat] [ROUTER] mulligan: KEEP
+[Seat] [TALLY] smart=1 fast=0 auto=0 ai=0 textParses=0 avgSmart=449ms
+[Seat] [ROUTER] play(main): 0 castable + 3 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=5895, input_tokens=2405, cost so far $0.000190)
+[Seat] [ROUTER] play: land Wasteland
+[Seat] [TALLY] smart=2 fast=0 auto=0 ai=0 textParses=0 avgSmart=343ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=6148, input_tokens=2461, cost so far $0.000294)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=6236, input_tokens=2471, cost so far $0.000397)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=6358, input_tokens=2502, cost so far $0.000503)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=6440, input_tokens=2524, cost so far $0.000609)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=6 fast=0 auto=0 ai=0 textParses=0 avgSmart=260ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=6489, input_tokens=2542, cost so far $0.000715)
+[Seat] [ROUTER] play: activates Wasteland @11 [{T}: Add {C}.]
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=6275, input_tokens=2531, cost so far $0.000822)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=6377, input_tokens=2552, cost so far $0.000929)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=9 fast=0 auto=0 ai=0 textParses=0 avgSmart=240ms
+[Seat] [ROUTER] play(main): 2 castable + 2 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=6464, input_tokens=2655, cost so far $0.001040)
+[Seat] [ROUTER] play: land Plains
+[Seat] [TALLY] smart=10 fast=0 auto=0 ai=0 textParses=0 avgSmart=234ms
+[Seat] [ROUTER] play(main): 6 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=6608, input_tokens=2859, cost so far $0.001160)
+[Seat] [ROUTER] play: casts Thalia, Guardian of Thraben 2/1 @3 1{W} [First strike Noncreature spells cost {1} more to cast.]
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=6947, input_tokens=2869, cost so far $0.001281)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=7048, input_tokens=2882, cost so far $0.001402)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=13 fast=0 auto=0 ai=0 textParses=0 avgSmart=224ms
+[Seat] [ROUTER] play(main): 6 castable + 2 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":7} (requests=1, state_bytes=7101, input_tokens=3127, cost so far $0.001533)
+[Seat] [ROUTER] play: land Plains
+[Seat] [TALLY] smart=14 fast=0 auto=0 ai=0 textParses=0 avgSmart=227ms
+[Seat] [ROUTER] play(main): 7 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=7229, input_tokens=3157, cost so far $0.001666)
+[Seat] [ROUTER] play: casts Thalia, Guardian of Thraben 2/1 @4 1{W} [First strike Noncreature spells cost {1} more to cast.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[1]} (requests=1, state_bytes=7884, input_tokens=3207, cost so far $0.001801)
+[Seat] [ROUTER] mana: keep untapped 1 for CAST Thalia, Guardian of Thraben 2/1 @20 1{W} [First strike Noncreature spells cost {1} more to cast.]
+[Seat] [TALLY] smart=16 fast=0 auto=0 ai=0 textParses=0 avgSmart=221ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=7770, input_tokens=3027, cost so far $0.001928)
+[Seat] [ROUTER] play: PASS
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=8280, input_tokens=3165, cost so far $0.002061)
+[Seat] [ROUTER] choose-entity: Thalia, Guardian of Thraben 2/1 [untapped] [first strike] @17 (was @3) [Battlefield, yours] []
+[Seat] [TALLY] smart=18 fast=0 auto=0 ai=0 textParses=0 avgSmart=216ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=8048, input_tokens=3119, cost so far $0.002192)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=8160, input_tokens=3137, cost so far $0.002323)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] attackers: 1 can attack -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[1]} (requests=1, state_bytes=8732, input_tokens=3345, cost so far $0.002464)
+[Seat] [ROUTER] attackers: Thalia, Guardian of Thraben
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=8608, input_tokens=3284, cost so far $0.002602)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=8771, input_tokens=3328, cost so far $0.002742)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=8983, input_tokens=3393, cost so far $0.002884)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=9031, input_tokens=3394, cost so far $0.003027)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=25 fast=0 auto=0 ai=0 textParses=0 avgSmart=214ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=9043, input_tokens=3393, cost so far $0.003169)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=9146, input_tokens=3421, cost so far $0.003313)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=7319, input_tokens=2888, cost so far $0.003434)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=7403, input_tokens=2908, cost so far $0.003556)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=7558, input_tokens=2960, cost so far $0.003681)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=7649, input_tokens=2970, cost so far $0.003805)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=7771, input_tokens=3001, cost so far $0.003931)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=7853, input_tokens=3023, cost so far $0.004058)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=8094, input_tokens=3104, cost so far $0.004189)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=8178, input_tokens=3144, cost so far $0.004321)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=8184, input_tokens=3147, cost so far $0.004453)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=8252, input_tokens=3159, cost so far $0.004586)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=7454, input_tokens=3051, cost so far $0.004714)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=7553, input_tokens=3077, cost so far $0.004843)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=39 fast=0 auto=0 ai=0 textParses=0 avgSmart=209ms
+[Seat] [ROUTER] play(main): 6 castable + 2 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=7606, input_tokens=3315, cost so far $0.004982)
+[Seat] [ROUTER] play: casts Mirran Crusader 2/2 @9 1{W}{W} [Double strike, protection from black and from green]
+[Seat] [TALLY] smart=40 fast=0 auto=0 ai=0 textParses=0 avgSmart=208ms
+[Seat] [ROUTER] play(main): 0 castable + 2 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":2} (requests=1, state_bytes=7823, input_tokens=3054, cost so far $0.005110)
+[Seat] [ROUTER] play: land Plains
+[Seat] [ROUTER] attackers: 1 can attack -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[1]} (requests=1, state_bytes=8547, input_tokens=3317, cost so far $0.005250)
+[Seat] [ROUTER] attackers: Thalia, Guardian of Thraben
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=8311, input_tokens=3356, cost so far $0.005391)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=8281, input_tokens=3319, cost so far $0.005530)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=44 fast=0 auto=0 ai=0 textParses=0 avgSmart=207ms
+[Seat] [ROUTER] play(main): 6 castable + 2 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=8334, input_tokens=3597, cost so far $0.005681)
+[Seat] [ROUTER] play: casts Stoneforge Mystic 1/2 @32 1{W} [When Stoneforge Mystic enters, you may search your library for an Equipment card, reveal it, put it into your hand, then shuffle. {1}{W}, {T}: You may put an Equipment card from your hand onto the battlefield.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[1]} (requests=1, state_bytes=9486, input_tokens=4277, cost so far $0.005861)
+[Seat] [ROUTER] mana: keep untapped 1 for CAST Stoneforge Mystic 1/2 @33 1{W} [When Stoneforge Mystic enters, you may search your library for an Equipment card, reveal it, put it into your hand, then shuffle. {1}{W}, {T}: You may put an Equipment card from your hand onto the battlefield.]
+[Seat] [TALLY] smart=46 fast=0 auto=0 ai=0 textParses=0 avgSmart=206ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=9075, input_tokens=3557, cost so far $0.006010)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=47 fast=0 auto=0 ai=0 textParses=0 avgSmart=206ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=9367, input_tokens=3640, cost so far $0.006163)
+[Seat] [ROUTER] play: PASS
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=10399, input_tokens=3720, cost so far $0.006319)
+[Seat] [ROUTER] confirm-trigger [Stoneforge Mystic]: YES
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":2} (requests=1, state_bytes=20932, input_tokens=7339, cost so far $0.006628)
+[Seat] [ROUTER] zone-change: Umezawa's Jitte {2} @65 [Library, yours] -> Hand [Stoneforge Mystic]
+[Seat] [TALLY] smart=50 fast=0 auto=0 ai=0 textParses=0 avgSmart=206ms
+[Seat] [ROUTER] play(main): 5 castable + 2 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":7} (requests=1, state_bytes=17251, input_tokens=6585, cost so far $0.006904)
+[Seat] [ROUTER] play: land Plains
+[Seat] [TALLY] smart=51 fast=0 auto=0 ai=0 textParses=0 avgSmart=206ms
+[Seat] [ROUTER] play(main): 6 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":7} (requests=1, state_bytes=17352, input_tokens=6591, cost so far $0.007181)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=17497, input_tokens=6484, cost so far $0.007453)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] attackers: 2 can attack -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[1,2]} (requests=1, state_bytes=18216, input_tokens=6720, cost so far $0.007736)
+[Seat] [ROUTER] attackers: Thalia, Guardian of Thraben, Mirran Crusader
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=18039, input_tokens=6671, cost so far $0.008016)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=18244, input_tokens=6730, cost so far $0.008298)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=18520, input_tokens=6821, cost so far $0.008585)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=18676, input_tokens=6863, cost so far $0.008873)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=18683, input_tokens=6852, cost so far $0.009161)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=59 fast=0 auto=0 ai=0 textParses=0 avgSmart=209ms
+[Seat] [ROUTER] play(main): 6 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":7} (requests=1, state_bytes=18613, input_tokens=6954, cost so far $0.009453)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=18750, input_tokens=6859, cost so far $0.009741)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=17416, input_tokens=6563, cost so far $0.010017)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=17411, input_tokens=6556, cost so far $0.010292)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=17405, input_tokens=6554, cost so far $0.010567)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=17391, input_tokens=6543, cost so far $0.010842)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=17612, input_tokens=6625, cost so far $0.011120)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=17896, input_tokens=6705, cost so far $0.011402)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=18034, input_tokens=6758, cost so far $0.011686)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=18512, input_tokens=7045, cost so far $0.011982)
+[Seat] [ROUTER] target: Phyrexian Germ Token 4/4 [untapped] [sick] [lifelink, vigilance] [token] [has attached: Batterskull @87] @88 [Battlefield, opponent's] <- Swords to Plowshares @14 {W} [Exile target creature.]
+[Seat] [ROUTER] play: casts Swords to Plowshares @14 {W} [Exile target creature.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[]} (requests=1, state_bytes=18867, input_tokens=7087, cost so far $0.012279)
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=18834, input_tokens=6922, cost so far $0.012570)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=19233, input_tokens=7041, cost so far $0.012866)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=19292, input_tokens=7048, cost so far $0.013162)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=19216, input_tokens=7018, cost so far $0.013457)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=19331, input_tokens=7035, cost so far $0.013752)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=19453, input_tokens=7066, cost so far $0.014049)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=19535, input_tokens=7088, cost so far $0.014346)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=19585, input_tokens=7105, cost so far $0.014645)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=19688, input_tokens=7133, cost so far $0.014944)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":4} (requests=1, state_bytes=17880, input_tokens=6731, cost so far $0.015227)
+[Seat] [ROUTER] play: activates Stoneforge Mystic 1/2 @34 [{1}{W}, {T}: You may put an Equipment card from your hand onto the battlefield.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[]} (requests=1, state_bytes=18680, input_tokens=9242, cost so far $0.015615)
+[Seat] [ROUTER] play(react): 3 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":4} (requests=1, state_bytes=18518, input_tokens=6853, cost so far $0.015903)
+[Seat] [ROUTER] play: PASS
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=19132, input_tokens=6896, cost so far $0.016193)
+[Seat] [ROUTER] zone-change: Umezawa's Jitte {2} @83 [Hand, yours] -> Battlefield [Stoneforge Mystic]
+[Seat] [ROUTER] play(react): 3 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":4} (requests=1, state_bytes=18677, input_tokens=6894, cost so far $0.016482)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 3 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":4} (requests=1, state_bytes=18751, input_tokens=6906, cost so far $0.016772)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=85 fast=0 auto=0 ai=0 textParses=0 avgSmart=208ms
+[Seat] [ROUTER] play(main): 5 castable + 2 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=18821, input_tokens=7152, cost so far $0.017073)
+[Seat] [ROUTER] play: casts Phyrexian Revoker 2/1 @18 {2} [As Phyrexian Revoker enters, choose a nonland card name. Activated abilities of sources with the chosen name can't be activated.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[1]} (requests=1, state_bytes=19725, input_tokens=7310, cost so far $0.017380)
+[Seat] [ROUTER] mana: keep untapped 1 for CAST Phyrexian Revoker 2/1 @93 {2} [As Phyrexian Revoker enters, choose a nonland card name. Activated abilities of sources with the chosen name can't be activated.]
+[Seat] [TALLY] smart=87 fast=0 auto=0 ai=0 textParses=0 avgSmart=208ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=19419, input_tokens=7079, cost so far $0.017677)
+[Seat] [ROUTER] play: activates Wasteland @11 [{T}: Add {C}.]
+[Seat] [AUTO-LEGAL] replacement-order(forced-only-legal)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 CARD -> answer {"card":"Umezawa's Jitte"} (requests=112, state_bytes=19950, input_tokens=8585, cost so far $0.062032)
+[Seat] [ROUTER] card-name: Umezawa's Jitte [Phyrexian Revoker]
+[Seat] [TALLY] smart=89 fast=0 auto=1 ai=0 textParses=0 avgSmart=533ms
+[Seat] [ROUTER] play(main): 0 castable + 2 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":2} (requests=1, state_bytes=19849, input_tokens=7209, cost so far $0.062335)
+[Seat] [ROUTER] play: land Plains
+[Seat] [ROUTER] attackers: 2 can attack -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[1,2]} (requests=1, state_bytes=20413, input_tokens=7518, cost so far $0.062651)
+[Seat] [ROUTER] attackers: Thalia, Guardian of Thraben, Mirran Crusader
+[Seat] [ROUTER] damage-assign: all 2 -> Phyrexian Germ Token (forced)
+[Seat] [ROUTER] blockers: 1 atk / 1 blk -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 BLOCKS -> answer {"blocks":[]} (requests=1, state_bytes=20241, input_tokens=7466, cost so far $0.062964)
+[Seat] [ROUTER] blockers: NONE
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=19751, input_tokens=7297, cost so far $0.063271)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=19829, input_tokens=7297, cost so far $0.063577)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=94 fast=0 auto=1 ai=0 textParses=0 avgSmart=517ms
+[Seat] [ROUTER] play(main): 2 castable + 2 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":4} (requests=1, state_bytes=19916, input_tokens=7410, cost so far $0.063888)
+[Seat] [ROUTER] play: land Cavern of Souls
+[Seat] [AUTO-LEGAL] replacement-order(forced-only-legal)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":230} (requests=2, state_bytes=20219, input_tokens=8734, cost so far $0.064653)
+[Seat] [TALLY] smart=96 fast=0 auto=2 ai=0 textParses=0 avgSmart=513ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=20502, input_tokens=7625, cost so far $0.064973)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=20588, input_tokens=7633, cost so far $0.065294)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] attackers: 2 can attack -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[1,2]} (requests=1, state_bytes=20837, input_tokens=7679, cost so far $0.065616)
+[Seat] [ROUTER] attackers: Stoneforge Mystic, Phyrexian Revoker
+[Seat] [ROUTER] damage-assign: all 2 -> Phyrexian Germ Token (forced)
+[Seat] [TALLY] smart=99 fast=0 auto=2 ai=0 textParses=0 avgSmart=503ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=21417, input_tokens=7956, cost so far $0.065950)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=21395, input_tokens=7972, cost so far $0.066285)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=21340, input_tokens=7918, cost so far $0.066618)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=102 fast=0 auto=2 ai=0 textParses=0 avgSmart=495ms
+[Seat] [ROUTER] play(main): 6 castable + 1 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=21410, input_tokens=8132, cost so far $0.066959)
+[Seat] [ROUTER] play: casts Flickerwisp 3/1 @106 1{W}{W} [Flying When Flickerwisp enters, exile another target permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[6]} (requests=2, state_bytes=22715, input_tokens=8366, cost so far $0.067664)
+[Seat] [ROUTER] mana: keep untapped 1 for CAST Flickerwisp 3/1 @107 1{W}{W} [Flying When Flickerwisp enters, exile another target permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step.]
+[Seat] [TALLY] smart=104 fast=0 auto=2 ai=0 textParses=0 avgSmart=491ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=22239, input_tokens=8196, cost so far $0.068008)
+[Seat] [ROUTER] play: PASS
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":18} (requests=1, state_bytes=22912, input_tokens=9223, cost so far $0.068395)
+[Seat] [ROUTER] target: Batterskull [untapped] [attached to Phyrexian Germ Token 4/4 @88] @87 (was @86) [Battlefield, opponent's] <- Flickerwisp 3/1 @108 [When Flickerwisp enters, exile another target permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step.]
+[Seat] [TALLY] smart=106 fast=0 auto=2 ai=0 textParses=0 avgSmart=485ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=22916, input_tokens=8409, cost so far $0.068748)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=107 fast=0 auto=2 ai=0 textParses=0 avgSmart=483ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=23141, input_tokens=8478, cost so far $0.069104)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=108 fast=0 auto=2 ai=0 textParses=0 avgSmart=480ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=23359, input_tokens=8504, cost so far $0.069462)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=109 fast=0 auto=2 ai=0 textParses=0 avgSmart=478ms
+[Seat] [ROUTER] play(main): 5 castable + 1 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":7} (requests=1, state_bytes=23130, input_tokens=8547, cost so far $0.069821)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=23241, input_tokens=8458, cost so far $0.070176)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] attackers: 1 can attack -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[1]} (requests=1, state_bytes=23913, input_tokens=8544, cost so far $0.070535)
+[Seat] [ROUTER] attackers: Stoneforge Mystic
+[Seat] [TALLY] smart=112 fast=0 auto=2 ai=0 textParses=0 avgSmart=471ms
+[Seat] [ROUTER] play(main): 4 castable + 1 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":6} (requests=1, state_bytes=23707, input_tokens=8667, cost so far $0.070899)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=22370, input_tokens=8290, cost so far $0.071247)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=22286, input_tokens=8230, cost so far $0.071592)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=115 fast=0 auto=2 ai=0 textParses=0 avgSmart=464ms
+[Seat] [ROUTER] play(main): 5 castable + 2 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":7} (requests=1, state_bytes=22373, input_tokens=8400, cost so far $0.071945)
+[Seat] [ROUTER] play: land Plains
+[Seat] [TALLY] smart=116 fast=0 auto=2 ai=0 textParses=0 avgSmart=462ms
+[Seat] [ROUTER] play(main): 5 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":6} (requests=1, state_bytes=22511, input_tokens=8373, cost so far $0.072297)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=22597, input_tokens=8316, cost so far $0.072646)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] attackers: 2 can attack -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[1,2]} (requests=1, state_bytes=22846, input_tokens=8362, cost so far $0.072997)
+[Seat] [ROUTER] attackers: Stoneforge Mystic, Flickerwisp
+[Seat] [ROUTER] damage-assign: all 1 -> Phyrexian Germ Token (forced)
+[Seat] [TALLY] smart=119 fast=0 auto=2 ai=0 textParses=0 avgSmart=455ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=23434, input_tokens=8649, cost so far $0.073361)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=120 fast=0 auto=2 ai=0 textParses=0 avgSmart=453ms
+[Seat] [ROUTER] play(main): 4 castable + 2 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":6} (requests=1, state_bytes=23621, input_tokens=8844, cost so far $0.073732)
+[Seat] [ROUTER] play: land Plains
+[Seat] [TALLY] smart=121 fast=0 auto=2 ai=0 textParses=0 avgSmart=451ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":2} (requests=1, state_bytes=23558, input_tokens=8713, cost so far $0.074098)
+[Seat] [ROUTER] target: Flickerwisp 3/1 [untapped] [flying] @108 (was @107) [Battlefield, yours] <- Umezawa's Jitte @91 [Equip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)] (only legal)
+[Seat] [ROUTER] play: activates Umezawa's Jitte @91 [Equip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[]} (requests=1, state_bytes=24340, input_tokens=9242, cost so far $0.074486)
+[Seat] [AUTO-LEGAL] entity(forced-only-legal) [Umezawa's Jitte]
+[Seat] [TALLY] smart=123 fast=0 auto=3 ai=0 textParses=0 avgSmart=448ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=24097, input_tokens=8902, cost so far $0.074860)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] attackers: 1 can attack -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[1]} (requests=1, state_bytes=24685, input_tokens=8956, cost so far $0.075236)
+[Seat] [ROUTER] attackers: Flickerwisp
+[Seat] [AUTO-LEGAL] counter-type(forced-only-legal)
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=24775, input_tokens=9168, cost so far $0.075621)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=24802, input_tokens=9141, cost so far $0.076005)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=127 fast=0 auto=4 ai=0 textParses=0 avgSmart=441ms
+[Seat] [ROUTER] play(main): 5 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":2} (requests=1, state_bytes=24829, input_tokens=9208, cost so far $0.076392)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[3]} (requests=1, state_bytes=25755, input_tokens=9237, cost so far $0.076780)
+[Seat] [ROUTER] modes: You gain 2 life.
+[Seat] [ROUTER] play: activates Umezawa's Jitte @91 [Remove a charge counter from Umezawa's Jitte: Choose one — • Equipped creature gets +2/+2 until end of turn. • Target creature gets -1/-1 until end of turn. • You gain 2 life.]
+[Seat] [TALLY] smart=129 fast=0 auto=4 ai=0 textParses=0 avgSmart=437ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":2} (requests=1, state_bytes=25500, input_tokens=9348, cost so far $0.077173)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[3]} (requests=1, state_bytes=26400, input_tokens=9429, cost so far $0.077569)
+[Seat] [ROUTER] modes: You gain 2 life.
+[Seat] [ROUTER] play: activates Umezawa's Jitte @91 [Remove a charge counter from Umezawa's Jitte: Choose one — • Equipped creature gets +2/+2 until end of turn. • Target creature gets -1/-1 until end of turn. • You gain 2 life.]
+[Seat] [TALLY] smart=131 fast=0 auto=4 ai=0 textParses=0 avgSmart=435ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=26009, input_tokens=9501, cost so far $0.077968)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=132 fast=0 auto=4 ai=0 textParses=0 avgSmart=433ms
+[Seat] [ROUTER] play(main): 3 castable + 2 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=24904, input_tokens=9274, cost so far $0.078357)
+[Seat] [ROUTER] play: land Cavern of Souls
+[Seat] [AUTO-LEGAL] replacement-order(forced-only-legal)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":230} (requests=2, state_bytes=24864, input_tokens=10377, cost so far $0.079260)
+[Seat] [TALLY] smart=134 fast=0 auto=5 ai=0 textParses=0 avgSmart=432ms
+[Seat] [ROUTER] play(main): 3 castable + 2 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=25309, input_tokens=9403, cost so far $0.079655)
+[Seat] [ROUTER] play: land Plains
+[Seat] [TALLY] smart=135 fast=0 auto=5 ai=0 textParses=0 avgSmart=431ms
+[Seat] [ROUTER] play(main): 3 castable + 2 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=26877, input_tokens=9958, cost so far $0.080073)
+[Seat] [ROUTER] play: land Rishadan Port
+[Seat] [TALLY] smart=136 fast=0 auto=5 ai=0 textParses=0 avgSmart=430ms
+[Seat] [ROUTER] play(main): 5 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":5} (requests=1, state_bytes=26676, input_tokens=9863, cost so far $0.080487)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 ONE -> answer {"option":18} (requests=1, state_bytes=27119, input_tokens=10651, cost so far $0.080935)
+[Seat] [ROUTER] target: Cavern of Souls [untapped] [chosen type: Human] @105 [Battlefield, opponent's] <- Rishadan Port @129 [{1}, {T}: Tap target land.]
+[Seat] [ROUTER] play: activates Rishadan Port @129 [{1}, {T}: Tap target land.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55 MANY -> answer {"options":[]} (requests=1, state_bytes=27502, input_tokens=10561, cost so far $0.081378)
+========== GAME OVER ==========
+outcome: B after 27 turns (AllOpponentsLost) in 66s
+--- full game log ---
+  MULLIGAN: ForgeAI has kept a hand of 7 cards
+  MULLIGAN: Seat has kept a hand of 7 cards
+  TURN: Turn 1 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Plains (115)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Plains (115) - {T}: Add {W}.
+  STACK_ADD: ForgeAI cast Mother of Runes
+  STACK_RESOLVE: Mother of Runes - Creature 1 / 1
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 2 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Wasteland (32)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  MANA: Wasteland (32) - {T}: Add {C}.
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 3 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Rishadan Port (99)
+  MANA: Plains (115) - {T}: Add {W}.
+  MANA: Rishadan Port (99) - {T}: Add {C}.
+  STACK_ADD: ForgeAI cast Umezawa's Jitte
+  STACK_RESOLVE: Umezawa's Jitte
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 4 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Plains (49)
+  MANA: Plains (49) - {T}: Add {W}.
+  MANA: Wasteland (32) - {T}: Add {C}.
+  STACK_ADD: Seat cast Thalia, Guardian of Thraben
+  STACK_RESOLVE: Thalia, Guardian of Thraben - Creature 2 / 1
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 5 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Rishadan Port (97)
+  MANA: Plains (115) - {T}: Add {W}.
+  MANA: Rishadan Port (99) - {T}: Add {C}.
+  STACK_ADD: ForgeAI activated Umezawa's Jitte targeting [Mother of Runes (101)]
+  STACK_RESOLVE: Umezawa's Jitte (100) -  Attach to Mother of Runes (101)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 6 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Plains (52)
+  MANA: Plains (49) - {T}: Add {W}.
+  MANA: Plains (52) - {T}: Add {W}.
+  STACK_ADD: Seat cast Thalia, Guardian of Thraben
+  STACK_RESOLVE: Thalia, Guardian of Thraben - Creature 2 / 1
+  ZONE_CHANGE: Thalia, Guardian of Thraben (11) was put into Graveyard from Battlefield.
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Thalia, Guardian of Thraben (13) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI didn't block Thalia, Guardian of Thraben (13).
+  PHASE: Seat's First Strike Damage Step
+  DAMAGE: Thalia, Guardian of Thraben (13) deals 2 combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 20 > 18
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 7 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Rishadan Port (98)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Plains (115) - {T}: Add {W}.
+  MANA: Rishadan Port (99) - {T}: Add {C}.
+  STACK_ADD: ForgeAI cast Aether Vial
+  STACK_RESOLVE: Aether Vial
+  MANA: Rishadan Port (97) - {T}: Add {C}.
+  MANA: Rishadan Port (98) - {T}: Add {C}.
+  STACK_ADD: ForgeAI cast Aether Vial
+  STACK_RESOLVE: Aether Vial
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 8 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  MANA: Plains (49) - {T}: Add {W}.
+  MANA: Plains (52) - {T}: Add {W}.
+  MANA: Wasteland (32) - {T}: Add {C}.
+  STACK_ADD: Seat cast Mirran Crusader
+  STACK_RESOLVE: Mirran Crusader - Creature 2 / 2
+  LAND: Seat played Plains (57)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Thalia, Guardian of Thraben (13) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI didn't block Thalia, Guardian of Thraben (13).
+  PHASE: Seat's First Strike Damage Step
+  DAMAGE: Thalia, Guardian of Thraben (13) deals 2 combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 18 > 16
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 9 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Plains (117)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 10 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  MANA: Plains (49) - {T}: Add {W}.
+  MANA: Plains (52) - {T}: Add {W}.
+  STACK_ADD: Seat cast Stoneforge Mystic
+  STACK_RESOLVE: Stoneforge Mystic - Creature 1 / 2
+  STACK_ADD: Seat triggered Stoneforge Mystic
+  STACK_RESOLVE: When Stoneforge Mystic enters, you may search your library for an Equipment card, reveal it, put it into your hand, then shuffle. [Zone Changer: Stoneforge Mystic (31)]
+  LAND: Seat played Plains (46)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Thalia, Guardian of Thraben (13) and Mirran Crusader (19) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI didn't block Thalia, Guardian of Thraben (13).
+ForgeAI didn't block Mirran Crusader (19).
+  PHASE: Seat's First Strike Damage Step
+  DAMAGE: Thalia, Guardian of Thraben (13) deals 2 combat damage to ForgeAI.
+  DAMAGE: Mirran Crusader (19) deals 2 combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 16 > 12
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Mirran Crusader (19) deals 2 combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 12 > 10
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 11 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Wasteland (95)
+  MANA: Plains (115) - {T}: Add {W}.
+  MANA: Plains (117) - {T}: Add {W}.
+  MANA: Rishadan Port (99) - {T}: Add {C}.
+  MANA: Rishadan Port (97) - {T}: Add {C}.
+  MANA: Rishadan Port (98) - {T}: Add {C}.
+  MANA: Wasteland (95) - {T}: Add {C}.
+  STACK_ADD: ForgeAI cast Batterskull
+  STACK_RESOLVE: Batterskull
+  STACK_ADD: ForgeAI triggered Batterskull
+  STACK_RESOLVE: Living Weapon (When this Equipment enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it.) [Zone Changer: Batterskull (63)]
+  MANA: Plains (57) - {T}: Add {W}.
+  MANA: Plains (46) - {T}: Add {W}.
+  STACK_ADD: Seat cast Swords to Plowshares targeting [Phyrexian Germ Token (126)]
+  STACK_ADD: ForgeAI activated Mother of Runes targeting [Phyrexian Germ Token (126)]
+  STACK_RESOLVE: Mother of Runes (101) - Phyrexian Germ Token (126) gains protection from your choice of white, blue, black, red, or green until end of turn.
+  STACK_RESOLVE: Swords to Plowshares ability fizzles.
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 12 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  MANA: Plains (49) - {T}: Add {W}.
+  MANA: Plains (52) - {T}: Add {W}.
+  STACK_ADD: Seat activated Stoneforge Mystic
+  STACK_RESOLVE: Stoneforge Mystic (31) - Seat puts an Equipment card from their hand onto the battlefield.
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  MANA: Plains (57) - {T}: Add {W}.
+  MANA: Plains (46) - {T}: Add {W}.
+  STACK_ADD: Seat cast Phyrexian Revoker
+  MANA: Wasteland (32) - {T}: Add {C}.
+  EFFECT_REPLACED: As Phyrexian Revoker enters, choose a nonland card name.
+  STACK_RESOLVE: Phyrexian Revoker - Creature 2 / 1
+  LAND: Seat played Plains (54)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Thalia, Guardian of Thraben (13) and Mirran Crusader (19) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI assigned Phyrexian Germ Token (126) to block Thalia, Guardian of Thraben (13).
+ForgeAI didn't block Mirran Crusader (19).
+  PHASE: Seat's First Strike Damage Step
+  DAMAGE: Thalia, Guardian of Thraben (13) deals 2 damage to Phyrexian Germ Token (126).
+  DAMAGE: Mirran Crusader (19) deals 2 combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 10 > 8
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Mirran Crusader (19) deals 2 combat damage to ForgeAI.
+  DAMAGE: Phyrexian Germ Token (126) deals 4 damage to Thalia, Guardian of Thraben (13).
+  LIFE: Life: ForgeAI 8 > 12
+  LIFE: Life: ForgeAI 12 > 10
+  ZONE_CHANGE: Thalia, Guardian of Thraben (13) was put into Graveyard from Battlefield.
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 13 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  ZONE_CHANGE: Wasteland (95) was put into Graveyard from Battlefield.
+  STACK_ADD: ForgeAI activated Wasteland targeting [Wasteland (32)]
+  ZONE_CHANGE: Wasteland (32) was put into Graveyard from Battlefield.
+  STACK_RESOLVE: Wasteland (95) - Destroy Wasteland (32).
+  PHASE: ForgeAI's Draw step
+  MANA: Plains (115) - {T}: Add {W}.
+  STACK_ADD: ForgeAI cast Swords to Plowshares targeting [Mirran Crusader (19)]
+  ZONE_CHANGE: Mirran Crusader (19) was put into Exile from Battlefield.
+  LIFE: Life: Seat 20 > 22
+  STACK_RESOLVE: Swords to Plowshares (82) - Exile Mirran Crusader (19). Seat gains life equal to its power.
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Plains (119)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Phyrexian Germ Token (126) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Phyrexian Germ Token (126).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Phyrexian Germ Token (126) deals 4 combat damage to Seat.
+  LIFE: Life: ForgeAI 10 > 14
+  LIFE: Life: Seat 22 > 18
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 14 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  EFFECT_REPLACED: As Cavern of Souls enters, choose a creature type.
+  LAND: Seat played Cavern of Souls (2)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Stoneforge Mystic (31) and Phyrexian Revoker (20) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI didn't block Stoneforge Mystic (31).
+ForgeAI assigned Phyrexian Germ Token (126) to block Phyrexian Revoker (20).
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Stoneforge Mystic (31) deals 1 combat damage to ForgeAI.
+  DAMAGE: Phyrexian Revoker (20) deals 2 damage to Phyrexian Germ Token (126).
+  DAMAGE: Phyrexian Germ Token (126) deals 4 damage to Phyrexian Revoker (20).
+  LIFE: Life: ForgeAI 14 > 18
+  LIFE: Life: ForgeAI 18 > 17
+  ZONE_CHANGE: Phyrexian Revoker (20) was put into Graveyard from Battlefield.
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 15 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  EFFECT_REPLACED: As Cavern of Souls enters, choose a creature type.
+  LAND: ForgeAI played Cavern of Souls (62)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Phyrexian Germ Token (126) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Phyrexian Germ Token (126).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Phyrexian Germ Token (126) deals 4 combat damage to Seat.
+  LIFE: Life: ForgeAI 17 > 21
+  LIFE: Life: Seat 18 > 14
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 16 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  MANA: Plains (49) - {T}: Add {W}.
+  MANA: Plains (52) - {T}: Add {W}.
+  MANA: Plains (57) - {T}: Add {W}.
+  STACK_ADD: Seat cast Flickerwisp
+  STACK_RESOLVE: Flickerwisp - Creature 3 / 1
+  STACK_ADD: Seat triggered Flickerwisp targeting [Batterskull (63)]
+  MANA: Plains (115) - {T}: Add {W}.
+  MANA: Plains (117) - {T}: Add {W}.
+  MANA: Plains (119) - {T}: Add {W}.
+  STACK_ADD: ForgeAI activated Batterskull
+  STACK_RESOLVE: Batterskull (63) - Return Batterskull (63) to its owner's hand.
+  ZONE_CHANGE: Phyrexian Germ Token (126) was put into Graveyard from Battlefield.
+  STACK_RESOLVE: Flickerwisp ability fizzles.
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Stoneforge Mystic (31) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI didn't block Stoneforge Mystic (31).
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Stoneforge Mystic (31) deals 1 combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 21 > 20
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 17 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Plains (107)
+  MANA: Plains (115) - {T}: Add {W}.
+  MANA: Plains (117) - {T}: Add {W}.
+  MANA: Plains (119) - {T}: Add {W}.
+  MANA: Plains (107) - {T}: Add {W}.
+  MANA: Cavern of Souls (62) - {T}: Add {C}.
+  STACK_ADD: ForgeAI cast Batterskull
+  STACK_RESOLVE: Batterskull
+  STACK_ADD: ForgeAI triggered Batterskull
+  STACK_RESOLVE: Living Weapon (When this Equipment enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it.) [Zone Changer: Batterskull (63)]
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 18 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Plains (56)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Stoneforge Mystic (31) and Flickerwisp (27) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI assigned Phyrexian Germ Token (130) to block Stoneforge Mystic (31).
+ForgeAI didn't block Flickerwisp (27).
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Stoneforge Mystic (31) deals 1 damage to Phyrexian Germ Token (130).
+  DAMAGE: Flickerwisp (27) deals 3 combat damage to ForgeAI.
+  DAMAGE: Phyrexian Germ Token (130) deals 4 damage to Stoneforge Mystic (31).
+  LIFE: Life: ForgeAI 20 > 24
+  LIFE: Life: ForgeAI 24 > 21
+  ZONE_CHANGE: Stoneforge Mystic (31) was put into Graveyard from Battlefield.
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 19 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Phyrexian Germ Token (130) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Phyrexian Germ Token (130).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Phyrexian Germ Token (130) deals 4 combat damage to Seat.
+  LIFE: Life: ForgeAI 21 > 25
+  LIFE: Life: Seat 14 > 10
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Plains (115) - {T}: Add {W}.
+  STACK_ADD: ForgeAI cast Aether Vial
+  STACK_RESOLVE: Aether Vial
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 20 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Plains (58)
+  MANA: Plains (49) - {T}: Add {W}.
+  MANA: Plains (52) - {T}: Add {W}.
+  STACK_ADD: Seat activated Umezawa's Jitte targeting [Flickerwisp (27)]
+  STACK_RESOLVE: Umezawa's Jitte (40) -  Attach to Flickerwisp (27)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  COMBAT: Seat assigned Flickerwisp (27) to attack ForgeAI.
+  PHASE: Seat's Declare Blockers Step
+  COMBAT: ForgeAI didn't block Flickerwisp (27).
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  DAMAGE: Flickerwisp (27) deals 3 combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 25 > 22
+  STACK_ADD: Seat triggered Umezawa's Jitte
+  STACK_RESOLVE: Whenever equipped creature deals combat damage, put two charge counters on Umezawa's Jitte. [Damage Source: Flickerwisp (27), Damaged: [ForgeAI], Amount: 3]
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  STACK_ADD: Seat activated Umezawa's Jitte
+  STACK_ADD: Seat activated Umezawa's Jitte
+  LIFE: Life: Seat 10 > 12
+  STACK_RESOLVE: Umezawa's Jitte (40) -  You gain 2 life.
+  LIFE: Life: Seat 12 > 14
+  STACK_RESOLVE: Umezawa's Jitte (40) -  You gain 2 life.
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 21 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  PHASE: ForgeAI's Draw step
+  MANA: Plains (115) - {T}: Add {W}.
+  STACK_ADD: ForgeAI cast Swords to Plowshares targeting [Flickerwisp (27)]
+  ZONE_CHANGE: Flickerwisp (27) was put into Exile from Battlefield.
+  LIFE: Life: Seat 14 > 17
+  STACK_RESOLVE: Swords to Plowshares (84) - Exile Flickerwisp (27). Seat gains life equal to its power.
+  PHASE: ForgeAI's Main phase, precombat
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Phyrexian Germ Token (130) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Phyrexian Germ Token (130).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Phyrexian Germ Token (130) deals 4 combat damage to Seat.
+  LIFE: Life: ForgeAI 22 > 26
+  LIFE: Life: Seat 17 > 13
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 22 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  EFFECT_REPLACED: As Cavern of Souls enters, choose a creature type.
+  LAND: Seat played Cavern of Souls (1)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 23 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Phyrexian Germ Token (130) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Phyrexian Germ Token (130).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Phyrexian Germ Token (130) deals 4 combat damage to Seat.
+  LIFE: Life: ForgeAI 26 > 30
+  LIFE: Life: Seat 13 > 9
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 24 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Plains (53)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 25 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  PHASE: ForgeAI's Draw step
+  STACK_ADD: ForgeAI activated Aether Vial
+  STACK_RESOLVE: Aether Vial (66) - You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.
+  STACK_ADD: ForgeAI triggered Recruiter of the Guard
+  STACK_RESOLVE: When Recruiter of the Guard enters, you may search your library for a creature card with toughness 2 or less, reveal it, put it into your hand, then shuffle. [Zone Changer: Recruiter of the Guard (76)]
+  STACK_ADD: ForgeAI activated Aether Vial
+  STACK_RESOLVE: Aether Vial (67) - You may put a creature card with mana value equal to the number of charge counters on Aether Vial from your hand onto the battlefield.
+  PHASE: ForgeAI's Main phase, precombat
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Phyrexian Germ Token (130) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Phyrexian Germ Token (130).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Phyrexian Germ Token (130) deals 4 combat damage to Seat.
+  LIFE: Life: ForgeAI 30 > 34
+  LIFE: Life: Seat 9 > 5
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 26 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Rishadan Port (39)
+  MANA: Plains (49) - {T}: Add {W}.
+  STACK_ADD: Seat activated Rishadan Port targeting [Cavern of Souls (62)]
+  STACK_RESOLVE: Rishadan Port (39) - Tap Cavern of Souls (62).
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 27 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_ADD: ForgeAI triggered Aether Vial
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  STACK_RESOLVE: At the beginning of your upkeep, you may put a charge counter on Aether Vial. [Phase: ForgeAI]
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Plains (109)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Phyrexian Germ Token (130), Mirran Crusader (79), Mother of Runes (101) and Recruiter of the Guard (76) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Phyrexian Germ Token (130).
+Seat didn't block Mirran Crusader (79).
+Seat didn't block Mother of Runes (101).
+Seat didn't block Recruiter of the Guard (76).
+  PHASE: ForgeAI's First Strike Damage Step
+  DAMAGE: Mirran Crusader (79) deals 2 combat damage to Seat.
+  LIFE: Life: Seat 5 > 3
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Phyrexian Germ Token (130) deals 4 combat damage to Seat.
+  LIFE: Life: ForgeAI 34 > 38
+  DAMAGE: Mirran Crusader (79) deals 2 combat damage to Seat.
+  DAMAGE: Mother of Runes (101) deals 1 combat damage to Seat.
+  DAMAGE: Recruiter of the Guard (76) deals 1 combat damage to Seat.
+  LIFE: Life: Seat 3 > -5
+  PLAYER_CONTROL: Seat has restored control over themself
+  PLAYER_CONTROL: ForgeAI has restored control over themself
+  GAME_OUTCOME: Match Duration 1m : 04s
+  GAME_OUTCOME: Turn 14
+  GAME_OUTCOME: Seat has lost because life total reached 0
+  GAME_OUTCOME: ForgeAI has won because all opponents have lost
+  MATCH_RESULTS: Seat: 0 ForgeAI: 1 
+===============================

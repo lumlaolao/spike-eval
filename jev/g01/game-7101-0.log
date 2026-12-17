@@ -1,0 +1,337 @@
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=39701 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+[HEADLESS] initializing Forge model (no GUI)...
+Language 'en-US' loaded successfully.
+(ThreadUtil first call): Running with priority 5
+Read cards: 34086 files in 1 ms (25 parts) using thread pool
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+The card A-Alrund's Epiphany was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Baba Lysaga, Night Witch was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Divide by Zero was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Esika's Chariot was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Faceless Haven was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Fires of Invention was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Goldspan Dragon was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Hullbreaker Horror was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Kumano Faces Kakkazan was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Luminarch Aspirant was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Monster Manual was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Omnath, Locus of Creation was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-The Meathook Massacre was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Unholy Heat was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Blinding Radiance was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Goblin Bruiser was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Ogre Painbringer was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Titanic Pelagosaur was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Treetop Recluse was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+Read cards: 857 files in 0 ms (8 parts) using thread pool
+[SEED] 7101
+[EVAL] jsonl game-7101-1796261769418.jsonl
+[PLAN] sidecar -> /home/user/wt-jev/eval/decks/burn.plan
+[PLAN] sidecar -> /home/user/wt-jev/eval/decks/burn.plan
+[DECK] loaded 'Seat': 60 main, 0 sideboard  (/home/user/wt-jev/eval/decks/burn.txt)
+[DECK] loaded 'ForgeAI': 60 main, 0 sideboard  (/home/user/wt-jev/eval/decks/burn.txt)
+[SEATS] A=Seat(llm,jev:typesafe/jev-1.14) B=ForgeAI(ai,-)
+[Seat] [OBSERVATION] observation-faithful-v46 (profile v4-faithful/6a7daaaaef43)
+[HEADLESS] game starting (cap=60min)
+[JEV Seat/smart] decisions-bridge-v4-passcut+thr=cancel=0.55 ONE -> answer {"option":2} (requests=1, state_bytes=4807, input_tokens=1847, cost so far $0.000078)
+[Seat] [ROUTER] mulligan: 4/7 lands -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passcut+thr=cancel=0.55 KEEP -> answer {"keep":true} (requests=1, state_bytes=5343, input_tokens=1946, cost so far $0.000159)
+[Seat] [ROUTER] mulligan: KEEP
+[Seat] [TALLY] smart=2 fast=0 auto=0 ai=0 textParses=0 avgSmart=480ms
+[Seat] [ROUTER] play(main): 0 castable + 1 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passcut+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=5647, input_tokens=2212, cost so far $0.000252)
+[Seat] [ROUTER] play: land Mountain
+[Seat] [TALLY] smart=3 fast=0 auto=0 ai=0 textParses=0 avgSmart=390ms
+[Seat] [ROUTER] play(main): 3 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passcut+thr=cancel=0.55 ONE -> answer {"option":2} (requests=1, state_bytes=5866, input_tokens=2422, cost so far $0.000354)
+[JEV Seat/smart] decisions-bridge-v4-passcut+thr=cancel=0.55 ONE -> answer {"option":2} (requests=1, state_bytes=6829, input_tokens=2574, cost so far $0.000462)
+[Seat] [ROUTER] target: opponent (ForgeAI) <- Chain Lightning @10 {R} [Chain Lightning deals 3 damage to any target. Then that player or that permanent's controller may pay {R}{R}. If the player does, they may copy this spell and may choose a new target for that copy.]
+[Seat] [ROUTER] play: casts Chain Lightning @10 {R} [Chain Lightning deals 3 damage to any target. Then that player or that permanent's controller may pay {R}{R}. If the player does, they may copy this spell and may choose a new target for that copy.]
+[Seat] [TALLY] smart=5 fast=0 auto=0 ai=0 textParses=0 avgSmart=320ms
+[Seat] [ROUTER] play(main): 2 castable + 1 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passcut+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=6505, input_tokens=2645, cost so far $0.000573)
+[Seat] [ROUTER] play: land Mountain
+[Seat] [TALLY] smart=6 fast=0 auto=0 ai=0 textParses=0 avgSmart=304ms
+[Seat] [ROUTER] play(main): 5 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passcut+thr=cancel=0.55 ONE -> answer {"option":2} (requests=1, state_bytes=6560, input_tokens=2816, cost so far $0.000691)
+[JEV Seat/smart] decisions-bridge-v4-passcut+thr=cancel=0.55 ONE -> answer {"option":2} (requests=1, state_bytes=7334, input_tokens=2824, cost so far $0.000810)
+[Seat] [ROUTER] target: opponent (ForgeAI) <- Fireblast @3 — cost: Sacrifice two Mountains [You may sacrifice two Mountains rather than pay this spell's mana cost. Fireblast deals 4 damage to any target.]
+[Seat] [ROUTER] play: casts Fireblast @3 — cost: Sacrifice two Mountains [You may sacrifice two Mountains rather than pay this spell's mana cost. Fireblast deals 4 damage to any target.]
+[Seat] [AUTO-LEGAL] sacrifice(forced) [Fireblast] -> Mountain, Mountain
+[Seat] [TALLY] smart=8 fast=0 auto=1 ai=0 textParses=0 avgSmart=277ms
+[Seat] [ROUTER] play(main): 0 castable + 1 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passcut+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=7216, input_tokens=2761, cost so far $0.000926)
+[Seat] [ROUTER] play: land Mountain
+[Seat] [TALLY] smart=9 fast=0 auto=1 ai=0 textParses=0 avgSmart=268ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passcut+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=7386, input_tokens=2844, cost so far $0.001045)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=10 fast=0 auto=1 ai=0 textParses=0 avgSmart=261ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passcut+thr=cancel=0.55 ONE -> answer {"option":3} (requests=1, state_bytes=7422, input_tokens=2846, cost so far $0.001165)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=11 fast=0 auto=1 ai=0 textParses=0 avgSmart=255ms
+[Seat] [ROUTER] play(main): 3 castable + 1 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passcut+thr=cancel=0.55 ONE -> answer {"option":4} (requests=1, state_bytes=8286, input_tokens=3311, cost so far $0.001304)
+[Seat] [ROUTER] play: land Mountain
+[Seat] [TALLY] smart=12 fast=0 auto=1 ai=0 textParses=0 avgSmart=251ms
+[Seat] [ROUTER] play(main): 5 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passcut+thr=cancel=0.55 ONE -> answer {"option":6} (requests=1, state_bytes=8316, input_tokens=3409, cost so far $0.001447)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=13 fast=0 auto=1 ai=0 textParses=0 avgSmart=247ms
+[Seat] [ROUTER] play(main): 5 castable -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passcut+thr=cancel=0.55 ONE -> answer {"option":6} (requests=1, state_bytes=8352, input_tokens=3411, cost so far $0.001590)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=14 fast=0 auto=1 ai=0 textParses=0 avgSmart=245ms
+[Seat] [ROUTER] play(main): 6 castable + 1 land -> asking typesafe/jev-1.14...
+[JEV Seat/smart] decisions-bridge-v4-passcut+thr=cancel=0.55 ONE -> answer {"option":1} (requests=1, state_bytes=10750, input_tokens=4411, cost so far $0.001776)
+[Seat] [ROUTER] play: casts Eidolon of the Great Revel 2/2 @2 {R}{R} [Whenever a player casts a spell with mana value 3 or less, Eidolon of the Great Revel deals 2 damage to that player.]
+========== GAME OVER ==========
+outcome: B after 10 turns (AllOpponentsLost) in 5s
+--- full game log ---
+  MULLIGAN: ForgeAI has kept a hand of 7 cards
+  MULLIGAN: Seat has kept a hand of 7 cards
+  TURN: Turn 1 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Mountain (85)
+  MANA: Mountain (85) - {T}: Add {R}.
+  STACK_ADD: ForgeAI cast Monastery Swiftspear
+  STACK_RESOLVE: Monastery Swiftspear - Creature 1 / 2
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Monastery Swiftspear (62) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Monastery Swiftspear (62).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Monastery Swiftspear (62) deals 1 combat damage to Seat.
+  LIFE: Life: Seat 20 > 19
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 2 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Mountain (21)
+  MANA: Mountain (21) - {T}: Add {R}.
+  STACK_ADD: Seat cast Chain Lightning targeting [ForgeAI]
+  DAMAGE: Chain Lightning (52) deals 3 non-combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 20 > 17
+  STACK_RESOLVE: Chain Lightning (52) - Chain Lightning (52) deals 3 damage to ForgeAI. 
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 3 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Mountain (95)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Monastery Swiftspear (62) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Monastery Swiftspear (62).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Monastery Swiftspear (62) deals 1 combat damage to Seat.
+  LIFE: Life: Seat 19 > 18
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Mountain (85) - {T}: Add {R}.
+  MANA: Mountain (95) - {T}: Add {R}.
+  STACK_ADD: ForgeAI cast Eidolon of the Great Revel
+  STACK_RESOLVE: Eidolon of the Great Revel - Creature 2 / 2
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 4 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Mountain (26)
+  ZONE_CHANGE: Mountain (21) was put into Graveyard from Battlefield.
+  ZONE_CHANGE: Mountain (26) was put into Graveyard from Battlefield.
+  STACK_ADD: Seat cast Fireblast targeting [ForgeAI]
+  DAMAGE: Fireblast (42) deals 4 non-combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 17 > 13
+  STACK_RESOLVE: Fireblast (42) - Fireblast (42) deals 4 damage to ForgeAI.
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 5 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Mountain (81)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Eidolon of the Great Revel (120) and Monastery Swiftspear (62) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Eidolon of the Great Revel (120).
+Seat didn't block Monastery Swiftspear (62).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Eidolon of the Great Revel (120) deals 2 combat damage to Seat.
+  DAMAGE: Monastery Swiftspear (62) deals 1 combat damage to Seat.
+  LIFE: Life: Seat 18 > 15
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 6 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Mountain (23)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 7 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Mountain (87)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Eidolon of the Great Revel (120) and Monastery Swiftspear (62) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Eidolon of the Great Revel (120).
+Seat didn't block Monastery Swiftspear (62).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Eidolon of the Great Revel (120) deals 2 combat damage to Seat.
+  DAMAGE: Monastery Swiftspear (62) deals 1 combat damage to Seat.
+  LIFE: Life: Seat 15 > 12
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Mountain (85) - {T}: Add {R}.
+  MANA: Mountain (95) - {T}: Add {R}.
+  STACK_ADD: ForgeAI cast Eidolon of the Great Revel
+  STACK_ADD: ForgeAI triggered Eidolon of the Great Revel
+  DAMAGE: Eidolon of the Great Revel (120) deals 2 non-combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 13 > 11
+  STACK_RESOLVE: Whenever a player casts a spell with mana value 3 or less, Eidolon of the Great Revel deals 2 damage to that player. [Card: Eidolon of the Great Revel (119), Activator: ForgeAI, SpellAbility: Eidolon of the Great Revel - Creature 2 / 2]
+  STACK_RESOLVE: Eidolon of the Great Revel - Creature 2 / 2
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 8 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Mountain (36)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 9 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  MANA: Mountain (85) - {T}: Add {R}.
+  STACK_ADD: ForgeAI cast Monastery Swiftspear
+  STACK_ADD: ForgeAI triggered Eidolon of the Great Revel
+  STACK_ADD: ForgeAI triggered Eidolon of the Great Revel
+  DAMAGE: Eidolon of the Great Revel (119) deals 2 non-combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 11 > 9
+  STACK_RESOLVE: Whenever a player casts a spell with mana value 3 or less, Eidolon of the Great Revel deals 2 damage to that player. [Card: Monastery Swiftspear (61), Activator: ForgeAI, SpellAbility: Monastery Swiftspear - Creature 1 / 2]
+  DAMAGE: Eidolon of the Great Revel (120) deals 2 non-combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 9 > 7
+  STACK_RESOLVE: Whenever a player casts a spell with mana value 3 or less, Eidolon of the Great Revel deals 2 damage to that player. [Card: Monastery Swiftspear (61), Activator: ForgeAI, SpellAbility: Monastery Swiftspear - Creature 1 / 2]
+  STACK_RESOLVE: Monastery Swiftspear - Creature 1 / 2
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Eidolon of the Great Revel (120), Eidolon of the Great Revel (119), Monastery Swiftspear (62) and Monastery Swiftspear (61) to attack Seat.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Eidolon of the Great Revel (120).
+Seat didn't block Eidolon of the Great Revel (119).
+Seat didn't block Monastery Swiftspear (62).
+Seat didn't block Monastery Swiftspear (61).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Eidolon of the Great Revel (120) deals 2 combat damage to Seat.
+  DAMAGE: Eidolon of the Great Revel (119) deals 2 combat damage to Seat.
+  DAMAGE: Monastery Swiftspear (62) deals 1 combat damage to Seat.
+  DAMAGE: Monastery Swiftspear (61) deals 1 combat damage to Seat.
+  LIFE: Life: Seat 12 > 6
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Mountain (95) - {T}: Add {R}.
+  STACK_ADD: ForgeAI cast Lava Spike targeting [Seat]
+  STACK_ADD: ForgeAI triggered Eidolon of the Great Revel
+  STACK_ADD: ForgeAI triggered Eidolon of the Great Revel
+  STACK_ADD: ForgeAI triggered Monastery Swiftspear
+  STACK_ADD: ForgeAI triggered Monastery Swiftspear
+  STACK_RESOLVE: Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.) [Card: Lava Spike (77), Activator: ForgeAI, SpellAbility: Lava Spike deals 3 damage to target player or planeswalker.]
+  STACK_RESOLVE: Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.) [Card: Lava Spike (77), Activator: ForgeAI, SpellAbility: Lava Spike deals 3 damage to target player or planeswalker.]
+  DAMAGE: Eidolon of the Great Revel (119) deals 2 non-combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 7 > 5
+  STACK_RESOLVE: Whenever a player casts a spell with mana value 3 or less, Eidolon of the Great Revel deals 2 damage to that player. [Card: Lava Spike (77), Activator: ForgeAI, SpellAbility: Lava Spike deals 3 damage to target player or planeswalker.]
+  DAMAGE: Eidolon of the Great Revel (120) deals 2 non-combat damage to ForgeAI.
+  LIFE: Life: ForgeAI 5 > 3
+  STACK_RESOLVE: Whenever a player casts a spell with mana value 3 or less, Eidolon of the Great Revel deals 2 damage to that player. [Card: Lava Spike (77), Activator: ForgeAI, SpellAbility: Lava Spike deals 3 damage to target player or planeswalker.]
+  DAMAGE: Lava Spike (77) deals 3 non-combat damage to Seat.
+  LIFE: Life: Seat 6 > 3
+  STACK_RESOLVE: Lava Spike (77) - Lava Spike (77) deals 3 damage to Seat.
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 10 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  MANA: Mountain (23) - {T}: Add {R}.
+  MANA: Mountain (36) - {T}: Add {R}.
+  STACK_ADD: Seat cast Eidolon of the Great Revel
+  STACK_ADD: ForgeAI triggered Eidolon of the Great Revel
+  STACK_ADD: ForgeAI triggered Eidolon of the Great Revel
+  DAMAGE: Eidolon of the Great Revel (119) deals 2 non-combat damage to Seat.
+  LIFE: Life: Seat 3 > 1
+  STACK_RESOLVE: Whenever a player casts a spell with mana value 3 or less, Eidolon of the Great Revel deals 2 damage to that player. [Card: Eidolon of the Great Revel (60), Activator: Seat, SpellAbility: Eidolon of the Great Revel - Creature 2 / 2]
+  DAMAGE: Eidolon of the Great Revel (120) deals 2 non-combat damage to Seat.
+  LIFE: Life: Seat 1 > -1
+  STACK_RESOLVE: Whenever a player casts a spell with mana value 3 or less, Eidolon of the Great Revel deals 2 damage to that player. [Card: Eidolon of the Great Revel (60), Activator: Seat, SpellAbility: Eidolon of the Great Revel - Creature 2 / 2]
+  PLAYER_CONTROL: Seat has restored control over themself
+  PLAYER_CONTROL: ForgeAI has restored control over themself
+  GAME_OUTCOME: Match Duration 0m : 04s
+  GAME_OUTCOME: Turn 5
+  GAME_OUTCOME: Seat has lost because life total reached 0
+  GAME_OUTCOME: ForgeAI has won because all opponents have lost
+  MATCH_RESULTS: Seat: 0 ForgeAI: 1 
+===============================

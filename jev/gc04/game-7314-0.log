@@ -1,0 +1,707 @@
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=45909 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+[HEADLESS] initializing Forge model (no GUI)...
+Language 'en-US' loaded successfully.
+(ThreadUtil first call): Running with priority 5
+Read cards: 34086 files in 0 ms (25 parts) using thread pool
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+The card A-Alrund's Epiphany was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Baba Lysaga, Night Witch was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Divide by Zero was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Esika's Chariot was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Faceless Haven was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Fires of Invention was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Goldspan Dragon was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Hullbreaker Horror was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Kumano Faces Kakkazan was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Luminarch Aspirant was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Monster Manual was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Omnath, Locus of Creation was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-The Meathook Massacre was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Unholy Heat was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Blinding Radiance was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Goblin Bruiser was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Ogre Painbringer was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Titanic Pelagosaur was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Treetop Recluse was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+Read cards: 857 files in 0 ms (8 parts) using thread pool
+[SEED] 7314
+[EVAL] jsonl game-7314-1796521956582.jsonl
+[PLAN] sidecar -> /home/user/wt-jev/eval/decks/grixis-reanimator.plan
+[PLAN] sidecar -> /home/user/wt-jev/eval/decks/grixis-reanimator.plan
+[DECK] loaded 'Seat': 60 main, 15 sideboard  (/home/user/wt-jev/eval/decks/grixis-reanimator.txt)
+[DECK] loaded 'ForgeAI': 60 main, 15 sideboard  (/home/user/wt-jev/eval/decks/grixis-reanimator.txt)
+[SEATS] A=Seat(llm,jev:typesafe/jev-1.14) B=ForgeAI(ai,-)
+[Seat] [OBSERVATION] observation-faithful-v46 (profile v4-faithful/6a7daaaaef43)
+[HEADLESS] game starting (cap=60min)
+[Seat] [ROUTER] mulligan: 1/7 lands -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[TRANSCRIPT] transcript-v1 http http-1796521957385-7561-1.jsonl
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna KEEP -> answer {"keep":false} (requests=1, state_bytes=7021, input_tokens=2515, cost so far $0.000106)
+[HYBRID Seat/smart] cascade: jev answered (p=0.73) (jev 1, partner 0, re-asked 0)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna MANY -> answer {"options":[4]} (requests=1, state_bytes=6792, input_tokens=2678, cost so far $0.000218)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.35) (jev 1, partner 0, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3290 ms with 1 tool call(s)
+[Seat] [ROUTER] mulligan-bottom: Swamp
+[Seat] [ROUTER] mulligan: 2/6 lands -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna KEEP -> answer {"keep":true} (requests=1, state_bytes=7305, input_tokens=2593, cost so far $0.000327)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.54) (jev 1, partner 1, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 2646 ms with 1 tool call(s)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna MANY -> answer {"options":[1,2]} (requests=1, state_bytes=7359, input_tokens=4199, cost so far $0.000503)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.30) (jev 1, partner 2, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 4642 ms with 1 tool call(s)
+[Seat] [ROUTER] mulligan-bottom: Atraxa, Grand Unifier, Thoughtseize
+[Seat] [ROUTER] mulligan: 2/5 lands -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna KEEP -> answer {"keep":true} (requests=1, state_bytes=7825, input_tokens=2776, cost so far $0.000620)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.55) (jev 1, partner 3, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 2973 ms with 1 tool call(s)
+[Seat] [ROUTER] mulligan: MULLIGAN
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna MANY -> answer {"options":[2,6,7]} (requests=1, state_bytes=7792, input_tokens=5646, cost so far $0.000857)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.16) (jev 1, partner 4, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3514 ms with 1 tool call(s)
+[Seat] [ROUTER] mulligan-bottom: Animate Dead, Cabal Therapy, Reanimate
+[Seat] [ROUTER] mulligan: 1/4 lands -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna KEEP -> answer {"keep":true} (requests=1, state_bytes=8265, input_tokens=2894, cost so far $0.000979)
+[HYBRID Seat/smart] cascade: jev answered (p=0.67) (jev 2, partner 5, re-asked 0)
+[Seat] [ROUTER] mulligan: KEEP
+[Seat] [TALLY] smart=7 fast=0 auto=0 ai=0 textParses=0 avgSmart=1556ms
+[Seat] [ROUTER] play(main): 1 castable + 2 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":3} (requests=1, state_bytes=7124, input_tokens=2764, cost so far $0.001095)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.53) (jev 2, partner 5, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3743 ms with 1 tool call(s)
+[Seat] [ROUTER] plan: GOAL: Rebuild toward a fast reanimation combo after the turn-one discard; preserve flexibility while drawing into a creature/discard pair. NEXT: Play Polluted Delta and fetch an untapped black source; deploy Lotus Petal as needed, then use future discard plus reanimation to put a threat into play.
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":3} (requests=1, state_bytes=7292, input_tokens=2813, cost so far $0.001213)
+[HYBRID Seat/smart] cascade: jev answered (p=0.72) (jev 3, partner 6, re-asked 0)
+[Seat] [ROUTER] play: land Swamp
+[Seat] [TALLY] smart=9 fast=0 auto=0 ai=0 textParses=0 avgSmart=1524ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=8009, input_tokens=2948, cost so far $0.001337)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.51) (jev 3, partner 6, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3352 ms with 1 tool call(s)
+[Seat] [ROUTER] play: casts Lotus Petal @23 [Lotus Petal]
+[Seat] [TALLY] smart=10 fast=0 auto=0 ai=0 textParses=0 avgSmart=1553ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":2} (requests=1, state_bytes=8131, input_tokens=3012, cost so far $0.001463)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.55) (jev 3, partner 7, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 2095 ms with 1 tool call(s)
+[Seat] [ROUTER] play: PASS, yield until my-next-turn
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=11 fast=0 auto=0 ai=0 textParses=0 avgSmart=1514ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":2} (requests=1, state_bytes=8249, input_tokens=3038, cost so far $0.001591)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.52) (jev 3, partner 8, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 2400 ms with 1 tool call(s)
+[Seat] [ROUTER] play: PASS, yield until end-of-turn
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":3} (requests=1, state_bytes=7998, input_tokens=2966, cost so far $0.001715)
+[HYBRID Seat/smart] cascade: jev answered (p=0.71) (jev 4, partner 9, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":3} (requests=1, state_bytes=8082, input_tokens=2986, cost so far $0.001841)
+[HYBRID Seat/smart] cascade: jev answered (p=0.65) (jev 5, partner 9, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":3} (requests=1, state_bytes=8291, input_tokens=3050, cost so far $0.001969)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.44) (jev 5, partner 9, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 2775 ms with 1 tool call(s)
+[Seat] [ROUTER] plan(revised): GOAL: Rebuild after Thoughtseize and find a creature-plus-discard line to enable Reanimate. NEXT: Pass this priority window; play Polluted Delta in the main phase and fetch an untapped black source, preserving the Petal until it enables a real line.
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":2} (requests=1, state_bytes=8463, input_tokens=3098, cost so far $0.002099)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.41) (jev 5, partner 10, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 1038 ms with 1 tool call(s)
+[Seat] [ROUTER] profile: Likely UB control based on Swamp/Underground Sea and Thoughtseize; respect countermagic and further discard.
+[Seat] [ROUTER] play: PASS, yield until my-next-turn
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":3} (requests=1, state_bytes=8264, input_tokens=3054, cost so far $0.002227)
+[HYBRID Seat/smart] cascade: jev answered (p=0.78) (jev 6, partner 11, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 2 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":3} (requests=1, state_bytes=8362, input_tokens=3081, cost so far $0.002357)
+[HYBRID Seat/smart] cascade: jev answered (p=0.73) (jev 7, partner 11, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=18 fast=0 auto=0 ai=0 textParses=0 avgSmart=1262ms
+[Seat] [ROUTER] play(main): 2 castable + 2 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":3} (requests=1, state_bytes=8449, input_tokens=3188, cost so far $0.002491)
+[HYBRID Seat/smart] cascade: jev answered (p=0.66) (jev 8, partner 11, re-asked 0)
+[Seat] [ROUTER] play: land Polluted Delta
+[Seat] [TALLY] smart=19 fast=0 auto=0 ai=0 textParses=0 avgSmart=1226ms
+[Seat] [ROUTER] play(main): 3 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":4} (requests=1, state_bytes=8621, input_tokens=3237, cost so far $0.002627)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.35) (jev 8, partner 11, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 5101 ms with 1 tool call(s)
+[Seat] [ROUTER] play: activates Polluted Delta @37 [{T}, Pay 1 life, Sacrifice Polluted Delta: Search your library for a Island or Swamp card, put it onto the battlefield, then shuffle.]
+[Seat] [TALLY] smart=20 fast=0 auto=0 ai=0 textParses=0 avgSmart=1315ms
+[Seat] [ROUTER] play(main): 2 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":3} (requests=1, state_bytes=9016, input_tokens=3276, cost so far $0.002764)
+[HYBRID Seat/smart] cascade: jev answered (p=0.71) (jev 9, partner 12, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=21968, input_tokens=7635, cost so far $0.003085)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.31) (jev 9, partner 12, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 4939 ms with 1 tool call(s)
+[Seat] [ROUTER] zone-change: Badlands @63 [Library, yours] -> Battlefield [Polluted Delta]
+[Seat] [TALLY] smart=22 fast=0 auto=0 ai=0 textParses=0 avgSmart=1359ms
+[Seat] [ROUTER] play(main): 5 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=18016, input_tokens=6601, cost so far $0.003362)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.31) (jev 9, partner 13, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 8613 ms with 1 tool call(s)
+[Seat] [ROUTER] plan(revised): GOAL: Use Faithless Looting to find and discard a reanimation target, then rebuild toward Reanimate next turn. NEXT: Flash back Faithless Looting now; use its draws to put a creature into the graveyard and retain Reanimate if possible, then seek a black mana source next turn.
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=18384, input_tokens=6713, cost so far $0.003644)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.54) (jev 9, partner 14, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 1694 ms with 1 tool call(s)
+[Seat] [ROUTER] play: casts Faithless Looting @31 from your GRAVEYARD (Flashback) — cost: {2}{R} [Draw two cards, then discard two cards. Flashback {2}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":4} (requests=1, state_bytes=19370, input_tokens=6816, cost so far $0.003930)
+[HYBRID Seat/smart] cascade: jev answered (p=0.89) (jev 10, partner 15, re-asked 0)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna MANY -> answer {"options":[2,4]} (requests=1, state_bytes=19690, input_tokens=7048, cost so far $0.004226)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.52) (jev 10, partner 15, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 4405 ms with 1 tool call(s)
+[Seat] [ROUTER] discard: Swamp, Underground Sea
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna MANY -> answer {"options":[1,2]} (requests=1, state_bytes=19913, input_tokens=6910, cost so far $0.004516)
+[HYBRID Seat/smart] cascade: jev answered (p=0.63) (jev 11, partner 16, re-asked 0)
+[Seat] [ROUTER] order [Faithless Looting] -> Graveyard: Swamp, Underground Sea
+[Seat] [AUTO-LEGAL] replacement-order(forced-only-legal)
+[Seat] [TALLY] smart=27 fast=0 auto=1 ai=0 textParses=0 avgSmart=1476ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=19385, input_tokens=6848, cost so far $0.004804)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.56) (jev 11, partner 16, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 2541 ms with 1 tool call(s)
+[Seat] [ROUTER] play: PASS, yield until end-of-turn
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=28 fast=0 auto=1 ai=0 textParses=0 avgSmart=1472ms
+[Seat] [ROUTER] play(main): 1 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=19666, input_tokens=6899, cost so far $0.005094)
+[HYBRID Seat/smart] cascade: jev answered (p=0.64) (jev 12, partner 17, re-asked 0)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":2} (requests=1, state_bytes=20748, input_tokens=7143, cost so far $0.005394)
+[HYBRID Seat/smart] cascade: jev answered (p=0.81) (jev 13, partner 17, re-asked 0)
+[Seat] [ROUTER] target: opponent (ForgeAI) <- Unmask @100 — cost: Exile another black card from your hand [You may exile a black card from your hand rather than pay this spell's mana cost. Target player reveals their hand. You choose a nonland card from it. That player discards that card.]
+[Seat] [ROUTER] play: casts Unmask @100 — cost: Exile another black card from your hand [You may exile a black card from your hand rather than pay this spell's mana cost. Target player reveals their hand. You choose a nonland card from it. That player discards that card.]
+[Seat] [AUTO-LEGAL] exile-cost(forced-only-legal)->1
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna MANY -> answer {"options":[2]} (requests=1, state_bytes=22778, input_tokens=7879, cost so far $0.005725)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.49) (jev 13, partner 17, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 6443 ms with 1 tool call(s)
+[Seat] [ROUTER] discard(strip ForgeAI): Reanimate
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=20764, input_tokens=7523, cost so far $0.006041)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.48) (jev 13, partner 18, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 4360 ms with 1 tool call(s)
+[Seat] [ROUTER] plan(revised): GOAL: Find a discard outlet and reanimation spell while keeping Atraxa available as the target; don't waste Dark Ritual without a useful line. NEXT: Pass through this instant-speed window. On my turn, make a land drop if useful and use Dark Ritual only if it enables an actual line; continue drawing toward Looting/Unmask plus reanimation.
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":1} (requests=1, state_bytes=20959, input_tokens=7584, cost so far $0.006359)
+[HYBRID Seat/smart] cascade: jev answered (p=0.62) (jev 14, partner 19, re-asked 0)
+[Seat] [ROUTER] play: casts Dark Ritual @112 {B} [Add {B}{B}{B}.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna MANY -> answer {"options":[]} (requests=1, state_bytes=21441, input_tokens=7743, cost so far $0.006684)
+[HYBRID Seat/smart] cascade: jev answered (p=0.61) (jev 15, partner 19, re-asked 0)
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=21699, input_tokens=7866, cost so far $0.007015)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.57) (jev 15, partner 19, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3368 ms with 2 tool call(s)
+[Seat] [ROUTER] plan(revised): GOAL: Find a discard outlet plus reanimation spell for Atraxa; preserve Dark Ritual until it enables a real line. NEXT: Pass this window; in the main phase evaluate the draw and land drop, then develop toward a discard-and-reanimate sequence.
+[Seat] [ROUTER] profile: Likely a black-red reanimator/combo deck: their revealed hand had Cabal Therapy, Reanimate, and Raph & Mikey; respect Therapy and a possible reanimation line.
+[Seat] [ROUTER] play: PASS, yield until end-of-turn
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=35 fast=0 auto=2 ai=0 textParses=0 avgSmart=1493ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=21604, input_tokens=7787, cost so far $0.007342)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.57) (jev 15, partner 20, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 2793 ms with 1 tool call(s)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=36 fast=0 auto=2 ai=0 textParses=0 avgSmart=1493ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=21690, input_tokens=7811, cost so far $0.007670)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.53) (jev 15, partner 21, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3935 ms with 1 tool call(s)
+[Seat] [ROUTER] play: PASS, yield until end-of-turn
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=21579, input_tokens=7793, cost so far $0.007997)
+[HYBRID Seat/smart] cascade: jev answered (p=0.81) (jev 16, partner 22, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=21664, input_tokens=7814, cost so far $0.008325)
+[HYBRID Seat/smart] cascade: jev answered (p=0.74) (jev 17, partner 22, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=21756, input_tokens=7839, cost so far $0.008655)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.55) (jev 17, partner 22, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3746 ms with 1 tool call(s)
+[Seat] [ROUTER] plan(revised): GOAL: Find a discard outlet and reanimation spell for Atraxa; conserve Dark Ritual until it enables a concrete line. NEXT: Pass this priority window, then use the main-phase decision to assess the draw and land drop; hold mana unless a useful spell or interaction becomes available.
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=21928, input_tokens=7887, cost so far $0.008986)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.54) (jev 17, partner 23, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 1006 ms with 1 tool call(s)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=22023, input_tokens=7899, cost so far $0.009318)
+[HYBRID Seat/smart] cascade: jev answered (p=0.78) (jev 18, partner 24, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=22145, input_tokens=7930, cost so far $0.009651)
+[HYBRID Seat/smart] cascade: jev answered (p=0.83) (jev 19, partner 24, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=22227, input_tokens=7952, cost so far $0.009985)
+[HYBRID Seat/smart] cascade: jev answered (p=0.88) (jev 20, partner 24, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=22277, input_tokens=7969, cost so far $0.010319)
+[HYBRID Seat/smart] cascade: jev answered (p=0.70) (jev 21, partner 24, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=22380, input_tokens=7997, cost so far $0.010655)
+[HYBRID Seat/smart] cascade: jev answered (p=0.89) (jev 22, partner 24, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=21657, input_tokens=7820, cost so far $0.010984)
+[HYBRID Seat/smart] cascade: jev answered (p=0.72) (jev 23, partner 24, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=21767, input_tokens=7851, cost so far $0.011313)
+[HYBRID Seat/smart] cascade: jev answered (p=0.80) (jev 24, partner 24, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=48 fast=0 auto=2 ai=0 textParses=0 avgSmart=1341ms
+[Seat] [ROUTER] play(main): 4 castable + 1 land -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=21854, input_tokens=7922, cost so far $0.011646)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.39) (jev 24, partner 24, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 2910 ms with 1 tool call(s)
+[Seat] [ROUTER] plan(revised): GOAL: Find a discard outlet and reanimation spell for Atraxa while developing mana; conserve Dark Ritual until it enables a concrete line. NEXT: Play Raucous Theater for the land drop and use its surveil to improve the draw; then reassess before passing or acting on the opponent's turn.
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=22034, input_tokens=7975, cost so far $0.011981)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.52) (jev 24, partner 25, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 1718 ms with 1 tool call(s)
+[Seat] [ROUTER] play: land Raucous Theater
+[Seat] [AUTO-LEGAL] replacement-order(forced-only-legal)
+[Seat] [TALLY] smart=50 fast=0 auto=3 ai=0 textParses=0 avgSmart=1337ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=22384, input_tokens=8048, cost so far $0.012319)
+[HYBRID Seat/smart] cascade: jev answered (p=0.66) (jev 25, partner 26, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna MANY -> answer {"options":[]} (requests=1, state_bytes=22607, input_tokens=8055, cost so far $0.012657)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.52) (jev 25, partner 26, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 2298 ms with 1 tool call(s)
+[Seat] [ROUTER] surveil: keep-on-top Thoughtseize; -> GRAVEYARD x0
+[Seat] [TALLY] smart=52 fast=0 auto=3 ai=0 textParses=0 avgSmart=1320ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=22795, input_tokens=8183, cost so far $0.013001)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.55) (jev 25, partner 27, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 4544 ms with 1 tool call(s)
+[Seat] [ROUTER] play: PASS, yield until end-of-turn
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=53 fast=0 auto=3 ai=0 textParses=0 avgSmart=1348ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=22839, input_tokens=8179, cost so far $0.013345)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.50) (jev 25, partner 28, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 1788 ms with 1 tool call(s)
+[Seat] [ROUTER] play: PASS, yield until end-of-turn
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=22193, input_tokens=8006, cost so far $0.013681)
+[HYBRID Seat/smart] cascade: jev answered (p=0.64) (jev 26, partner 29, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=22278, input_tokens=8027, cost so far $0.014018)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.58) (jev 26, partner 29, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3759 ms with 1 tool call(s)
+[Seat] [ROUTER] plan(revised): GOAL: Use the upcoming Thoughtseize draw to disrupt ForgeAI, then seek a discard outlet and reanimation line for Atraxa. NEXT: Pass through ForgeAI's turn while preserving Dark Ritual and lands; on my turn draw the known Thoughtseize and reassess their hand and available combo lines.
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=22449, input_tokens=8074, cost so far $0.014357)
+[HYBRID Seat/smart] cascade: jev answered (p=0.63) (jev 27, partner 30, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=22928, input_tokens=8239, cost so far $0.014703)
+[HYBRID Seat/smart] cascade: jev answered (p=0.68) (jev 28, partner 30, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=23097, input_tokens=8298, cost so far $0.015052)
+[HYBRID Seat/smart] cascade: jev answered (p=0.61) (jev 29, partner 30, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=23177, input_tokens=8314, cost so far $0.015401)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.48) (jev 29, partner 30, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3632 ms with 1 tool call(s)
+[Seat] [ROUTER] play: PASS, yield until my-next-turn
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=23840, input_tokens=8498, cost so far $0.015758)
+[HYBRID Seat/smart] cascade: jev answered (p=0.81) (jev 30, partner 31, re-asked 0)
+[Seat] [ROUTER] play: PASS
+Warning: default (ie. inherited from base class) implementation of chooseSinglePlayer is used by Raph & Mikey, Troublemakers for forge.ai.ability.DigUntilAi. Consider declaring an overloaded method
+[Seat] [ROUTER] play(react): 6 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":7} (requests=1, state_bytes=24871, input_tokens=9084, cost so far $0.016139)
+[HYBRID Seat/smart] cascade: jev answered (p=0.67) (jev 31, partner 31, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 6 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":7} (requests=1, state_bytes=24864, input_tokens=9026, cost so far $0.016518)
+[HYBRID Seat/smart] cascade: jev answered (p=0.68) (jev 32, partner 31, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=63 fast=0 auto=3 ai=0 textParses=0 avgSmart=1284ms
+[Seat] [ROUTER] play(main): 7 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":2} (requests=1, state_bytes=24934, input_tokens=9115, cost so far $0.016901)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.37) (jev 32, partner 31, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 4305 ms with 1 tool call(s)
+[Seat] [ROUTER] plan(revised): GOAL: Disrupt ForgeAI's known reanimation resources and survive the next attack while looking for a discard/reanimation combo line. NEXT: Cast Thoughtseize now; take Reanimate if still present, otherwise remove the strongest immediate threat. Then reassess the draw and develop a way to answer Raph & Mikey.
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":2} (requests=1, state_bytes=25230, input_tokens=9199, cost so far $0.017288)
+[HYBRID Seat/smart] cascade: jev answered (p=0.64) (jev 33, partner 32, re-asked 0)
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":2} (requests=1, state_bytes=25935, input_tokens=9112, cost so far $0.017670)
+[HYBRID Seat/smart] cascade: jev answered (p=0.86) (jev 34, partner 32, re-asked 0)
+[Seat] [ROUTER] target: opponent (ForgeAI) <- Thoughtseize @140 {B} [Target player reveals their hand. You choose a nonland card from it. That player discards that card. You lose 2 life.]
+[Seat] [ROUTER] play: casts Thoughtseize @140 {B} [Target player reveals their hand. You choose a nonland card from it. That player discards that card. You lose 2 life.]
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna MANY -> answer {"options":[]} (requests=1, state_bytes=26210, input_tokens=9678, cost so far $0.018077)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.37) (jev 34, partner 32, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 2332 ms with 1 tool call(s)
+[Seat] [ROUTER] mana: keep untapped 2 for CAST Thoughtseize @141 {B} [Target player reveals their hand. You choose a nonland card from it. That player discards that card. You lose 2 life.]
+[Seat] [TALLY] smart=67 fast=0 auto=3 ai=0 textParses=0 avgSmart=1282ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=26022, input_tokens=9258, cost so far $0.018466)
+[HYBRID Seat/smart] cascade: jev answered (p=0.66) (jev 35, partner 33, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna MANY -> answer {"options":[2]} (requests=1, state_bytes=27168, input_tokens=9509, cost so far $0.018865)
+[HYBRID Seat/smart] cascade: jev answered (p=0.71) (jev 36, partner 33, re-asked 0)
+[Seat] [ROUTER] discard(strip ForgeAI): Reanimate
+[Seat] [TALLY] smart=69 fast=0 auto=3 ai=0 textParses=0 avgSmart=1261ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=26896, input_tokens=9581, cost so far $0.019267)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.56) (jev 36, partner 33, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 4796 ms with 1 tool call(s)
+[Seat] [ROUTER] play: PASS, yield until my-next-turn
+[Seat] [ROUTER] play: PASS
+[Seat] [TALLY] smart=70 fast=0 auto=3 ai=0 textParses=0 avgSmart=1286ms
+[Seat] [ROUTER] play(main): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=26932, input_tokens=9569, cost so far $0.019669)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.54) (jev 36, partner 34, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3446 ms with 2 tool call(s)
+[Seat] [ROUTER] plan(revised): GOAL: Find a discard/reanimation line quickly while preparing to answer the opponent's 7/7; their Reanimate is gone, but Shallow Grave and Cabal Therapy remain known. NEXT: Pass through end step, then evaluate the next draw and land drop; use any available combo/disruption line before their next attack.
+[Seat] [ROUTER] play: PASS, yield until end-of-turn
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=25830, input_tokens=9278, cost so far $0.020059)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.50) (jev 36, partner 35, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 4298 ms with 1 tool call(s)
+[Seat] [ROUTER] plan(revised): GOAL: Survive the opponent's 7/7 pressure and find a draw that enables removal, discard/reanimation, or a way to stabilize. NEXT: Pass upkeep without wasting mana; on my turn draw, make a land drop if useful, and assess any newly available line. Respect their known Shallow Grave and Cabal Therapy.
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=26002, input_tokens=9326, cost so far $0.020451)
+[HYBRID Seat/smart] cascade: jev answered (p=0.64) (jev 37, partner 36, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=25996, input_tokens=9323, cost so far $0.020842)
+[HYBRID Seat/smart] cascade: jev answered (p=0.73) (jev 38, partner 36, re-asked 0)
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=26088, input_tokens=9348, cost so far $0.021235)
+[HYBRID Seat/smart] cascade: partner answers (jev p=0.52) (jev 38, partner 36, re-asked 0)
+[OPENROUTER Seat/smart/partner] replied in 3346 ms with 1 tool call(s)
+[Seat] [ROUTER] play: PASS, yield until end-of-turn
+[Seat] [ROUTER] play: PASS
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=26777, input_tokens=9546, cost so far $0.021636)
+[HYBRID Seat/smart] cascade: jev answered (p=0.81) (jev 39, partner 37, re-asked 0)
+[Seat] [ROUTER] play: PASS
+Warning: default (ie. inherited from base class) implementation of chooseSinglePlayer is used by Raph & Mikey, Troublemakers for forge.ai.ability.DigUntilAi. Consider declaring an overloaded method
+[Seat] [ROUTER] play(react): 4 castable -> asking typesafe/jev-1.14+openai/gpt-6-luna...
+[JEV Seat/smart] decisions-bridge-v4-passwords+thr=cancel=0.55+hybrid=cascade@0.6/openai/gpt-6-luna ONE -> answer {"option":5} (requests=1, state_bytes=28223, input_tokens=10011, cost so far $0.022056)
+[HYBRID Seat/smart] cascade: jev answered (p=0.75) (jev 40, partner 37, re-asked 0)
+[Seat] [ROUTER] play: PASS
+========== GAME OVER ==========
+outcome: B after 15 turns (AllOpponentsLost) in 149s
+--- full game log ---
+  MULLIGAN: Seat has mulliganed down to 6 cards.
+  MULLIGAN: Seat has mulliganed down to 5 cards.
+  MULLIGAN: Seat has mulliganed down to 4 cards.
+  MULLIGAN: ForgeAI has kept a hand of 7 cards
+  MULLIGAN: Seat has kept a hand of 4 cards
+  TURN: Turn 1 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Swamp (119)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  MANA: Swamp (119) - {T}: Add {B}.
+  STACK_ADD: ForgeAI cast Thoughtseize targeting [Seat]
+  DISCARD: Seat discards Faithless Looting (15).
+  LIFE: Life: ForgeAI 20 > 18
+  STACK_RESOLVE: Thoughtseize (123) - Seat reveals their hand. ForgeAI chooses a nonland card from it. Seat discards that card. ForgeAI loses 2 life.
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 2 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Swamp (46)
+  STACK_ADD: Seat cast Lotus Petal
+  STACK_RESOLVE: Lotus Petal
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 3 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Underground Sea (134)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 4 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  LAND: Seat played Polluted Delta (35)
+  LIFE: Life: Seat 20 > 19
+  ZONE_CHANGE: Polluted Delta (35) was put into Graveyard from Battlefield.
+  STACK_ADD: Seat activated Polluted Delta
+  STACK_RESOLVE: Polluted Delta (35) - Seat searches their library for an Island or Swamp card, puts it onto the battlefield, then shuffles.
+  MANA: Badlands (1) - {T}: Add {R}.
+  MANA: Swamp (46) - {T}: Add {B}.
+  ZONE_CHANGE: Lotus Petal (57) was put into Graveyard from Battlefield.
+  MANA: Lotus Petal (57) - {T}, Sacrifice Lotus Petal: Add one mana of any color.
+  STACK_ADD: Seat cast Faithless Looting
+  DISCARD: Seat discards Swamp (45).
+  DISCARD: Seat discards Underground Sea (59).
+  STACK_RESOLVE: Faithless Looting (15) - Seat draws two cards. Seat discards two cards.
+  EFFECT_REPLACED: Flashback {2}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  STACK_ADD: Seat cast Unmask targeting [ForgeAI]
+  DISCARD: ForgeAI discards Reanimate (99).
+  STACK_RESOLVE: Unmask (39) - ForgeAI reveals their hand. Seat chooses a nonland card from it. ForgeAI discards that card.
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 5 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Swamp (121)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 6 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 7 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Badlands (76)
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 8 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  MANA: Swamp (46) - {T}: Add {B}.
+  STACK_ADD: Seat cast Dark Ritual
+  STACK_RESOLVE: Dark Ritual (54) - Seat adds {B}{B}{B}.
+  PHASE: Seat's Main phase, precombat
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 9 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Bloodstained Mire (101)
+  STACK_ADD: ForgeAI cast Lotus Petal
+  STACK_RESOLVE: Lotus Petal
+  LIFE: Life: ForgeAI 18 > 17
+  ZONE_CHANGE: Bloodstained Mire (101) was put into Graveyard from Battlefield.
+  STACK_ADD: ForgeAI activated Bloodstained Mire
+  EFFECT_REPLACED: Undercity Sewers enters tapped.
+  STACK_RESOLVE: Bloodstained Mire (101) - ForgeAI searches their library for a Swamp or Mountain card, puts it onto the battlefield, then shuffles.
+  STACK_ADD: ForgeAI triggered Undercity Sewers
+  STACK_RESOLVE: ForgeAI surveiled 1 card(s) to the top of the library
+  STACK_RESOLVE: When Undercity Sewers enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.) [Zone Changer: Undercity Sewers (81)]
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 10 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 11 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  PHASE: ForgeAI's Declare Blockers Step
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 12 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  EFFECT_REPLACED: Raucous Theater enters tapped.
+  LAND: Seat played Raucous Theater (43)
+  STACK_ADD: Seat triggered Raucous Theater
+  STACK_RESOLVE: Seat surveiled 1 card(s) to the top of the library
+  STACK_RESOLVE: When Raucous Theater enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.) [Zone Changer: Raucous Theater (43)]
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 13 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  LAND: ForgeAI played Bloodstained Mire (100)
+  LIFE: Life: ForgeAI 17 > 16
+  ZONE_CHANGE: Bloodstained Mire (100) was put into Graveyard from Battlefield.
+  STACK_ADD: ForgeAI activated Bloodstained Mire
+  STACK_RESOLVE: Bloodstained Mire (100) - ForgeAI searches their library for a Swamp or Mountain card, puts it onto the battlefield, then shuffles.
+  MANA: Badlands (76) - {T}: Add {R}.
+  MANA: Badlands (77) - {T}: Add {R}.
+  MANA: Swamp (119) - {T}: Add {B}.
+  MANA: Swamp (121) - {T}: Add {B}.
+  MANA: Underground Sea (134) - {T}: Add {B}.
+  MANA: Undercity Sewers (81) - {T}: Add {B}.
+  ZONE_CHANGE: Lotus Petal (130) was put into Graveyard from Battlefield.
+  MANA: Lotus Petal (130) - {T}, Sacrifice Lotus Petal: Add one mana of any color.
+  STACK_ADD: ForgeAI cast Raph & Mikey, Troublemakers
+  STACK_RESOLVE: Raph & Mikey, Troublemakers - Creature 7 / 7
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Raph & Mikey, Troublemakers (79) to attack Seat.
+  STACK_ADD: ForgeAI triggered Raph & Mikey, Troublemakers
+  STACK_RESOLVE: Whenever Raph & Mikey attack, reveal cards from the top of your library until you reveal a creature card. Put that card onto the battlefield tapped and attacking and the rest on the bottom of your library in a random order. [Attacker: Raph & Mikey, Troublemakers (79)]
+  ZONE_CHANGE: Raph & Mikey, Troublemakers (79) was put into Graveyard from Battlefield.
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Raph & Mikey, Troublemakers (78).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Raph & Mikey, Troublemakers (78) deals 7 combat damage to Seat.
+  LIFE: Life: Seat 19 > 12
+  PHASE: ForgeAI's End of Combat Step
+  PHASE: ForgeAI's Main phase, postcombat
+  PHASE: ForgeAI's End step
+  PHASE: ForgeAI's Cleanup step
+  TURN: Turn 14 (Seat)
+  PHASE: Seat's Untap step
+  PHASE: Seat's Upkeep step
+  PHASE: Seat's Draw step
+  PHASE: Seat's Main phase, precombat
+  MANA: Raucous Theater (43) - {T}: Add {B}.
+  STACK_ADD: Seat cast Thoughtseize targeting [ForgeAI]
+  DISCARD: ForgeAI discards Reanimate (98).
+  LIFE: Life: Seat 12 > 10
+  STACK_RESOLVE: Thoughtseize (49) - ForgeAI reveals their hand. Seat chooses a nonland card from it. ForgeAI discards that card. Seat loses 2 life.
+  PHASE: Seat's Beginning of Combat Step
+  PHASE: Seat's Declare Attackers Step
+  PHASE: Seat's Declare Blockers Step
+  PHASE: Seat's First Strike Damage Step
+  PHASE: Seat's Combat Damage Step
+  PHASE: Seat's End of Combat Step
+  PHASE: Seat's Main phase, postcombat
+  PHASE: Seat's End step
+  PHASE: Seat's Cleanup step
+  TURN: Turn 15 (ForgeAI)
+  PHASE: ForgeAI's Untap step
+  PHASE: ForgeAI's Upkeep step
+  PHASE: ForgeAI's Draw step
+  PHASE: ForgeAI's Main phase, precombat
+  PHASE: ForgeAI's Beginning of Combat Step
+  PHASE: ForgeAI's Declare Attackers Step
+  COMBAT: ForgeAI assigned Raph & Mikey, Troublemakers (78) to attack Seat.
+  STACK_ADD: ForgeAI triggered Raph & Mikey, Troublemakers
+  STACK_RESOLVE: Whenever Raph & Mikey attack, reveal cards from the top of your library until you reveal a creature card. Put that card onto the battlefield tapped and attacking and the rest on the bottom of your library in a random order. [Attacker: Raph & Mikey, Troublemakers (78)]
+  STACK_ADD: ForgeAI triggered Atraxa, Grand Unifier
+  STACK_RESOLVE: When Atraxa, Grand Unifier enters, reveal the top ten cards of your library. For each card type, you may put a card of that type from among the revealed cards into your hand. Put the rest on the bottom of your library in a random order. (Artifact, battle, creature, enchantment, instant, kindred, land, planeswalker, and sorcery are card types.) [Zone Changer: Atraxa, Grand Unifier (86)]
+  PHASE: ForgeAI's Declare Blockers Step
+  COMBAT: Seat didn't block Raph & Mikey, Troublemakers (78).
+Seat didn't block Atraxa, Grand Unifier (86).
+  PHASE: ForgeAI's First Strike Damage Step
+  PHASE: ForgeAI's Combat Damage Step
+  DAMAGE: Raph & Mikey, Troublemakers (78) deals 7 combat damage to Seat.
+  DAMAGE: Atraxa, Grand Unifier (86) deals 7 combat damage to Seat.
+  LIFE: Life: ForgeAI 16 > 23
+  LIFE: Life: Seat 10 > -4
+  PLAYER_CONTROL: Seat has restored control over themself
+  PLAYER_CONTROL: ForgeAI has restored control over themself
+  GAME_OUTCOME: Match Duration 2m : 09s
+  GAME_OUTCOME: Turn 8
+  GAME_OUTCOME: Seat has lost because life total reached 0
+  GAME_OUTCOME: ForgeAI has won because all opponents have lost
+  MATCH_RESULTS: Seat: 0 ForgeAI: 1 
+===============================
