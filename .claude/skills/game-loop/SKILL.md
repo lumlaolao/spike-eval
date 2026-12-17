@@ -70,8 +70,13 @@ python3 eval/match_review.py runs/loop/g$N        # the labels in the table belo
 python3 eval/tool_audit.py   runs/loop/g$N
 python3 eval/plan_audit.py   runs/loop/g$N
 python3 eval/defect_analyzer.py runs/loop/g$N | tail -5      # the hard invariants (docs/STANDARDS.md section 4)
-python3 eval/cost_report.py  runs/loop/g$N
+python3 eval/cost_report.py  runs/loop/g$N        # dollars: uncached input, cache read, cache write, output
+python3 eval/cost_report.py  --by-decision runs/loop/g$N   # calls, $ and seconds by decision type; the slowest calls
 ```
+
+`--by-decision` is the time view: which decision types and round kinds (`lookup`, `plan-only`, `answer`) took the
+calls and the seconds, how many decisions took a round only for a plan, the play windows passed and yielded, the
+stalls (a call of 60 s or more) and the ten slowest calls, each marked when its decision was retried.
 
 | On the sheet | Means | It is a defect when |
 |---|---|---|

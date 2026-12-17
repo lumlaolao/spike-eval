@@ -1261,6 +1261,12 @@ opt-in, `CLAUDE_CLI_SEAT=1` (owner, 2026-10-24).
   beside the replay.
 - The owner rule is a small block first, with the expected cost stated before it starts.
 - *Why:* small per-game costs add up unseen; `eval/cost_report.py` prices any run, and `--plan N` the next N games.
+- `cost_report.py` splits each run's dollars into uncached input, cached input read, cache write and output
+  (reasoning included), with the cached share of input tokens; `--by-decision` splits calls, tokens, dollars and the
+  calls' wall seconds by decision type and by round kind (`lookup`, `plan-only`, `answer`, `no-call`), counts the
+  decisions that took a round only for a plan, play windows passed and yielded, stalls and retries, and lists the ten
+  slowest calls. A memory-tools game's `context_call` rows go to the seat's next decision row. It replaced
+  `latency_report.py` (2026-12-17).
 
 ## 11. Zero-model arms and canaries
 
@@ -1457,7 +1463,7 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
     (counted apart as `left out, unscorable`), `analyze_ab_stage0.py` (`unscorable=` beside `non-decisive=`, never a
     pair), `sanity_arms.py` (`aggregate.scored_winner`: an unscorable game is `invalid`, not an arm win, and any arm with
     one fails the check, so neither "the floor won" nor "a fake arm beat the floor" is hidden by the `invalid` reading),
-    `gauntlet_scan.py` (a defect line: a gauntlet game whose model bridge died under load now exits 1), `model_sweep.py` (not a completed game) and `latency_report.py` (its decisions
+    `gauntlet_scan.py` (a defect line: a gauntlet game whose model bridge died under load now exits 1), `model_sweep.py` (not a completed game) and `cost_report.py --by-decision` (its calls
     stay, because latency is per decision and a dead bridge's retries are the point; the game is named `unscorable=`
     and its winner is not shown). `rating.bridge_down_problems` and `defect_analyzer.py` keep their own two checks:
     each reports the dead bridge and the cut log as separate refusals and separate JSON totals
