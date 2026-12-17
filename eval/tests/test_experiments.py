@@ -413,14 +413,16 @@ class GameLineStampCoverageTest(unittest.TestCase):
         "JEV_THRESHOLDS": "decisions_bridge_version_a", "JEV_SHUFFLE": "decisions_bridge_version_a",
         # The exploratory search lane's budget (JevSearch.stamp, "+search=d<depth>w<width>g<gate>").
         "JEV_SEARCH_DEPTH": "decisions_bridge_version_a", "JEV_SEARCH_WIDTH": "decisions_bridge_version_a",
+        # The smart tier's reasoning effort, as sent (ModelCfg or SMART_REASONING_EFFORT; critique V1).
+        "SMART_REASONING_EFFORT": "reasoning_effort_a",
+        # A deck's strategy sidecar (.plan) loads only with PLAN_SIDECAR=1: the plan text it adds is plan_a / plan_b.
+        "PLAN_SIDECAR": "plan_a",
     }
     # Read by the harness, but not a condition: each entry says why it changes nothing the seat reads or decides
     # (STANDARDS section 4; test_every_allowlist_entry_says_why). One that ever did would need a stamp.
     NON_CONDITION_ENV = {
         "AUTO_EXIT": "process control: the JVM exits when the game ends",
         "OPENROUTER_KEY_HOST": "credentials: which host may receive the API key",
-        "SMART_REASONING_EFFORT": "stamped by its effect: reasoning_effort_a / _b on the game line",
-        "PLAN_SIDECAR": "stamped by its effect: the plan text it loads is the game line's plan_a / plan_b",
         "CLAUDE_BIN": "transport: which claude executable a claude-cli: seat runs",
         "EVAL_OUT": "recording: the directory the rows are written to",
         "MATCH_GAMES": "process control: games per match; each game is its own game line",
@@ -463,6 +465,16 @@ class GameLineStampCoverageTest(unittest.TestCase):
     # "+ovr" profile name rather than a field of their own (ContextProfile.fromEnv), so they are not
     # required to have a stamp -- the sha is what partitions those experiments.
     CONTEXT_PREFIX = "CTX_"
+
+    def test_effort_and_the_plan_sidecar_are_stamped_and_pinned_conditions(self):
+        # Review of the landing (F): both change what the seat is sent, so neither is a non-condition; each is
+        # recorded on the game line and pinned by run_batch, so a run directory never mixes two values.
+        keys = set(game_line_keys())
+        for name in ("SMART_REASONING_EFFORT", "PLAN_SIDECAR"):
+            self.assertNotIn(name, self.NON_CONDITION_ENV)
+            self.assertIn(self.STAMPED_ALIASES[name], keys, name)
+            self.assertIn(name, run_batch.CONDITION_ENV_KEYS, name)
+            self.assertIn(name, self.env_reads(), name)
 
     def test_every_allowlist_entry_says_why(self):
         for name, why in self.NON_CONDITION_ENV.items():
