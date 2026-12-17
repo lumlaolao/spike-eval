@@ -495,8 +495,10 @@ public final class LlmSpikeGui {
      *  what was seen, and no library line once none of that is left; a permanent's keywords in the engine's words; the
      *  attackers ask's decision type cannot leak to the next ask; an unless-cost another player paid is asked; the
      *  multiplayer bytes are stamped multi-opponent-v3.
+     *  107 (2026-12-17, the seat as a full player, review full-play.md): every cost part with a choice is the seat's
+     *  (D1: reveal, behold, collect evidence, gift, forage, counters and the rest were Forge's AI's).
      */
-    static final String HARNESS_EPOCH = "harness-epoch-106";
+    static final String HARNESS_EPOCH = "harness-epoch-107";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */

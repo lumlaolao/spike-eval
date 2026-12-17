@@ -278,6 +278,18 @@ checks found Luna's Force of Will "countering" a Dark Ritual that then resolved 
 counters only targeted spell abilities), Disrupting Shoal's pitch failing at X = 0, and the pitch labelled with the
 mana cost it replaces.
 
+**Every cost part with a choice is the seat's (2026-12-17, harness-epoch-107, review D1):** `LlmCostDecision` asks
+the seat which cards or permanents a cost takes for sacrifice, exile, discard, return, tap, reveal, behold, collect
+evidence, exert, enlist, forage, gain control, put to library, put a counter, untap, unattach, exile from the stack and
+exiled to graveyard; which opponent is promised a gift or gains life; and, one counter at a time, which permanent loses
+a counter (and which kind, where it holds several). A part with exactly one legal way is paid without an ask (a
+`(forced-only-legal)` row). A pick that breaks the cost's rule (collect evidence short of its total, forage neither one
+Food nor three graveyard cards, a same-colour reveal) is asked once more with the rule, then takes a fixed legal set
+recorded `(lost)`. Only the parts with no choice stay `AiCostDecision`'s, each named with the reason in
+`LlmCostDecision.NO_CHOICE`; `SurfaceCostChoicesTest` fails on a `visit` the engine adds that is on neither side. A part
+whose route throws is a `[FALLBACK->AI]` row, so `ai=` counts it. *Why:* fourteen kinds were picked by Forge's AI with
+no ask, no row and `ai=0` (a gift went to a random opponent).
+
 **Ways to play a card (2026-10-16, harness-epoch-35):** every way the engine lists (Forge's `AlternativeCost` and
 `OptionalCost`) is offered and paid as the human path does it. Optional costs (kicker, multikicker, buyback, entwine,
 bargain) are asked after the seat picks the play (`withOptionalCosts`, CR 601.2b), from the menu and from effects

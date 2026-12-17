@@ -192,6 +192,97 @@ public class SurfaceCostChoicesTest {
         Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
     }
 
+    // ------------------------------------------------------------------ every cost type (review D1)
+
+    /** Every cost part Forge's AI pays through a {@code visit} of {@link forge.ai.AiCostDecision} is either overridden
+     *  by the seat's {@link LlmCostDecision} or named on its no-choice list with the reason. A new cost type in an
+     *  engine re-pin fails here until someone decides which it is. Before review D1 fourteen kinds with a choice in
+     *  them were Forge's AI's, with no row and {@code ai=0}. */
+    @Test
+    public void everyCostTypeWithAChoiceIsTheSeatsOrNamedAsNoChoice() throws Exception {
+        List<String> neither = new ArrayList<>();
+        for (java.lang.reflect.Method m : forge.ai.AiCostDecision.class.getDeclaredMethods()) {
+            if (!m.getName().equals("visit") || m.getParameterCount() != 1 || m.isSynthetic()) continue;
+            Class<?> part = m.getParameterTypes()[0];
+            boolean overridden;
+            try { overridden = LlmCostDecision.class.getDeclaredMethod("visit", part) != null; }
+            catch (NoSuchMethodException e) { overridden = false; }
+            String reason = LlmCostDecision.NO_CHOICE.get(part.getSimpleName());
+            if (overridden && reason != null) neither.add(part.getSimpleName() + " (both overridden and on the no-choice list)");
+            else if (!overridden && (reason == null || reason.isEmpty())) neither.add(part.getSimpleName());
+        }
+        Assert.assertTrue(neither.isEmpty(), "cost types Forge's AI still pays for the seat: " + neither);
+    }
+
+    /** One game object the cost questions below are asked for: Izoni's "you may collect evidence 4" ability. */
+    private static SpellAbility izoniAbility(Player me) {
+        Card izoni = card("Izoni, Center of the Web", me, ZoneType.Battlefield);
+        SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(izoni.getSVar("TrigToken"), izoni);
+        sa.setActivatingPlayer(me);
+        return sa;
+    }
+
+    private static forge.game.cost.PaymentDecision pay(Player me, SpellAbility sa, String cost) {
+        forge.game.cost.CostPart part = new forge.game.cost.Cost(cost, true).getCostParts().get(0);
+        return part.accept(new LlmCostDecision(me, sa, true));
+    }
+
+    /** Collect evidence 4 (Izoni): which graveyard cards are exiled is the seat's. Forge's AI chose with
+     *  ComputerUtil.chooseCollectEvidence, with no ask and no row (review D1). */
+    @Test
+    public void collectEvidenceIsTheSeatsPick() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        SpellAbility sa = izoniAbility(me);
+        card("Grizzly Bears", me, ZoneType.Graveyard);
+        card("Hill Giant", me, ZoneType.Graveyard);
+        Card angel = card("Serra Angel", me, ZoneType.Graveyard);
+        Script model = new Script("CHOICE: 1").on("COLLECT EVIDENCE", picks("Serra Angel"));
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        forge.game.cost.PaymentDecision d = pay(me, sa, "CollectEvidence<4>");
+        Assert.assertNotNull(d, "collect evidence 4 is payable: " + decisions(model));
+        Assert.assertEquals(new ArrayList<>(d.cards), Collections.singletonList(angel), "the seat's pick: " + decisions(model));
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+    }
+
+    /** Behold a creature and reveal a creature: which card is the seat's (Forge's AI beheld its best creature and
+     *  revealed its worst). */
+    @Test
+    public void beholdAndRevealAreTheSeatsPick() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        SpellAbility sa = izoniAbility(me);
+        Card bears = card("Grizzly Bears", me, ZoneType.Hand);
+        Card angel = card("Serra Angel", me, ZoneType.Hand);
+        Script model = new Script("CHOICE: 1").on("BEHOLD", picks("Grizzly Bears")).on("REVEAL", picks("Serra Angel"));
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        Assert.assertEquals(new ArrayList<>(pay(me, sa, "Behold<1/Creature>").cards), Collections.singletonList(bears),
+                "behold: " + decisions(model));
+        Assert.assertEquals(new ArrayList<>(pay(me, sa, "Reveal<1/Creature>").cards), Collections.singletonList(angel),
+                "reveal: " + decisions(model));
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+    }
+
+    /** Remove two counters from among creatures you control: which creature loses them is the seat's, one counter at
+     *  a time (Forge's AI chose by its own counter preference). */
+    @Test
+    public void removingCountersFromAmongCreaturesIsTheSeats() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        SpellAbility sa = izoniAbility(me);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card angel = card("Serra Angel", me, ZoneType.Battlefield);
+        bears.setCounters(forge.game.card.CounterEnumType.P1P1, 2);
+        angel.setCounters(forge.game.card.CounterEnumType.P1P1, 2);
+        Script model = new Script("CHOICE: 1").on("REMOVE", picks("Serra Angel"));
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        forge.game.cost.PaymentDecision d = pay(me, sa, "RemoveAnyCounter<2/Any/Creature.YouCtrl/among creatures you control>");
+        Assert.assertNotNull(d, "payable: " + decisions(model));
+        Assert.assertEquals(d.counterTable.get(null, angel, forge.game.card.CounterEnumType.P1P1), 2,
+                "both counters from the creature the seat named: " + decisions(model));
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+    }
+
     // ------------------------------------------------------------------ the gate
 
     /** Runs last: a model has answered every surface hook this class owns through the live controller. */
