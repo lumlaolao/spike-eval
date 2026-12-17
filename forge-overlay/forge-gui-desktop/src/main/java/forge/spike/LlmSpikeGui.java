@@ -496,7 +496,9 @@ public final class LlmSpikeGui {
      *  attackers ask's decision type cannot leak to the next ask; an unless-cost another player paid is asked; the
      *  multiplayer bytes are stamped multi-opponent-v3.
      *  107 (2026-12-17, the seat as a full player, review full-play.md): every cost part with a choice is the seat's
-     *  (D1: reveal, behold, collect evidence, gift, forage, counters and the rest were Forge's AI's).
+     *  (D1: reveal, behold, collect evidence, gift, forage, counters and the rest were Forge's AI's); both land faces
+     *  of a modal card are offered under their own names (D5), and same-named mana sources a player can tell apart
+     *  are each offered (R6).
      */
     static final String HARNESS_EPOCH = "harness-epoch-107";
 
@@ -1948,7 +1950,12 @@ public final class LlmSpikeGui {
             for (SpellAbility sa : options)
                 out.add(verbOf(sa) + " " + labelOf(sa) + (failedInWindow.contains(failedPlayKey(sa))
                         ? " [this play failed a moment ago in this window: see the note above]" : ""));
-            for (Card lc : landCards) out.add("PLAY LAND " + observer.describe(lc, true));
+            for (int i = 0; i < landCards.size(); i++) {
+                Card lc = landCards.get(i);
+                String face = landFace(landCards, i);
+                out.add("PLAY LAND " + (face.equals(lc.getName()) ? observer.describe(lc, true)
+                        : face + " (the land face of " + observer.describe(lc, true) + ")"));
+            }
             out.add(passLabel());
             return out;
         }
@@ -10146,14 +10153,15 @@ public final class LlmSpikeGui {
                 } catch (Exception ignore) { /* not offered */ }
             }
             // A plain mana ability is a legal play too (float mana before a ritual, tap a land in response to its
-            // destruction): offered once per card name and ability, so twenty lands are five options, not twenty.
+            // destruction): offered once per ability of copies a player cannot tell apart, so twenty basic lands are
+            // five options, not twenty; an enchanted, animated or countered copy is its own (review R6).
             java.util.Set<String> floats = new java.util.HashSet<>();
             for (SpellAbility sa : candidates) {
                 // Every castable entry is offered: a cap here hides spells from the seat without a log
                 // line (issue #106).
                 if (offerable(sa, me, altCosts.contains(sa))) options.add(sa);
                 else if (everyLand && costlyManaAbility(sa, me)) options.add(sa);
-                else if (everyLand && floatableMana(sa, me) && floats.add(sa.getHostCard().getName() + "|" + sa.getDescription())) options.add(sa);
+                else if (everyLand && floatableMana(sa, me) && floats.add(visibleKey(sa.getHostCard()) + "|" + sa.getDescription())) options.add(sa);
             }
             // Distinct lands we could play this main phase (by name), each offered as its own option so the
             // model chooses WHICH land — colored sources, fetchlands, painlands all matter for sequencing.
@@ -10164,15 +10172,32 @@ public final class LlmSpikeGui {
                 if (lands != null) {
                     java.util.HashSet<String> seen = new java.util.HashSet<>();
                     for (Card lc : lands) {
-                        if (!seen.add(lc.getName())) continue;
-                        SpellAbility lsa = null;
-                        for (SpellAbility sa : lc.getAllPossibleAbilities(me, true)) if (sa.isLandAbility()) { lsa = sa; break; }
-                        if (lsa != null) { landPlays.add(lsa); landCards.add(lc); }
+                        // Copies are one option only where a player cannot tell them apart: same name, same zone.
+                        if (!seen.add(lc.getName() + "|" + lc.getZone())) continue;
+                        // One option per land face (review D5): a Pathway's back face is a second land ability.
+                        java.util.Set<String> faces = new java.util.HashSet<>();
+                        for (SpellAbility sa : lc.getAllPossibleAbilities(me, true))
+                            if (sa.isLandAbility() && faces.add(String.valueOf(sa.getCardStateName()))) { landPlays.add(sa); landCards.add(lc); }
                         if (!everyLand && landPlays.size() >= 4) break;
                     }
                 }
             }
             return new PlayOptions(options, landPlays, landCards);
+        }
+
+        /** What a player sees that tells two same-named objects apart: zone, tapped, summoning sickness, P/T and
+         *  creature status, counters, what is attached to it and what it is attached to. Copies with the same key are
+         *  one menu option (review R6). */
+        static String visibleKey(Card c) {
+            StringBuilder b = new StringBuilder(c.getName()).append('|').append(c.getZone()).append('|').append(c.isTapped())
+                    .append('|').append(c.isCreature() ? c.getNetPower() + "/" + c.getNetToughness() + (c.hasSickness() ? "s" : "") : "")
+                    .append('|').append(new java.util.TreeMap<>(c.getCounters().entrySet().stream().collect(
+                            java.util.stream.Collectors.toMap(e -> e.getElement().getName(), e -> e.getCount(), Integer::sum))));
+            List<String> att = new ArrayList<>();
+            for (Card a : c.getAttachedCards()) att.add(a.getName());
+            java.util.Collections.sort(att);
+            b.append('|').append(att).append('|').append(c.getEntityAttachedTo() == null ? "" : c.getEntityAttachedTo().getName());
+            return b.toString();
         }
 
         /** The engine's own "may this be played now": canPlay() leaves out the statics that forbid a play (Pithing Needle,
@@ -11396,9 +11421,26 @@ public final class LlmSpikeGui {
         static List<String> buildPlayLabels(List<SpellAbility> options, List<Card> landCards) {
             List<String> playLabels = new ArrayList<>();
             for (SpellAbility sa : options) playLabels.add("CAST " + saLabel(sa));
-            for (Card lc : landCards) playLabels.add("PLAY LAND " + lc.getName());
+            for (int i = 0; i < landCards.size(); i++) playLabels.add("PLAY LAND " + landFace(landCards, i));
             playLabels.add("PASS (do nothing)");
             return disambiguate(playLabels);
+        }
+
+        /** The name of the land face entry {@code i} plays: a card listed twice is a modal card with two land faces,
+         *  front then back (enumeratePlayOptions); a card listed once plays its only land face, which for a spell-front
+         *  card is its back (review D5: it was labelled with the spell's name). */
+        static String landFace(List<Card> landCards, int i) {
+            Card lc = landCards.get(i);
+            List<String> faces = new ArrayList<>();
+            try {
+                if (lc.isModal() && lc.hasState(forge.card.CardStateName.Backside))
+                    for (forge.card.CardStateName st : new forge.card.CardStateName[] {forge.card.CardStateName.Original, forge.card.CardStateName.Backside})
+                        if (lc.getState(st).getType().isLand()) faces.add(lc.getState(st).getName());
+            } catch (RuntimeException e) { faces.clear(); }
+            if (faces.isEmpty()) return lc.getName();
+            int k = 0;
+            for (int j = 0; j < i; j++) if (landCards.get(j) == lc) k++;
+            return faces.get(Math.min(k, faces.size() - 1));
         }
 
         /** Returns the list UNCHANGED unless a label repeats; only then are the repeated entries

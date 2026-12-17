@@ -103,7 +103,13 @@ issue, not harness").** Whether something is offered is the engine's legality, n
 - **The one exception is a measurement arm:** under `PROPOSE_ACTIONS=1` the play menu is built as always but not
   shown; the seat proposes its play, its attack and its blocks, and the engine checks them (section 6, "The propose
   condition"). Nothing legal is refused there either: a proposal is accepted exactly when the menu's own checks allow it.
-- Mana abilities are on the menu, one per card name and ability, so mana can be floated.
+- Mana abilities are on the menu so mana can be floated: one per ability of copies a player cannot tell apart
+  (`visibleKey`: name, zone, tapped, P/T and summoning sickness of a creature, counters, attachments), so twenty basic
+  lands are five options while an enchanted, animated or countered copy is its own (harness-epoch-107, review R6). A
+  land to play is one option per name and zone (a land in the graveyard under Crucible of Worlds is not the hand's),
+  and one per land face: a Pathway offers both faces and a spell-front card its land face, each under the face's own
+  name ("PLAY LAND Grimclimb Pathway (the land face of Brightclimb Pathway ...)"; review D5: the back face was never
+  offered and a spell-front card's land play carried the spell's name).
 - What a choice offers is also only what can be paid: a keyword cost's count (conspire, multikicker, squad,
   replicate), escalate's modes and strive's targets stop at what the engine says the cast can pay, so no answer
   the seat may give fails the cast (harness-epoch-43).

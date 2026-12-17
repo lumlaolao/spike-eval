@@ -109,4 +109,62 @@ public class MenuTruthTest {
         Assert.assertEquals(got.get(elf), forge.card.mana.ManaCostShard.GREEN);
         Assert.assertEquals(got.get(selesnya), forge.card.mana.ManaCostShard.WHITE);
     }
+
+    private static String menu(GoldenChecksTest.Script model) {
+        return model.prompts.stream().filter(p -> p.contains("You have priority")).map(MenuTruthTest::decision).findFirst().orElse("");
+    }
+
+    /** Review D5: a modal double-faced card with two land faces offered only its first, so a Pathway's back face could
+     *  never be played. Both faces are offered, each under its own name, and the back face is the one played. */
+    @Test
+    public void bothLandFacesOfAPathwayAreOfferedAndTheBackIsPlayable() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Brightclimb Pathway", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99")
+                .on("You have priority", GoldenChecksTest.choice("PLAY LAND Grimclimb Pathway"));
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        String m = menu(model);
+        Assert.assertTrue(m.contains("PLAY LAND Brightclimb Pathway"), "the front face: " + m);
+        Assert.assertTrue(m.contains("PLAY LAND Grimclimb Pathway"), "the back face, by its own name: " + m);
+        Assert.assertNotNull(r, "a land was chosen: " + m);
+        ctrl.playChosenSpellAbility(r.get(0));
+        Card played = me.getCardsIn(ZoneType.Battlefield).get(0);
+        Assert.assertEquals(played.getName(), "Grimclimb Pathway", "the face the seat named was played");
+    }
+
+    /** Review D5: a spell-front, land-back card's land play was labelled with the spell's name. */
+    @Test
+    public void aSpellFrontCardsLandFaceIsLabelledWithTheLandsName() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Valakut Awakening", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99");
+        seat(g, model).chooseSpellAbilityToPlay();
+        String m = menu(model);
+        Assert.assertTrue(m.contains("PLAY LAND Valakut Stoneforge"), "the land face's name: " + m);
+        Assert.assertFalse(m.contains("PLAY LAND Valakut Awakening"), "not the spell's: " + m);
+    }
+
+    /** Review R6: a floatable mana ability was offered once per card name, so of two Llanowar Elves, one with a +1/+1
+     *  counter, only one could be tapped from the menu. Copies a player can tell apart are each offered; identical
+     *  copies stay one option. */
+    @Test
+    public void manaSourcesThatDifferAreEachOfferedAndIdenticalOnesAreOne() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Llanowar Elves", me, ZoneType.Battlefield);
+        card("Llanowar Elves", me, ZoneType.Battlefield).setCounters(forge.game.card.CounterEnumType.P1P1, 1);
+        card("Forest", me, ZoneType.Battlefield);
+        card("Forest", me, ZoneType.Battlefield);
+        card("Elvish Mystic", me, ZoneType.Hand);   // something to cast, so the menu is not PASS only
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99");
+        seat(g, model).chooseSpellAbilityToPlay();
+        String m = menu(model);
+        long elves = m.lines().filter(l -> l.contains("Llanowar Elves")).count();
+        long forests = m.lines().filter(l -> l.contains("Forest")).count();
+        Assert.assertEquals(elves, 2L, "the Elves with a counter and the one without: " + m);
+        Assert.assertEquals(forests, 1L, "two identical Forests are one option: " + m);
+    }
 }
