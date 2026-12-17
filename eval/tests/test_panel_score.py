@@ -161,6 +161,12 @@ class TestMirrorPanel(unittest.TestCase):
         self.assertAlmostEqual(r["pooled"]["score"], (15 * 0.5 + cell) / 16)
         self.assertIn("outside the panel's list", " ".join(r["problems"]))
 
+    def test_the_score_states_the_effort_it_was_measured_at(self):
+        panel_run(self.root, "mirror", default_wins=4, sanity=ZERO_ARMS)
+        self.assertEqual(self.score()["reasoning_effort"], "provider-default")   # lines from before the stamp sent none
+        self.assertEqual(ps.reasoning_effort([{"reasoning_effort_a": "high"}] * 2), "high")
+        self.assertEqual(ps.reasoning_effort([{"reasoning_effort_a": "high"}, {}]), ["high", "provider-default"])
+
     def test_pooled_ci_is_the_stratified_variance(self):
         panel_run(self.root, "mirror", default_wins=4, sanity=ZERO_ARMS)
         r = self.score()
