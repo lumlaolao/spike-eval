@@ -1022,7 +1022,7 @@ public final class LlmSpikeGui {
                 StringBuilder sb = new StringBuilder();
                 for (int i = 0; i < 6; i++) sb.append(String.format("%02x", d[i]));
                 return sb.toString();
-            } catch (Exception e) { return "unknown"; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.sha#r1", e); return "unknown"; }
         }
 
         @Override public String toString() { return name + "/" + sha(); }
@@ -1459,7 +1459,7 @@ public final class LlmSpikeGui {
             while (intel.size() > ctx.intelCap) intel.removeFirst();
         }
         private int safeTurn() {
-            try { return getPlayer().getGame().getPhaseHandler().getTurn(); } catch (Exception e) { return 0; }
+            try { return getPlayer().getGame().getPhaseHandler().getTurn(); } catch (Exception e) { Swallow.note("LlmSpikeGui.safeTurn#r1", e); return 0; }
         }
 
         // Baseline arms for eval runs (CONTROLLER_A/B): "llm" (default), "random" (uniform over the
@@ -1717,7 +1717,7 @@ public final class LlmSpikeGui {
                         || root.getPayCosts().getCostMana().getAmountOfX() == 0) return "";
                 Integer x = root.getXManaCostPaid();
                 return x == null ? "" : " (you announced X = " + x + ")";
-            } catch (Exception e) { return ""; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.xNote#r1", e); return ""; }
         }
         String labelOf(SpellAbility sa) {
             if (observer == null || sa.getHostCard() == null) return saLabel(sa);
@@ -1734,7 +1734,7 @@ public final class LlmSpikeGui {
                     if (api != ApiType.Mana && api != ApiType.ManaReflected) return false;
                 }
                 return true;
-            } catch (Exception e) { return false; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.onlyMakesMana#r1", e); return false; }
         }
 
         /** {@code seg} up to the first of {@code tags} (case-insensitive), for replies that put several
@@ -2950,7 +2950,7 @@ public final class LlmSpikeGui {
                     if (e.getValue() > 1) b.append(" x").append(e.getValue());
                 }
                 return b.toString();
-            } catch (Exception e) { return ""; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.castHistory#r1", e); return ""; }
         }
 
         /** Full stack contents, top-of-stack first: each item's source, activating player, and its
@@ -2986,7 +2986,7 @@ public final class LlmSpikeGui {
                     } catch (Exception ignore) { Swallow.note("LlmSpikeGui.safeStackTop#2", ignore); }
                 }
                 return b.toString();
-            } catch (Exception e) { return "?"; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.safeStackTop#r1", e); return "?"; }
         }
         /** Per-COPY land listing, tap state included, never deduped by name: "Volcanic Island x2
          *  [untapped], Volcanic Island x1 [tapped]". A prior version deduped to distinct names only,
@@ -3043,7 +3043,7 @@ public final class LlmSpikeGui {
             ManaSource(String name, int amount) { this.name = name; this.amount = amount; }
         }
         static boolean canActivateNow(SpellAbility ab, Player pl) {
-            try { ab.setActivatingPlayer(pl); return PlayerControllerLLM.playable(ab, pl); } catch (Exception e) { return false; }
+            try { ab.setActivatingPlayer(pl); return PlayerControllerLLM.playable(ab, pl); } catch (Exception e) { Swallow.note("LlmSpikeGui.canActivateNow#r1", e); return false; }
         }
         static List<ManaSource> manaSources(Player pl) {
             List<ManaSource> out = new ArrayList<>();
@@ -3194,7 +3194,7 @@ public final class LlmSpikeGui {
                 PRICING_FOR_SNAPSHOT = true;
                 try { if (seatCanPay(sa, pl, 0, false)) return "(castable)"; }
                 finally { PRICING_FOR_SNAPSHOT = was; }
-            } catch (Exception e) { return null; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.affordability#r1", e); return null; }
             try {
                 forge.card.mana.ManaCost mc = c.getManaCost();
                 if (mc == null) return "(not castable now)";
@@ -3742,11 +3742,11 @@ public final class LlmSpikeGui {
                 for (Card c : splices) forge.game.ability.AbilityUtils.addSpliceEffect(with, c);
                 with.setActivatingPlayer(getPlayer());
                 return with;
-            } catch (Exception e) { return null; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.spliced#r1", e); return null; }
         }
 
         private boolean payableSpliced(SpellAbility with) {
-            try { return with != null && legallyPayable(with, getPlayer(), false); } catch (Exception e) { return false; }
+            try { return with != null && legallyPayable(with, getPlayer(), false); } catch (Exception e) { Swallow.note("LlmSpikeGui.payableSpliced#r1", e); return false; }
         }
 
         /** A coin flip the seat calls (heads or tails), or, with Krark's Thumb, the result it keeps. */
@@ -4110,7 +4110,7 @@ public final class LlmSpikeGui {
                 }
                 return restrictionError(combat, blocking);
             }
-            catch (Exception e) { return null; }
+            catch (Exception e) { Swallow.note("LlmSpikeGui.blocksError#r1", e); return null; }
             finally { for (Card[] pr : pairs) combat.removeBlockAssignment(pr[1], pr[0]); }
         }
 
@@ -4635,7 +4635,7 @@ public final class LlmSpikeGui {
                 final java.util.function.Function<String, String> simulateTool = argsJson -> {
                     com.google.gson.JsonObject a = NativeTools.arguments(argsJson);
                     int n = -1;
-                    try { if (a != null && a.has("option")) n = a.get("option").getAsInt(); } catch (RuntimeException e) { n = -1; }
+                    try { if (a != null && a.has("option")) n = a.get("option").getAsInt(); } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.chooseSpellAbilityToPlay#r1", e); n = -1; }
                     if (n < 1 || n > simPassIdx)
                         return "ERROR: `option` must be a menu number of a CAST, ACTIVATE, PLAY LAND or PASS option (1.." + simPassIdx + ").";
                     String hint = a.has("target") && a.get("target").isJsonPrimitive() ? a.get("target").getAsString().trim() : null;
@@ -5251,7 +5251,7 @@ public final class LlmSpikeGui {
             return argsJson -> {
                 com.google.gson.JsonObject a = NativeTools.arguments(argsJson);
                 int n = -1;
-                try { if (a != null && a.has("option")) n = a.get("option").getAsInt(); } catch (RuntimeException e) { n = -1; }
+                try { if (a != null && a.has("option")) n = a.get("option").getAsInt(); } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.targetPreview#r1", e); n = -1; }
                 if (n < 1 || n > cands.size())
                     return "ERROR: `option` must be the number of a target (1.." + cands.size() + ").";
                 if (!(cands.get(n - 1) instanceof forge.game.GameEntity))
@@ -5559,12 +5559,12 @@ public final class LlmSpikeGui {
             try {
                 forge.card.mana.ManaCost c = payingCost;
                 return c == null ? 0 : c.getCMC() - c.getGenericCost();
-            } catch (Exception e) { return 0; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.nonGenericOfCurrentPayment#r1", e); return 0; }
         }
 
         private int availableMana() {
             try { return forge.ai.ComputerUtilMana.getAvailableManaEstimate(getPlayer(), false); }
-            catch (Exception e) { return 0; }
+            catch (Exception e) { Swallow.note("LlmSpikeGui.availableMana#r1", e); return 0; }
         }
 
         /** "Unless" costs — whether to pay for Daze / Force Spike / Spell Pierce / Mana Tithe. The
@@ -6563,7 +6563,7 @@ public final class LlmSpikeGui {
             try {
                 forge.game.spellability.SpellAbilityStackInstance top = getGame().getStack().peek();
                 return top == null ? "" : " for " + labelOf(top.getSpellAbility());
-            } catch (RuntimeException e) { return ""; }
+            } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.stackSource#r1", e); return ""; }
         }
 
         /** Route optional hand reveals through the model. Failure takes the first minimum-sized
@@ -6803,7 +6803,7 @@ public final class LlmSpikeGui {
                 String t = wrapper.getTrigger() == null ? "" : wrapper.getTrigger().toString();
                 if (t == null || t.trim().isEmpty()) t = wrapper.getStackDescription();
                 return t == null ? "" : flat(t);
-            } catch (Exception e) { return ""; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.triggerText#r1", e); return ""; }
         }
 
         @Override
@@ -6952,7 +6952,7 @@ public final class LlmSpikeGui {
             try {
                 int value = Integer.parseInt(reply.trim().substring(7).trim());
                 return value >= min && value <= max ? value : null;
-            } catch (NumberFormatException e) { return null; }
+            } catch (NumberFormatException e) { Swallow.note("LlmSpikeGui.parseNumberReply#r1 (expected)", e); return null; }
         }
 
         @Override
@@ -7297,6 +7297,7 @@ public final class LlmSpikeGui {
                 return StaticData.instance().getCommonCards().streamAllFaces().filter(cpp == null ? f -> true : cpp)
                         .findFirst().map(ICardFace::getName).orElse("");
             } catch (Exception e) {
+                Swallow.note("LlmSpikeGui.firstNameMatching#r1", e);
                 return "";
             }
         }
@@ -7503,7 +7504,7 @@ public final class LlmSpikeGui {
                 boolean was = PRICING_FOR_SNAPSHOT;
                 PRICING_FOR_SNAPSHOT = true;
                 try { return legallyPayable(total, sa, me, false); } finally { PRICING_FOR_SNAPSHOT = was; }
-            } catch (Exception e) { return false; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.modesPayable#r1", e); return false; }
         }
 
         /** Escalate's cost, paid once for each mode beyond the first (CostAdjustment's "Escalate" raise), or null. */
@@ -7925,7 +7926,7 @@ public final class LlmSpikeGui {
                     boolean was = PRICING_FOR_SNAPSHOT;
                     PRICING_FOR_SNAPSHOT = true;
                     try { return legallyPayable(total, sa, sa.getActivatingPlayer(), false); } finally { PRICING_FOR_SNAPSHOT = was; }
-                } catch (Exception e) { return true; }   // cannot price it: offer the engine's range
+                } catch (Exception e) { Swallow.note("LlmSpikeGui.payableKeywordTimes#r1", e); return true; }   // cannot price it: offer the engine's range
             };
             int lo = 0, hi = 1;     // ok(lo) is assumed (paying none adds nothing)
             while (ok.test(hi)) {
@@ -8258,6 +8259,7 @@ public final class LlmSpikeGui {
             try {
                 return ComputerUtilMana.getManaSourcesToPayCost(new forge.game.mana.ManaCostBeingPaid(new forge.card.mana.ManaCost(str)), sa, me, false) != null;
             } catch (Exception e) {
+                Swallow.note("LlmSpikeGui.restPayable#r1", e);
                 return true;
             } finally {
                 for (Card c : convoked.keySet()) forge.ai.AiCardMemory.forgetCard(me, c, forge.ai.AiCardMemory.MemorySet.HELD_MANA_SOURCES_FOR_NEXT_SPELL);
@@ -8292,7 +8294,7 @@ public final class LlmSpikeGui {
         /** A card's name in a question: the engine's, without an engine id (Forge names an effect
          *  "Devourer of Destiny (48)'s Effect", runs/luna-modern/g11). A face-down card keeps the engine's empty name. */
         static String safeName(Card c) {
-            try { return c == null ? "?" : SeatObservation.withoutEngineId(c, c.getName()); } catch (Exception e) { return "?"; }
+            try { return c == null ? "?" : SeatObservation.withoutEngineId(c, c.getName()); } catch (Exception e) { Swallow.note("LlmSpikeGui.safeName#r1", e); return "?"; }
         }
         /** "A > B > C" summary of an ordered card sequence (null-safe). */
         private static String orderSummary(Iterable<Card> cards) {
@@ -8300,7 +8302,7 @@ public final class LlmSpikeGui {
                 StringBuilder b = new StringBuilder();
                 if (cards != null) for (Card c : cards) { if (b.length() > 0) b.append(" > "); b.append(safeName(c)); }
                 return b.length() == 0 ? "(none)" : b.toString();
-            } catch (Exception e) { return "?"; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.orderSummary#r1", e); return "?"; }
         }
 
         /** Mulligan bottoming (London/Houston tuck) — MODEL-ROUTED. This used to run invisibly on
@@ -8605,7 +8607,7 @@ public final class LlmSpikeGui {
                 StringBuilder b = new StringBuilder();
                 for (int i : order) { if (b.length() > 0) b.append(" > "); b.append(safeName(opts.get(i))); }
                 return b.length() == 0 ? "(none)" : b.toString();
-            } catch (Exception e) { return "?"; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.orderSummary#r2", e); return "?"; }
         }
 
         /** Values the cast announces, the seat's choices, as the human cast path announces them
@@ -9083,7 +9085,7 @@ public final class LlmSpikeGui {
         /** "game-capped" or "game-over" once this seat's game has ended, or null: no new model request starts then. */
         String askStop() {
             Game g;
-            try { g = getGame(); } catch (RuntimeException e) { return null; }
+            try { g = getGame(); } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.askStop#r1", e); return null; }
             if (g == null) return null;
             if (isCapped(g)) return "game-capped";
             return g.isGameOver() ? "game-over" : null;
@@ -9265,7 +9267,7 @@ public final class LlmSpikeGui {
                 if (picks == null || picks.isEmpty() || costCancelled) return null;
                 int i = picks.get(0);
                 return i >= 0 && i < labels.size() ? i : null;
-            } catch (Exception e) { return null; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.askCostOption#r1", e); return null; }
         }
 
         private void noteAi(String where) {
@@ -9460,7 +9462,7 @@ public final class LlmSpikeGui {
                     snap.put(ms, live == null ? null : new java.util.ArrayList<>(live));
                 }
                 return snap;
-            } catch (Throwable t) { return null; }
+            } catch (Throwable t) { Swallow.note("LlmSpikeGui.snapshotAiMemory#r1", t); return null; }
         }
 
         /** Restore the snapshot taken by snapshotAiMemory: clear each set, re-add exactly what was there. */
@@ -9492,7 +9494,7 @@ public final class LlmSpikeGui {
                 // getShortString mixes formats ("1 {W}", "{B}", "4BBBB") — normalize to compact "{1}{W}" style
                 mc = mc.replace(" ", "");
                 return mc.startsWith("{") || mc.contains("{") ? mc : "{" + mc + "}";
-            } catch (Exception e) { return null; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.costStr#r1", e); return null; }
         }
         /** "Library"/"Library/Hand" — join for the REVEALED intel line's zone tag. */
         private static String zoneLabel(java.util.Set<ZoneType> zones) {
@@ -9515,11 +9517,11 @@ public final class LlmSpikeGui {
                     }
                 }
                 return who.isEmpty() ? "" : " This spell targets: " + String.join(", ", who) + ".";
-            } catch (Exception e) { return ""; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.targetNote#r1", e); return ""; }
         }
         private static String srcOf(SpellAbility sa) {
             try { return sa != null && sa.getHostCard() != null ? " [" + safeName(sa.getHostCard()) + "]" : ""; }
-            catch (Exception e) { return ""; }
+            catch (Exception e) { Swallow.note("LlmSpikeGui.srcOf#r1", e); return ""; }
         }
         /** Shared candidate label for EVERY target/entity option list (chooseSingleEntityForEffect,
          *  chooseSingleCardForZoneChange, chooseTargetsFor/ensureTargetsSet, and via entityLabel/
@@ -9811,7 +9813,7 @@ public final class LlmSpikeGui {
                     || c.hasSpecificCostType(forge.game.cost.CostRemoveCounter.class) || sa.isPwAbility();
             if (!beyondTap) return false;
             try { sa.setActivatingPlayer(me); return playable(sa, me) && legallyPayable(sa, me, false); }
-            catch (Exception e) { return false; }
+            catch (Exception e) { Swallow.note("LlmSpikeGui.costlyManaAbility#r1", e); return false; }
         }
 
         /** Card hints for Forge's AI that its payment check obeys: AIPhyrexianPayment ("Never" on Gitaxian Probe and
@@ -10018,14 +10020,14 @@ public final class LlmSpikeGui {
                                 || m == forge.game.trigger.TriggerType.Taps || m == forge.game.trigger.TriggerType.TapAll) return false;
                     }
                 return true;
-            } catch (Exception e) { return false; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.floatChangesNothing#r1", e); return false; }
         }
 
         /** A mana ability that only taps (or costs mana), activatable now: floating mana is legal, so it is on the menu. */
         static boolean floatableMana(SpellAbility sa, Player me) {
             if (!sa.isManaAbility() || sa.getPayCosts() == null) return false;
             try { sa.setActivatingPlayer(me); return playable(sa, me) && legallyPayable(sa, me, false); }
-            catch (Exception e) { return false; }
+            catch (Exception e) { Swallow.note("LlmSpikeGui.floatableMana#r1", e); return false; }
         }
 
         // ---------------- PROPOSE_ACTIONS: a proposed play, checked against the menu the seat is not shown ----------------
@@ -10180,7 +10182,7 @@ public final class LlmSpikeGui {
                 for (forge.game.spellability.OptionalCost o : sa.getOptionalCosts()) names.add(optionalCostName(o));
                 if (!names.isEmpty()) return String.join(", ", names);
                 return sa.isBasicSpell() ? null : "alternative";
-            } catch (Exception e) { return null; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.castWay#r1", e); return null; }
         }
 
         /** True when {@code cost} names no way to cast that the menu tells apart: a word for the normal cast ("normal",
@@ -10525,7 +10527,7 @@ public final class LlmSpikeGui {
         /** Every rule but the cost allows the play: the zone, the timing and the play's own limits (Forge's
          *  SpellAbilityRestriction.canPlay, the half of canPlay before the cost). */
         private static boolean restrictionsAllow(forge.game.spellability.SpellAbilityRestriction restr, Card host, SpellAbility sa) {
-            try { return restr == null || restr.canPlay(host, sa); } catch (Exception e) { return false; }
+            try { return restr == null || restr.canPlay(host, sa); } catch (Exception e) { Swallow.note("LlmSpikeGui.restrictionsAllow#r1", e); return false; }
         }
 
         /** The cost and target checks the play menu makes (offerable), as a rejection. */
@@ -11183,7 +11185,7 @@ public final class LlmSpikeGui {
                 return " OUTLOOK (engine, all unblocked): " + dmg + " damage."
                         + (unblockable.length() > 0 ? " No creature of theirs that can block now could block: " + unblockable + "." : "")
                         + (blockable.length() > 0 ? " Could be blocked: " + blockable + "." : "");
-            } catch (Exception e) { return ""; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.attackersCeiling#r1", e); return ""; }
         }
 
         /** The creatures that can attack any defender: a player, a planeswalker or a battle. These were the creatures
@@ -11246,7 +11248,7 @@ public final class LlmSpikeGui {
         }
 
         private static int poisonOf(Player p) {
-            try { return p.getCounters(CounterEnumType.POISON); } catch (Exception e) { return 0; }
+            try { return p.getCounters(CounterEnumType.POISON); } catch (Exception e) { Swallow.note("LlmSpikeGui.poisonOf#r1", e); return 0; }
         }
 
         /** Adds the optional combat outlook to the shared attackers question. */
@@ -11288,7 +11290,7 @@ public final class LlmSpikeGui {
                 CardCollection atks = combat.getAttackers();
                 if (atks == null || atks.isEmpty()) return "";
                 return " INCOMING (engine, if nothing blocks): " + ComputerUtilCombat.sumDamageIfUnblocked(atks, defender) + " damage.";
-            } catch (Exception e) { return ""; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.blockersCeiling#r1", e); return ""; }
         }
 
         /** Adds the optional incoming-damage outlook to the shared blockers prompt. */
@@ -12523,7 +12525,7 @@ public final class LlmSpikeGui {
         if (i < line.length() && line.charAt(i) == '-') i++;
         while (i < line.length() && Character.isDigit(line.charAt(i))) i++;
         if (i == start || (i == start + 1 && line.charAt(start) == '-')) return -1;
-        try { return Integer.parseInt(line.substring(start, i)); } catch (Exception e) { return -1; }
+        try { return Integer.parseInt(line.substring(start, i)); } catch (Exception e) { Swallow.note("LlmSpikeGui.extractJsonInt#r1", e); return -1; }
     }
 
     /** True if the backend returned a null/empty string or a known non-answer (rate-limit message,
@@ -12693,7 +12695,7 @@ public final class LlmSpikeGui {
             }
         }
         private static Long parseLongOrNull(String v) {
-            try { return v == null ? null : Long.parseLong(v.trim()); } catch (Exception e) { return null; }
+            try { return v == null ? null : Long.parseLong(v.trim()); } catch (Exception e) { Swallow.note("LlmSpikeGui.parseLongOrNull#r1", e); return null; }
         }
 
         private final String label;
@@ -12747,7 +12749,7 @@ public final class LlmSpikeGui {
             // real API, so the key goes there (LoopbackKeyTest).
             if (endpoint == null || endpoint.isBlank()) return "Bearer " + apiKey;
             String host;
-            try { host = java.net.URI.create(endpoint).getHost(); } catch (RuntimeException e) { return null; }
+            try { host = java.net.URI.create(endpoint).getHost(); } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.authorizationHeader#r1", e); return null; }
             boolean ok = host != null && (host.equals("openrouter.ai") || host.endsWith(".openrouter.ai")
                     || (allowed != null && !allowed.isBlank() && host.equalsIgnoreCase(allowed.trim())));
             return ok ? "Bearer " + apiKey : null;
@@ -12833,6 +12835,7 @@ public final class LlmSpikeGui {
                 long s = Long.parseLong(header.trim());
                 return s < 0 ? -1 : s * 1000;
             } catch (NumberFormatException e) {
+                Swallow.note("LlmSpikeGui.retryAfterMs#r1 (expected)", e);
                 return -1;
             }
         }
@@ -13390,6 +13393,7 @@ public final class LlmSpikeGui {
                 if (host.startsWith("[") && host.endsWith("]")) host = host.substring(1, host.length() - 1);
                 return "localhost".equals(host) || "127.0.0.1".equals(host) || "::1".equals(host);
             } catch (Exception e) {
+                Swallow.note("LlmSpikeGui.isLoopbackEndpoint#r1", e);
                 return false;                                        // unparseable => fail closed
             }
         }
@@ -13522,7 +13526,7 @@ public final class LlmSpikeGui {
             for (String c : commanders) if (lines.containsKey(c)) b.append(lines.remove(c)).append('\n');
             for (String l : lines.values()) b.append(l).append('\n');
             return b.toString();
-        } catch (Exception e) { return ""; }
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.cardText#r1", e); return ""; }
     }
     static String decklist(Deck d) {
         if (d == null) return "";
@@ -13545,7 +13549,7 @@ public final class LlmSpikeGui {
                 b.append(e.getValue()).append("x ").append(e.getKey());
             }
             return b.toString();
-        } catch (Exception e) { return ""; }
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.decklist#r1", e); return ""; }
     }
 
     /** The endpoint's OWN name for the model that produced a chat-completion response, or null when
@@ -13580,7 +13584,7 @@ public final class LlmSpikeGui {
         try {
             String e = ModelCfg.forModel(spec.substring("openrouter:".length())).reasoningEffort;
             return e == null ? "provider-default" : e;
-        } catch (Exception e) { return "unknown"; }
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.resolvedReasoningEffort#r1", e); return "unknown"; }
     }
 
     /** Resolved sampling temperature for a model SPEC, for the game line. "n/a" for the Claude CLI
@@ -13591,7 +13595,7 @@ public final class LlmSpikeGui {
         try {
             Double t = ModelCfg.forModel(spec.substring("openrouter:".length())).temperature;
             return t == null ? "default" : String.valueOf(t);
-        } catch (Exception e) { return "unknown"; }
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.resolvedTemperature#r1", e); return "unknown"; }
     }
 
     /** The engine commit for the game line: ENGINE_SHA as run_batch.py sets it, else the commit of the checkout the
@@ -13630,7 +13634,7 @@ public final class LlmSpikeGui {
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < 6; i++) sb.append(String.format("%02x", d[i]));
             return sb.toString();
-        } catch (Exception e) { return "unknown"; }
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.deckSha#r1", e); return "unknown"; }
     }
 
     /** sha256[:12] of the OPENROUTER_MODEL_CFG override JSON, or "builtin" when it is unset.
@@ -13644,7 +13648,7 @@ public final class LlmSpikeGui {
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < 6; i++) sb.append(String.format("%02x", d[i]));
             return sb.toString();
-        } catch (Exception e) { return "unknown"; }
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.modelCfgSha#r1", e); return "unknown"; }
     }
 
     /** Machine-readable game-summary JSONL line + human GAME OVER block, shared by the headless and GUI
@@ -13898,7 +13902,7 @@ public final class LlmSpikeGui {
                     // multi-game match game 1's outcome must NOT trigger exit, so gate it on bo1.
                     if (!over && bo1) { try { g = hosted.getGame(); over = g != null && g.getOutcome() != null; } catch (Exception e) { Swallow.note("LlmSpikeGui.startGuiMatch#3", e); } }
                     if (over) break;
-                    try { Thread.sleep(1500); } catch (InterruptedException e) { break; }
+                    try { Thread.sleep(1500); } catch (InterruptedException e) { Swallow.note("LlmSpikeGui.startGuiMatch#r1 (expected)", e); break; }
                 }
                 boolean capped = !over;
                 long dur = System.currentTimeMillis() - t0;
@@ -13986,9 +13990,9 @@ public final class LlmSpikeGui {
                 try {
                     BufferedImage img = capture();
                     if (img != null) { ImageIO.write(img, "png", ffIn); ffIn.flush(); }
-                } catch (Exception e) { break; } // broken pipe / ffmpeg gone
+                } catch (Exception e) { Swallow.note("LlmSpikeGui.loop#r1", e); break; } // broken pipe / ffmpeg gone
                 long restMs = (frameNs - (System.nanoTime() - t0)) / 1_000_000L;
-                if (restMs > 0) { try { Thread.sleep(restMs); } catch (InterruptedException ie) { break; } }
+                if (restMs > 0) { try { Thread.sleep(restMs); } catch (InterruptedException ie) { Swallow.note("LlmSpikeGui.loop#r2 (expected)", ie); break; } }
             }
         }
 
@@ -14042,7 +14046,7 @@ public final class LlmSpikeGui {
                     FFrame f = FView.SINGLETON_INSTANCE.getFrame();
                     if (f != null && f.isShowing() && f.getWidth() > 0) return f;
                 } catch (Exception ignore) { Swallow.note("LlmSpikeGui.waitForFrame#1", ignore); }
-                try { Thread.sleep(200); } catch (InterruptedException ie) { return null; }
+                try { Thread.sleep(200); } catch (InterruptedException ie) { Swallow.note("LlmSpikeGui.waitForFrame#r1 (expected)", ie); return null; }
             }
             return null;
         }

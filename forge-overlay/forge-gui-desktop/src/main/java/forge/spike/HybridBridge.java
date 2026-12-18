@@ -173,6 +173,7 @@ final class HybridBridge implements LLMBridge {
             JsonObject a = JsonParser.parseString(c.arguments).getAsJsonObject();
             return a.has("option") ? a.get("option").getAsInt() : null;
         } catch (RuntimeException e) {
+            Swallow.note("HybridBridge.optionOf#r1", e);
             return null;
         }
     }
@@ -188,6 +189,7 @@ final class HybridBridge implements LLMBridge {
                     String next = a.has("next") ? a.get("next").toString() : "";
                     return ("goal: " + goal + (next.isEmpty() ? "" : "; next: " + next)).trim();
                 } catch (RuntimeException e) {
+                    Swallow.note("HybridBridge.planOf#r1", e);
                     return null;
                 }
             }
@@ -196,6 +198,7 @@ final class HybridBridge implements LLMBridge {
         try {
             return "the planner would now choose: " + JevState.describe(spec, JsonParser.parseString(c.arguments).getAsJsonObject());
         } catch (RuntimeException e) {
+            Swallow.note("HybridBridge.planOf#r2", e);
             return null;
         }
     }

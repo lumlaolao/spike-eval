@@ -71,7 +71,7 @@ final class ChatSessionBridge implements LLMBridge {
 
     private static int intEnv(String k, int dflt) {
         try { return Math.max(1, Integer.parseInt(System.getenv().getOrDefault(k, String.valueOf(dflt)))); }
-        catch (NumberFormatException e) { return dflt; }
+        catch (NumberFormatException e) { Swallow.note("ChatSessionBridge.intEnv#r1 (expected)", e); return dflt; }
     }
 
     /** An earlier question as it is kept: its turn and phase, then its DECISION part. */

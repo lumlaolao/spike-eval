@@ -231,7 +231,7 @@ final class DecisionsBridge implements LLMBridge {
         qs.add("good_choice", q);
         JsonObject a = askOnce(JevAsk.stateFor(state, new Composed()), qs, spec);
         if (a == null) return null;
-        try { return noulOf(a, "good_choice"); } catch (RuntimeException e) { return null; }
+        try { return noulOf(a, "good_choice"); } catch (RuntimeException e) { Swallow.note("DecisionsBridge.judge#r1", e); return null; }
     }
 
     /** A hybrid's planner note (HybridBridge, planner mode): put in the state as `plan`; null for none. */

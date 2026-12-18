@@ -409,7 +409,7 @@ final class SeatObservation {
             if (r.getType().isBasicLand()) return null;
             text = text.replace("\\n", " ").replaceAll("\\s+", " ").trim();
             return b.append(" — ").append(text).toString();
-        } catch (Exception e) { return null; }
+        } catch (Exception e) { Swallow.note("SeatObservation.cardTextLine#r1", e); return null; }
     }
 
     private String opponentCardText() {
@@ -484,11 +484,11 @@ final class SeatObservation {
     }
 
     private static ZoneType zoneTypeOf(Card c) {
-        try { Zone z = c.getZone(); return z == null ? null : z.getZoneType(); } catch (Exception e) { return null; }
+        try { Zone z = c.getZone(); return z == null ? null : z.getZoneType(); } catch (Exception e) { Swallow.note("SeatObservation.zoneTypeOf#r1", e); return null; }
     }
 
     private static Player zoneOwnerOf(Card c) {
-        try { Zone z = c.getZone(); return z == null ? null : z.getPlayer(); } catch (Exception e) { return null; }
+        try { Zone z = c.getZone(); return z == null ? null : z.getPlayer(); } catch (Exception e) { Swallow.note("SeatObservation.zoneOwnerOf#r1", e); return null; }
     }
 
     /** True when the viewer may know which card this is regardless of zone: face-up, or face-down
@@ -498,7 +498,7 @@ final class SeatObservation {
             if (!c.isFaceDown()) return true;
             CardView cv = c.getView();
             return cv != null && cv.canFaceDownBeShownTo(viewer.getView());
-        } catch (Exception e) { return false; }
+        } catch (Exception e) { Swallow.note("SeatObservation.faceKnown#r1", e); return false; }
     }
 
     /** Zone visible and face known: the full test for state rendering. */
@@ -986,7 +986,7 @@ final class SeatObservation {
                 try { n = c.getState(CardStateName.Original).getName(); } catch (Exception ignore) { Swallow.note("SeatObservation.safeName#1", ignore); }
             }
             return n == null ? "" : withoutEngineId(c, n);
-        } catch (Exception e) { return "?"; }
+        } catch (Exception e) { Swallow.note("SeatObservation.safeName#r1", e); return "?"; }
     }
 
     /** {@code n}, the name of {@code c}, without an engine id. Forge names an effect `hostCard + "'s Effect"`, and a
@@ -1092,7 +1092,7 @@ final class SeatObservation {
      *  observation, before the history is rendered and before the archive is extended. */
     void capture() {
         List<GameLogEntry> all;
-        try { all = game.getGameLog().getAllEntries(); } catch (Exception e) { return; }
+        try { all = game.getGameLog().getAllEntries(); } catch (Exception e) { Swallow.note("SeatObservation.capture#r1", e); return; }
         if (consumedLogEntries > all.size()) consumedLogEntries = 0; // log was reset (new game on same object)
         Map<Integer, Card> byId = null;
         for (int i = consumedLogEntries; i < all.size(); i++) {
@@ -1150,7 +1150,7 @@ final class SeatObservation {
             sb.append(out, last, m.start());
             last = m.end();
             int id;
-            try { id = Integer.parseInt(m.group(1)); } catch (Exception e) { continue; }
+            try { id = Integer.parseInt(m.group(1)); } catch (Exception e) { Swallow.note("SeatObservation.redact#r1", e); continue; }
             Card c = byId == null ? null : byId.get(id);
             if (c == null) continue; // unknown reference: drop it
             if (identityKnown(c)) {
@@ -1188,7 +1188,7 @@ final class SeatObservation {
             String n = c.getState(CardStateName.Original).getName();
             if (n != null && !n.isEmpty()) return n;
         } catch (Exception ignore) { Swallow.note("SeatObservation.originalName#1", ignore); }
-        try { return c.getName(); } catch (Exception e) { return null; }
+        try { return c.getName(); } catch (Exception e) { Swallow.note("SeatObservation.originalName#r1", e); return null; }
     }
 
     /** Append a private reveal (or any seat-local evidence) to the stream with turn attribution. */
@@ -1540,7 +1540,7 @@ final class SeatObservation {
                 b.append(label[i]).append(':').append(n);
             }
             return b.append('}').toString();
-        } catch (Exception e) { return "?"; }
+        } catch (Exception e) { Swallow.note("SeatObservation.manaPool#r1", e); return "?"; }
     }
 
     private String handList() {
@@ -1680,7 +1680,7 @@ final class SeatObservation {
                 if (!t.isEmpty()) b.append(" -> targets: ").append(t);
             }
             return b.toString();
-        } catch (Exception e) { return "?"; }
+        } catch (Exception e) { Swallow.note("SeatObservation.stack#r1", e); return "?"; }
     }
 
     /** A trigger's text without the note Forge appends for its own debugging, " [" + the trigger's important stack
@@ -1710,7 +1710,7 @@ final class SeatObservation {
         StringBuilder t = new StringBuilder();
         for (SpellAbilityStackInstance si = root; si != null; si = si.getSubInstance()) {
             TargetChoices tc;
-            try { tc = si.getTargetChoices(); } catch (Exception e) { continue; }
+            try { tc = si.getTargetChoices(); } catch (Exception e) { Swallow.note("SeatObservation.targets#r1", e); continue; }
             if (tc == null) continue;
             for (GameObject o : tc) {
                 if (t.length() > 0) t.append(", ");
@@ -1758,7 +1758,7 @@ final class SeatObservation {
                 }
             }
             return b.toString();
-        } catch (Exception e) { return "?"; }
+        } catch (Exception e) { Swallow.note("SeatObservation.combat#r1", e); return "?"; }
     }
 
     private String notVisible() {

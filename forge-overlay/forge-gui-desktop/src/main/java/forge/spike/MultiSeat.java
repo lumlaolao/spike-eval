@@ -47,7 +47,7 @@ final class MultiSeat {
         String v = env.get("PLAYERS");
         if (v == null || v.trim().isEmpty()) return 2;
         int n;
-        try { n = Integer.parseInt(v.trim()); } catch (NumberFormatException e) { n = -1; }
+        try { n = Integer.parseInt(v.trim()); } catch (NumberFormatException e) { Swallow.note("MultiSeat.players#r1 (expected)", e); n = -1; }
         if (n < 2 || n > IDS.length) throw new IllegalStateException("PLAYERS=" + v + ": a game seats 2 to 4 players");
         return n;
     }
@@ -156,7 +156,7 @@ final class MultiSeat {
     /** A game of more than two players: the seat reads several opponents (each named where one used to be "the
      *  opponent"). A two-player game, Commander included, reads as before. */
     static boolean many(Game g) {
-        try { return g != null && g.getRegisteredPlayers().size() > 2; } catch (Exception e) { return false; }
+        try { return g != null && g.getRegisteredPlayers().size() > 2; } catch (Exception e) { Swallow.note("MultiSeat.many#r1", e); return false; }
     }
 
     /** The seat count the system prompt states, from the environment the seats are built from. */
