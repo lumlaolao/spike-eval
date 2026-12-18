@@ -94,8 +94,8 @@ enforces:
    mirror cancels deck strength so the delta is pure pilot skill. The one
    exception is a cross-panel cell (`--panel cross`): its two decks may differ,
    but both must still hash to the pins in the panels file.
-2. **Confounds off** — forces `MULLIGAN_HEURISTIC=0`, `SKIP_HEURISTICS=0`, and
-   empty `PLAN_A`/`PLAN_B` (plans inject expert knowledge). Overriding any of
+2. **Confounds off** — forces empty `PLAN_A`/`PLAN_B` (plans inject expert knowledge; the
+   heuristic arms are deleted). Overriding any of
    these via `--env`, or passing `--plan-a/--plan-b`, is refused.
 3. **No Claude CLI seat**: a `claude-cli:` seat is a development lane, never in a cited number, so cited mode
    refuses it (`cited_pre_guards`); a bare Claude name (`opus`, `haiku`) is refused in every mode. All-`openrouter:`
@@ -260,7 +260,7 @@ and "harness is fixed, verify it stayed fixed":
   `evalDec()`), no-CHOICE/parse-fail counts by seat, latency percentiles by
   tier/seat, `finish_reason=length` counts, forced single-legal picks
   mislabeled `tier!=auto` (C6), and per-seat mulligan-row coverage (C7 —
-  `MULLIGAN_HEURISTIC` auto-keeps that never call `evalDec()`). Exits 1 if
+  auto-keeps that never call `evalDec()`). Exits 1 if
   `tier=ai` count > 0 or any silent-drop gap > 0 anywhere in the corpus.
 - `test_defect_analyzer.py` — synthetic-fixture self-test
   (`python3 eval/tests/test_defect_analyzer.py`).

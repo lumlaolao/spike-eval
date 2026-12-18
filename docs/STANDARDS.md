@@ -168,8 +168,8 @@ most log questions).
   either, scrubs `RUN_DEFINING_KEYS` and `CITED_FORCED_KEYS` except the seed and the operator's Claude CLI
   effort and thinking settings (`test_play_vs_llm`).
   `eval/tests/test_launchers.py` classifies every file that launches a game, so a new one is named here.
-  A condition the JVM reads from the environment but never stamps pools its on- and off-games (`PLAN_EXECUTE`
-  and `TIER_FAST_TYPES` did); every `System.getenv` in the spike files the game reads through
+  A condition the JVM reads from the environment but never stamps pools its on- and off-games (`PLAN_EXECUTE`,
+  since deleted, and `TIER_FAST_TYPES` did); every `System.getenv` in the spike files the game reads through
   (`GameLineStampCoverageTest.SCANNED`; every other reader is named with its reason in `NOT_GAME_LINE`) is either
   stamped or on a named allowlist of settings that do not change the seat's decisions (the check is `eval/tests/test_experiments.py`'s
   `GameLineStampCoverageTest`). A setting that touches anything the seat reads, even as a side effect

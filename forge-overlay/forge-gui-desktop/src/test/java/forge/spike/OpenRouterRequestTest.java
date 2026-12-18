@@ -283,12 +283,12 @@ public class OpenRouterRequestTest {
         Assert.assertEquals(refusalsAt("ceiling-429"), 0);
     }
 
-    /** pr-review of #327: ONE_CHAT / TURN_CHAT wrap the smart tier in a ChatSessionBridge; its refusals still count. */
+    /** pr-review of #327: TURN_CHAT wraps the smart tier in a ChatSessionBridge; its refusals still count. */
     @Test
     public void refusalsUnderAWrappedTierAreCounted() {
         LlmSpikeGui.OpenRouterBridge capped = cappedAt("ceiling", "wrapped/smart");
         capped.chat("[{\"role\":\"user\",\"content\":\"play\"}]", ANSWER_TOOLS, true);
-        Assert.assertEquals(new ChatSessionBridge(capped, false).getRoutingRefusals(), Integer.valueOf(1));
+        Assert.assertEquals(new ChatSessionBridge(capped).getRoutingRefusals(), Integer.valueOf(1));
     }
 
     private static String msg(String message) { return "{\"error\":{\"message\":\"" + message + "\"}}"; }

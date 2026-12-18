@@ -11,16 +11,16 @@ written to <out>/batch-manifest.json on first launch; a later invocation with a
 different condition against the same --out is refused, so one directory is
 always one experiment. --context-profile, --memory-tools, --rules-tool,
 --text-tools, --text-answers, --answer-tool-strict, --lookahead, --one-tier/--two-tier, --no-coaching,
---one-chat, --turn-chat, --plan-execute and --tier-fast-types are the only way to set CONDITION_ENV_KEYS (ambient
+--turn-chat and --tier-fast-types are the only way to set CONDITION_ENV_KEYS (ambient
 values are scrubbed, --env is refused for them); unset means the JVM's historical baseline. ONE_CHAT_TURNS and
-OPENROUTER_IDLE_MS (and ANSWER_SCHEMA, ANSWER_TOOL_CHOICE, DECKLIST, PLAN_SIDECAR) have no flag: a
-batch runs their defaults.
+OPENROUTER_IDLE_MS (and ANSWER_SCHEMA, ANSWER_TOOL_CHOICE, DECKLIST, PLAN_SIDECAR, SMART_REASONING_EFFORT) have
+no flag: a batch runs their defaults (SMART_REASONING_EFFORT unset). The retired arms ONE_CHAT, PLAN_EXECUTE,
+MULLIGAN_HEURISTIC and SKIP_HEURISTICS were deleted on 2026-12-17; older manifests that recorded them still resume.
 
 Two modes:
   CITED (default) — the only mode whose numbers may be quoted. Enforces a
     mirror-deck setup (same decklist both seats, distinct identity names),
-    forces the eval-confound switches off (MULLIGAN_HEURISTIC=0,
-    SKIP_HEURISTICS=0, no plans), refuses a seat on the Claude CLI (a development lane), and stamps full provenance
+    forces the plans off, refuses a seat on the Claude CLI (a development lane), and stamps full provenance
     (engine/overlay/deck shas + discipline). Refuses to run on any violation
     or on spike-file drift.
   --exploratory — skips the mirror/heuristic/held-out-seed guards for quick pokes.
@@ -82,7 +82,7 @@ PRINT_LOCK = threading.Lock()
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PANEL_FILE = REPO_ROOT / "eval" / "suites" / "panels-v1.json"
 # Env keys cited mode owns; a user --env override of these is refused.
-CITED_FORCED_KEYS = ("MULLIGAN_HEURISTIC", "SKIP_HEURISTICS", "PLAN_A", "PLAN_B")
+CITED_FORCED_KEYS = ("PLAN_A", "PLAN_B")
 # Set only by their dedicated flags (listed in the module docstring).
 # The condition a batch runs when --context-profile is not given: the faithful seat, the same default as
 # run-llm-headless.sh. v1-compat (the JVM's own unset default, kept byte-identical for old artifacts)
@@ -90,7 +90,7 @@ CITED_FORCED_KEYS = ("MULLIGAN_HEURISTIC", "SKIP_HEURISTICS", "PLAN_A", "PLAN_B"
 DEFAULT_CONTEXT_PROFILE = "v4-faithful"
 CONDITION_ENV_KEYS = ("CONTEXT_PROFILE", "MEMORY_TOOLS", "RULES_TOOL", "NATIVE_TOOLS", "LOOKAHEAD", "ONE_TIER", "NO_COACHING",
                       "ANSWER_TOOL", "ANSWER_TOOL_STRICT", "ANSWER_SCHEMA", "ANSWER_TOOL_CHOICE",
-                      "ONE_CHAT", "TURN_CHAT", "PLAN_EXECUTE", "TIER_FAST_TYPES", "GAME_FORMAT", "PROPOSE_ACTIONS", "PROPOSE_AUDIT",
+                      "TURN_CHAT", "TIER_FAST_TYPES", "GAME_FORMAT", "PROPOSE_ACTIONS", "PROPOSE_AUDIT",
                       "PROPOSE_TERSE", "PROPOSE_NOTEBOOK", "SMART_REASONING_EFFORT",
                       # The Forge AI profile of an ai / ai-log seat (--ai-profile-a / -b); "" = the compiled AiProps
                       # defaults, the opponent every recorded STR-AI score met (issue #381).
@@ -328,9 +328,7 @@ def build_env(args, seed, swap, out_dir):
     env["LOOKAHEAD"] = "1" if getattr(args, "lookahead", False) else "0"
     env["ONE_TIER"] = "1" if getattr(args, "one_tier", False) else "0"
     env["NO_COACHING"] = "1" if getattr(args, "no_coaching", False) else "0"
-    env["ONE_CHAT"] = "1" if getattr(args, "one_chat", False) else "0"
     env["TURN_CHAT"] = "1" if getattr(args, "turn_chat", False) else "0"
-    env["PLAN_EXECUTE"] = "1" if getattr(args, "plan_execute", False) else "0"
     env["PROPOSE_ACTIONS"] = "1" if getattr(args, "propose_actions", False) else "0"
     # The terse refusal arm: what a rules refusal tells the seat (propose_refusal: only with --propose-actions).
     env["PROPOSE_TERSE"] = "1" if getattr(args, "propose_terse", False) else "0"
@@ -875,7 +873,7 @@ def lane_refusals(args):
                  ("--lookahead", args.lookahead and lane != cost_report.DECISIONS_PREFIX, no_lookup),
                  ("--text-answers", args.text_answers, no_text), ("--text-tools", args.text_tools, no_text)]
         if lane == cost_report.CLI_PREFIX:
-            flags += [("--one-chat", args.one_chat, no_chat), ("--turn-chat", args.turn_chat, no_chat)]
+            flags += [("--turn-chat", args.turn_chat, no_chat)]
         out += ["%s with a %s seat: such a seat %s" % (flag, lane, reason) for flag, on, reason in flags if on]
     return out
 
@@ -940,8 +938,6 @@ def propose_refusal(args):
         return "--propose-actions with --lookahead: the preview takes menu numbers, which this arm does not show"
     if getattr(args, "text_answers", False):
         return "--propose-actions with --text-answers: a proposal is a field of the `answer` call"
-    if getattr(args, "plan_execute", False):
-        return "--propose-actions with --plan-execute: its steps are menu numbers, which this arm does not show"
     return None
 
 
@@ -1337,7 +1333,7 @@ def env_refusal(k):
     if k in CONDITION_ENV_KEYS:
         return ("--env %s is not allowed in any mode; use --context-profile / --memory-tools / --rules-tool / "
                 "--text-tools / --text-answers / --answer-tool-strict / --lookahead / --one-tier / --two-tier / "
-                "--no-coaching / --one-chat / --turn-chat / --plan-execute / --tier-fast-types / --format / "
+                "--no-coaching / --turn-chat / --tier-fast-types / --format / "
                 "--ai-profile-a / --ai-profile-b so the condition is recorded and guarded." % k)
     if k in ("OPENROUTER_MAX_PRICE", "OPENROUTER_QUANTIZATIONS"):
         return ("--env %s is not allowed: a batch sends no price ceiling or precision filter (a puzzle run has "
@@ -1443,8 +1439,6 @@ def finalize_provenance_and_cap(args, cited):
     Requires args.forge_home already resolved."""
     forced = {}
     if cited:
-        forced["MULLIGAN_HEURISTIC"] = "0"
-        forced["SKIP_HEURISTICS"] = "0"
         forced["PLAN_A"] = ""
         forced["PLAN_B"] = ""
     if args.name_a:
@@ -1786,10 +1780,6 @@ def build_parser():
                     help="NO_COACHING=1: the system prompt drops PRINCIPLES and the static reference "
                          "(snapshot legend, worked examples, glossary). A separate condition (stamped "
                          "no_coaching); its own --out.")
-    ap.add_argument("--one-chat", action="store_true",
-                    help="ONE_CHAT=1: one conversation per seat (OpenRouter lane): each ask follows the seat's "
-                         "earlier decisions, shortened to question and answer. Use with --one-tier for one "
-                         "mind. A separate condition (stamped one_chat); its own --out.")
     ap.add_argument("--turn-chat", action="store_true",
                     help="TURN_CHAT=1: the seat's conversation holds this game turn's decisions (each kept "
                          "as its calls, results and reasoning) and starts over each turn, so a multi-step "
@@ -1805,11 +1795,6 @@ def build_parser():
                     help="LOOKAHEAD=1: LLM seats may preview a play option (`simulate`) before "
                          "choosing. Default off; a separate condition from unassisted play and must "
                          "live in its own --out.")
-    ap.add_argument("--plan-execute", action="store_true",
-                    help="PLAN_EXECUTE=1: the harness itself plays steps of the model's own stated "
-                         "turn plan (one smart call per turn rather than one per priority window). "
-                         "Default off; a separate condition from unassisted play and must live in "
-                         "its own --out.")
     ap.add_argument("--propose-actions", action="store_true",
                     help="PROPOSE_ACTIONS=1: the hidden-menu measurement arm. The seat is not shown the legal "
                          "plays, attackers or blockers; it proposes each play, its attack and its blocks "

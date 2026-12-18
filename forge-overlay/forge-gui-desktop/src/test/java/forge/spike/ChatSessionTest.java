@@ -18,7 +18,7 @@ import org.testng.annotations.Test;
 import static forge.spike.LineFindingProbeTest.bareGame;
 import static forge.spike.LineFindingProbeTest.card;
 
-/** ONE_CHAT: one conversation per seat ({@link ChatSessionBridge}). */
+/** TURN_CHAT: one conversation per seat, bounded by the game turn ({@link ChatSessionBridge}). */
 public class ChatSessionTest {
     @BeforeClass
     public void init() { new LineFindingProbeTest().initializeModel(); }
@@ -42,7 +42,7 @@ public class ChatSessionTest {
         @Override public int getCalls() { return sent.size(); }
     }
 
-    /** A seat on a one-chat session reads the wrapped bridge's bill; without the pass-through it would fall back to the
+    /** A seat on a chat session reads the wrapped bridge's bill; without the pass-through it would fall back to the
      *  last call's usage and lose a truncation retry's first send (pr-review of #282). */
     @Test
     public void theSessionPassesTheWrappedBridgesBillThrough() {
@@ -64,7 +64,7 @@ public class ChatSessionTest {
             int n = 0;
             @Override public String askMessages(String messages) { sent.add(messages); return n++ == 0 ? null : reply; }
         };
-        ChatSessionBridge c = new ChatSessionBridge(flaky, false);
+        ChatSessionBridge c = new ChatSessionBridge(flaky);
         c.remember("DECISION: first question", "CHOICE: 1");
         c.remember("DECISION: second question", "CHOICE: 2");
         Assert.assertNull(c.ask("DECISION: third question"));
@@ -76,8 +76,8 @@ public class ChatSessionTest {
         Assert.assertTrue(retry.contains("DECISION: first question") && retry.contains("DECISION: second question"), retry);
         Assert.assertEquals(retry.split("DECISION: third question", -1).length - 1, 1, "the retried ask once: " + retry);
 
-        // TURN_CHAT still starts over at a new game turn, and only there.
-        ChatSessionBridge t = new ChatSessionBridge(new Messages("CHOICE: 1"), true);
+        // It still starts over at a new game turn, and only there.
+        ChatSessionBridge t = new ChatSessionBridge(new Messages("CHOICE: 1"));
         t.atTurn(4);
         t.remember("DECISION: this turn", "CHOICE: 1");
         t.restart();
@@ -101,13 +101,13 @@ public class ChatSessionTest {
         for (int i = 0; i < ChatSessionBridge.MAX_PAIRS + 5; i++) c.remember("DECISION: q" + i, "CHOICE: 1");
         Assert.assertEquals(c.size(), ChatSessionBridge.MAX_PAIRS);
         Assert.assertFalse(c.history().contains("DECISION: q0\""), "the oldest decision was dropped");
-        Assert.assertTrue(c.history().endsWith("\"content\":\"" + LlmSpikeGui.jsonEscape(ChatSessionBridge.NOTE) + "\"}"));
+        Assert.assertTrue(c.history().endsWith("\"content\":\"" + LlmSpikeGui.jsonEscape(ChatSessionBridge.TURN_NOTE) + "\"}"));
     }
 
     /** TURN_CHAT: the conversation holds this game turn's decisions and starts over when the turn changes. */
     @Test
     public void aTurnScopedConversationStartsOverEachTurn() {
-        ChatSessionBridge c = new ChatSessionBridge(new Messages("CHOICE: 1"), true);
+        ChatSessionBridge c = new ChatSessionBridge(new Messages("CHOICE: 1"));
         c.atTurn(5);
         c.remember("DECISION: cast Dark Ritual", "CHOICE: 1");
         c.atTurn(5);
@@ -117,17 +117,13 @@ public class ChatSessionTest {
         c.atTurn(6);
         Assert.assertEquals(c.size(), 0, "a new turn starts a new conversation");
         Assert.assertEquals(c.history(), "");
-        ChatSessionBridge game = new ChatSessionBridge(new Messages("CHOICE: 1"), false);
-        game.remember("DECISION: q", "CHOICE: 1");
-        game.atTurn(9);
-        Assert.assertEquals(game.size(), 1, "ONE_CHAT keeps the whole game");
     }
 
     /** A decision answered by a call is replayed as it happened: the question cut to its DECISION part, the
      *  model's assistant message byte for byte (its reasoning_details included), and the tool results. */
     @Test
     public void aCallAnsweredDecisionIsReplayedWithItsReasoning() {
-        ChatSessionBridge c = new ChatSessionBridge(new Messages("x"), true);
+        ChatSessionBridge c = new ChatSessionBridge(new Messages("x"));
         com.google.gson.JsonArray tr = new com.google.gson.JsonArray();
         tr.add(NativeTools.message("user", "== Turn 4 MAIN1 ==\nBATTLEFIELD: Swamp\nDECISION: You have priority\n  1) CAST Dark Ritual"));
         String assistant = "{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"id\":\"c9\",\"type\":\"function\","

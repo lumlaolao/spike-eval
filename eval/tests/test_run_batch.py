@@ -483,7 +483,6 @@ class TestProposeActions(unittest.TestCase):
         self.assertIn("exploratory", run_batch.propose_refusal(make_args(propose_actions=True, exploratory=False)))
         self.assertIn("--lookahead", run_batch.propose_refusal(make_args(propose_actions=True, lookahead=True)))
         self.assertIn("--text-answers", run_batch.propose_refusal(make_args(propose_actions=True, text_answers=True)))
-        self.assertIn("--plan-execute", run_batch.propose_refusal(make_args(propose_actions=True, plan_execute=True)))
 
 
 class TestNoCoaching(unittest.TestCase):
@@ -566,7 +565,7 @@ class TestAnswerTool(unittest.TestCase):
         for flag, reason in (("--memory-tools", "cannot call a lookup"), ("--lookahead", "cannot call a lookup"),
                              ("--text-answers", "only through the `answer` call"),
                              ("--text-tools", "only through the `answer` call"),
-                             ("--one-chat", "fresh process"), ("--turn-chat", "fresh process")):
+                             ("--turn-chat", "fresh process")):
             with self.assertRaises(SystemExit) as cm, mock.patch.dict(os.environ, {"CLAUDE_CLI_SEAT": "1"}):
                 run_batch.main(["--seeds", "1", "--smart-a", self.CLI, "--fast-a", self.CLI, "--controller-b", "ai", flag])
             self.assertIn(flag, str(cm.exception.code))
@@ -588,11 +587,11 @@ class TestAnswerTool(unittest.TestCase):
         # A jev: seat and a claude-cli: seat in one batch: each lane's refusal is named, not only the first.
         with self.assertRaises(SystemExit) as cm, mock.patch.dict(os.environ, {"CLAUDE_CLI_SEAT": "1"}):
             run_batch.main(["--seeds", "1", "--smart-a", "jev:typesafe/jev-1.14", "--fast-a", "jev:typesafe/jev-1.14",
-                            "--smart-b", self.CLI, "--fast-b", self.CLI, "--memory-tools", "--one-chat"])
+                            "--smart-b", self.CLI, "--fast-b", self.CLI, "--memory-tools", "--turn-chat"])
         msg = str(cm.exception.code)
         self.assertIn("jev:", msg)
         self.assertIn("claude-cli:", msg)
-        self.assertIn("--one-chat", msg)
+        self.assertIn("--turn-chat", msg)
 
     def test_lookahead_is_the_jev_previews_lane_and_still_refused_for_the_cli(self):
         jev = argparse.Namespace(smart_a="jev:typesafe/jev-1.14", fast_a="jev:typesafe/jev-1.14", smart_b=None, fast_b=None,
@@ -730,26 +729,18 @@ class TestAnswerTool(unittest.TestCase):
 
 
 class TestOneChat(unittest.TestCase):
-    """ONE_CHAT (one conversation per seat) changes what each ask carries, so it is a condition:
-    set only by --one-chat, recorded, checked against `one_chat`."""
+    """ONE_CHAT (one conversation per seat) was a measurement arm, deleted on 2026-12-17: no flag sets it, and a
+    recorded one-chat game never resumes into a batch."""
 
-    def test_only_the_flag_sets_it_and_lines_keep_it_apart(self):
-        with mock.patch.dict(os.environ, {"ONE_CHAT": "1"}, clear=False), tempfile.TemporaryDirectory() as d:
-            self.assertEqual(run_batch.build_env(make_args(), 7100, False, Path(d))["ONE_CHAT"], "0")
-            self.assertEqual(run_batch.build_env(make_args(one_chat=True), 7100, False, Path(d))["ONE_CHAT"], "1")
-        p = subprocess.run([sys.executable, str(RUN_BATCH), "--seeds", "7100", "--exploratory",
-                            "--env", "ONE_CHAT=1", "--forge-home", "/nonexistent"], capture_output=True, text=True)
+    def test_the_flag_is_gone_and_old_lines_stay_apart(self):
+        p = subprocess.run([sys.executable, str(RUN_BATCH), "--seeds", "7100", "--exploratory", "--one-chat",
+                            "--forge-home", "/nonexistent"], capture_output=True, text=True)
         self.assertNotEqual(p.returncode, 0)
-        self.assertIn("--one-chat", p.stderr)
+        self.assertIn("unrecognized arguments: --one-chat", p.stderr)
         off = run_batch.resume_expectation(make_args())
-        on = run_batch.resume_expectation(make_args(one_chat=True))
         self.assertTrue(run_batch.game_line_matches(game_line(1, False), off))        # predates the stamp
+        self.assertTrue(run_batch.game_line_matches(game_line(1, False, one_chat=False), off))
         self.assertFalse(run_batch.game_line_matches(game_line(1, False, one_chat=True), off))
-        self.assertTrue(run_batch.game_line_matches(game_line(1, False, one_chat=True), on))
-        self.assertFalse(run_batch.game_line_matches(game_line(1, False), on))
-        base = run_batch.batch_condition(make_args(), cited=False)
-        bare = run_batch.batch_condition(make_args(one_chat=True), cited=False)
-        self.assertEqual(run_batch.condition_diff(base, bare), [("one_chat", False, True)])
 
 
 class TestTurnChat(unittest.TestCase):
@@ -860,19 +851,16 @@ class TestPlanExecuteAndTierFastTypes(unittest.TestCase):
         with mock.patch.dict(os.environ, {"PLAN_EXECUTE": "1", "TIER_FAST_TYPES": "targets"},
                              clear=False), tempfile.TemporaryDirectory() as d:
             env = run_batch.build_env(make_args(), 7100, False, Path(d))
-            self.assertEqual(env["PLAN_EXECUTE"], "0")   # ambient value scrubbed
-            self.assertEqual(env["TIER_FAST_TYPES"], "")
-            on = run_batch.build_env(make_args(plan_execute=True, tier_fast_types="targets,target"),
-                                     7100, False, Path(d))
-            self.assertEqual(on["PLAN_EXECUTE"], "1")
+            self.assertEqual(env["TIER_FAST_TYPES"], "")   # ambient value scrubbed
+            on = run_batch.build_env(make_args(tier_fast_types="targets,target"), 7100, False, Path(d))
             self.assertEqual(on["TIER_FAST_TYPES"], "target,targets")  # normalized
-        for kv in ("PLAN_EXECUTE=1", "TIER_FAST_TYPES=targets"):
+        for kv in ("TIER_FAST_TYPES=targets",):
             p = subprocess.run([sys.executable, str(RUN_BATCH), "--seeds", "7100", "--exploratory",
                                 "--env", kv, "--forge-home", "/nonexistent"],
                                capture_output=True, text=True)
             with self.subTest(env=kv):
                 self.assertNotEqual(p.returncode, 0)
-                self.assertIn("--plan-execute", p.stderr)
+                self.assertIn("--tier-fast-types", p.stderr)
 
     def test_game_lines_and_manifests_keep_them_apart(self):
         off = run_batch.resume_expectation(make_args())

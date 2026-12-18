@@ -39,7 +39,7 @@ STAMPS = (
     ("ContextMemory.java", "VERSION", "memory_tools_version", "what the evidence lookups return."),
     ("PlayerLookahead.java", "VERSION", "lookahead_version", "the `simulate` preview and the attack outlook."),
     ("RulesTool.java", "VERSION", "rules_tool_version", "the comprehensive-rules lookup."),
-    ("ChatSessionBridge.java", "VERSION", "one_chat_version", "the one-conversation-per-seat arm (ONE_CHAT)."),
+    ("ChatSessionBridge.java", "VERSION", "one_chat_version", "the carried-decision cap of a chat seat (TURN_CHAT; the whole-game ONE_CHAT arm was deleted on 2026-12-17)."),
     ("ChatSessionBridge.java", "TURN_VERSION", "turn_chat_version", "the conversation bounded by the turn (TURN_CHAT)."),
     ("DecisionsBridge.java", "VERSION", "(`decisions_bridge_version_a` / `_b`; puzzle row `decisions_bridge_version`)",
      "the typed questions a `jev:` decision-model seat is asked and how its answers become `answer` calls "

@@ -160,45 +160,6 @@ public class PromptFidelityTest {
                 "the play menu is where a new play is chosen, so it does not carry the old one");
     }
 
-    /** Issue #108: under PLAN_EXECUTE the harness casts a step of the model's STEPS list without an ask,
-     *  and the target ask for that step carried the PREVIOUS play and its reason as "the play you chose
-     *  most recently": the Shock's target was asked under "cast Lightning Bolt ... Bolt the Lions". */
-    @Test
-    public void aPlanExecutedStepsTargetAskCarriesThatStep() {
-        boolean was = LlmSpikeGui.PlayerControllerLLM.PLAN_EXECUTE;
-        LlmSpikeGui.PlayerControllerLLM.PLAN_EXECUTE = true;
-        try {
-            Game g = bareGame(PhaseType.MAIN1);
-            Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
-            card("Mountain", me, ZoneType.Battlefield);
-            card("Mountain", me, ZoneType.Battlefield);
-            Card bolt = card("Lightning Bolt", me, ZoneType.Hand);
-            card("Shock", me, ZoneType.Hand);
-            card("Savannah Lions", rival, ZoneType.Battlefield);
-            card("Grizzly Bears", rival, ZoneType.Battlefield);
-            Recorder smart = new Recorder("Bolt the Lions first.\nPLAN: burn both of their creatures\nSTEPS: Lightning Bolt, Shock\nCHOICE: 1"),
-                    fast = new Recorder("CHOICE: 1");
-            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, smart, fast);
-            Assert.assertEquals(ctrl.chooseSpellAbilityToPlay().get(0).getHostCard(), bolt, "fixture: the model chose the Bolt");
-            g.getAction().moveToGraveyard(bolt, null); // it resolved; the plan's next step is the Shock
-            smart.prompts.clear();
-            fast.prompts.clear();
-
-            java.util.List<forge.game.spellability.SpellAbility> next = ctrl.chooseSpellAbilityToPlay();
-            Assert.assertEquals(next.get(0).getHostCard().getName(), "Shock", "fixture: the plan step was not executed");
-            Assert.assertFalse(smart.asked("DECISION: You have priority") || fast.asked("DECISION: You have priority"),
-                    "fixture: a plan-executed step asks no play menu");
-            Recorder asked = smart.asked("DECISION: Choose the TARGET") ? smart : fast;
-            String p = promptWith(asked, "DECISION: Choose the TARGET");
-            String carried = p.substring(p.indexOf("THE PLAY YOU CHOSE"), p.lastIndexOf("DECISION:"));
-            Assert.assertTrue(carried.contains("Shock"), carried);
-            Assert.assertFalse(carried.contains("Bolt the Lions first."), "the Bolt's reason was carried to the Shock: " + carried);
-            Assert.assertTrue(carried.contains("burn both of their creatures"), "the plan the step belongs to: " + carried);
-        } finally {
-            LlmSpikeGui.PlayerControllerLLM.PLAN_EXECUTE = was;
-        }
-    }
-
     /** runs/loop/g06 and g07: at the target step the model no longer wanted the play and had no way
      *  back ("there's no 'don't activate' option"). Cancelling re-asks the menu, which says so. */
     @Test
@@ -738,38 +699,32 @@ public class PromptFidelityTest {
         Assert.assertEquals(ctrl2.observer().ownTopText(), "", "a shuffle forgets the order");
     }
 
-    /** With the harness's shortcuts off, the seat says when it does not want to be asked: a PASS with
+    /** The seat says when it does not want to be asked: a PASS with
      *  YIELD: end-of-turn passes later empty-stack windows that turn, and an opponent's spell still asks. */
     @Test
     public void aYieldTheModelAskedForPassesQuietWindowsButNotTheOpponentsSpells() {
-        boolean was = LlmSpikeGui.PlayerControllerLLM.SKIP_HEUR;
-        LlmSpikeGui.PlayerControllerLLM.SKIP_HEUR = false;
-        try {
-            Game g = bareGame(PhaseType.MAIN1);
-            Player me = g.getPlayers().get(0);
-            card("Mountain", me, ZoneType.Battlefield);
-            card("Lightning Bolt", me, ZoneType.Hand);
-            Recorder model = new Recorder("") {
-                @Override public String ask(String prompt) {
-                    prompts.add(prompt);
-                    return "Nothing to do.\n" + choiceOf(prompt, "PASS") + "\nYIELD: end-of-turn";
-                }
-            };
-            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
-            Assert.assertNull(ctrl.chooseSpellAbilityToPlay());
-            Assert.assertEquals(model.prompts.size(), 1);
-            Assert.assertTrue(model.prompts.get(0).contains("YIELD: end-of-turn"), "the yield is offered");
-            g.getPhaseHandler().devModeSet(PhaseType.END_OF_TURN, me);
-            Assert.assertNull(ctrl.chooseSpellAbilityToPlay());
-            Assert.assertEquals(model.prompts.size(), 1, "a quiet window inside the yield was asked");
-            Assert.assertEquals(ctrl.windowSkips.get("yield:end-of-turn"), Integer.valueOf(1));
-            LineFindingProbeTest.rivalCasts(g, "Ponder", null);
-            g.getPhaseHandler().devModeSet(PhaseType.MAIN1, me);
-            ctrl.chooseSpellAbilityToPlay();
-            Assert.assertEquals(model.prompts.size(), 2, "the opponent's spell did not break the yield");
-        } finally {
-            LlmSpikeGui.PlayerControllerLLM.SKIP_HEUR = was;
-        }
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Mountain", me, ZoneType.Battlefield);
+        card("Lightning Bolt", me, ZoneType.Hand);
+        Recorder model = new Recorder("") {
+            @Override public String ask(String prompt) {
+                prompts.add(prompt);
+                return "Nothing to do.\n" + choiceOf(prompt, "PASS") + "\nYIELD: end-of-turn";
+            }
+        };
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        Assert.assertNull(ctrl.chooseSpellAbilityToPlay());
+        Assert.assertEquals(model.prompts.size(), 1);
+        Assert.assertTrue(model.prompts.get(0).contains("YIELD: end-of-turn"), "the yield is offered");
+        g.getPhaseHandler().devModeSet(PhaseType.END_OF_TURN, me);
+        Assert.assertNull(ctrl.chooseSpellAbilityToPlay());
+        Assert.assertEquals(model.prompts.size(), 1, "a quiet window inside the yield was asked");
+        Assert.assertEquals(ctrl.windowSkips.get("yield:end-of-turn"), Integer.valueOf(1));
+        LineFindingProbeTest.rivalCasts(g, "Ponder", null);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, me);
+        ctrl.chooseSpellAbilityToPlay();
+        Assert.assertEquals(model.prompts.size(), 2, "the opponent's spell did not break the yield");
     }
 
     /** runs/luna-v8/g3, turns 9 and 11: the seat passed at its own upkeep with YIELD: end-of-turn ("keep both
@@ -777,27 +732,21 @@ public class PromptFidelityTest {
      *  size. A yield never passes the seat's own main phase; its other quiet windows stay passed. */
     @Test
     public void aYieldAtTheSeatsOwnUpkeepStillAsksInItsMainPhase() {
-        boolean was = LlmSpikeGui.PlayerControllerLLM.SKIP_HEUR;
-        LlmSpikeGui.PlayerControllerLLM.SKIP_HEUR = false;
-        try {
-            Game g = bareGame(PhaseType.UPKEEP);
-            Player me = g.getPlayers().get(0);
-            card("Mountain", me, ZoneType.Battlefield);
-            card("Lightning Bolt", me, ZoneType.Hand);
-            card("Mountain", me, ZoneType.Hand);
-            Recorder model = new Recorder("Keep mana open.\nCHOICE: 99\nYIELD: end-of-turn");
-            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
-            Assert.assertNull(ctrl.chooseSpellAbilityToPlay());
-            Assert.assertEquals(model.prompts.size(), 1);
-            g.getPhaseHandler().devModeSet(PhaseType.MAIN1, me);
-            ctrl.chooseSpellAbilityToPlay();
-            Assert.assertEquals(model.prompts.size(), 2, "the seat's own main phase was passed by its yield");
-            g.getPhaseHandler().devModeSet(PhaseType.END_OF_TURN, me);
-            ctrl.chooseSpellAbilityToPlay();
-            Assert.assertEquals(model.prompts.size(), 2, "its end step is still inside the yield");
-        } finally {
-            LlmSpikeGui.PlayerControllerLLM.SKIP_HEUR = was;
-        }
+        Game g = bareGame(PhaseType.UPKEEP);
+        Player me = g.getPlayers().get(0);
+        card("Mountain", me, ZoneType.Battlefield);
+        card("Lightning Bolt", me, ZoneType.Hand);
+        card("Mountain", me, ZoneType.Hand);
+        Recorder model = new Recorder("Keep mana open.\nCHOICE: 99\nYIELD: end-of-turn");
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        Assert.assertNull(ctrl.chooseSpellAbilityToPlay());
+        Assert.assertEquals(model.prompts.size(), 1);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, me);
+        ctrl.chooseSpellAbilityToPlay();
+        Assert.assertEquals(model.prompts.size(), 2, "the seat's own main phase was passed by its yield");
+        g.getPhaseHandler().devModeSet(PhaseType.END_OF_TURN, me);
+        ctrl.chooseSpellAbilityToPlay();
+        Assert.assertEquals(model.prompts.size(), 2, "its end step is still inside the yield");
     }
 
     /** The plan and profile asks named Grixis Reanimator's line in every deck's prompt, and the

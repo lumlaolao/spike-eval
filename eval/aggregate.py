@@ -150,7 +150,8 @@ PROVENANCE_FIELDS = (
     # PRINCIPLES and the static reference left out of the system prompt (NO_COACHING): an
     # assistance condition (docs/STANDARDS.md section 8).
     ("no_coaching", MISSING),
-    # One conversation per seat (ONE_CHAT) vs a stateless ask per decision.
+    # One conversation per seat (ONE_CHAT, an arm deleted on 2026-12-17: lines since say false) vs a stateless ask.
+    # one_chat_version also records the carried-decision cap of a TURN_CHAT seat.
     ("one_chat", MISSING),
     ("one_chat_version", MISSING),
     # The conversation bounded by the game turn (TURN_CHAT).
@@ -180,8 +181,8 @@ PROVENANCE_FIELDS = (
     ("n_players", 2),
     # What the seat reads in such a game beyond the two-player stamps (MultiSeat.VERSION); none on a two-seat line.
     ("multi_opponent_version", "none"),
-    # Two opt-in switches that change how the seat plays (issue #117): PLAN_EXECUTE makes the harness
-    # play steps of the model's own stated turn plan, TIER_FAST_TYPES moves decision types off the
+    # Two opt-in switches that change how the seat plays (issue #117): PLAN_EXECUTE (deleted on 2026-12-17; lines
+    # since say false) made the harness play steps of the model's own stated turn plan, TIER_FAST_TYPES moves decision types off the
     # reasoning tier. Neither was stamped, keyed or pinned, so games played with them on and off pooled
     # into one experiment. A legacy line that carries neither reads MISSING, as a distinct condition.
     ("plan_execute", MISSING),

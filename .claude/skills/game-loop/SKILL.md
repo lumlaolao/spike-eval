@@ -57,8 +57,8 @@ stamps provenance that a direct JVM launch leaves unset: `overlay_sha` reads `un
 and `seed_bank` `unregistered` (independent review 2026-10-16, H3).
 
 The defaults are the condition: the faithful profile (`v4-faithful`), one tier with reasoning on every
-decision, the mulligan and every priority window with something usable asked of the seat (no
-`MULLIGAN_HEURISTIC` or `SKIP_HEURISTICS`), answers by the `answer` call. The seat may stop being asked
+decision, the mulligan and every priority window with something usable asked of the seat (the
+heuristic arms were deleted on 2026-12-17), answers by the `answer` call. The seat may stop being asked
 until a point with the call's `yield` field (`end-of-turn`, `my-next-turn`); the opponent's spells always
 ask. Passed windows are `t:"window"` rows; yielded ones were the seat's. `--two-tier` and the heuristic
 switches are measurement arms only, each its own condition.

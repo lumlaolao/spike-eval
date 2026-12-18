@@ -251,8 +251,9 @@ issue, not harness").** Whether something is offered is the engine's legality, n
 Anything new asks again: an opponent's spell or ability, every attack and block, a trigger, a new option.
 - *Why:* skipping a window the model could act in, keeping a hand for it, or picking its play is a
   heuristic standing in for the model. The old shortcuts (mulligan heuristic and five-card floor, skip heuristics, a cheap
-  fast tier) remain only as opt-in measurement switches (`MULLIGAN_HEURISTIC=1`, `SKIP_HEURISTICS=1`,
-  `ONE_TIER=0`).
+  fast tier): the two-tier split remains as a named condition (`ONE_TIER=0`); the mulligan and skip heuristics,
+  plan execution and the whole-game chat were measurement arms, deleted with their flags on 2026-12-17 (their
+  game-line fields stay, always off).
 
 **Combo lines (2026-10-16, harness-epoch-32):** every step of a combo turn is the seat's and can be taken when the rules
 allow: a mana ability that costs more than tapping (Lion's Eye Diamond, a Spirit Guide, Lotus Petal) is on the play menu,
@@ -345,7 +346,7 @@ seat was shown the opposite, and the golden check encoded it).
 - **The mulligan ask states the engine's rule** (harness-epoch-104, 2026-12-05; critique P1, P2): under the faithful
   profile the two-player ask says what a mulligan does under the London rule (the hand is shuffled away, 7 are drawn,
   and one more card than last time goes on the bottom: `PlayerControllerLLM.nextMulliganBottom`) and no longer says
-  "you cannot go below 5", a floor that exists only under `MULLIGAN_HEURISTIC=1`. A paid `jev:` game kept an empty hand
+  "you cannot go below 5", a floor that existed only under the since-deleted `MULLIGAN_HEURISTIC=1`. A paid `jev:` game kept an empty hand
   after the old ask (`MulliganAskTest`). The legacy profiles keep the old ask. The multiplayer ask
   (`MultiSeat.mulliganPrompt`) states the same rule since harness-epoch-106 (multi-opponent-v2): its first mulligan bottoms
   nothing, and it had the same false floor.
@@ -577,7 +578,7 @@ was text that only grows, written again on every decision because the first byte
 
 **`AnswerTool`: one fixed `answer` function for every decision.** All its fields are optional:
 - the answer fields: `option`, `options`, `blocks`, `amounts`, `keep`, `number`, `card`;
-- the play extras: `steps` under `PLAN_EXECUTE`, `yield`, `profile`, `lines`, `keep_untapped`;
+- the play extras: `yield`, `profile`, `lines`, `keep_untapped` (`steps` went with `PLAN_EXECUTE`, 2026-12-17);
 - `why`, one sentence for the record.
 
 Each call is validated against the decision it answers. A reply's answer is its first `answer` call that
@@ -725,7 +726,7 @@ the engine checks it, and a rejected proposal comes back with the rule it breaks
   something other than passing is legal. *Why accepted:* asking every priority window would multiply the calls
   several times and make the arms incomparable.
 - **No preview:** `simulate` takes menu numbers, so it is not offered; `run_batch.py` refuses `--propose-actions` with
-  `--lookahead`, with `--plan-execute` (its steps are menu numbers), with `--text-answers` and outside `--exploratory`.
+  `--lookahead`, with `--text-answers` and outside `--exploratory`.
 - **Costs (epoch 76):** `cost` names another way to cast a card, matched by its exact name ("flash" is not
   Flashback). An optional additional cost (Kicker, buyback, entwine) or "normal" names the normal cast, whose cost
   ask follows as under the menu: refusing it would count a legal cast as a rules error (pr-review of #342). A cast
@@ -869,7 +870,7 @@ hand plus library; every other player's hand is hidden, a teammate's too.
   the model's words (answer-tool-v20).
   - *Why a note:* every decision is re-made on the state then. The agent guides of Anthropic, OpenAI, Google and
     xAI all describe a loop in which the model sees the environment's result before each step. A plan carried out
-    without asking again (`PLAN_EXECUTE`, opt-in for measurement only) is a predefined workflow, and Magic has
+    without asking again (`PLAN_EXECUTE`, a measurement arm deleted on 2026-12-17) is a predefined workflow, and Magic has
     hidden information and an opponent acting in between (WORK-PLAN item 16).
 - **The opponent read and the card lines:** fields of the play answer.
 - *Why an archive and not a growing transcript:* a full transcript grows without bound and drowns the
@@ -880,8 +881,8 @@ hand plus library; every other player's hand is hidden, a teammate's too.
   39% worse in multi-turn conversations than single-turn (Laban et al., ICLR 2026) and less reliable as the
   input grows (Chroma, context rot). The research is in `docs/harness/REVIEW-2026-10-16.md`, phase 1b.
 - **Conversations as conditions:** `TURN_CHAT=1` keeps this turn's earlier decisions in the conversation
-  (a multi-step line in one train of thought) and starts over each turn; `ONE_CHAT=1` keeps the whole game
-  (`ONE_CHAT_TURNS=N` keeps the last N pairs under either, stamped `one_chat_version` `+turns=N` when a chat is on;
+  (a multi-step line in one train of thought) and starts over each turn; the whole-game `ONE_CHAT=1` arm was deleted
+  on 2026-12-17 (`ONE_CHAT_TURNS=N` keeps the last N pairs, stamped `one_chat_version` `+turns=N` when the chat is on;
   the scored launchers scrub it: `SETTINGS.md`, the `ANSWER_SCHEMA` row).
   Both replay a decision as it happened: its DECISION part, the model's assistant messages unchanged with
   their tool calls and `reasoning_details`, and a result for every call (OpenRouter's reasoning guide: pass
@@ -1295,8 +1296,8 @@ anything runs):
 - **No lookups, no `simulate`:** `MEMORY_TOOLS=1` or `LOOKAHEAD=1` is refused. Phase 2 would expose `NativeTools`
   through an MCP stdio server the CLI calls (`--mcp-config`). That needs the seat's lookup executor to be reachable from
   a separate process.
-- **No text answer:** `ANSWER_TOOL=0` or `NATIVE_TOOLS=0` is refused. So is a kept conversation (`ONE_CHAT`,
-  `TURN_CHAT`), which wraps only an OpenRouter bridge.
+- **No text answer:** `ANSWER_TOOL=0` or `NATIVE_TOOLS=0` is refused. So is a kept conversation
+  (`TURN_CHAT`), which wraps only an OpenRouter bridge.
 - **Parallel CLIs:** `puzzle_solve.py` requires one JVM at a time for it (`-j 1`); `run_batch.py` warns above `--jobs 1`.
 
 **Egress:** the lane sends the game state to Anthropic under the operator's own CLI login, not to openrouter.ai.

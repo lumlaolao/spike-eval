@@ -15,7 +15,7 @@ Versions are not in the model's prompt: the model gains nothing from them, and a
 | `ContextMemory.VERSION` | `evidence-tools-v8` | `memory_tools_version` | what the evidence lookups return. |
 | `PlayerLookahead.VERSION` | `lookahead-preview-v19` | `lookahead_version` | the `simulate` preview and the attack outlook. |
 | `RulesTool.VERSION` | `rules-tool-v3` | `rules_tool_version` | the comprehensive-rules lookup. |
-| `ChatSessionBridge.VERSION` | `one-chat-v4` | `one_chat_version` | the one-conversation-per-seat arm (ONE_CHAT). |
+| `ChatSessionBridge.VERSION` | `one-chat-v4` | `one_chat_version` | the carried-decision cap of a chat seat (TURN_CHAT; the whole-game ONE_CHAT arm was deleted on 2026-12-17). |
 | `ChatSessionBridge.TURN_VERSION` | `turn-chat-v2` | `turn_chat_version` | the conversation bounded by the turn (TURN_CHAT). |
 | `DecisionsBridge.VERSION` | `decisions-bridge-v4` | (`decisions_bridge_version_a` / `_b`; puzzle row `decisions_bridge_version`) | the typed questions a `jev:` decision-model seat is asked and how its answers become `answer` calls (on a game line or puzzle row only where a `jev:` seat plays). |
 | `JevProbe.VERSION` | `jev-probe-v1` | (probe rows, `eval/jev_probe.py`) | the offline probe set's rows: the request a `jev:` seat would send for each ask of a solving line, per bridge variant, and the answer each question needs for the line's move (recording only, off unless JEV_PROBE_OUT is set: no seat is sent anything new, so it is not a condition and does not move HARNESS_EPOCH). |

@@ -127,7 +127,7 @@ public class AnswerToolTest {
         Assert.assertTrue(last.startsWith("ERROR: option 7 is not on the list"), last);
     }
 
-    /** A seat that keeps its conversation (ONE_CHAT, TURN_CHAT) replays an answered ask as it happened. Every tool
+    /** A seat that keeps its conversation (TURN_CHAT) replays an answered ask as it happened. Every tool
      *  call in it needs its result, or the next request is not a valid tool-call sequence; the answering
      *  message with its reasoning must be there (OpenRouter: pass reasoning_details back unchanged, in order). */
     @Test
@@ -223,22 +223,13 @@ public class AnswerToolTest {
         Assert.assertEquals(ask.via, "lost");
     }
 
-    /** `steps` asks the harness to cast the plan's steps without asking again, which only PLAN_EXECUTE
-     *  does. Without it the play ask must not offer steps: the offer would be a promise the harness breaks. */
+    /** The harness never casts a plan's steps for the seat (PLAN_EXECUTE was deleted on 2026-12-17), so the play ask
+     *  never offers `steps`, and an answer that sends them anyway is read for its option. */
     @Test
-    public void stepsAreOfferedOnlyWhereTheyAreCarriedOut() {
-        boolean was = LlmSpikeGui.PlayerControllerLLM.PLAN_EXECUTE;
-        try {
-            LlmSpikeGui.PlayerControllerLLM.PLAN_EXECUTE = false;
-            String off = LlmSpikeGui.PlayerControllerLLM.playToolAsks(true, false, false);
-            Assert.assertTrue(off.contains("set_plan") && !off.contains("`steps`"), off);
-            LlmSpikeGui.PlayerControllerLLM.PLAN_EXECUTE = true;
-            Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.playToolAsks(true, false, false).contains("`steps`"));
-        } finally {
-            LlmSpikeGui.PlayerControllerLLM.PLAN_EXECUTE = was;
-        }
-        // A play decision that does not offer steps ignores them rather than losing the answer.
-        Assert.assertEquals(AnswerTool.validate(AnswerTool.Spec.one(3), "{\"option\":1,\"steps\":[1]}").answer.steps, null);
+    public void stepsAreNeverOffered() {
+        String asks = LlmSpikeGui.PlayerControllerLLM.playToolAsks(true, false, false);
+        Assert.assertTrue(asks.contains("set_plan") && !asks.contains("`steps`"), asks);
+        Assert.assertEquals(AnswerTool.validate(AnswerTool.Spec.one(3), "{\"option\":1,\"steps\":[1]}").answer.option, 1);
     }
 
     /** Luna fills every optional field with a default (the probe of 2026-10-15, and 175 of 189 recorded answers):
@@ -366,7 +357,7 @@ public class AnswerToolTest {
         Assert.assertEquals(AnswerTool.validate(AnswerTool.Spec.keep(), "{\"keep\":\"false\"}").answer.keep, Boolean.FALSE);
         Assert.assertNotNull(AnswerTool.validate(AnswerTool.Spec.one(3), "{\"options\":[1,2]}").error, "two numbers stay refused");
         Assert.assertFalse(new AnswerTool.Ask(AnswerTool.Spec.one(2), false).definitions().toString().contains("\"steps\""),
-                "steps only under PLAN_EXECUTE (T3)");
+                "steps are never declared (T3)");
     }
 
     /** A seat with the lookahead preview declares `simulate` on every ask, so a decision without a play

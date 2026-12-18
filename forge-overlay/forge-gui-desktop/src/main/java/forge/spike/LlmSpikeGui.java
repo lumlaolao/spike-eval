@@ -1046,14 +1046,9 @@ public final class LlmSpikeGui {
          *  pass. 10000 is far beyond any game a wall-clock cap lets finish (was 320 / 900). */
         static final int SMART_BUDGET = envInt("SMART_BUDGET", 10000);
         static final int FAST_BUDGET  = envInt("FAST_BUDGET", 10000);
-        // Eval confound switches: MULLIGAN_HEURISTIC=1 -> the harness keeps 2-4 land hands without asking;
-        // SKIP_HEURISTICS=1 -> free-pass shortcuts on windows where the model has options.
-        // Owner decision 2026-10-15: no heuristic decides for the model. Both shortcuts are off unless set
-        // to 1, for measuring them; the only skips left are the engine's (PASS is the only legal action) and
-        // an identical spot already passed (last-sig).
-        private static final boolean MULL_HEURISTIC = "1".equals(System.getenv("MULLIGAN_HEURISTIC"));
-        // Not final: tests turn it off in-process (an env var cannot be set there).
-        static boolean SKIP_HEUR = "1".equals(System.getenv("SKIP_HEURISTICS"));
+        // Owner decision 2026-10-15: no heuristic decides for the model. The only skips are the engine's (PASS is the
+        // only legal action) and an identical spot already passed (last-sig). The two measurement arms that shortcut it
+        // (MULLIGAN_HEURISTIC, SKIP_HEURISTICS) were deleted on 2026-12-17.
 
         private final String seat;        // player label (for logs)
         private final String deckPlan;    // strategy framing for this seat
@@ -1179,8 +1174,7 @@ public final class LlmSpikeGui {
          *  clears it, and a cancel answer sets {@link #costCancelled} for the cost decision to read. */
         boolean offerCostCancel = false;
         boolean costCancelled = false;
-        /** A pass the MODEL asked for (`YIELD:` on a PASS, offered when SKIP_HEURISTICS=0 under the
-         *  faithful profile): until it ends, windows with nothing of the opponent's on the stack are
+        /** A pass the MODEL asked for (`YIELD:` on a PASS, offered under the faithful profile): until it ends, windows with nothing of the opponent's on the stack are
          *  passed for the seat and logged as `yield:` window rows. This replaces the harness's own
          *  guesses about which windows matter (the upkeep/draw/end-step gate, the own-stack pass, the
          *  interaction filter) with the seat's. Anything the opponent casts or activates still asks. */
@@ -1200,10 +1194,6 @@ public final class LlmSpikeGui {
             if (askPlan) b.append("First set your plan with `set_plan` (goal: what you are working toward; next: the steps you ")
                     .append("intend, in order, e.g. <land>, cast <card>, hold <card> for their turn). It is a note, not a commitment: ")
                     .append("every later decision is yours on the state then, and you replace the plan when it no longer fits. ");
-            // Steps are offered only where PLAN_EXECUTE carries them out; otherwise the offer would be false.
-            if (askPlan && PLAN_EXECUTE) b.append("If (and only if) you want the harness to cast steps of that plan for you without ")
-                    .append("asking again this turn, give `steps` in your `answer`: ONLY the CAST/ACTIVATE option numbers you intend ")
-                    .append("to use, in order; omit anything you are holding. ");
             if (askLines) b.append("Also give `lines` in your `answer`: how the cards in YOUR OWN deck combine (<card> + <card> -> ")
                     .append("<what you do and what you get>, up to 3, each naming two or more of your own cards from the decklist above). ");
             if (askProfile) b.append("Also give `profile` in your `answer`: your read of the OPPONENT in one short line (their ")
@@ -1214,8 +1204,6 @@ public final class LlmSpikeGui {
         private SpellAbility modesChosenFor = null;
         /** Priority windows the play loop passed without a model call, by reason (see skipWindow). */
         final java.util.Map<String, Integer> windowSkips = new java.util.TreeMap<>();
-        // (stack, options) situations we already declined this turn — identical recurrences pass free.
-        private final java.util.HashSet<String> passedReactSigs = new java.util.HashSet<>();
         // Turn plan: stated by the model at its first main-phase decision of the turn, injected into
         // every later prompt that turn — so targets/discards/follow-ups execute ONE line, not myopic picks.
         private String turnPlan = "";
@@ -1223,12 +1211,6 @@ public final class LlmSpikeGui {
         /** The model's own one-line read of the opponent (deck/plan, cards to respect). Refreshed when
          *  empty or >= PROFILE_REFRESH_TURNS old, piggybacked on the plan ask so it costs no extra call. */
         private String oppProfile = "";
-        /** PLAN-THEN-EXECUTE (opt-in PLAN_EXECUTE=1). If the model's own turn plan NAMES a card that is
-         *  in the current menu, and nothing on the OPPONENT's side has changed since it stated the plan,
-         *  the harness executes that step itself instead of asking again -- one smart call per turn
-         *  rather than one per priority window. Any interruption (their spell, a life change, a new
-         *  permanent) invalidates the plan and forces a re-ask. Off by default. Not final: tests set it. */
-        static boolean PLAN_EXECUTE = "1".equals(System.getenv("PLAN_EXECUTE"));
         /** ONE_TIER=1: one bridge answers every decision, with the smart tier's model, system prompt and
          *  reasoning. The two-tier split sends 58% of real decisions in runs/loop g01-g07 (every target,
          *  most instant-speed plays) to a tier with reasoning disabled, which is the harness deciding how
@@ -1238,7 +1220,6 @@ public final class LlmSpikeGui {
          *  harness's own advice about how to play and read the state. An assistance condition, like a
          *  deck plan (docs/STANDARDS.md section 8): stamped `no_coaching` on the game line. */
         static final boolean NO_COACHING = "1".equals(System.getenv("NO_COACHING"));
-        private String planSig;      // opponent-side signature when the plan was stated
         /** When the plan was stated, "T5 MAIN1" (faithful plan line). */
         private String planWhen = "";
         /** The tags that end a PLAN line written on the same line as an answer. */
@@ -1280,9 +1261,6 @@ public final class LlmSpikeGui {
             if (pl.equals(turnPlan)) return false;
             boolean revised = !turnPlan.isEmpty();
             turnPlan = pl;
-            planSig = oppPlanSig();
-            planStepIdx = 0;
-            planSteps.clear();
             p("[ROUTER] plan" + (revised ? "(revised)" : "") + ": " + turnPlan);
             return true;
         }
@@ -1330,13 +1308,6 @@ public final class LlmSpikeGui {
             }
             return changed;
         }
-        private int planStepIdx;     // how many plan steps have been executed this turn
-        /** The model's EXPLICIT cast list (`STEPS: A, B`), in order. Only this is auto-executed.
-         *  Free-text matching was a real bug (2026-10-13): a plan reading "Hold Shallow Grave
-         *  (graveyard has no creatures)" matched as a step to CAST, and the harness cast it -- a
-         *  misplay the MODEL had explicitly ruled out in the same sentence. Prose cannot distinguish
-         *  "cast X" from "hold X", so only an explicit list is honoured. */
-        private final java.util.List<String> planSteps = new java.util.ArrayList<>();
         /** The model's own deck-interaction notes, asked ONCE per game and re-injected always. */
         private String deckLines = "";
         private boolean deckLinesAsked;
@@ -1497,8 +1468,8 @@ public final class LlmSpikeGui {
                         LLMBridgeFactory.placeholder(seat + "/fast", fastModel)};
             requireProfileForModel(smartModel, seat);
             LLMBridge smartB = LLMBridgeFactory.create(seat + "/smart", smartModel, framingFor(seat, deckPlan, false, smartModel));
-            if ((ChatSessionBridge.ON || ChatSessionBridge.TURN) && smartB instanceof OpenRouterBridge)
-                smartB = new ChatSessionBridge((OpenRouterBridge) smartB, !ChatSessionBridge.ON);
+            if (ChatSessionBridge.TURN && smartB instanceof OpenRouterBridge)
+                smartB = new ChatSessionBridge((OpenRouterBridge) smartB);
             // A script is one line, and a replay one recording: both tiers must read it from one position.
             if (ONE_TIER || smartB instanceof ScriptBridge || smartB instanceof ReplayBridge) return new LLMBridge[] {smartB, smartB};
             return new LLMBridge[] {smartB,
@@ -3298,24 +3269,8 @@ public final class LlmSpikeGui {
             CardCollectionView hand = player.getCardsIn(ZoneType.Hand);
             int lands = CardLists.filter(hand, CardPredicates.LANDS).size();
             int size = hand.size();
-            // The 5-card floor is a harness shortcut like the land heuristic below: on only with MULLIGAN_HEURISTIC=1.
-            // By default a mulligan at any size is the seat's (runs/luna-std/g13: the harness kept a 1-land five).
-            if (MULL_HEURISTIC && size <= 5) {
-                p("[ROUTER] mulligan: FLOOR keep (" + lands + "/" + size + ")");
-                evalDec("mulligan", 2, 0, "auto", 0, "mulligan(floor-keep " + lands + "/" + size + ")",
-                        java.util.Arrays.asList("KEEP", "MULLIGAN"));
-                return true;
-            }
+            // A mulligan at any size is the seat's (runs/luna-std/g13: a harness floor kept a 1-land five).
             if (rnd != null) { auto("mulligan(random)->KEEP"); return true; } // random arm: keep 7 always
-            // A 2-4 land opener is a routine, near-always-keepable hand -> keep deterministically, no LLM.
-            // (Disabled by MULLIGAN_HEURISTIC=0 for confound-free eval runs — the model owns mulligans.)
-            if (MULL_HEURISTIC && lands >= 2 && lands <= 4) {
-                p("[ROUTER] mulligan: heuristic KEEP (" + lands + "/" + size + " lands)");
-                evalDec("mulligan", 2, 0, "auto", 0, "mulligan(heuristic-keep " + lands + "/" + size + " lands)",
-                        java.util.Arrays.asList("KEEP", "MULLIGAN"));
-                return true;
-            }
-            // With MULLIGAN_HEURISTIC=1 only the extremes (0-1 lands, or 5+ = flood) above five cards reach the model.
             if (!smartOk()) { auto("mulligan(no-model)->KEEP"); return true; } // deterministic legal, not the AI
             StringBuilder n = new StringBuilder();
             // Card names hold commas ("Ajani, Nacatl Pariah"): the faithful list is joined with "; " (critique P15).
@@ -4467,32 +4422,6 @@ public final class LlmSpikeGui {
                 String winKey = phh.getTurn() + "|" + phh.getPhase() + "|" + safeStackTop(me.getGame());
                 if (!winKey.equals(cancelKey)) { cancelKey = winKey; cancels = 0; cancelNote = null; failedInWindow.clear(); failedTwiceInWindow.clear(); }
 
-                // SPEED: on a reactive (not-our-main) priority window, only think when something can
-                // actually matter — a spell/ability on the stack, combat (tricks/removal), or the
-                // opponent's end step (the classic instant-speed action window for flash/instant decks).
-                // Otherwise passing priority is virtually always correct, so pass WITHOUT an LLM call.
-                boolean oppEot = phh.is(PhaseType.END_OF_TURN) && !phh.isPlayerTurn(me);
-                if (SKIP_HEUR && rnd == null && !ownMain && me.getGame().getStack().isEmpty() && !phh.inCombat() && !oppEot)
-                    return skipWindow("window-gate", castableNow(me, ownMain));
-
-                // SPEED: the top of the stack is OUR OWN spell/ability — we just cast it. Don't burn a
-                // model call asking "respond to yourself?"; let it resolve. The engine gives us priority
-                // again with the updated state (and if the OPPONENT responds, their spell tops the stack
-                // and we DO get asked).
-                if (SKIP_HEUR && rnd == null && !me.getGame().getStack().isEmpty()) {
-                    try {
-                        SpellAbility top = me.getGame().getStack().peekAbility();
-                        // ...but a TRIGGER of ours is not something we "just cast": it is the engine handing
-                        // us a window. "Sacrifice the tokens at the beginning of the end step" on the stack
-                        // is exactly when a sacrifice outlet should be used on them, and the seat was never
-                        // asked (history/ARCHITECTURE-REVIEW.md problem 3). The windows below still apply: no
-                        // instant-speed option -> pass; nothing that interacts -> pass; and an identical
-                        // situation already declined this turn is not asked twice (passedReactSigs).
-                        if (top != null && top.getActivatingPlayer() == me && !top.isTrigger())
-                            return skipWindow("own-stack", castableNow(me, ownMain));
-                    } catch (Exception ignore) { }
-                }
-
                 // Enumerate castable spells + distinct playable lands (shared with the ai-teacher seat so
                 // both build the byte-identical option menu — see enumeratePlayOptions).
                 PlayOptions po = enumeratePlayOptions(me, ownMain, faithfulMenu(observer != null, rnd));
@@ -4540,20 +4469,6 @@ public final class LlmSpikeGui {
                     else if (!oppOnStack && !(ownMain && me.getGame().getStack().isEmpty()))
                         return skipWindow("yield:" + yieldUntil, options.size());
                 }
-                if (SKIP_HEUR && rnd == null && !ownMain && !oppEot && !phh.inCombat()) {
-                    boolean anyInteractive = false;
-                    for (SpellAbility sa : options) {
-                        if (oppOnStack && !onlyMakesMana(sa)) { anyInteractive = true; break; }
-                        try { // walk the whole ability chain — Counter/targeting often lives on a sub
-                            for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
-                                if (part.usesTargeting() || part.getApi() == ApiType.Counter) { anyInteractive = true; break; }
-                            }
-                        } catch (Exception e) { anyInteractive = true; } // can't classify -> keep asking
-                        if (anyInteractive) break;
-                    }
-                    if (!anyInteractive) return skipWindow("interaction-filter", options.size());
-                }
-
                 // pick tier: own main phase = smart sequencing; reactive instant-speed window = fast.
                 // Exception: a main with ZERO castable spells (just land-or-pass) is a fast-tier question —
                 // measured 15-30s smart calls deciding "play the land". Which land still gets picked by a model.
@@ -4570,7 +4485,7 @@ public final class LlmSpikeGui {
                 boolean haveBudget = (b == smart) ? smartOk() : fastOk();
 
                 int turn = phh.getTurn();
-                if (turn != lastPlayTurn) { lastPlayTurn = turn; playDecisionsThisTurn = 0; passedReactSigs.clear(); }
+                if (turn != lastPlayTurn) { lastPlayTurn = turn; playDecisionsThisTurn = 0; }
                 boolean overCap = playDecisionsThisTurn >= (observer != null ? MAX_PLAY_DECISIONS_PER_TURN_FAITHFUL : MAX_PLAY_DECISIONS_PER_TURN);
                 if (!haveBudget || overCap) { // exhausted -> pass. Not the AI.
                     // The cap and the budget are different causes and say so (the cap used to read "no-budget").
@@ -4610,12 +4525,6 @@ public final class LlmSpikeGui {
                 // stack) dedupes against the later declare-blockers/pre-damage window (also an empty
                 // stack, same menu) and silently swallows a re-ask the model never got to take —
                 // SF-1 lost a turn-8 lethal Berserk exactly this way.
-                String reactSig = null;
-                if (SKIP_HEUR && rnd == null && !ownMain) {
-                    reactSig = phh.getPhase() + "|" + safeStackTop(me.getGame()) + "|" + me.getGame().getStack().size() + "|" + menuStr;
-                    if (passedReactSigs.contains(reactSig)) return skipWindow("react-sig", options.size());
-                }
-
                 if (ownMain) p("[TALLY] smart=" + smartCalls + " fast=" + fastCalls + " auto=" + autoPicks + " ai=" + aiDelegations
                         + " textParses=" + textParsesOnToolAsks
                         + (textFormatLeaks > 0 ? " text_format_leaks=" + textFormatLeaks : "")
@@ -4643,8 +4552,6 @@ public final class LlmSpikeGui {
                            // The example named one eval deck's line (Grixis Reanimator) in every deck's prompt.
                            : "First state your plan for THIS TURN as `PLAN: <one short line>` (the sequence you intend, e.g. "
                              + "'ritual into Reanimate on Griselbrand, hold Petal'). ")
-                          // Only where the steps are carried out: otherwise the offer is a promise the harness breaks.
-                          + (PLAN_EXECUTE ? "If (and only if) you want the harness to execute steps of that plan for you without asking again this turn, add `STEPS: <card name>, <card name>` listing ONLY cards you intend to CAST, in the order you will cast them; omit anything you are holding. " : "")
                         : "";
                 // Ask at most DECK_LINES_MAX_ASKS times, on the model's first real decisions: name the
                 // interactions among its OWN cards. It is the model's own note (labelled as such when it
@@ -4658,38 +4565,6 @@ public final class LlmSpikeGui {
                 final boolean playTool = answerToolFor(b);
                 if (playTool) asks = playToolAsks(askPlan, askLines, askProfile);
                 boolean lookaheadOn = lookaheadEnabled();
-                // PLAN-THEN-EXECUTE: run a step of the model's own plan without asking again.
-                if (PLAN_EXECUTE && rnd == null && ownMain && !landOnly && planTurn == turn
-                        && turnPlan != null && !turnPlan.isEmpty() && getGame().getStack().size() == 0
-                        && passIdx > 1) {
-                    if (planSig != null && !oppPlanSig().equals(planSig)) {
-                        p("[ROUTER] play(plan-invalidated): opponent-side state changed -> re-plan");
-                        planSig = null; turnPlan = ""; planTurn = -1; planStepIdx = 0;
-                    } else {
-                        // Walk the EXPLICIT step list in order. A step no longer in the menu (already
-                        // cast, or no longer castable) is skipped rather than jumping to a later step.
-                        while (planStepIdx < planSteps.size()) {
-                            String step = planSteps.get(planStepIdx);
-                            planStepIdx++;
-                            int idx = planStepInMenu(step, options);
-                            if (idx < 0) continue;
-                            SpellAbility planned = options.get(idx);
-                            playDecisionsThisTurn++;
-                            evalDec("play", passIdx, idx, "plan", 0,
-                                    "play(plan-executed)->step" + planStepIdx, playLabels);
-                            p("[ROUTER] play: plan step " + planStepIdx + " (" + step + ") -> " + labelOf(planned));
-                            // Its follow-up asks carry THIS play, not the last one the model chose by hand (#108).
-                            if (observer != null) {
-                                actionIntent = verbOf(planned) + " " + labelOf(planned) + ". It is step " + planStepIdx
-                                        + " of the STEPS you listed for your plan: \"" + turnPlan + "\"";
-                                actionIntentTurn = turn;
-                            }
-                            ensureTargetsSet(planned);
-                            return Lists.newArrayList(planned);
-                        }
-                    }
-                }
-
                 StringBuilder lookCtx = new StringBuilder(); // the previews this decision asked for (text path)
                 int textPreviews = 0;
                 // Native tools: the preview is a function the model calls, not a line it must reply with.
@@ -4753,7 +4628,7 @@ public final class LlmSpikeGui {
                             ? (propose ? proposePromptPrefix(snapshot() + notebook, phh.getPhase(), ownMain) : playPromptPrefix(snapshot(), phh.getPhase(), ownMain, menuStr))
                               + (note != null && attempt == 0 ? "NOTE: " + note + "\n" : "")
                               // On the tool lane the `yield` field's description says it: not re-sent with every play ask (P8).
-                              + (!SKIP_HEUR && observer != null && attempt == 0 && !playTool ? YIELD_HINT : "")
+                              + (observer != null && attempt == 0 && !playTool ? YIELD_HINT : "")
                               + (asks.isEmpty() ? PLAY_PROMPT_TAIL : asks + "Then end with EXACTLY: CHOICE: <number>")
                             // The retry carries the WHOLE decision again. It used to be this one sentence
                             // alone ("...from the list above") sent to a stateless backend with no list
@@ -4775,11 +4650,7 @@ public final class LlmSpikeGui {
                             : AnswerTool.Spec.one(passIdx).labels(playLabels);
                     if (attempt == 0) {
                         playSpec.plan = askPlan;
-                        if (askPlan && PLAN_EXECUTE && !options.isEmpty() && !propose) {
-                            playSpec.stepOptions = new ArrayList<>();
-                            for (int i = 1; i <= options.size(); i++) playSpec.stepOptions.add(i);
-                        }
-                        playSpec.yield = !SKIP_HEUR && observer != null;
+                        playSpec.yield = observer != null;
                         playSpec.profile = askProfile;
                         playSpec.lines = askLines;
                     }
@@ -4796,12 +4667,6 @@ public final class LlmSpikeGui {
                     AnswerTool.Answer ta = toolAnswer();
                     if (ta != null) {            // the notes are fields of the answer; nothing is read from prose
                         playAnswer = ta;
-                        if (askPlan && attempt == 0 && ta.steps != null)
-                            for (int n : ta.steps) {
-                                String host = null;
-                                try { host = safeName(options.get(n - 1).getHostCard()); } catch (Exception ignore) { }
-                                if (host != null) planSteps.add(host);
-                            }
                         if (askLines && attempt == 0) {
                             deckLinesAsks++;
                             if (ta.lines != null) { deckLines = ta.lines; deckLinesAsked = true; p("[ROUTER] lines: " + deckLines); }
@@ -4818,14 +4683,7 @@ public final class LlmSpikeGui {
                         pendingKeepFor = ta.keepUntapped != null && choice >= 1 && choice <= options.size() ? options.get(choice - 1) : null;
                         continue;
                     }
-                    if (reply != null && askPlan && attempt == 0 && observer != null) {
-                        // ask() already adopted a PLAN line (adoptPlan); the cast list rides this ask only.
-                        String st = planStatement(reply) == null ? null : textSegment(reply, "STEPS:");
-                        if (st != null) {
-                            st = cutAtTags(st, "CHOICE:");
-                            for (String one : st.split(",")) if (!one.trim().isEmpty()) planSteps.add(one.trim());
-                        }
-                    } else if (reply != null && askPlan && attempt == 0) {
+                    if (reply != null && askPlan && attempt == 0 && observer == null) {
                         String pl = textSegment(reply, "PLAN:");
                         if (pl != null) { // models sometimes co-mingle "PLAN: ... CHOICE: 3" — cut at the tag
                             int cut = pl.toUpperCase().indexOf("CHOICE:");
@@ -4837,15 +4695,6 @@ public final class LlmSpikeGui {
                                 // exactly the C4 defect that chopped a model's own stated finisher clause.
                                 turnPlan = pl.replaceAll("\\s+", " ").trim();
                                 planTurn = turn;
-                                planSig = oppPlanSig();   // plan-then-execute: what "not interrupted" means
-                                planStepIdx = 0;
-                                planSteps.clear();
-                                String st = textSegment(reply, "STEPS:");
-                                if (st != null) {
-                                    int cutS = st.toUpperCase().indexOf("CHOICE:");
-                                    if (cutS >= 0) st = st.substring(0, cutS);
-                                    for (String one : st.split(",")) if (!one.trim().isEmpty()) planSteps.add(one.trim());
-                                }
                                 p("[ROUTER] plan: " + turnPlan);
                             }
                         }
@@ -4915,8 +4764,7 @@ public final class LlmSpikeGui {
                 if (choice == passIdx || choice < 1 || choice > passIdx) {
                     lastWasPass = !unparsed;
                     if (unparsed) p("[ROUTER] play: no usable CHOICE in the reply -> PASS (unparsed)");
-                    else if (reactSig != null) passedReactSigs.add(reactSig); // don't re-ask this situation this turn
-                    if (!SKIP_HEUR && observer != null && rnd == null) {
+                    if (observer != null && rnd == null) {
                         // A tool ask's text is never read, answered or not (frontier5, GLM 5.3 on hard-elf2); a null
                         // reply (no reply, pressed twice, out of rounds) is the reply == null PASS before this.
                         String y = playAnswer != null ? playAnswer.yieldUntil
@@ -8973,7 +8821,7 @@ public final class LlmSpikeGui {
             String reply = answer != null ? askAnswer(b, prompt, simulate, answer) : askOnce(b, prompt, simulate);
             // PLAN and note lines are read from a TEXT reply only; a tool answer's plan came through set_plan.
             if (observer != null && b == smart && reply != null && (answer == null || !answer.answered())) { adoptPlan(reply); adoptNotes(reply); }
-            // ONE_CHAT / TURN_CHAT: the conversation keeps each answered decision (a tool round or a dead bridge is
+            // TURN_CHAT: the conversation keeps each answered decision (a tool round or a dead bridge is
             // not one); one answered by a call is kept as its calls, results and reasoning.
             if (b instanceof ChatSessionBridge) {
                 ChatSessionBridge chat = (ChatSessionBridge) b;
@@ -9275,8 +9123,6 @@ public final class LlmSpikeGui {
         // controller actually ran with (they are private static final; do not recompute env off-JVM).
         static int smartBudget() { return SMART_BUDGET; }
         static int fastBudget()  { return FAST_BUDGET; }
-        static boolean mullHeuristic() { return MULL_HEURISTIC; }
-        static boolean skipHeuristics() { return SKIP_HEUR; }
         // Package-private instance accessors (mirrors the static ones above) so LlmSpikeTest can assert
         // a decision took the deterministic-fallback/never-Forge-AI path without needing EVAL_OUT wired
         // up to inspect jsonl output.
@@ -9383,13 +9229,6 @@ public final class LlmSpikeGui {
             return null; // PASS: the engine passes priority only on null
         }
 
-        /** Spells and abilities the seat could use right now, for a skipped window's row. Counted
-         *  only for a model seat with EVAL_OUT set: the floor arm never builds a menu, and its canary
-         *  must keep exercising exactly the code it pins. */
-        private int castableNow(Player me, boolean ownMain) {
-            if (!EvalLog.on() || rnd != null || !smartOk()) return -1;
-            try { return enumeratePlayOptions(me, ownMain).spells.size(); } catch (Exception e) { return -1; }
-        }
         private static String firstWord(String s) {
             if (s == null || s.isEmpty()) return "?";
             int i = 0;
@@ -9642,48 +9481,6 @@ public final class LlmSpikeGui {
             for (Card c : cards) if (upperSeg.contains(c.getName().toUpperCase())) return c;
             return null;
         }
-        /** Opponent-side signature: the facts whose change means our plan was interrupted. Our OWN
-         *  plays change our own side, so they are deliberately excluded -- otherwise the first executed
-         *  step would invalidate the plan that ordered it. */
-        private String oppPlanSig() {
-            try {
-                // Every opponent, in turn order (one opponent: the same signature as before).
-                StringBuilder sig = new StringBuilder();
-                for (Player opp : getPlayer().getOpponents())
-                    sig.append(opp.getName()).append('|').append(opp.getLife()).append('|')
-                       .append(opp.getCardsIn(ZoneType.Hand).size()).append('|')
-                       .append(opp.getCardsIn(ZoneType.Battlefield).size()).append('|');
-                if (sig.length() == 0) return "";
-                return sig.append(getGame().getStack().size()).toString();
-            } catch (Exception e) { return ""; }
-        }
-
-        /** Menu index of an explicit plan step, by EXACT (case-insensitive) card name, or -1. Exact
-         *  matching, never substring: "Bolt" must not fire "Lightning Bolt". */
-        private int planStepInMenu(String step, List<SpellAbility> options) {
-            List<String> names = new ArrayList<>();
-            for (SpellAbility sa : options) {
-                String n = null;
-                try { n = sa.getHostCard() == null ? null : safeName(sa.getHostCard()); } catch (Exception ignore) { }
-                names.add(n);
-            }
-            return planStepIndex(names, step);
-        }
-
-        /** Pure core of {@link #planStepInMenu}: index of `step` in `cardNames` by EXACT
-         *  case-insensitive name, or -1. Exact and never substring -- "Bolt" must not fire
-         *  "Lightning Bolt", and a wrong auto-cast is a real misplay, not a cosmetic one.
-         *  State- and Game-free so it is directly testable. */
-        static int planStepIndex(List<String> cardNames, String step) {
-            String want = step == null ? "" : step.trim().toUpperCase(Locale.ROOT);
-            if (want.isEmpty()) return -1;
-            for (int i = 0; i < cardNames.size(); i++) {
-                String n = cardNames.get(i);
-                if (n != null && n.toUpperCase(Locale.ROOT).equals(want)) return i;
-            }
-            return -1;
-        }
-
         /** Lethal damage for assigning combat damage (CR 702.19b, 510.1c): the blocker's toughness (or what Forge's
          *  getLethal says, e.g. power under Zilortha) minus damage already marked and assigned, and 1 at most when the
          *  attacker has deathtouch (CR 702.2c). Whether the damage would kill (indestructible, protection, a shield
@@ -12823,7 +12620,7 @@ public final class LlmSpikeGui {
         }
 
         /** A plain-text ask over a whole message list (comma-separated objects after the system
-         *  preamble): the one-chat conversation ({@link ChatSessionBridge}). */
+         *  preamble): the turn's conversation ({@link ChatSessionBridge}). */
         @Override public String askMessages(String messages) {
             OrResult r = complete(messages, null, false);
             return r == null ? null : r.content;
@@ -13241,7 +13038,7 @@ public final class LlmSpikeGui {
             // A Claude model through the Claude Code CLI, answering by structured output (ClaudeCliBridge).
             if (ClaudeCliBridge.isSpec(spec))
                 return claudeCli(label, spec, preamble, "1".equals(env(ClaudeCliBridge.OPT_IN)), PlayerControllerLLM.MEMORY_TOOLS, PlayerControllerLLM.lookaheadEnabled(),
-                        AnswerTool.enabled() && NativeTools.enabled(), ChatSessionBridge.ON || ChatSessionBridge.TURN);
+                        AnswerTool.enabled() && NativeTools.enabled(), ChatSessionBridge.TURN);
             // The bare-name text lane (ClaudeBridge) is retired (owner, 2026-10-25): it answered in text, inherited the
             // whole shell, was unstamped and unpriced.
             throw new IllegalArgumentException(retired(spec, label));
@@ -13282,7 +13079,7 @@ public final class LlmSpikeGui {
 
         /** A `claude-cli:` seat: a development lane on the operator's own Claude subscription (owner, 2026-10-24), so it is
          *  refused first unless the operator chose it ({@code optedIn}: ClaudeCliBridge.OPT_IN=1). Phase 1 offers it no
-         *  lookups and no preview, and asks each decision in a fresh process (ONE_CHAT and TURN_CHAT wrap only an
+         *  lookups and no preview, and asks each decision in a fresh process (TURN_CHAT wraps only an
          *  OpenRouterBridge), so a seat run with any of them on is refused rather than recorded as a condition it never
          *  had. Package-private so a test can pass the flags. */
         static LLMBridge claudeCli(String label, String spec, String preamble, boolean optedIn, boolean memoryTools,
@@ -13292,7 +13089,7 @@ public final class LlmSpikeGui {
                     + "score (owner, 2026-10-24). Set " + ClaudeCliBridge.OPT_IN + "=1 to choose it (" + label + ")");
             refuseAnswerOnly(ClaudeCliBridge.PREFIX, memoryTools, lookahead, answerTool, label);
             if (chat) throw new IllegalStateException("a " + ClaudeCliBridge.PREFIX + " seat asks each decision in a fresh "
-                    + "process: run it with ONE_CHAT=0 and TURN_CHAT=0 (no --one-chat, no --turn-chat) (" + label + ")");
+                    + "process: run it with TURN_CHAT=0 (no --turn-chat) (" + label + ")");
             return new ClaudeCliBridge(label, spec.substring(ClaudeCliBridge.PREFIX.length()), preamble);
         }
 
@@ -13728,8 +13525,9 @@ public final class LlmSpikeGui {
                 + ",\"winner\":\"" + winner + "\",\"turns\":" + turns
                 + ",\"win_condition\":\"" + jsonEscape(winCond) + "\""
                 + ",\"duration_ms\":" + durMs
-                + ",\"mulligan_heuristic\":" + (PlayerControllerLLM.mullHeuristic() ? 1 : 0)
-                + ",\"skip_heuristics\":" + (PlayerControllerLLM.skipHeuristics() ? 1 : 0)
+                // The heuristic arms were deleted on 2026-12-17: their fields stay, as JSONL is additive-only.
+                + ",\"mulligan_heuristic\":0"
+                + ",\"skip_heuristics\":0"
                 // Caching changes what a run costs, not what the model sees (the provider's output is the same).
                 + ",\"prompt_cache\":" + (OpenRouterBridge.PROMPT_CACHE ? 1 : 0)
                 + ",\"plan_a\":\"" + jsonEscape(lastPlanA) + "\""
@@ -13794,9 +13592,10 @@ public final class LlmSpikeGui {
                 + ",\"answer_tool_version\":\"" + AnswerTool.protocolVersion() + "\""
                 + ",\"one_tier\":" + PlayerControllerLLM.ONE_TIER
                 + ",\"no_coaching\":" + PlayerControllerLLM.NO_COACHING
-                + ",\"one_chat\":" + ChatSessionBridge.ON
+                // The whole-game chat arm was deleted on 2026-12-17: its field stays, as JSONL is additive-only.
+                + ",\"one_chat\":false"
                 + ",\"one_chat_version\":\"" + ChatSessionBridge.stamp() + "\""
-                + ",\"turn_chat\":" + (ChatSessionBridge.TURN && !ChatSessionBridge.ON)
+                + ",\"turn_chat\":" + ChatSessionBridge.TURN
                 + ",\"turn_chat_version\":\"" + ChatSessionBridge.TURN_VERSION + "\""
                 // The questions a jev: seat is asked, by DecisionsBridge: per identity, and only for a jev: one, so
                 // its opponent's condition and every other seat's line are unchanged.
@@ -13814,11 +13613,11 @@ public final class LlmSpikeGui {
                 + ",\"harness_epoch\":\"" + HARNESS_EPOCH + "\""
                 + ",\"lookahead\":" + PlayerControllerLLM.lookaheadEnabled()
                 + ",\"lookahead_version\":\"" + PlayerLookahead.VERSION + "\""
-                // Opt-in switches that change how the seat plays (issue #117). PLAN_EXECUTE makes the
-                // harness play steps of the model's own stated plan; TIER_FAST_TYPES moves decision
-                // types off the reasoning tier. Both stamp what is on, so a batch cannot pool an
-                // on-game with an off-game, and a legacy line that carries neither reads MISSING.
-                + ",\"plan_execute\":" + PlayerControllerLLM.PLAN_EXECUTE
+                // Opt-in switches that change how the seat plays (issue #117). TIER_FAST_TYPES moves decision
+                // types off the reasoning tier; it stamps what is on, so a batch cannot pool an on-game with an
+                // off-game. PLAN_EXECUTE (the harness playing the plan's steps) was deleted on 2026-12-17; its
+                // field stays false (JSONL is additive-only).
+                + ",\"plan_execute\":false"
                 + ",\"propose_actions\":" + AnswerTool.proposeActions()
                 + ",\"propose_terse\":" + AnswerTool.proposeTerse()
                 + ",\"propose_notebook\":" + AnswerTool.proposeNotebook()

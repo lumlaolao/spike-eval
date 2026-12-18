@@ -9,23 +9,15 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 
 /**
- * ONE_CHAT=1: one conversation per seat instead of a stateless call per question. Each ask goes out
- * after the seat's earlier decisions this game, each shortened to its question and the model's own
- * answer, so the steps of one action (and the turns of one plan) are in the same conversation
- * (docs/harness/PLAYER-HARNESS.md, "One chat").
+ * TURN_CHAT=1 (`turn-chat-v1`, stamped `turn_chat`): one conversation per seat, bounded by the game turn. Each ask goes
+ * out after this turn's earlier decisions, each shortened to its question and the model's own answer, cleared when the
+ * turn changes, so the steps of one line (ritual, ritual, tutor, cast) stay in one train of thought without stale boards
+ * from earlier turns building up (docs/harness/REVIEW-2026-10-16.md, C1). Only the newest message carries a game state:
+ * an earlier question keeps its DECISION part and says it is past. Wraps the OpenRouter lane only. The controller
+ * records each final reply with {@link #remember}, so a tool round or a retry is not mistaken for an answer.
  *
- * <p>Only the newest message carries a game state. An earlier question keeps its DECISION part (the
- * question and its options) and drops its snapshot, and says it is past: a long chat of full states
- * would put stale boards next to the current one. Every decision of the game is kept (up to
- * {@link #MAX_PAIRS}, a guard no recorded game comes near: the longest asked 137 decisions).
- *
- * <p>A condition, stamped `one_chat` on the game line; off by default. Wraps the OpenRouter lane only. The controller records each final reply with
- * {@link #remember}, so a tool round or a retry is not mistaken for an answer.
- *
- * <p>TURN_CHAT=1 (`turn-chat-v1`, stamped `turn_chat`) is the same conversation bounded by the game turn:
- * this turn's earlier decisions, cleared when the turn changes, so the steps of one line (ritual, ritual,
- * tutor, cast) stay in one train of thought without stale boards from earlier turns building up
- * (docs/harness/REVIEW-2026-10-16.md, C1).
+ * <p>The whole-game conversation (ONE_CHAT=1, `one_chat`) was a measurement arm, deleted on 2026-12-17; the game line
+ * keeps `one_chat` (false) and `one_chat_version`, which still records the carried-decision cap.
  *
  * <p>A decision answered by a call is kept as it happened (v3): the question's DECISION part, then the
  * model's own assistant messages unchanged, with their tool calls and `reasoning_details`, and a tool
@@ -39,7 +31,6 @@ final class ChatSessionBridge implements LLMBridge {
         String askMessages(String messages);
     }
 
-    static final boolean ON = "1".equals(System.getenv("ONE_CHAT"));
     /** TURN_CHAT=1: the conversation holds this game turn's decisions only. */
     static final boolean TURN = "1".equals(System.getenv("TURN_CHAT"));
     /** v2 (2026-10-15): the whole game's decisions, not the last 20 (docs/harness/MODEL-LIMITS.md).
@@ -51,37 +42,31 @@ final class ChatSessionBridge implements LLMBridge {
     static final int DEFAULT_PAIRS = 10000;
     static final int MAX_PAIRS = intEnv("ONE_CHAT_TURNS", DEFAULT_PAIRS);
 
-    /** The game line's `one_chat_version`: a cap set below the default changes what a chat seat (ONE_CHAT or TURN_CHAT)
+    /** The game line's `one_chat_version`: a cap set below the default changes what a chat seat (TURN_CHAT)
      *  is carried, so it is part of the stamp (`+turns=N`); unset, or with no chat on, the stamp is {@link #VERSION}. */
-    static String stamp() { return stamp(MAX_PAIRS, ON || TURN); }
+    static String stamp() { return stamp(MAX_PAIRS, TURN); }
     static String stamp(int pairs, boolean chat) {
         return pairs == DEFAULT_PAIRS || !chat ? VERSION : VERSION + "+turns=" + pairs;
     }
-    /** Said before the current question whenever there is history. Part of the one-chat prompt bytes. */
-    static final String NOTE = "(The earlier messages in this conversation are your own past decisions in this game, "
-            + "each shortened to its question and your answer; the states they were asked in are no longer "
-            + "current. The next message holds the current state.)";
-    /** The same note for a turn-bounded conversation. */
+    /** Said before the current question whenever there is history. */
     static final String TURN_NOTE = "(The earlier messages in this conversation are your own decisions earlier this turn, "
             + "each shortened to its question, with your calls and their results; the states they were asked in are no "
             + "longer current. The next message holds the current state.)";
 
     private final MessagesBridge inner;
-    private final boolean turnScoped;
     /** Each kept decision as its message objects, in order. */
     private final Deque<JsonArray> asks = new ArrayDeque<>();
     private int turn = Integer.MIN_VALUE;
 
-    ChatSessionBridge(MessagesBridge inner) { this(inner, TURN); }
-    ChatSessionBridge(MessagesBridge inner, boolean turnScoped) { this.inner = inner; this.turnScoped = turnScoped; }
+    ChatSessionBridge(MessagesBridge inner) { this.inner = inner; }
     @Override public Integer getRoutingRefusals() { return inner.getRoutingRefusals(); }
     @Override public boolean lastFailureWasTransport() { return inner.lastFailureWasTransport(); }
     @Override public boolean lastFailureIsFinal() { return inner.lastFailureIsFinal(); }
     @Override public int lastFailureStatus() { return inner.lastFailureStatus(); }
 
-    /** Under TURN_CHAT the conversation starts over when the game turn changes. */
+    /** The conversation starts over when the game turn changes. */
     void atTurn(int gameTurn) {
-        if (turnScoped && gameTurn != turn) { asks.clear(); turn = gameTurn; }
+        if (gameTurn != turn) { asks.clear(); turn = gameTurn; }
     }
 
     private static int intEnv(String k, int dflt) {
@@ -107,7 +92,7 @@ final class ChatSessionBridge implements LLMBridge {
             if (b.length() > 0) b.append(',');
             b.append(m.toString());
         }
-        if (b.length() > 0) b.append(',').append(msg("user", turnScoped ? TURN_NOTE : NOTE));
+        if (b.length() > 0) b.append(',').append(msg("user", TURN_NOTE));
         return b.toString();
     }
 

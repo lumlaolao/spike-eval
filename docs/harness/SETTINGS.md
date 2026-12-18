@@ -20,14 +20,13 @@ with none of them set plays with the lookups and the rules tool on. The variable
 | `MEMORY_TOOLS` / `LOOKAHEAD` / `RULES_TOOL` | 0 (the two raw launchers: `MEMORY_TOOLS` and `RULES_TOOL` 1) | the lookups, the `simulate` preview and attack outlook, the rules lookup (needs `MEMORY_TOOLS=1` too) |
 | `NATIVE_TOOLS` / `ANSWER_TOOL` | 1 | tool calls for lookups and answers; 0 is the text protocol, for measurement only |
 | `ONE_TIER` | 1 | every decision on the reasoning tier; `run_batch.py --two-tier` is a measured arm |
-| `MULLIGAN_HEURISTIC` / `SKIP_HEURISTICS` / `PLAN_EXECUTE` | 0 | harness shortcuts, measurement arms only |
 | `PROPOSE_ACTIONS` | 0 | the hidden-menu arm: the seat proposes each play, its attack and its blocks (`answer.action`, `declare_attackers`, `declare_blockers`) and the engine checks them (`run_batch.py` / `puzzle_solve.py --propose-actions`; ARCHITECTURE.md, "The propose condition") |
 | `PROPOSE_TERSE` | 0 | with `PROPOSE_ACTIONS` only: a rules refusal says "ILLEGAL: that play is not legal now." with no rule (stamped `propose_terse`; `run_batch.py` / `puzzle_solve.py --propose-terse`; ARCHITECTURE.md, "The propose condition") |
 | `PROPOSE_NOTEBOOK` | 0 | with `PROPOSE_ACTIONS` only: each play, attack and blocks decision lists the game's earlier refused proposals that the seat was told, each as it was told (REFUSED EARLIER, every one; stamped `propose_notebook`; `run_batch.py` / `puzzle_solve.py --propose-notebook`; ARCHITECTURE.md, "The propose condition") |
 | `PROPOSE_AUDIT` | 0 | diagnostic, and a condition (stamped `propose_audit`; it registers handles early; `run_batch.py` pins it off, puzzles strip it, so it runs only in the keyword gauntlet): at every play decision, proposes each menu play and logs `[PROPOSE-AUDIT] MISS` for any that does not land on itself (ARCHITECTURE.md, "The checker audit") |
 | `GAME_SEED`, `SWAP_SEATS` | random, 0 | seeded shuffles; `1` seats identity B first (the paired flip) |
 | `DECK_A/B`, `DECK_A_NAME/B_NAME`, `PLAN_A/B` | eval decks | decklists, seat labels, deck framing (unset or `PLAN_A=""`: none) |
-| `SMART_REASONING_EFFORT` | unset (no reasoning field) | an explicit reasoning effort the openrouter: smart tier sends (one the model accepts); stamped `reasoning_effort_a/_b`, a condition (critique V1) |
+| `SMART_REASONING_EFFORT` | unset (no reasoning field) | an explicit reasoning effort the openrouter: smart tier sends (one the model accepts); stamped `reasoning_effort_a/_b`, a condition (critique V1); pinned by `run_batch.py`, which has no flag for it yet: a batch runs it unset |
 | `OPENROUTER_KEY_HOST` | unset | the one host besides openrouter.ai that may receive the API key (critique V20) |
 | `PLAN_SIDECAR` | 0 | 1 loads a deck's `<deck>.plan` strategy text into `<your_deck>` when `PLAN_A/B` is unset; off by default, since the text is advice the panel's seat never gets (critique E37, P44); a condition, recorded by the `plan_a/_b` text it adds and pinned by `run_batch.py` (no flag: a batch runs it off) |
 | `EVAL_OUT` | off | directory for the per-decision and game JSONL |
@@ -57,7 +56,7 @@ Read by the code named; the table above holds the ones a game's condition is usu
 
 | Var | Read by | Default | What |
 |---|---|---|---|
-| `ONE_CHAT`, `TURN_CHAT` | `ChatSessionBridge.java` | 0 | 1: the seat's decisions are one conversation for the game (`ONE_CHAT`) or for the game turn (`TURN_CHAT`); conditions (ARCHITECTURE.md, the chat seats) |
+| `TURN_CHAT` | `ChatSessionBridge.java` | 0 | 1: the seat's decisions are one conversation for the game turn (the whole-game `ONE_CHAT` arm was deleted on 2026-12-17); conditions (ARCHITECTURE.md, the chat seats) |
 | `NO_COACHING` | `LlmSpikeGui.java` | 0 | 1: the system prompt leaves out PRINCIPLES and the static reference (the harness's own advice); an assistance condition, stamped `no_coaching` |
 | `ANSWER_TOOL_STRICT` | `AnswerTool.java` | 0 | 1: the `answer` schema is sent as strict (per OpenRouter endpoint); the harness validates every call either way |
 | `TIER_FAST_TYPES` | `LlmSpikeGui.java` | empty | comma-separated decision types sent to the fast tier when two tiers run; a condition |

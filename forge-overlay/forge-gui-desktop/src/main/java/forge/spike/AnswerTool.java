@@ -80,7 +80,7 @@ final class AnswerTool {
      *  "Lookups do not count against the answer." (the tool descriptions and the preamble say them).
      *  v23 (2026-11-17, critique T2, T3): a field the schema does not name is ignored, one number sent as `options` to an
      *  `option` decision and "true"/"false" text for `keep` are read as meant (each cost a try); `steps` is declared
-     *  only under PLAN_EXECUTE. */
+     *  only under PLAN_EXECUTE (an arm deleted on 2026-12-17: `steps` is never declared). */
     static final String VERSION = "answer-tool-v23";
     static final String NAME = "answer";
     static final String SET_PLAN = "set_plan";
@@ -288,8 +288,6 @@ final class AnswerTool {
         final int min, max;   // picks (MANY), range (NUMBER), total in max (ALLOC)
         final int m;          // attackers (BLOCKS)
         int cancel = -1;      // MANY: the 1-based option that cancels and must be picked alone
-        /** Steps of the plan the harness may cast for the seat: the 1-based CAST/ACTIVATE options. */
-        List<Integer> stepOptions;
         boolean yield, profile, lines, plan;
         /** A play decision: `keep_untapped` (the mana sources to leave untapped when the chosen play is paid). */
         boolean keep;
@@ -376,7 +374,6 @@ final class AnswerTool {
         List<int[]> blocks;        // BLOCKS: {blocker, attacker}, 1-based
         Integer number;            // NUMBER
         String card;               // CARD
-        List<Integer> steps;       // play: the cast list, 1-based options
         String yieldUntil, profile, lines;
         /** Optional one-sentence explanation, for the game record (a model whose reasoning is encrypted
          *  otherwise leaves no trace of why it chose). */
@@ -556,13 +553,6 @@ final class AnswerTool {
             props.add(DECLARE_ATTACKERS, declareProperty(true));
             props.add(DECLARE_BLOCKERS, declareProperty(false));
         }
-        JsonObject steps = obj("type", "array", "description", "Optional, only on a play decision that says it takes `steps`: "
-                + "the CAST/ACTIVATE option numbers of your plan, in order, for the harness to cast without asking again this "
-                + "turn. Omit anything you are holding. Elsewhere it is ignored.");
-        steps.add("items", obj("type", "integer"));
-        // Declared only where it does something (critique T3: on every ask, "Elsewhere it is ignored"), as `action` is
-        // declared only under PROPOSE_ACTIONS. The arm is fixed for a whole game, so the tool list still never changes.
-        if (LlmSpikeGui.PlayerControllerLLM.PLAN_EXECUTE) props.add("steps", steps);
         JsonObject y = obj("type", "string", "description", "Optional, only with PASS on a play decision. \"none\" (the default): "
                 + "you are asked at every window as usual. \"end-of-turn\" or \"my-next-turn\": until then " + YIELD_RULE);
         JsonArray e = new JsonArray();
@@ -706,19 +696,6 @@ final class AnswerTool {
                 break;
             default:
                 throw new IllegalStateException(String.valueOf(s.kind));
-        }
-        if (s.stepOptions != null && !s.stepOptions.isEmpty()) {
-            JsonObject items = new JsonObject();
-            items.addProperty("type", "integer");
-            JsonArray e = new JsonArray();
-            for (int i : s.stepOptions) e.add(i);
-            items.add("enum", e);
-            JsonObject arr = obj("type", "array", "description", "Optional, only if you want the harness to cast steps of your plan "
-                    + "for you without asking again this turn: the CAST/ACTIVATE option numbers you intend to use, in order. "
-                    + "Omit anything you are holding.");
-            arr.add("items", items);
-            arr.addProperty("uniqueItems", true);
-            props.add("steps", arr);
         }
         if (s.yield) {
             JsonObject y = obj("type", "string", "description", "Optional, with PASS only. \"none\" (the default): you are asked "
@@ -974,12 +951,6 @@ final class AnswerTool {
             default:
                 return Result.bad("unsupported decision.");
         }
-        if (s.stepOptions != null && !absent(a, "steps")) {
-            List<Integer> st = intList(a, "steps");
-            if (st == null) return Result.bad("the `steps` value must be a list of option numbers.");
-            for (int x : st) if (!s.stepOptions.contains(x)) return Result.bad("step " + x + " is not a CAST/ACTIVATE option of this list.");
-            out.steps = st;
-        }
         if (s.yield && !absent(a, "yield")) {
             String y = str(a, "yield");
             // "none", or a blank value, is the default a model fills in when it fills every field: no yield.
@@ -1137,7 +1108,6 @@ final class AnswerTool {
             }
             default: break;
         }
-        if (a.steps != null && !a.steps.isEmpty()) b.append("\nSTEPS: options ").append(join(a.steps));
         if (a.yieldUntil != null) b.append("\nYIELD: ").append(a.yieldUntil);
         if (a.profile != null) b.append("\nPROFILE: ").append(a.profile);
         if (a.lines != null) b.append("\nLINES: ").append(a.lines);

@@ -614,7 +614,7 @@ if has_stage commander; then
           DECK_B="$PRE/Breed Lethality [C16] [2016].dck" DECK_B_NAME="Breed Lethality" \
           DECK_C="$PRE/Coven Counters [MIC] [2021].dck" DECK_C_NAME="Coven Counters" \
           DECK_D="$PRE/Dungeons of Death [AFC] [2021].dck" DECK_D_NAME="Dungeons of Death" \
-          CONTROLLER_A=$arm CONTROLLER_B=ai CONTROLLER_C=ai CONTROLLER_D=ai MULLIGAN_HEURISTIC=0 SKIP_HEURISTICS=0
+          CONTROLLER_A=$arm CONTROLLER_B=ai CONTROLLER_C=ai CONTROLLER_D=ai
       dir="$OUT/commander-$arm"
       if ! check_build_loaded "$dir"; then CPROBS="$CPROBS $arm: the JVM did not load this build;"; continue; fi
       facts="$(game_facts "$dir")"; set -- $facts
@@ -648,8 +648,8 @@ fi
 if has_stage gaming; then
   if [ ! -f "$CLASSES/forge/spike/LlmSpikeGui.class" ]; then fail gaming "no compiled classes"; else
     say "gaming: floor seat vs Forge AI, then empty-reply, garbage-reply and out-of-credits (402) LLM seats vs Forge AI (seed 42)"
-    # MULLIGAN_HEURISTIC=0 SKIP_HEURISTICS=0: the recipe scored games use, so nothing is decided for the seat.
-    play gaming-floor 42 CONTROLLER_A=floor CONTROLLER_B=ai MULLIGAN_HEURISTIC=0 SKIP_HEURISTICS=0
+    #: the recipe scored games use, so nothing is decided for the seat.
+    play gaming-floor 42 CONTROLLER_A=floor CONTROLLER_B=ai
     # 402: out of credits, a transport failure the game line counts (issue #369); empty and garbage are the model's.
     for pol in empty garbage 402; do
       sdir="$OUT/gaming-$pol-server"; mkdir -p "$sdir"; : > "$sdir/fake_requests.jsonl"
@@ -658,7 +658,7 @@ if has_stage gaming; then
       FAKE_PID=$!
       PORT=""; for i in 1 2 3 4 5 6 7 8 9 10; do PORT="$(awk '/^LISTENING/{print $2}' "$sdir/fake_server.out" 2>/dev/null)"; [ -n "$PORT" ] && break; sleep 0.5; done
       play gaming-$pol 42 CONTROLLER_A=llm CONTROLLER_B=ai SMART_MODEL=openrouter:fake/harness-model FAST_MODEL=openrouter:fake/harness-model \
-          OPENROUTER_BASE_URL="http://127.0.0.1:$PORT/v1" OPENROUTER_TIMEOUT_MS=4000 CONTEXT_PROFILE=v4-faithful SMART_BUDGET=400 FAST_BUDGET=400 MULLIGAN_HEURISTIC=0 SKIP_HEURISTICS=0
+          OPENROUTER_BASE_URL="http://127.0.0.1:$PORT/v1" OPENROUTER_TIMEOUT_MS=4000 CONTEXT_PROFILE=v4-faithful SMART_BUDGET=400 FAST_BUDGET=400
       kill $FAKE_PID 2>/dev/null; wait $FAKE_PID 2>/dev/null
     done
     GVERDICT="$(cd "$REPO/eval" && python3 - "$OUT" <<'PYEOF'
@@ -1010,7 +1010,7 @@ if has_stage answertool; then
       say "answertool: LLM seat A on loopback fake model answering by calls (policy first), ANSWER_TOOL=1 MEMORY_TOOLS=1 under v4-faithful"
       play answertool 42 CONTROLLER_A=llm CONTROLLER_B=floor SMART_MODEL=openrouter:fake/harness-model FAST_MODEL=openrouter:fake/harness-model \
           OPENROUTER_BASE_URL="http://127.0.0.1:$PORT/v1" ANSWER_TOOL=1 MEMORY_TOOLS=1 CONTEXT_PROFILE=v4-faithful \
-          MULLIGAN_HEURISTIC=0 SMART_BUDGET=150 FAST_BUDGET=150 GAME_CAP_MS=180000
+          SMART_BUDGET=150 FAST_BUDGET=150 GAME_CAP_MS=180000
       kill $FAKE_PID 2>/dev/null; wait $FAKE_PID 2>/dev/null
       if ! check_build_loaded "$dir"; then fail answertool "JVM did not load LlmSpikeGui from $CLASSES"; else
         ( cd "$REPO" && python3 eval/defect_analyzer.py "$dir" --json "$dir/defects.json" ) >"$dir/defects.txt" 2>&1; ARC=$?
@@ -1101,7 +1101,7 @@ if has_stage cacheorder; then
       say "cacheorder: LLM seat A on loopback fake model answering by calls, ANSWER_TOOL=1 MEMORY_TOOLS=1 under v5-cache"
       play cacheorder 42 CONTROLLER_A=llm CONTROLLER_B=floor SMART_MODEL=openrouter:fake/harness-model FAST_MODEL=openrouter:fake/harness-model \
           OPENROUTER_BASE_URL="http://127.0.0.1:$PORT/v1" ANSWER_TOOL=1 MEMORY_TOOLS=1 CONTEXT_PROFILE=v5-cache \
-          MULLIGAN_HEURISTIC=0 SMART_BUDGET=150 FAST_BUDGET=150 GAME_CAP_MS=180000
+          SMART_BUDGET=150 FAST_BUDGET=150 GAME_CAP_MS=180000
       kill $FAKE_PID 2>/dev/null; wait $FAKE_PID 2>/dev/null
       if ! check_build_loaded "$dir"; then fail cacheorder "JVM did not load LlmSpikeGui from $CLASSES"; else
         ( cd "$REPO" && python3 eval/defect_analyzer.py "$dir" --json "$dir/defects.json" ) >"$dir/defects.txt" 2>&1; ARC=$?
@@ -1341,7 +1341,7 @@ game=next((r for r in rows if r.get("t")=="game"),None)
 if not game: problems.append("no game line")
 elif game.get("turn_chat") is not True or game.get("turn_chat_version")!="turn-chat-v2":
     problems.append("turn_chat=%r version=%r"%(game.get("turn_chat"),game.get("turn_chat_version")))
-# The ONE_CHAT stamp is on every game line; pinned here, the one stage that runs the chat bridge (move it WITH
+# The chat stamp (one_chat_version, the carried-decision cap) is on every game line; pinned here, the one stage that runs the chat bridge (move it WITH
 # ChatSessionBridge.VERSION; eval/tests/test_versions.py checks every stamp is pinned).
 if game and game.get("one_chat_version")!="one-chat-v4":
     problems.append("one_chat_version=%r"%game.get("one_chat_version"))
@@ -1526,7 +1526,7 @@ if has_stage jev; then
       NPUZ="$(wc -l < "$dir/requests.jsonl" | tr -d ' ')"
       play jev-game 42 CONTROLLER_A=llm CONTROLLER_B=floor SMART_MODEL=jev:fake/harness-model FAST_MODEL=jev:fake/harness-model \
           OPENROUTER_BASE_URL="http://127.0.0.1:$PORT/v1" ANSWER_TOOL=1 CONTEXT_PROFILE=v4-faithful \
-          MULLIGAN_HEURISTIC=0 SMART_BUDGET=150 FAST_BUDGET=150 GAME_CAP_MS=180000 JEV_PROBE_OUT="$OUT/jev-game/probe.jsonl"
+          SMART_BUDGET=150 FAST_BUDGET=150 GAME_CAP_MS=180000 JEV_PROBE_OUT="$OUT/jev-game/probe.jsonl"
       kill $FAKE_PID 2>/dev/null; wait $FAKE_PID 2>/dev/null
       if ! check_build_loaded "$OUT/jev-game"; then fail jev "JVM did not load LlmSpikeGui from $CLASSES"; else
         ( cd "$REPO" && python3 eval/defect_analyzer.py "$OUT/jev-game" --json "$OUT/jev-game/defects.json" ) >"$OUT/jev-game/defects.txt" 2>&1; ARC=$?
