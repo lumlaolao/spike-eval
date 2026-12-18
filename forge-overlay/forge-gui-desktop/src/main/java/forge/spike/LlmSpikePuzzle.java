@@ -450,9 +450,9 @@ public final class LlmSpikePuzzle {
         String missingModel = LlmSpikeGui.missingModel(ctlA, "A", System.getenv());
         if (missingModel != null) throw new IllegalStateException(missingModel);
         String smartA = System.getenv().getOrDefault("SMART_MODEL_A",
-                System.getenv().getOrDefault("SMART_MODEL", "opus"));
+                System.getenv().getOrDefault("SMART_MODEL", "none"));   // as the game path: no default model
         String fastA = System.getenv().getOrDefault("FAST_MODEL_A",
-                System.getenv().getOrDefault("FAST_MODEL", "haiku"));
+                System.getenv().getOrDefault("FAST_MODEL", "none"));
 
         // The reference line the script arm replays: a draw tape written by an earlier random rollout.
         if ("script".equals(ctlA)) {

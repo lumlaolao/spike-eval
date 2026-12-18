@@ -108,8 +108,8 @@ final class MultiSeat {
             if (LlmSpikeGui.HUMAN.equals(ctl)) throw new IllegalStateException("seat " + id + ": only seat A or B may be a person");
             String missing = LlmSpikeGui.missingModel(ctl, id, env);
             if (missing != null) throw new IllegalStateException(missing);
-            String smart = env.getOrDefault("SMART_MODEL_" + id, env.getOrDefault("SMART_MODEL", "opus"));
-            String fast = env.getOrDefault("FAST_MODEL_" + id, env.getOrDefault("FAST_MODEL", "haiku"));
+            String smart = env.getOrDefault("SMART_MODEL_" + id, env.getOrDefault("SMART_MODEL", "none"));   // as the game path: no default model
+            String fast = env.getOrDefault("FAST_MODEL_" + id, env.getOrDefault("FAST_MODEL", "none"));
             LlmSpikeGui.LLMBridgeFactory.requireCliOptIn(smart, ctl, optedIn, "seat " + id);
             LlmSpikeGui.LLMBridgeFactory.requireCliOptIn(fast, ctl, optedIn, "seat " + id);
             Deck deck;
