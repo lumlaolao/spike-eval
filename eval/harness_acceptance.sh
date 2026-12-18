@@ -517,7 +517,7 @@ EOF
     elif echo "$TCLASSES" | grep -q DecisionsBridgeTest && ! grep -qF "] decisions-bridge-v4 ONE -> answer" "$OUT/javatests.log"; then
       fail javatests "no [JEV] answer stamped decisions-bridge-v4 (move this pin WITH DecisionsBridge.VERSION)"
     # The claude-cli: seat's bridge version, by literal value, from a fake-CLI answer ClaudeCliBridgeTest drew through it.
-    elif ! grep -qF "] claude-cli-bridge-v2 -> TOOL CALL answer" "$OUT/javatests.log"; then
+    elif echo "$TCLASSES" | grep -q ClaudeCliBridgeTest && ! grep -qF "] claude-cli-bridge-v2 -> TOOL CALL answer" "$OUT/javatests.log"; then
       fail javatests "no [CLAUDE-CLI] answer stamped claude-cli-bridge-v2 (move this pin WITH ClaudeCliBridge.VERSION)"
     # The run record's version, by literal value, from TranscriptTest's byte-equal loopback round-trip.
     elif ! grep -qF "[TRANSCRIPT] transcript-v1 byte-equal" "$OUT/javatests.log"; then
