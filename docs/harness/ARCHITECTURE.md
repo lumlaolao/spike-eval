@@ -636,9 +636,14 @@ A text format that survives is logged as `[TEXT-FORMAT-LEAK]` and fails acceptan
   also passed that turn's main phases, so the seat lost its land drop and every sorcery-speed play
   (`runs/luna-v8/g3`, two turns). The main phases with an empty stack always ask (answer-tool-v9).
   The yield's own text says so (answer-tool-v19, #399): the seat's own main phase asks again once the stack is
-  empty, so a window there with its own trigger or spell pending is passed, and `end-of-turn` lasts through this
-  turn's end step (#399 has the recorded windows behind it). The text arm's `YIELD_HINT` keeps its words (a legacy
-  profile's bytes).
+  empty, and `end-of-turn` lasts through this turn's end step (#399 has the recorded windows behind it).
+- *What wakes a yield (answer-tool-v24, harness-epoch-107, review R14):* a yield passes only quiet windows. Any
+  spell or ability on the stack asks, the seat's own included (it woke only for an opponent's object on top, so a
+  pending trigger of the seat's own, or the opponent's spell under it, passed by); so do attackers declared against
+  the seat or what it controls, and an opponent's permanent that is new or turned face up since the seat's last
+  window (a land played or a morph turned up uses no stack) (`yieldWake`). `AnswerTool.YIELD_RULE` says exactly
+  this, and the text arm's `YIELD_HINT` now uses it too (the legacy profiles are frozen). *Why:* a yield must never
+  cost the seat a response it could not have predicted when it gave it.
 
 **No text alternative (answer-tool-v7).**
 - A reply that calls nothing is reminded up to twice in the same conversation, then the decision is lost.

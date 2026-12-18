@@ -80,8 +80,10 @@ final class AnswerTool {
      *  "Lookups do not count against the answer." (the tool descriptions and the preamble say them).
      *  v23 (2026-11-17, critique T2, T3): a field the schema does not name is ignored, one number sent as `options` to an
      *  `option` decision and "true"/"false" text for `keep` are read as meant (each cost a try); `steps` is declared
-     *  only under PLAN_EXECUTE. */
-    static final String VERSION = "answer-tool-v23";
+     *  only under PLAN_EXECUTE.
+     *  v24 (2026-12-17, review R14): the yield's rule says what wakes it, as the play loop now does: anything on the
+     *  stack (the seat's own too), attackers declared against the seat, an opponent's new or turned-up permanent. */
+    static final String VERSION = "answer-tool-v24";
     static final String NAME = "answer";
     static final String SET_PLAN = "set_plan";
     /** Model rounds one answer ask may take: the lookup rounds, the answer, one correction, one reminder. */
@@ -225,9 +227,10 @@ final class AnswerTool {
 
     /** What a yield skips, said in one place (critique P16: three wordings; C4: an attack does not wake a yielded seat,
      *  and "anything they cast or activate always asks you" read as "anything they do"). */
-    static final String YIELD_RULE = "you are not asked in windows where nothing of your opponent's is on the stack "
-            + "(anything they cast or activate always asks you; an attack does not, though you are still asked how to "
-            + "block; your own main phase asks again once the stack is empty; end-of-turn lasts through this turn's end step).";
+    static final String YIELD_RULE = "you are not asked in quiet windows: any spell or ability on the stack, yours or "
+            + "another player's, still asks you, and so do attackers declared against you and an opponent's permanent "
+            + "that is new or turned face up since you were last asked; your own main phase asks again once the stack is "
+            + "empty; end-of-turn lasts through this turn's end step.";
 
     /** What the system preamble says about answering, in place of the text format rules. */
     static String instructions() {

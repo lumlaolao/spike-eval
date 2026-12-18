@@ -499,7 +499,8 @@ public final class LlmSpikeGui {
      *  (D1: reveal, behold, collect evidence, gift, forage, counters and the rest were Forge's AI's); both land faces
      *  of a modal card are offered under their own names (D5), and same-named mana sources a player can tell apart
      *  are each offered (R6); a play whose target another player chooses is the seat's routine, that player choosing
-     *  (R2).
+     *  (R2); a yield wakes for anything on the stack, an attack on the seat and an opponent's new or turned-up
+     *  permanent (R14, answer-tool-v24).
      */
     static final String HARNESS_EPOCH = "harness-epoch-107";
 
@@ -1259,9 +1260,37 @@ public final class LlmSpikeGui {
          *  interaction filter) with the seat's. Anything the opponent casts or activates still asks. */
         private String yieldUntil = null;
         private int yieldTurn = -1;
+        /** The opponents' permanents (id and face-down state) at the seat's last window, so a land played or a
+         *  permanent turned face up between two windows wakes a yield (review R14). */
+        private java.util.Set<String> oppBoardSeen = null;
+
+        /** Why a yield asks this window anyway, or null for a quiet one (AnswerTool.YIELD_RULE says the same): any
+         *  spell or ability on the stack, the seat's or another player's (it woke only for an opponent's object on
+         *  top); attackers declared against the seat or what it controls; an opponent's permanent that is new or
+         *  turned face up since the seat's last window. Review R14: a yield must never cost the seat a response it
+         *  could not have predicted. */
+        private String yieldWake(Player me, forge.game.phase.PhaseHandler phh) {
+            java.util.Set<String> now = new java.util.HashSet<>();
+            try {
+                for (Player o : me.getOpponents())
+                    for (Card c : o.getCardsIn(ZoneType.Battlefield)) now.add(c.getId() + (c.isFaceDown() ? "d" : "u"));
+            } catch (RuntimeException e) { return null; }
+            java.util.Set<String> before = oppBoardSeen;
+            oppBoardSeen = now;
+            try {
+                if (!me.getGame().getStack().isEmpty()) return "something is on the stack";
+                forge.game.combat.Combat combat = phh.getCombat();
+                if (combat != null && phh.getPhase() == PhaseType.COMBAT_DECLARE_ATTACKERS && !phh.isPlayerTurn(me))
+                    for (Card a : combat.getAttackers()) {
+                        forge.game.GameEntity d = combat.getDefenderByAttacker(a);
+                        if (d == me || (d instanceof Card && ((Card) d).getController() == me)) return "attackers were declared against you";
+                    }
+            } catch (RuntimeException e) { return null; }
+            if (before != null && !before.containsAll(now)) return "an opponent's permanent is new or turned face up";
+            return null;
+        }
         static final String YIELD_HINT = "If you PASS, you may also add a line `YIELD: end-of-turn` or `YIELD: my-next-turn`: "
-                + "until then you are not asked in windows where nothing of your opponent's is on the stack "
-                + "(anything they cast or activate always asks you; your own main phases always ask too). ";
+                + "until then " + AnswerTool.YIELD_RULE + " ";
         /** {@link #YIELD_HINT} for the answer tool: a field of the answer, not a line. */
         static final String YIELD_TOOL_HINT = "If you PASS, you may also give `yield` in your `answer` (end-of-turn or my-next-turn): "
                 + "until then " + AnswerTool.YIELD_RULE + " ";
@@ -4644,14 +4673,16 @@ public final class LlmSpikeGui {
                     SpellAbility top = me.getGame().getStack().isEmpty() ? null : me.getGame().getStack().peekAbility();
                     oppOnStack = top != null && top.getActivatingPlayer() != null && top.getActivatingPlayer() != me;
                 } catch (Exception ignore) { }
+                String woke = yieldWake(me, phh);   // read at every window, so the opponent's board is always current
                 if (yieldUntil != null) {
                     boolean over = "end-of-turn".equals(yieldUntil) ? phh.getTurn() != yieldTurn
                             : phh.isPlayerTurn(me) && phh.getTurn() != yieldTurn;
                     if (over) yieldUntil = null;
                     // The seat's own main phase with an empty stack is never yielded away: its land drop and
                     // sorcery-speed plays live there (runs/luna-v8/g3 yielded at its upkeep and lost both turns).
-                    else if (!oppOnStack && !(ownMain && me.getGame().getStack().isEmpty()))
+                    else if (woke == null && !(ownMain && me.getGame().getStack().isEmpty()))
                         return skipWindow("yield:" + yieldUntil, options.size());
+                    else if (woke != null) p("[ROUTER] yield until " + yieldUntil + ": asked, " + woke);
                 }
                 if (SKIP_HEUR && rnd == null && !ownMain && !oppEot && !phh.inCombat()) {
                     boolean anyInteractive = false;

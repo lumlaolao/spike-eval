@@ -800,6 +800,58 @@ public class PromptFidelityTest {
         }
     }
 
+    /** Review R14: a yield woke only for an opponent's object on TOP of the stack. A spell or ability of the seat's
+     *  own on the stack, an attack declared against the seat, and an opponent's land played (no stack) passed by
+     *  unasked. Each wakes it now; a quiet window stays passed. */
+    @Test
+    public void aYieldWakesForAnyStackObjectAnAttackOnTheSeatAndAnOpponentsNewPermanent() {
+        boolean was = LlmSpikeGui.PlayerControllerLLM.SKIP_HEUR;
+        LlmSpikeGui.PlayerControllerLLM.SKIP_HEUR = false;
+        try {
+            Game g = bareGame(PhaseType.MAIN2);
+            Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+            card("Mountain", me, ZoneType.Battlefield);
+            card("Lightning Bolt", me, ZoneType.Hand);
+            Recorder model = new Recorder("Keep mana open.\nCHOICE: 99\nYIELD: my-next-turn");
+            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+            Assert.assertNull(ctrl.chooseSpellAbilityToPlay());
+            Assert.assertEquals(model.prompts.size(), 1);
+            g.getPhaseHandler().devModeSet(PhaseType.END_OF_TURN, me);
+            ctrl.chooseSpellAbilityToPlay();
+            Assert.assertEquals(model.prompts.size(), 1, "a quiet window stays passed");
+            // The seat's own ability on the stack (a trigger of its own, say): the seat may respond to it.
+            Card ponder = card("Ponder", me, ZoneType.Hand);
+            forge.game.spellability.SpellAbility own = ponder.getFirstSpellAbility();
+            own.setActivatingPlayer(me);
+            own.setHostCard(g.getAction().moveToStack(ponder, own));
+            g.getStack().add(own);
+            ctrl.chooseSpellAbilityToPlay();
+            Assert.assertEquals(model.prompts.size(), 2, "the seat's own spell on the stack woke the yield");
+            while (!g.getStack().isEmpty()) g.getStack().resolveStack();
+            // The opponent's turn: a land played (no stack) wakes it.
+            g.getPhaseHandler().devModeSet(PhaseType.MAIN1, rival);
+            ctrl.chooseSpellAbilityToPlay();
+            int before = model.prompts.size();
+            card("Mountain", rival, ZoneType.Battlefield);
+            ctrl.chooseSpellAbilityToPlay();
+            Assert.assertEquals(model.prompts.size(), before + 1, "the opponent's land woke the yield");
+            ctrl.chooseSpellAbilityToPlay();
+            Assert.assertEquals(model.prompts.size(), before + 1, "the same board does not wake it again");
+            // An attack declared against the seat wakes it.
+            Card bear = card("Grizzly Bears", rival, ZoneType.Battlefield);
+            ctrl.chooseSpellAbilityToPlay();   // the bear's arrival woke it; now the attack
+            int atAttack = model.prompts.size();
+            g.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_ATTACKERS, rival);
+            forge.game.combat.Combat combat = new forge.game.combat.Combat(rival);
+            combat.addAttacker(bear, me);
+            g.getPhaseHandler().setCombat(combat);
+            ctrl.chooseSpellAbilityToPlay();
+            Assert.assertEquals(model.prompts.size(), atAttack + 1, "the attack on the seat woke the yield");
+        } finally {
+            LlmSpikeGui.PlayerControllerLLM.SKIP_HEUR = was;
+        }
+    }
+
     /** The plan and profile asks named Grixis Reanimator's line in every deck's prompt, and the
      *  mulligan ask gave combo advice to Burn. Under the faithful profile no ask names a deck's line. */
     @Test
