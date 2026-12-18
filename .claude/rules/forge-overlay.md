@@ -7,8 +7,10 @@ paths:
 
 # Working on the overlay (the harness's Java)
 
-`install.sh` copies the overlay over the pinned checkout. Build: `FORGE_HOME=/root/forge bash install.sh`, then `(cd /root/forge && mvn -q -pl forge-gui-desktop -am install -o
--DskipTests -DskipLaunch4j)` (check the exit code: checkstyle runs here), then acceptance.
+Acceptance compiles your worktree's overlay and the engine patches into its own OUT: iterate with
+`FORGE_HOME=/root/forge bash eval/harness_acceptance.sh` alone (the check tier, about 90 s), no `install.sh` or `mvn`.
+Those (`install.sh`, then `(cd /root/forge && mvn -q -pl forge-gui-desktop -am install -o -DskipTests
+-DskipLaunch4j)`) are for the GUI and `play-vs-llm.sh`, and once per landing: checkstyle runs only there.
 
 Never build the checkout while a game runs (`pgrep -f LlmSpikeHeadless`), and never run acceptance beside a paid game
 (its load makes the game's timing no evidence; `docs/STANDARDS.md` section 6).

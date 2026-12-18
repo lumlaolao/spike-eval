@@ -7,7 +7,8 @@ a PR, `docs/harness/WORK-PLAN.md` when choosing work. Path rules load from `.cla
 
 ## The one rule that matters
 **`forge-overlay/` is the source of truth.** Never edit the Forge checkout (`$FORGE_HOME`, `/root/forge` in the cloud):
-edit the overlay, `FORGE_HOME=<checkout> bash install.sh`, build, run acceptance. Engine changes are diffs in
+edit the overlay and run acceptance, which compiles your worktree itself (no `install.sh`, no `mvn`, no lock; those
+are for the GUI, `play-vs-llm.sh` and one checkstyle build per landing). Engine changes are diffs in
 `engine-patches/` marked `HARNESS PATCH` (`docs/harness/ENGINE-PATCHES.md`); the checkout is pinned (`FORGE_COMMIT`).
 
 ## Owner rules (non-negotiable)
