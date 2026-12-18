@@ -58,6 +58,24 @@ def simulate(pairs, h=0.0, seed=1):
     return out
 
 
+class TestContextLimitLoss(unittest.TestCase):
+    """Defect D2: a decision lost to the model's context window is reported under its own reason and count, and until
+    the owner rules every scorer refuses the game or attempt exactly as for a dead bridge."""
+
+    def test_every_scorer_refuses_it_under_its_own_reason(self):
+        import match_review
+        g = {"t": "game", "winner": "A", "context_limit_decisions_a": 1, "bridge_down_decisions_a": 0}
+        self.assertEqual(aggregate.context_limit_decisions(g), 1)
+        self.assertTrue(aggregate.unscorable(g))
+        self.assertEqual(aggregate.scored_winner(g), "invalid")
+        self.assertTrue(aggregate.unscorable({"context_limit_decisions": 2}))   # a puzzle row
+        probs = rating.bridge_down_problems([g])
+        self.assertEqual(len(probs), 1)
+        self.assertIn("context window", probs[0])
+        self.assertTrue(match_review.LOST.search("play(context-limit)->PASS"))
+        self.assertFalse(aggregate.unscorable({"t": "game", "winner": "A", "context_limit_decisions_a": 0}))
+
+
 class TestPartition(unittest.TestCase):
     def test_every_condition_field_is_in_exactly_one_group(self):
         groups = [set(aggregate.CONDITION_ARM_FIELDS), set(rating.PLAYER_FIELDS), set(rating.MATCHUP_FIELDS),

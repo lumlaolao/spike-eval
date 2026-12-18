@@ -97,35 +97,39 @@ final class HttpDeadline {
     }
 
     /** How long a request may go without a content byte (keep-alive whitespace does not count) before one identical
-     *  second request is sent beside it and the first answer of the two is taken (OPENROUTER_HEDGE_MS; 0 turns it
-     *  off). Replies are not streamed, so a reply's first content byte is its whole answer: a call that thinks longer
-     *  than this is hedged too, and both requests may then be billed. 60 s sits above the clean-call tail recorded for
-     *  the game model (p99 26 s, max 28 s in a 153-call game; cost-speed review, finding 2) and far below the 300 s
-     *  stalls it cuts. Not final only so a test can set it around one call; play reads the environment's value. */
+     *  second request is sent beside it and the first 2xx answer of the two is taken (OPENROUTER_HEDGE_MS, a condition
+     *  stamped openrouter_hedge_ms; run_batch.py --hedge-ms). Default 0, off: replies are not streamed, so a reply's
+     *  first content byte is its whole answer, and a call that thinks longer than the delay is hedged and billed twice.
+     *  Real answers past 60 s are on record (GAME-LOOP-LOG.md: 4.4 minutes in g01; ModelCfg: 16000 tokens took 80-130
+     *  s), and the share of calls past any delay is not measured for the game model. Not final only so a test can set
+     *  it; play reads the environment's value. A loopback endpoint is never hedged (OpenRouterBridge). */
     static volatile long HEDGE_MS = hedgeFromEnv();
 
     static long hedgeFromEnv() {
-        try { return Math.max(0, Long.parseLong(System.getenv().getOrDefault("OPENROUTER_HEDGE_MS", "60000").trim())); }
-        catch (NumberFormatException e) { return 60000; }
+        try { return Math.max(0, Long.parseLong(System.getenv().getOrDefault("OPENROUTER_HEDGE_MS", "0").trim())); }
+        catch (NumberFormatException e) { return 0; }
     }
 
     /** What the hedge did on the last {@link #send} on this thread: null when no second request was sent. */
     static final class Hedge {
-        /** "first" or "hedge": which request's reply was returned; null when neither answered. */
+        /** "first" or "hedge": which request's 2xx reply was returned; null when neither gave one. */
         String winner;
-        /** When the second request was sent, and when the call ended, in ms after the first was sent. */
-        long sentAtMs, endedAtMs;
-        /** The deadline left when the hedge's reply was taken: the most a stall that never answers would have cost. */
+        /** When the second request was sent, in ms after the first was sent. */
+        long sentAtMs;
+        /** The deadline left when the hedge's reply was taken: the most a stall that never answered would have cost. */
         long savedMs;
-        /** The other request's reply when it also completed (both were billed), else null. */
+        /** The other request's reply when it also completed (it was billed), else null. */
         HttpResponse<?> loser;
+        /** The other request was cancelled before it answered: what it was billed is not known. */
+        boolean loserCancelled;
     }
     static final ThreadLocal<Hedge> LAST_HEDGE = new ThreadLocal<>();
 
     /** One request in flight, with what its connection has sent so far. */
     private static final class Attempt<T> {
-        final long start = System.currentTimeMillis();
-        final java.util.concurrent.atomic.AtomicLong last = new java.util.concurrent.atomic.AtomicLong(start);
+        /** When the idle rule's clock started: the first request's send, for both (a hedge does not restart it). */
+        final long start;
+        final java.util.concurrent.atomic.AtomicLong last;
         final java.util.concurrent.atomic.AtomicBoolean headers = new java.util.concurrent.atomic.AtomicBoolean();
         final java.util.concurrent.atomic.AtomicBoolean bytes = new java.util.concurrent.atomic.AtomicBoolean();
         /** A byte that is not whitespace arrived: the reply itself, not a keep-alive. */
@@ -134,7 +138,9 @@ final class HttpDeadline {
                 new java.util.concurrent.atomic.AtomicReference<>();
         final CompletableFuture<HttpResponse<T>> pending;
 
-        Attempt(HttpClient client, HttpRequest req, HttpResponse.BodyHandler<T> handler) {
+        Attempt(HttpClient client, HttpRequest req, HttpResponse.BodyHandler<T> handler, long start) {
+            this.start = start;
+            this.last = new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis());
             HttpResponse.BodyHandler<T> tracking = info -> {
                 seen.set(info);
                 headers.set(true);
@@ -168,37 +174,38 @@ final class HttpDeadline {
 
     /**
      * As above, and with {@code hedgeMs > 0}: once the first request has sent no content byte for {@code hedgeMs}, one
-     * identical second request is sent (at most one), both race under the one deadline, the first reply of status 2xx
-     * is returned and the other is cancelled. A request that fails or stalls while the other is in flight is dropped
-     * and the other is waited for. {@code onHedge} runs when the second request is sent (the transcript's sent row).
-     * {@link #LAST_HEDGE} says what happened; {@link #LAST_STOP} and {@link #LAST_INFO} describe the request that
-     * ended the call.
+     * identical second request is sent on {@code hedgeClient} (its own connection, never multiplexed on the first's),
+     * at most one; both race under the one deadline and one idle clock, the first 2xx reply is returned and the other
+     * cancelled. A request that fails, stalls or answers non-2xx while the other is in flight is set aside; when no 2xx
+     * arrives, the last one set aside is what the call returns or throws. {@code onHedge} runs when the second request
+     * is sent (the transcript's sent row). {@link #LAST_HEDGE} says what happened.
      */
-    static <T> HttpResponse<T> send(HttpClient client, HttpRequest req, HttpResponse.BodyHandler<T> handler,
-                                    long remainingMs, long idleMs, long hedgeMs, Runnable onHedge)
-            throws Exception {
+    static <T> HttpResponse<T> send(HttpClient client, HttpClient hedgeClient, HttpRequest req,
+                                    HttpResponse.BodyHandler<T> handler, long remainingMs, long idleMs, long hedgeMs,
+                                    Runnable onHedge) throws Exception {
         LAST_STOP.remove();
         LAST_INFO.remove();
         LAST_HEDGE.remove();
-        final Attempt<T> first = new Attempt<>(client, req, handler);
-        final long start = first.start;
+        final long start = System.currentTimeMillis();
+        final Attempt<T> first = new Attempt<>(client, req, handler, start);
         final long deadline = start + remainingMs;
-        Attempt<T> second = null;
         Hedge hedge = null;
+        HttpResponse<T> setAsideResp = null;   // a non-2xx reply set aside while the other request was in flight
+        Exception setAsideError = null;        // a failure set aside likewise
         java.util.List<Attempt<T>> live = new java.util.ArrayList<>(java.util.List.of(first));
         while (true) {
             long now = System.currentTimeMillis();
             long left = deadline - now;
             if (left <= 0) {
                 for (Attempt<T> a : live) a.pending.cancel(true);
+                if (hedge != null) hedge.loserCancelled = true;
                 LAST_STOP.set("deadline"); LAST_INFO.set(first.seen.get());
-                if (hedge != null) hedge.endedAtMs = now - start;
                 return null;
             }
-            if (hedgeMs > 0 && second == null && live.contains(first) && !first.content.get() && now - start >= hedgeMs) {
+            if (hedgeMs > 0 && hedge == null && live.contains(first) && !first.pending.isDone() && !first.content.get()
+                    && now - start >= hedgeMs) {
                 if (onHedge != null) onHedge.run();
-                second = new Attempt<>(client, req, handler);
-                live.add(second);
+                live.add(new Attempt<>(hedgeClient == null ? client : hedgeClient, req, handler, start));
                 hedge = new Hedge();
                 hedge.sentAtMs = now - start;
                 LAST_HEDGE.set(hedge);
@@ -221,45 +228,45 @@ final class HttpDeadline {
                     a.pending.cancel(true);
                     live.remove(a);
                     if (live.isEmpty()) {
+                        if (setAsideError != null) throw setAsideError;
+                        if (setAsideResp != null) return setAsideResp;
                         LAST_STOP.set(stop); LAST_INFO.set(a.seen.get());
-                        if (hedge != null) hedge.endedAtMs = now - start;
                         return null;
                     }
                 }
                 continue;
             }
+            live.remove(done);
             HttpResponse<T> resp;
             try {
                 resp = done.pending.get();
             } catch (ExecutionException ee) {
-                live.remove(done);
-                if (!live.isEmpty()) continue;   // the other request is still in flight: wait for it
                 Throwable cause = ee.getCause();
-                throw (cause instanceof Exception) ? (Exception) cause : new RuntimeException(cause);
-            } catch (java.util.concurrent.CancellationException ce) {
-                live.remove(done);
-                if (!live.isEmpty()) continue;
-                LAST_STOP.set("deadline"); return null;
+                Exception e = cause instanceof Exception ? (Exception) cause : new RuntimeException(cause);
+                if (!live.isEmpty()) { setAsideError = e; continue; }   // the other request is still in flight
+                if (setAsideResp != null) return setAsideResp;
+                throw e;
             }
-            live.remove(done);
-            boolean ok = resp != null && resp.statusCode() / 100 == 2;
-            if (!ok && !live.isEmpty()) continue;   // an error status while the other may still answer
-            if (hedge != null) {
+            if (resp.statusCode() / 100 != 2 && !live.isEmpty()) { setAsideResp = resp; setAsideError = null; continue; }
+            if (hedge != null && resp.statusCode() / 100 == 2) {
                 now = System.currentTimeMillis();
                 hedge.winner = done == first ? "first" : "hedge";
-                hedge.endedAtMs = now - start;
                 hedge.savedMs = done == first ? 0 : Math.max(0, deadline - now);
                 for (Attempt<T> other : live) {
                     // A reply already arriving is billed whatever happens: read it to the end (2 s at most) and keep it.
-                    if (other.content.get()) {
+                    if (other.content.get() || other.pending.isDone()) {
                         try { hedge.loser = other.pending.get(Math.min(2000, Math.max(1, deadline - now)), TimeUnit.MILLISECONDS); }
-                        catch (Exception ignore) { other.pending.cancel(true); }
-                    } else if (other.pending.isDone()) {
-                        try { hedge.loser = other.pending.getNow(null); } catch (Exception ignore) { }
-                    } else other.pending.cancel(true);
+                        catch (Exception ignore) { other.pending.cancel(true); hedge.loserCancelled = true; }
+                    } else { other.pending.cancel(true); hedge.loserCancelled = true; }
                 }
             }
             return resp;
         }
+    }
+
+    /** {@link #send} with the hedge on the request's own client. */
+    static <T> HttpResponse<T> send(HttpClient client, HttpRequest req, HttpResponse.BodyHandler<T> handler,
+                                    long remainingMs, long idleMs, long hedgeMs, Runnable onHedge) throws Exception {
+        return send(client, null, req, handler, remainingMs, idleMs, hedgeMs, onHedge);
     }
 }

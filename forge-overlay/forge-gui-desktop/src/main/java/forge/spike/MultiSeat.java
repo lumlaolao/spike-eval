@@ -258,6 +258,7 @@ final class MultiSeat {
                     .append(",\"eliminated_turn\":").append(turn)
                     .append(",\"reason\":\"").append(LlmSpikeGui.jsonEscape(reason)).append("\"")
                     .append(",\"bridge_down_decisions\":").append(LlmSpikeGui.bridgeDownDecisions(name))
+                    .append(",\"context_limit_decisions\":").append(LlmSpikeGui.contextLimits.getOrDefault(name, 0))
                     .append("}");
         }
         return b.append("]").toString();

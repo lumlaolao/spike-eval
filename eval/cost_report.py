@@ -198,10 +198,19 @@ def game_usage(path):
     `reported_usd` sums the rows' own `cost_usd`, and `unreported` is [prompt, completion, cached, cache_write] of the
     rows that carry none."""
     ctx, dec, game = {}, {}, None
+    cancelled = [0]
 
     def add(bucket, tier, r):
         b = bucket.setdefault((r.get("seat"), tier), [0, 0, 0, 0, 0, 0.0, [0, 0, 0, 0]])
         tokens = [max(0, r.get(k) or 0) for k in ("prompt_tokens", "completion_tokens", "cached_tokens", "cache_write_tokens")]
+        # A hedged call (HttpDeadline, OPENROUTER_HEDGE_MS) billed the request not taken too: its reply's tokens when it
+        # came back; when it was cancelled, an upper bound of the winner's prompt again as uncached input (its output
+        # is unknown, and the provider may bill none), counted in hedge_cancelled_calls beside the spend.
+        tokens[0] += max(0, r.get("hedge_loser_prompt_tokens") or 0)
+        tokens[1] += max(0, r.get("hedge_loser_completion_tokens") or 0)
+        if r.get("hedge_cancelled") is True:
+            tokens[0] += max(0, r.get("prompt_tokens") or 0)
+            cancelled[0] += 1
         b[0] += 1
         for i, t in enumerate(tokens):
             b[1 + i] += t
@@ -221,7 +230,7 @@ def game_usage(path):
                 add(ctx, r.get("tier") or "?", r)
             elif t == "decision" and r.get("tier") in ("smart", "fast"):
                 add(dec, r["tier"], r)
-    return {"game": game, "tiers": ctx or dec}
+    return {"game": game, "tiers": ctx or dec, "hedge_cancelled": cancelled[0]}
 
 
 # The four parts of a bill, in the order a report prints them. `output` includes reasoning tokens: a provider bills
@@ -259,7 +268,7 @@ def identities_of(g, seat):
 def report_dir(run_dir, prices):
     out = {"dir": run_dir, "games": 0, "calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "cached_tokens": 0,
            "cache_write_tokens": 0, "usd": 0.0, "usd_parts": dict.fromkeys(PARTS + ("reported",), 0.0), "row_cost_usd": 0.0,
-           "unfinished": 0, "unpriced": set(), "models": set(), "checked": set()}
+           "unfinished": 0, "unpriced": set(), "models": set(), "checked": set(), "hedge_cancelled_calls": 0}
     # A game that was killed or capped has no game row but was billed all the same: its tiers are
     # priced from the batch manifest, and it is counted as unfinished.
     manifest = {}
@@ -273,6 +282,7 @@ def report_dir(run_dir, prices):
         g = u["game"] or manifest
         out["games"] += 1 if u["game"] else 0
         out["unfinished"] += 0 if u["game"] or not u["tiers"] else 1
+        out["hedge_cancelled_calls"] += u["hedge_cancelled"]
         for (seat, tier), (calls, pin, pout, cached, written, reported, unreported) in u["tiers"].items():
             out["calls"] += calls
             out["prompt_tokens"] += pin
@@ -517,6 +527,8 @@ def fmt(r):
         line += "  [NOT PRICED: %s -- add to eval/pricing/prices.json]" % ", ".join(sorted(r["unpriced"]))
     if r.get("cached_tokens"):
         line += "  (%.0f%% of prompt tokens read from cache)" % (100.0 * r["cached_tokens"] / max(1, r["prompt_tokens"]))
+    if r.get("hedge_cancelled_calls"):
+        line += "  (%d hedged call(s) cancelled a request: priced at an upper bound, its prompt again)" % r["hedge_cancelled_calls"]
     line += "\n    " + split_line(r)
     if r.get("row_cost_usd") and not r["usd_parts"].get("reported"):
         line += "; the rows' own cost_usd (the provider's figure) sums to $%.4f" % r["row_cost_usd"]
@@ -539,7 +551,7 @@ def summed(rows):
     t = {"dir": "TOTAL", "usd_parts": dict.fromkeys(PARTS + ("reported",), 0.0)}
     for r in rows:
         for k in ("games", "unfinished", "calls", "prompt_tokens", "completion_tokens", "cached_tokens",
-                  "cache_write_tokens", "usd", "row_cost_usd"):
+                  "cache_write_tokens", "usd", "row_cost_usd", "hedge_cancelled_calls"):
             t[k] = t.get(k, 0) + r.get(k, 0)
         for k, v in r["usd_parts"].items():
             t["usd_parts"][k] += v

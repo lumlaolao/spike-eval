@@ -112,6 +112,10 @@ def bridge_down_problems(games):
         where = "%s seed %s swap %s" % (g.get("_dir") or g.get("_file") or "?", g.get("seed"), bool(g.get("swap")))
         if n:
             out.append("%s lost %d decision(s) to a dead model bridge; replay it" % (where, n))
+        c = aggregate.context_limit_decisions(g)
+        if c:
+            # Treated as a dead bridge until the owner rules between a refusal and a named model-limit loss (D2).
+            out.append("%s lost %d decision(s) to the model's context window; not scored" % (where, c))
         if aggregate.log_write_failed(g):
             out.append("%s: a row of its log failed to write (issue #427), so the log may be cut; replay it" % where)
     return out

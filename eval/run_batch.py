@@ -14,9 +14,9 @@ written to <out>/batch-manifest.json on first launch; a later invocation with a
 different condition against the same --out is refused, so one directory is
 always one experiment. --context-profile, --memory-tools, --rules-tool,
 --text-tools, --text-answers, --answer-tool-strict, --lookahead, --one-tier/--two-tier, --no-coaching,
---one-chat, --turn-chat, --plan-execute, --tier-fast-types and --reasoning-effort are the only way to set CONDITION_ENV_KEYS (ambient
-values are scrubbed, --env is refused for them); unset means the JVM's historical baseline. ONE_CHAT_TURNS,
-OPENROUTER_IDLE_MS, OPENROUTER_HEDGE_MS (and ANSWER_SCHEMA, ANSWER_TOOL_CHOICE, DECKLIST, PLAN_SIDECAR) have no flag: a
+--one-chat, --turn-chat, --plan-execute, --tier-fast-types, --reasoning-effort and --hedge-ms are the only way
+to set CONDITION_ENV_KEYS (ambient values are scrubbed, --env is refused for them); unset means the JVM's historical baseline. ONE_CHAT_TURNS and
+OPENROUTER_IDLE_MS (and ANSWER_SCHEMA, ANSWER_TOOL_CHOICE, DECKLIST, PLAN_SIDECAR) have no flag: a
 batch runs their defaults.
 
 Two modes:
@@ -96,7 +96,10 @@ DEFAULT_CONTEXT_PROFILE = "v4-faithful"
 # "none" (reasoning off), and the models whose endpoints list fewer: mirrors OpenRouterBridge.EFFORTS / MODEL_EFFORTS
 # (test_run_batch reads the Java), so a value the endpoint refuses stops the batch before its first game.
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
-MODEL_EFFORTS = {"openai/gpt-6-luna": ("none", "low", "high", "max")}
+# The game model's row is UNVERIFIED (2026-12-18): no listing of it is recorded (OpenRouterBridge.MODEL_EFFORTS).
+MODEL_EFFORTS = {"openai/gpt-6-luna": ("none", "low", "high", "max"),
+                 "deepseek/deepseek-v4.1-flash": ("none", "low", "high", "max"),
+                 "moonshotai/kimi-k2.6": ("none", "low", "high", "max")}
 NO_EFFORT = "provider-default"
 CONDITION_ENV_KEYS = ("CONTEXT_PROFILE", "MEMORY_TOOLS", "RULES_TOOL", "NATIVE_TOOLS", "LOOKAHEAD", "ONE_TIER", "NO_COACHING",
                       "ANSWER_TOOL", "ANSWER_TOOL_STRICT", "ANSWER_SCHEMA", "ANSWER_TOOL_CHOICE",
@@ -174,7 +177,7 @@ CONDITION_KEYS = (
     "discipline", "deck_a", "deck_b", "name_a", "name_b",
     "controller_a", "controller_b", "smart_a", "smart_b", "fast_a", "fast_b",
     "plan_a", "plan_b", "context_profile", "memory_tools", "rules_tool", "native_tools", "answer_tool", "answer_tool_strict",
-    "lookahead", "one_tier", "no_coaching", "one_chat", "turn_chat", "reasoning_effort",
+    "lookahead", "one_tier", "no_coaching", "one_chat", "turn_chat", "reasoning_effort", "hedge_ms",
     "plan_execute", "tier_fast_types", "claude_cli_effort", "claude_cli_thinking_tokens", "propose_actions",
     "propose_audit", "propose_terse", "propose_notebook", "ai_profile_a", "ai_profile_b",
     "ctx_overrides", "checkpoint_sha", "engine_sha", "overlay_sha", "deck_sha",
@@ -453,7 +456,9 @@ def build_env(args, seed, swap, out_dir):
     env["PROPOSE_AUDIT"] = "0"
     env["TIER_FAST_TYPES"] = normalize_tier_fast_types(getattr(args, "tier_fast_types", None))
     # The smart tier's reasoning effort: the flag's, never the shell's ("" is unset to the JVM: no field is sent).
-    env["SMART_REASONING_EFFORT"] = getattr(args, "reasoning_effort", None) or ""
+    env["SMART_REASONING_EFFORT"] = effort_of(args) if effort_of(args) != NO_EFFORT else ""
+    # The hedge's delay (HttpDeadline.HEDGE_MS): the flag's, 0 (off) by default, never the shell's.
+    env["OPENROUTER_HEDGE_MS"] = str(hedge_of(args))
     # Explicitly clear SWAP_SEATS when not swapping so an inherited value
     # can't silently flip seats.
     if swap:
@@ -779,7 +784,9 @@ def resume_expectation(args):
     utft = normalize_tier_fast_types(getattr(args, "unstamped_tier_fast_types", None))
     expect["tier_fast_types"] = [tft] if tft != utft else [tft, ABSENT]
     # The effort every openrouter: seat's smart tier sent ("n/a" for another seat); a line from before the stamp sent none.
-    eff = getattr(args, "reasoning_effort", None) or NO_EFFORT
+    eff = effort_of(args)
+    # A line from before the hedge stamp, and a game where no hedge can happen, record 0.
+    expect["openrouter_hedge_ms"] = [hedge_of(args)] + ([ABSENT] if hedge_of(args) == 0 else [0])
     for ident in ("a", "b"):
         expect["reasoning_effort_" + ident] = [eff, "n/a"] + ([ABSENT] if eff == NO_EFFORT else [])
     # The format and the seat count: a two-seat Constructed line carries no n_players.
@@ -901,7 +908,8 @@ def batch_condition(args, cited):
         "propose_terse": bool(getattr(args, "propose_terse", False)),
         "propose_notebook": bool(getattr(args, "propose_notebook", False)),
         "tier_fast_types": normalize_tier_fast_types(getattr(args, "tier_fast_types", None)),
-        "reasoning_effort": getattr(args, "reasoning_effort", None) or NO_EFFORT,
+        "reasoning_effort": effort_of(args),
+        "hedge_ms": hedge_of(args),
         "ai_profile_a": ai_profile(args, "a"),
         "ai_profile_b": ai_profile(args, "b"),
         # A claude-cli: seat's pinned CLI settings ("cli-default" when unset); absent for every other batch.
@@ -1227,6 +1235,8 @@ def condition_diff_norm(m, k):
         return m.get(k) or ""        # a manifest from before the switch ran the compiled defaults
     if k == "reasoning_effort":
         return m.get(k) or NO_EFFORT  # a manifest from before the flag sent none (a batch scrubbed the shell's)
+    if k == "hedge_ms":
+        return m.get(k) or 0          # a manifest from before the flag: no hedge
     if k == "lookahead":
         return bool(m.get(k)) or env.get("LOOKAHEAD") == "1"
     if k == "plan_execute":
@@ -1457,7 +1467,7 @@ def env_refusal(k):
         return ("--env %s is not allowed in any mode; use --context-profile / --memory-tools / --rules-tool / "
                 "--text-tools / --text-answers / --answer-tool-strict / --lookahead / --one-tier / --two-tier / "
                 "--no-coaching / --one-chat / --turn-chat / --plan-execute / --tier-fast-types / --format / "
-                "--ai-profile-a / --ai-profile-b so the condition is recorded and guarded." % k)
+                "--reasoning-effort / --hedge-ms / --ai-profile-a / --ai-profile-b so the condition is recorded and guarded." % k)
     if k in ("OPENROUTER_MAX_PRICE", "OPENROUTER_QUANTIZATIONS"):
         return ("--env %s is not allowed: a batch sends no price ceiling or precision filter (a puzzle run has "
                 "puzzle_solve.py --max-price-at-list / --quantizations)" % k)
@@ -1630,10 +1640,25 @@ def finalize_provenance_and_cap(args, cited):
             "an alias spec (e.g. openrouter:default_model) may not resolve to one.")
 
 
+def effort_of(args):
+    """The smart tier's reasoning effort this batch pins: the flag's value, or NO_EFFORT (none sent)."""
+    return getattr(args, "reasoning_effort", None) or NO_EFFORT
+
+
+def hedge_of(args):
+    """The hedge delay this batch pins (OPENROUTER_HEDGE_MS), 0 (off) when --hedge-ms is not given."""
+    return int(getattr(args, "hedge_ms", None) or 0)
+
+
 def reasoning_effort_refusal(args):
     """Why --reasoning-effort cannot run on this batch's seats, or None: no openrouter: smart seat would send it, or a
     model's endpoint does not list the value (OpenRouterBridge.effortRefusal refuses it too, at the bridge)."""
     effort = getattr(args, "reasoning_effort", None)
+    cfg = dict(e.split("=", 1) for e in (getattr(args, "env", None) or []) if "=" in e).get(
+        "OPENROUTER_MODEL_CFG", os.environ.get("OPENROUTER_MODEL_CFG", ""))
+    if '"reasoningEffort"' in cfg:
+        return ("OPENROUTER_MODEL_CFG sets reasoningEffort: the smart tier's effort is a named condition, set only by "
+                "--reasoning-effort (the JVM refuses it too)")
     if effort is None:
         return None
     smart = [m for m, c in ((args.smart_a, args.controller_a), (args.smart_b, args.controller_b))
@@ -1958,6 +1983,10 @@ def build_parser():
                     help="SMART_REASONING_EFFORT: the reasoning effort every openrouter: seat's smart tier sends; "
                          "unset sends none (the provider's default). A named condition (stamped "
                          "reasoning_effort_a/_b): its own --out; a value the model does not list is refused")
+    ap.add_argument("--hedge-ms", type=int, default=None, metavar="N",
+                    help="OPENROUTER_HEDGE_MS: after N ms with no reply byte an openrouter: call sends one identical "
+                         "second request and takes the first answer (may bill both). Default 0, off. A condition "
+                         "(stamped openrouter_hedge_ms): its own --out")
     ap.add_argument("--claude-cli-thinking-tokens", type=int, default=None, metavar="N",
                     help="a claude-cli: seat only: the CLI's MAX_THINKING_TOKENS; unset is the CLI's default. "
                          "Pinned, never inherited from the shell")

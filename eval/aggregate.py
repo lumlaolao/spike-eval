@@ -209,6 +209,9 @@ PROVENANCE_FIELDS = (
 # docs/harness/ARCHITECTURE.md, "A game the model's bridge did not play is not scored").
 # (a puzzle row carries one count, `bridge_down_decisions`: lost_decisions reads it the same way)
 BRIDGE_DOWN_FIELDS = ("bridge_down_decisions_a", "bridge_down_decisions_b", "bridge_down_decisions")
+# Decisions lost to the model's context window (defect D2, harness-epoch-107): counted apart, and until the owner rules
+# (a refusal or a named model-limit loss) every scorer treats them exactly as decisions lost to a dead bridge.
+CONTEXT_LIMIT_FIELDS = ("context_limit_decisions_a", "context_limit_decisions_b", "context_limit_decisions")
 # A line from before the fields is judged by its log (log_bridge_down): an ask's last attempt is the outcome line after
 # "[BRIDGE <label>] no reply (attempt N/N)" and before that seat's next line; _TRANSPORT is HttpDeadline.transportError
 # and gaveNoReply in the bridges' log words, and an outcome followed by an _ANSWERED_STATUS line was the provider's
@@ -314,11 +317,19 @@ def log_write_failed(game):
     return game.get("eval_log_write_failed") is True
 
 
+def context_limit_decisions(rec):
+    """Decisions a game line or puzzle row lost to the model's context window (CONTEXT_LIMIT_FIELDS), 0 for a line
+    from before the fields."""
+    return sum(v for v in (rec.get(f) for f in CONTEXT_LIMIT_FIELDS)
+               if isinstance(v, int) and not isinstance(v, bool) and v > 0)
+
+
 def lost_decisions(rec, log_dir=None):
     """Decisions a game line or puzzle row lost that were not the model's, 0 when it fully played: to a routing filter
-    (a puzzle row's routing_refusals), to a dead model bridge (bridge_down_decisions), or 1 for a log that may be cut
+    (a puzzle row's routing_refusals), to a dead model bridge (bridge_down_decisions), to the model's context window
+    (context_limit_decisions, treated as bridge-down until the owner rules), or 1 for a log that may be cut
     (log_write_failed). The one predicate every consumer reads: unscorable, puzzle_score, puzzle_solve, mtg_env."""
-    return ((rec.get("routing_refusals") or 0) + bridge_down_decisions(rec, log_dir)
+    return ((rec.get("routing_refusals") or 0) + bridge_down_decisions(rec, log_dir) + context_limit_decisions(rec)
             + (1 if log_write_failed(rec) else 0))
 
 

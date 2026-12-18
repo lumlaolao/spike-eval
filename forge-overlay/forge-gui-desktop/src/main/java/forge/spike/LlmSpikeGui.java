@@ -155,14 +155,12 @@ interface LLMBridge {
     default int getLastCacheWriteTokens() { return -1; }
     /** The provider that served the most recent ask (OpenRouter's response `provider`), or null. */
     default String getLastProvider() { return null; }
-    /** The most recent ask's hedge as additive row fields (`,"hedged":true,...`), or null when it sent none. */
-    default String getLastHedge() { return null; }
+    /** The most recent ask's transport events as additive context_call fields (the hedge, `,"hedged":true,...`; a
+     *  context-length refusal, `,"context_limit":...`), or "" when there were none. */
+    default String getLastCallFields() { return ""; }
     /** True when the last failed ask was refused for the model's context length (HTTP 400 naming the window): its own
      *  cause, not an outage, and the identical request is never sent again (defect D2). */
     default boolean lastFailureWasContextLimit() { return false; }
-    /** The most recent ask's context-length refusal and what the bridge did about it, as additive row fields
-     *  (`,"context_limit":"max-tokens-reduced",...`), or null when there was none. */
-    default String getLastContextLimit() { return null; }
     /** Prompt tokens billed since the bridge was made, every send that came back counted (a truncation retry's first
      *  send included), or -1 when the bridge does not count them. Read as a difference around an ask, it is what the
      *  ask spent, which a failed ask's stale getLastPromptTokens() is not. */
@@ -1148,6 +1146,7 @@ public final class LlmSpikeGui {
         }
         private int lostToRouting = 0;   // decisions lost after a routing-filter refusal among their retries (budget())
         private int lostToTransport = 0; // decisions lost to a dead bridge (the bridgeDown rule, issue #369; budget())
+        private int lostToContextLimit = 0; // decisions lost to the model's context window (defect D2; budget())
         /** What this seat's model calls spent in the game: tokens as the provider reported them (an unreported count
          *  adds nothing) and wall time, the retries included. A puzzle result row carries them (budget()). */
         private long spentPromptTokens = 0, spentCompletionTokens = 0, spentModelMs = 0;
@@ -1649,6 +1648,8 @@ public final class LlmSpikeGui {
             // Issue #378: the decisions a dead bridge lost (a 402 when the credits ran out, an outage; the game line's
             // bridge_down_decisions rule). puzzle_score.py refuses a row with any; puzzle_solve.py --resume replays it.
             m.put("bridge_down_decisions", lostToTransport);
+            // Decisions lost to the model's context window (defect D2): puzzle_score refuses the row as for the above.
+            m.put("context_limit_decisions", lostToContextLimit);
             m.put("eval_log_write_failed", EvalLog.writeFailed());  // issue #427: puzzle_score.py refuses a row with it
             // Under a routing filter (price ceiling, precision list): the decisions lost to it after every retry
             // (puzzle_score.py refuses a row with any), and the HTTP refusals behind them, recovered ones included (a
@@ -9202,8 +9203,7 @@ public final class LlmSpikeGui {
                         + "\",\"elapsed_ms\":" + (System.currentTimeMillis() - start)
                         + ",\"prompt_tokens\":" + lastPromptTokens + ",\"completion_tokens\":" + lastCompletionTokens + cacheFields(lastCachedTokens, lastCacheWriteTokens) + costField(b)
                         + (lastProvider == null ? "" : ",\"provider\":\"" + jsonEscape(lastProvider) + "\"")
-                        + (b.getLastHedge() == null ? "" : b.getLastHedge())
-                        + (b.getLastContextLimit() == null ? "" : b.getLastContextLimit())
+                        + b.getLastCallFields()
                         + contextCallPrompt(user, round, messages)
                         + ",\"raw_reply\":" + (text == null ? "null" : "\"" + jsonEscape(text) + "\"")
                         + reasoningField(got[0]) + "}");
@@ -9237,6 +9237,7 @@ public final class LlmSpikeGui {
                         + "\",\"elapsed_ms\":" + (System.currentTimeMillis() - start)
                         + ",\"prompt_tokens\":" + lastPromptTokens + ",\"completion_tokens\":" + lastCompletionTokens + cacheFields(lastCachedTokens, lastCacheWriteTokens)
                         + (lastProvider == null ? "" : ",\"provider\":\"" + jsonEscape(lastProvider) + "\"")
+                        + b.getLastCallFields()
                         + ",\"prompt\":\"" + jsonEscape(request) + "\",\"raw_reply\":"
                         + (response == null ? "null" : "\"" + jsonEscape(response) + "\"") + "}");
                 if (ContextMemory.toolLine(response) != null) lastReply = null; // a tool round, not a failed answer
@@ -9356,9 +9357,12 @@ public final class LlmSpikeGui {
             if (reply == null) {
                 Integer routing1 = b.getRoutingRefusals();
                 if (routing0 != null && routing1 != null && routing1 > routing0) lostToRouting++;
-                consecutiveBridgeFailures++;
+                // A context-length refusal is the model's window, not a bridge going dark: it does not feed the breaker.
+                if (!b.lastFailureWasContextLimit()) consecutiveBridgeFailures++;
                 if (b.lastFailureWasTransport()) { bridgeDown.merge(seat, 1, Integer::sum); lostToTransport++; }
-                if (b.lastFailureWasContextLimit()) { contextLimited = true; contextLimits.merge(seat, 1, Integer::sum); }
+                if (b.lastFailureWasContextLimit()) {
+                    contextLimited = true; contextLimits.merge(seat, 1, Integer::sum); lostToContextLimit++;
+                }
                 if (consecutiveBridgeFailures >= BREAKER_STREAK && !circuitBreakerTripped) {
                     circuitBreakerTripped = true;
                     breakerTrips.merge(seat, 1, Integer::sum);
@@ -12668,6 +12672,10 @@ public final class LlmSpikeGui {
                 String key = rows.group(1).toLowerCase(Locale.ROOT);
                 String fields = rows.group(2);
                 ModelCfg base = t.containsKey(key) ? t.get(key) : t.get("default");
+                // The smart tier's effort is a named condition set only by SMART_REASONING_EFFORT (run_batch.py
+                // --reasoning-effort): a second way to set it would run a condition the manifest does not name.
+                if (fields.contains("\"reasoningEffort\""))
+                    throw new IllegalArgumentException("reasoningEffort is set by SMART_REASONING_EFFORT, not here");
                 ModelCfg merged = new ModelCfg(
                         intField(fields, "maxTokens", base.maxTokens),
                         longField(fields, "timeoutMs", base.timeoutMs),
@@ -13244,6 +13252,7 @@ public final class LlmSpikeGui {
             this.maxPrice = maxPriceField(maxPriceEnv, model);
             this.quantizations = quantizationsField(quantizationsEnv, model);
             this.timeoutMs = timeoutMs;
+            this.hedgeMs = LLMBridgeFactory.isLoopbackEndpoint(baseUrl) ? 0 : HttpDeadline.HEDGE_MS;
             this.client = HttpClient.newBuilder()
                     // A connection that has not opened in 10 s will not (critique V9: the connect timeout was the 300 s
                     // call deadline).
@@ -13355,17 +13364,22 @@ public final class LlmSpikeGui {
                     // with max_tokens cut to the room left; the prompt, the reasoning and everything the seat reads
                     // are unchanged. A prompt past the window itself is not sent again.
                     int room = roomLeft(contextRefusalBody);
-                    if (room > 0 && room < maxTokens && !askStopped()) {
+                    int sendable = room - CONTEXT_MARGIN_TOKENS;   // the refusal's counts are estimates ("at least")
+                    String outcome = room < 0 ? "window-not-stated" : sendable < CONTEXT_MIN_ROOM ? "prompt-exceeds-window"
+                            : sendable >= maxTokens ? "refused-within-room" : null;
+                    if (outcome == null && !askStopped()) {
                         System.out.println("[OPENROUTER " + label + "] [CONTEXT-LIMIT->RETRY] max_tokens " + maxTokens
-                                + " -> " + room + ", the room the window leaves");
-                        lastContextLimit = ",\"context_limit\":\"max-tokens-reduced\",\"max_tokens_sent\":" + room;
-                        maxTokens = room;
+                                + " -> " + sendable + ", the room the window leaves less a margin of "
+                                + CONTEXT_MARGIN_TOKENS);
+                        maxTokens = sendable;
                         r = send(messages, toolsJson, allowCalls, maxTokens, reasoningEffort, temperature, deadline);
+                        outcome = r != null ? "max-tokens-reduced"
+                                : contextRefusalBody != null ? "refused-after-max-tokens-reduced" : null;
                     }
+                    if (outcome != null) lastContextLimit = ",\"context_limit\":\"" + outcome + "\""
+                            + (outcome.contains("max-tokens-reduced") ? ",\"max_tokens_sent\":" + maxTokens : "");
                     if (r == null && contextRefusalBody != null) {
                         contextLimitFailure = true;
-                        lastContextLimit = ",\"context_limit\":\"" + (lastContextLimit != null ? "refused-after-max-tokens-reduced"
-                                : room == 0 ? "prompt-exceeds-window" : room < 0 ? "window-not-stated" : "refused-within-room") + "\"";
                         return null;
                     }
                 }
@@ -13514,9 +13528,12 @@ public final class LlmSpikeGui {
             // read is unbounded, and OpenRouter dribbles keepalives for the whole generation. See
             // HttpDeadline for the measurement and the consequence.
             // Every round-trip, used or not (a truncated first completion, a refusal), exactly as it crossed.
-            HttpResponse<String> resp = Transcript.send("openrouter", label, client, req, sentBody, remaining,
-                    HttpDeadline.HEDGE_MS);
-            noteHedge(HttpDeadline.LAST_HEDGE.get());
+            HttpResponse<String> resp;
+            try {
+                resp = Transcript.send("openrouter", label, client, hedgeClient(), req, sentBody, remaining, hedgeMs);
+            } finally {
+                noteHedge(HttpDeadline.LAST_HEDGE.get());
+            }
             if (resp == null) {
                 String why = HttpDeadline.LAST_STOP.get();
                 // A connection that sent no headers, or went silent, gave no reply; the wall-clock deadline is the
@@ -13555,17 +13572,17 @@ public final class LlmSpikeGui {
                             + ": no endpoint the filter allows took the request; native tools kept");
                     return null;
                 }
+                // A refusal of function calling is an answer (native tools end, native_tools_downgraded says so);
+                // any other status is the transport failing: 402 credits, 401, 429, 5xx.
+                boolean toolRefusal = toolsJson != null && refusesTools(resp.statusCode(), resp.body());
                 // A refusal for the model's context length is its own cause (defect D2): asking the same again hits the
                 // same wall, so it is not the transport failing; complete() decides whether a smaller request can fit.
-                if (contextLimitRefusal(st, resp.body())) {
+                if (!toolRefusal && contextLimitRefusal(st, resp.body())) {
                     contextRefusalBody = resp.body();
                     System.out.println("[OPENROUTER " + label + "] [CONTEXT-LIMIT] HTTP " + st
                             + ": the request does not fit the model's context window");
                     return null;
                 }
-                // A refusal of function calling is an answer (native tools end, native_tools_downgraded says so);
-                // any other status is the transport failing: 402 credits, 401, 429, 5xx.
-                boolean toolRefusal = toolsJson != null && refusesTools(resp.statusCode(), resp.body());
                 transportFailure = !toolRefusal;
                 if (toolRefusal) {
                     // Retrying the same request cannot work. Stop offering tools on this bridge so the
@@ -13608,53 +13625,90 @@ public final class LlmSpikeGui {
         private volatile boolean contextLimitFailure = false;
         private volatile String lastContextLimit = null;
         @Override public boolean lastFailureWasContextLimit() { return contextLimitFailure; }
-        @Override public String getLastContextLimit() { return lastContextLimit; }
-
-        /** A 400 that names the model's context length or window (OpenAI's wording, OpenRouter's relay of it, or the
-         *  `context_length_exceeded` code). Package-private for ContextLimitTest. */
-        static boolean contextLimitRefusal(int status, String body) {
-            if (status != 400 || body == null) return false;
-            String b = body.toLowerCase(java.util.Locale.ROOT);
-            return b.contains("context_length_exceeded") || b.contains("maximum context length")
-                    || b.contains("context length") || b.contains("context window");
+        @Override public String getLastCallFields() {
+            return (lastHedge == null ? "" : lastHedge) + (lastContextLimit == null ? "" : lastContextLimit);
         }
 
-        private static final java.util.regex.Pattern WINDOW =
-                java.util.regex.Pattern.compile("context length is (\\d+)");
-        private static final java.util.regex.Pattern REQUESTED =
-                java.util.regex.Pattern.compile("requested about (\\d+) tokens.*?(\\d+) in the output");
+        /** Tokens kept back from the room a refusal states (its counts are estimates: "at least", "about"), and the
+         *  least room worth a retry: below it the prompt is taken to fill the window. */
+        static final int CONTEXT_MARGIN_TOKENS = 512, CONTEXT_MIN_ROOM = 1024;
 
-        /** The completion tokens the window leaves beside the prompt, read from the refusal's own numbers (window minus
-         *  the prompt: what was requested less the output asked for); 0 when the prompt alone is past the window, -1 when
-         *  the refusal does not say. */
+        /** A refusal for the request's size: a 400, 413 or 422 whose body names the context length, window or token
+         *  limit, in any wording below. Checked after refusesTools, so a 400 naming tools still ends native calling. */
+        static boolean contextLimitRefusal(int status, String body) {
+            if ((status != 400 && status != 413 && status != 422) || body == null) return false;
+            String b = body.toLowerCase(java.util.Locale.ROOT);
+            return b.contains("context_length_exceeded") || b.contains("context length") || b.contains("context window")
+                    || b.contains("prompt is too long") || b.contains("exceed context limit")
+                    || b.contains("exceeds the maximum number of tokens") || b.contains("exceeded model token limit");
+        }
+
+        /** The wordings a refusal states the room in, each with a fixture in ContextLimitTest. The first three give
+         *  the window and the prompt; the last the prompt and the window. */
+        private static final java.util.regex.Pattern KIMI = java.util.regex.Pattern.compile(
+                "context length is (\\d+) tokens.*?prompt contains at least (\\d+)");   // PUZZLE-COMPARISON.md:94
+        private static final java.util.regex.Pattern OPENAI_MESSAGES = java.util.regex.Pattern.compile(
+                "context length is (\\d+) tokens.*?\\((\\d+) in the messages");
+        private static final java.util.regex.Pattern OPENROUTER_INPUT = java.util.regex.Pattern.compile(
+                "context length is (\\d+) tokens.*?\\((\\d+) of text input");
+        private static final java.util.regex.Pattern TOO_LONG = java.util.regex.Pattern.compile(
+                "prompt is too long: (\\d+) tokens > (\\d+) maximum");
+
+        /** The completion tokens the window leaves beside the prompt, read from the refusal's own numbers; 0 when the
+         *  prompt alone fills the window, -1 when the refusal does not say. */
         static int roomLeft(String body) {
             if (body == null) return -1;
-            java.util.regex.Matcher w = WINDOW.matcher(body), q = REQUESTED.matcher(body);
-            if (!w.find() || !q.find()) return -1;
             try {
-                long window = Long.parseLong(w.group(1)), input = Long.parseLong(q.group(1)) - Long.parseLong(q.group(2));
-                return (int) Math.max(0, Math.min(Integer.MAX_VALUE, window - input));   // 0: the prompt alone is past it
+                for (java.util.regex.Pattern p : new java.util.regex.Pattern[] {KIMI, OPENAI_MESSAGES, OPENROUTER_INPUT}) {
+                    java.util.regex.Matcher m = p.matcher(body);
+                    if (m.find()) return room(Long.parseLong(m.group(1)), Long.parseLong(m.group(2)));
+                }
+                java.util.regex.Matcher m = TOO_LONG.matcher(body);
+                if (m.find()) return room(Long.parseLong(m.group(2)), Long.parseLong(m.group(1)));
             } catch (NumberFormatException e) { return -1; }
+            return -1;
+        }
+
+        private static int room(long window, long prompt) {
+            return (int) Math.max(0, Math.min(Integer.MAX_VALUE, window - prompt));
         }
 
         /** The hedge of the last ask (HttpDeadline.HEDGE_MS), as additive context_call fields, or null when none was
          *  sent. A hedge's reply that was not taken but came back is billed here, since the provider billed it. */
         private volatile String lastHedge = null;
-        @Override public String getLastHedge() { return lastHedge; }
+        /** The hedge delay this bridge uses: HttpDeadline.HEDGE_MS, never on a loopback endpoint (a local stub is not a
+         *  provider that stalls; a second request would only double its work). */
+        private long hedgeMs;
+        /** Test seam: a hedge delay on a loopback endpoint (HedgeTest). */
+        void hedgeForTest(long ms) { hedgeMs = ms; }
+        private HttpClient hedgeClient;
+        /** The hedge's own client: its own connection, so an HTTP/2 hedge never rides the stalled request's. */
+        private synchronized HttpClient hedgeClient() {
+            if (hedgeMs <= 0) return null;
+            if (hedgeClient == null)
+                hedgeClient = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(Math.min(timeoutMs, 10_000L))).build();
+            return hedgeClient;
+        }
         private void noteHedge(HttpDeadline.Hedge h) {
             if (h == null) return;
             String seat = label == null ? "" : label.replaceFirst("/(smart|fast)$", "");
             hedgedCalls.merge(seat, 1, Integer::sum);
             if ("hedge".equals(h.winner)) hedgeWins.merge(seat, 1, Integer::sum);
             boolean loserBilled = h.loser != null && h.loser.statusCode() == 200;
+            int loserIn = 0, loserOut = 0;
             if (loserBilled) {
                 String b = String.valueOf(h.loser.body());
-                billedPromptTokens += Math.max(0, extractJsonInt(b, "\"prompt_tokens\":"));
-                billedCompletionTokens += Math.max(0, extractJsonInt(b, "\"completion_tokens\":"));
+                loserIn = Math.max(0, extractJsonInt(b, "\"prompt_tokens\":"));
+                loserOut = Math.max(0, extractJsonInt(b, "\"completion_tokens\":"));
+                billedPromptTokens += loserIn;
+                billedCompletionTokens += loserOut;
             }
+            // cost_report.py adds the other reply's tokens to the row's and prices a cancelled one at an upper bound.
             lastHedge = ",\"hedged\":true,\"hedge_winner\":" + (h.winner == null ? "null" : "\"" + h.winner + "\"")
                     + ",\"hedge_sent_ms\":" + h.sentAtMs + ",\"hedge_saved_s\":" + (h.savedMs / 1000.0)
-                    + ",\"hedge_both_billed\":" + loserBilled;
+                    + ",\"hedge_both_billed\":" + loserBilled
+                    + (loserBilled ? ",\"hedge_loser_prompt_tokens\":" + loserIn + ",\"hedge_loser_completion_tokens\":" + loserOut : "")
+                    + ",\"hedge_cancelled\":" + h.loserCancelled;
             System.out.println("[OPENROUTER " + label + "] [HEDGE] no reply byte after " + h.sentAtMs
                     + " ms: sent a second identical request; " + (h.winner == null ? "neither answered"
                     : "the " + h.winner + " request answered first") + (loserBilled ? "; both replies billed" : ""));
@@ -13683,16 +13737,23 @@ public final class LlmSpikeGui {
 
         /** The reasoning efforts OpenRouter's request schema names, and "none" (our sentinel: reasoning off). */
         static final java.util.Set<String> EFFORTS = java.util.Set.of("none", "minimal", "low", "medium", "high", "xhigh", "max");
-        /** Models whose endpoints list only some efforts (OpenRouter /api/v1/models `supported_efforts`): the game model
-         *  lists max/high/low (ModelCfg's table comment) and can turn reasoning off. Mirrored by
-         *  eval/run_batch.py MODEL_EFFORTS, which refuses the same values before a batch starts (test_run_batch). */
+        /** Models whose endpoints list only some efforts (OpenRouter /api/v1/models `supported_efforts`), plus "none"
+         *  (reasoning off). deepseek and kimi: max/high/low, read 2026-10-13 (GAME-LOOP-LOG.md, the 8000-token entry and
+         *  the "high is supported by all three" finding). The game model's row is UNVERIFIED (2026-12-18): no listing of
+         *  it is recorded, and the values copy deepseek's; read it with the owner's egress before a paid effort block
+         *  (PAID-BLOCKS.md, step 0). Mirrored by eval/run_batch.py MODEL_EFFORTS (test_run_batch keeps them equal). */
         static final Map<String, java.util.Set<String>> MODEL_EFFORTS = Map.of(
-                "openai/gpt-6-luna", java.util.Set.of("none", "low", "high", "max"));
+                "openai/gpt-6-luna", java.util.Set.of("none", "low", "high", "max"),
+                "deepseek/deepseek-v4.1-flash", java.util.Set.of("none", "low", "high", "max"),
+                "moonshotai/kimi-k2.6", java.util.Set.of("none", "low", "high", "max"));
 
         /** Why {@code effort} cannot be sent to {@code model}, or null when it can (null effort: none is sent). Checked
          *  when the smart bridge is made, so a value the endpoint would refuse stops the run before its first call. */
         static String effortRefusal(String model, String effort) {
             if (effort == null) return null;
+            if ("none".equals(effort) && !"none".equals(reasoningFloor(model)))
+                return "SMART_REASONING_EFFORT=none: " + model + " cannot turn reasoning off (its floor is \""
+                        + reasoningFloor(model) + "\", MANDATORY_REASONING_FLOOR); name that effort instead";
             java.util.Set<String> ok = model == null ? null : MODEL_EFFORTS.get(model.toLowerCase(java.util.Locale.ROOT));
             if (!EFFORTS.contains(effort) || (ok != null && !ok.contains(effort)))
                 return "SMART_REASONING_EFFORT=" + effort + " is not an effort " + model + " accepts (it takes "
@@ -14314,11 +14375,14 @@ public final class LlmSpikeGui {
                 + ",\"bridge_down_decisions_b\":" + bridgeDownDecisions(nameB)
                 + ",\"circuit_breaker_trips_a\":" + circuitBreakerTrips(nameA)
                 + ",\"circuit_breaker_trips_b\":" + circuitBreakerTrips(nameB)
-                // The hedge (HttpDeadline.HEDGE_MS, a transport condition): its delay, and per seat the calls that sent
-                // one and those the second request answered first (additive).
+                // Decisions lost to the model's context window (defect D2): scorers refuse the game as for bridge_down.
                 + ",\"context_limit_decisions_a\":" + contextLimits.getOrDefault(nameA, 0)
                 + ",\"context_limit_decisions_b\":" + contextLimits.getOrDefault(nameB, 0)
-                + ",\"openrouter_hedge_ms\":" + HttpDeadline.HEDGE_MS
+                // The hedge (HttpDeadline.HEDGE_MS, a transport condition): its delay where a hedge can happen (an
+                // openrouter: seat on a real endpoint), else 0, and per seat the calls that sent one and those the
+                // second request answered first (additive).
+                + ",\"openrouter_hedge_ms\":" + (anyOpenRouter && !LLMBridgeFactory.isLoopbackEndpoint(baseUrl)
+                        ? HttpDeadline.HEDGE_MS : 0)
                 + ",\"hedged_calls_a\":" + OpenRouterBridge.hedgedCalls.getOrDefault(nameA, 0)
                 + ",\"hedged_calls_b\":" + OpenRouterBridge.hedgedCalls.getOrDefault(nameB, 0)
                 + ",\"hedge_wins_a\":" + OpenRouterBridge.hedgeWins.getOrDefault(nameA, 0)

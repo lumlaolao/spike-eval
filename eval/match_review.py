@@ -40,7 +40,8 @@ from defect_analyzer import SUBSET_TYPES
 
 FORCED = re.compile(r"forced|only-legal|\(forced\)", re.I)
 # A fallback that follows a model call: the answer was asked for and not used.
-LOST = re.compile(r"bridge-down|unparsed|no-reply|budget-exhausted|\(err\)|parse", re.I)
+# context-limit: the model's window refused the call (defect D2), so its answer was not heard either.
+LOST = re.compile(r"bridge-down|context-limit|unparsed|no-reply|budget-exhausted|\(err\)|parse", re.I)
 # A decision made by a rule of thumb in the harness instead of by the seat.
 # turn-cap: the per-turn loop guard stopped the seat asking (a combo turn cut short).
 HEURISTIC = re.compile(r"heuristic|turn-cap", re.I)

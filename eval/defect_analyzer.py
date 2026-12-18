@@ -42,7 +42,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from aggregate import bridge_down_decisions, log_game_file, log_write_failed
+from aggregate import bridge_down_decisions, context_limit_decisions, log_game_file, log_write_failed
 
 # ------------------------------------------------------------- log parsing
 #
@@ -459,6 +459,15 @@ def summarize(pairs, label, puzzles=()):
     for r in puzzles:   # a puzzle attempt's own count (issue #378)
         if r.get("bridge_down_decisions"):
             bridge_down["%s %s seed %s" % (r["_file"], r.get("id"), r.get("seed"))] = r["bridge_down_decisions"]
+    # --- decisions lost to the model's context window (defect D2): reported apart, failing like a dead bridge until the
+    # owner rules between a refusal and a named model-limit loss
+    context_limit = {}
+    for p in pairs:
+        if p.get("games") and context_limit_decisions(p["games"][-1]):
+            context_limit[str(p["jsonl"])] = context_limit_decisions(p["games"][-1])
+    for r in puzzles:
+        if context_limit_decisions(r):
+            context_limit["%s %s seed %s" % (r["_file"], r.get("id"), r.get("seed"))] = context_limit_decisions(r)
 
     # --- a game or puzzle attempt whose log failed to write (issue #427): the jsonl may be cut
     log_cut = {}
@@ -476,6 +485,8 @@ def summarize(pairs, label, puzzles=()):
         "eval_log_write_failed_files": log_cut,
         "bridge_down_total": sum(bridge_down.values()),
         "bridge_down_files": bridge_down,
+        "context_limit_total": sum(context_limit.values()),
+        "context_limit_files": context_limit,
         "harness_error_total": len(error_rows),
         "harness_error_rows": error_rows,
         "game_crash_count": len(crashed),
@@ -528,7 +539,7 @@ def build_report(dirs):
     ai_ok = combined["ai_tier_count"] == 0
     drop_ok = combined["silent_drop_total"] == 0
     crash_ok = combined["game_crash_count"] == 0
-    bridge_ok = combined["bridge_down_total"] == 0
+    bridge_ok = combined["bridge_down_total"] == 0 and combined["context_limit_total"] == 0
     log_ok = combined["eval_log_write_failed_total"] == 0
     error_ok = combined["harness_error_total"] == 0
     report = {
@@ -542,7 +553,7 @@ def build_report(dirs):
             "game_crash_count": combined["game_crash_count"],
             "game_crash_ok": crash_ok,
             "bridge_down_total": combined["bridge_down_total"],
-            "bridge_down_ok": bridge_ok,
+            "bridge_down_ok": bridge_ok,   # also false on a context-limit loss (combined context_limit_total)
             "eval_log_write_failed_total": combined["eval_log_write_failed_total"],
             "eval_log_write_failed_ok": log_ok,
             "harness_error_total": combined["harness_error_total"],
@@ -581,6 +592,10 @@ def _render_scope(name, s):
     L.append("--- decisions lost to a dead model bridge (MUST be 0) ---")
     L.append("count=%d" % s["bridge_down_total"])
     for f, n in sorted(s["bridge_down_files"].items()):
+        L.append("  VIOLATION %s lost %d" % (f, n))
+    L.append("--- decisions lost to the model's context window (MUST be 0 until the owner rules) ---")
+    L.append("count=%d" % s["context_limit_total"])
+    for f, n in sorted(s["context_limit_files"].items()):
         L.append("  VIOLATION %s lost %d" % (f, n))
 
     L.append("")

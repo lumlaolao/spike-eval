@@ -36,6 +36,23 @@ class CostReportTest(unittest.TestCase):
         self.assertEqual((r["games"], r["calls"], r["prompt_tokens"], r["completion_tokens"]), (1, 2, 2000000, 100000))
         self.assertAlmostEqual(r["usd"], 2 * 0.0441 + 0.0765, places=6)
 
+    def test_a_hedged_calls_second_bill_reaches_the_report_and_the_budget(self):
+        # H1 (review of e60f7ebc): the reply not taken that came back is priced; a cancelled one at an upper bound
+        # (the call's prompt again, as uncached input), and counted beside the spend.
+        with tempfile.TemporaryDirectory() as d:
+            write(d, "game-1.jsonl", [
+                {"t": "context_call", "tier": "smart", "prompt_tokens": 1000000, "completion_tokens": 100000,
+                 "hedged": True, "hedge_both_billed": True, "hedge_loser_prompt_tokens": 1000000,
+                 "hedge_loser_completion_tokens": 100000, "hedge_cancelled": False},
+                {"t": "context_call", "tier": "smart", "prompt_tokens": 1000000, "completion_tokens": 0,
+                 "hedged": True, "hedge_both_billed": False, "hedge_cancelled": True},
+                {"t": "game", "smart_a": OR, "fast_a": OR}])
+            r = cr.report_dir(d, PRICES)
+        self.assertEqual((r["calls"], r["prompt_tokens"], r["completion_tokens"]), (2, 4000000, 200000))
+        self.assertAlmostEqual(r["usd"], 4 * 0.0441 + 2 * 0.0765, places=6)
+        self.assertEqual(r["hedge_cancelled_calls"], 1)
+        self.assertIn("1 hedged call(s) cancelled", cr.fmt(r))
+
     def test_cached_and_cache_written_prompt_tokens_are_priced_at_their_own_rates(self):
         p = {"prompt": 1.0, "completion": 10.0, "input_cache_read": 0.1, "input_cache_write": 1.25}
         # 1000 prompt tokens: 800 read from cache, 100 written to it, 100 at the full rate; 10 completion.
