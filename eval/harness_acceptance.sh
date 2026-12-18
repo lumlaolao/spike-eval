@@ -356,6 +356,9 @@ if has_stage compile; then
     python3 "$REPO/eval/java_imports.py" "$OVERLAY" >"$OUT/java_imports.log" 2>&1; IRC=$?
     if [ $PRC -ne 0 ]; then fail compile "engine patches do not apply: $(tail -3 "$OUT/engine_patches.log" | tr '\n' ' ')"
     elif [ $RC -ne 0 ] || [ ! -f "$CLASSES/forge/spike/LlmSpikeGui.class" ]; then fail compile "javac rc=$RC (see $OUT/javac.log)"
+      # javac still writes the classes of the files that compiled. Left there, every later stage ran on that partial
+      # build for minutes and failed for reasons that hid this one: with no classes each fails at once, on the build.
+      rm -rf "$CLASSES"
     elif [ -z "$SRC_SHA" ] || [ "$(overlay_sha)" != "$SRC_SHA" ]; then fail compile "no overlay hash, or overlay sources changed during the compile (was ${SRC_SHA:-none}): compile again"
     elif [ $IRC -ne 0 ]; then fail compile "imports the Forge checkout build rejects: $(head -3 "$OUT/java_imports.log" | tr '\n' ' ')"
     else echo "$SRC_SHA" > "$SRC_SHA_FILE"
