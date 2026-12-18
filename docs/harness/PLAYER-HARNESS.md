@@ -149,7 +149,7 @@ overridden: reveals delivered to the seat become `[private reveal to you]` strea
 same way. `INSPECT @N` / `INSPECT <card name>` is a third memory tool sharing the MEMORY
 budget: current public characteristics, an explicit HISTORICAL answer once the object is
 gone or hidden, or public card-database text labelled as such. Legacy profiles
-(`v1-compat`, `v2-memory`, `v3-compact`) are untouched byte-for-byte; `v4-faithful` has its
+(`v1-compat`, `v2-memory`, `v3-compact`) were left unchanged then (they are frozen since 2026-12-17, not pinned); `v4-faithful` has its
 own `context.v3|...|observation=observation-faithful-v9` identity and sha.
 
 `SeatObservationTest` drives the live implementation against real engine games: two

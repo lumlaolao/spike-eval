@@ -139,8 +139,10 @@ most log questions).
   `eval/tests/test_versions.py` fails when it is stale, and when a `*VERSION*` or `*EPOCH*` constant in the spike is
   neither in `versions.STAMPS` nor in its `NOT_STAMPED` table with the reason it is not a result stamp:
   `test_every_version_constant_is_a_stamp_or_says_why`, #365, #370) and is stamped on the game line. The legacy context profiles (`v1-compat`, `v2-memory`, `v3-compact`) are
-  frozen as of 2026-12-17 (owner): they stay runnable, their bytes are not maintained and no test pins them, and a
-  run under one is never compared with a run from before the freeze. Each stamp is asserted by literal value in a
+  frozen as of 2026-12-17 (owner): they stay runnable (acceptance `faketool` and `lookahead` play under `v1-compat`),
+  their bytes are not maintained and no test is required to pin them (a test that still reads a legacy string moves
+  with the code), new seat text goes to the faithful profile only, and a run under one is never compared with a run
+  from before the freeze (`harness_epoch` and `overlay_sha` are condition fields in `aggregate.py`). Each stamp is asserted by literal value in a
   stage of `eval/harness_acceptance.sh`, so a version that moves without the gate moving turns it
   red (`eval/tests/test_versions.py` `test_every_stamp_is_pinned_by_value_in_acceptance` checks each one, with the
   stamps pinned another way named and why). Runs across a version, or across an opt-in flag, are never pooled for a comparison; a

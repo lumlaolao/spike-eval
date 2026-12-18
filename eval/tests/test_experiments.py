@@ -413,6 +413,7 @@ class GameLineStampCoverageTest(unittest.TestCase):
         "JEV_THRESHOLDS": "decisions_bridge_version_a", "JEV_SHUFFLE": "decisions_bridge_version_a",
         # The exploratory search lane's budget (JevSearch.stamp, "+search=d<depth>w<width>g<gate>").
         "JEV_SEARCH_DEPTH": "decisions_bridge_version_a", "JEV_SEARCH_WIDTH": "decisions_bridge_version_a",
+        "JEV_SEARCH_GATE": "decisions_bridge_version_a",
         # The smart tier's reasoning effort, as sent (ModelCfg or SMART_REASONING_EFFORT; critique V1).
         "SMART_REASONING_EFFORT": "reasoning_effort_a",
         # A deck's strategy sidecar (.plan) loads only with PLAN_SIDECAR=1: the plan text it adds is plan_a / plan_b.
@@ -518,7 +519,7 @@ class GameLineStampCoverageTest(unittest.TestCase):
         **{k: "a jev: seat's way of asking (DecisionsBridge.condition): the launchers have no flag for it, so a shell "
               "value reaches the JVM and is stamped in decisions_bridge_version_a / _b and the puzzle row, which "
               "never pool two values" for k in ("JEV_VARIANT", "JEV_LIST_MAX", "JEV_THRESHOLDS", "JEV_SHUFFLE",
-                                             "JEV_SEARCH_DEPTH", "JEV_SEARCH_WIDTH")},
+                                             "JEV_SEARCH_DEPTH", "JEV_SEARCH_WIDTH", "JEV_SEARCH_GATE")},
         "CLAUDE_CLI_SEAT": "consent: the development lane's opt-in is the operator's to give; stamped dev_lane",
         "CLAUDE_DEADLINE_MS": "development lane only (a claude-cli: seat, never a score); stamped claude_deadline_ms; "
                               "puzzle_solve.py sets and records it per puzzle; the puzzle runner strips the "
@@ -551,9 +552,9 @@ class GameLineStampCoverageTest(unittest.TestCase):
         """Every env name the SCANNED files read, by every form they read one in."""
         java = "".join((GUI.parent / n).read_text(encoding="utf-8") for n in self.SCANNED)
         # Every env-reading form in the SCANNED files: System.getenv("X"), the getOrDefault fallbacks, the
-        # envInt / intEnv helpers (which read a name their caller passes), and the effort ternary. A read
-        # through a NEW helper must be added here with the helper.
-        names = set(re.findall(r'(?:System\.getenv|envInt|intEnv)\((?:fastTier \? )?"([A-Z_0-9]+)"', java))
+        # envInt / envLong / intEnv helpers (which read a name their caller passes), and the effort ternary. A read
+        # through a NEW helper must be added here with the helper (test_every_env_helper_is_scanned fails until it is).
+        names = set(re.findall(r'(?:System\.getenv|envInt|envLong|intEnv|dblEnv)\((?:fastTier \? )?"([A-Z_0-9]+)"', java))
         names |= set(re.findall(r'System\.getenv\(fastTier \? "[A-Z_0-9]+" : "([A-Z_0-9]+)"\)', java))
         names |= set(re.findall(r'System\.getenv\(\)\.getOrDefault\("([A-Z_0-9]+)"', java))
         # buildPlayers(env) reads its map (env.get / env.getOrDefault); the env("X") helper reads a test's override.
@@ -563,9 +564,19 @@ class GameLineStampCoverageTest(unittest.TestCase):
             if re.search(r'(?:System\.getenv|env)\((?:ClaudeCliBridge\.)?%s\)' % k, java):
                 names.add(v)
         for probe in ("TIER_FAST_TYPES", "CTX_RECENT_EVENTS", "CLAUDE_BRIDGE_EFFORT_SMART", "DECK_A", "CLAUDE_CLI_SEAT",
-                      "CLAUDE_CLI_THINKING_TOKENS", "ONE_CHAT_TURNS", "OPENROUTER_IDLE_MS"):
+                      "CLAUDE_CLI_THINKING_TOKENS", "ONE_CHAT_TURNS", "OPENROUTER_IDLE_MS", "GAME_SEED"):
             self.assertIn(probe, names)              # each form was actually read
         return names
+
+    # env("X") is read by its own pattern in env_reads.
+    SCANNED_HELPERS = {"envInt", "envLong", "intEnv", "dblEnv", "env"}
+
+    def test_every_env_helper_is_scanned(self):
+        # Review of the landing: GAME_SEED moved to envLong, which the scan did not read, and left the scan unseen.
+        java = "".join((GUI.parent / n).read_text(encoding="utf-8") for n in self.SCANNED)
+        helpers = set(re.findall(r'static (?:int|long|double|String|boolean) ((?:env|intEnv|dblEnv)\w*)\(String', java))
+        self.assertEqual(sorted(helpers - self.SCANNED_HELPERS), [],
+                         "an env helper that takes a name: add it to env_reads' pattern and SCANNED_HELPERS")
 
     def test_every_env_read_is_stamped_or_allowlisted(self):
         names = self.env_reads()

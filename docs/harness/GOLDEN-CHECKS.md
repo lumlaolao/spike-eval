@@ -137,4 +137,4 @@ Every prompt the seat asks, of any type:
 - The discard ask coached a reanimator line ("discarding a huge creature you can later reanimate")
   and the delve ask coached graveyard decks, under the faithful profile.
 
-Legacy profiles keep their bytes for every change above.
+Legacy profiles kept their bytes for every change above; they are frozen since 2026-12-17 (`docs/STANDARDS.md` section 4).

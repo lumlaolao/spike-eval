@@ -40,13 +40,6 @@ public class FaithfulAskWordingTest {
     }
 
     @Test
-    public void theAttackersQuestionStatesTheWinWithNoLabel() {
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.buildAttackersQuestion("Bob", 18, 0, false, "", true),
-                "COMBAT: declare attackers against Bob (life 18). Choose which creatures attack; you may attack "
-                        + "with none. To win by damage: 18 (or 10 poison).");
-    }
-
-    @Test
     public void theMultiplayerAttackersQuestionStatesTheLossWithNoLabel() {
         Game g = bareGame(PhaseType.COMBAT_DECLARE_ATTACKERS, 3);
         Player me = g.getPlayers().get(0);

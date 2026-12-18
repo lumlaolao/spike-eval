@@ -1391,19 +1391,6 @@ public class LlmSpikeTest {
     //      wire format. These pins are the byte-for-byte contract both seats emit.
 
     @Test
-    public void buildMulliganPrompt_matchesTheMulliganWireFormatExactly() {
-        String got = LlmSpikeGui.PlayerControllerLLM.buildMulliganPrompt(7, 1, "Island, Brainstorm, Ponder", true);
-        String expect = "MULLIGAN DECISION. You are ON THE PLAY (you go first)."
-                + " This is a 7-card hand with 1 land(s): Island, Brainstorm, Ponder"
-                + ". If you MULLIGAN you will look at a NEW hand of only 6"
-                + " cards (each mulligan costs you a card), and you can never go below 5. If you KEEP you play this "
-                + "7-card hand as-is. Keeping a workable hand almost always beats shrinking it. "
-                + "For a combo deck, a hand with your enablers + a payoff is a KEEP even on few lands; only ship a hand "
-                + "that genuinely cannot function. Keep or mulligan? End with EXACTLY one word: KEEP or MULLIGAN.";
-        Assert.assertEquals(got, expect, "mulligan prompt template drifted");
-    }
-
-    @Test
     public void buildAttackersQuestion_matchesTheAttackersQuestionWireFormatExactly() {
         // The faithful profile states the win as a fact, never a "LETHAL:" label (critique P4, harness-epoch-106).
         String faithful = LlmSpikeGui.PlayerControllerLLM.buildAttackersQuestion("Bob", 18, 0, false, "", true);

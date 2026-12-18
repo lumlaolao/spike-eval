@@ -767,11 +767,9 @@ public final class LlmSpikeGui {
      * {@code context_sha} on every game summary. Two runs on different profiles
      * are DIFFERENT MEASUREMENTS and the provenance now says which.
      *
-     * THE DEFAULT IS {@code v1-compat} AND IT IS BYTE-IDENTICAL TO THE PRE-PROFILE
-     * HARNESS. Every literal below is the value that was hardcoded at the call
-     * site it replaces, so the seed-42 canary, the ai-teacher prompt pairing
-     * (which needs student/teacher prompts byte-equal), and every artifact on
-     * disk are untouched. A profile is opt-in via CONTEXT_PROFILE.
+     * The JVM's unset default is {@code v1-compat}, the pre-profile harness; the
+     * legacy profiles are frozen as of 2026-12-17 (docs/STANDARDS.md section 4):
+     * runnable, their bytes not maintained. A model seat must name its profile.
      *
      * Selected by {@code CONTEXT_PROFILE=<name>}; individual knobs can be
      * overridden by env for experiments, and any override is folded into the sha
@@ -973,7 +971,6 @@ public final class LlmSpikeGui {
             return new ContextProfile(name + "+ovr", re, rem, ic, yc, ec, cc,
                                       historyMode, dt, dp, ct, faithfulObservation, cacheOrdered);
         }
-
 
         /** Canonical serialization — the sha's preimage. Every knob appears, in a fixed order, so
          *  adding a knob later necessarily changes the sha of every profile (which is correct: a
@@ -1580,7 +1577,7 @@ public final class LlmSpikeGui {
         // face-down rule). Legacy profiles: the static helpers, byte-for-byte as before.
         String cardLabel(Card c) { return observer != null ? observer.describe(c, true) : candidateLabel(c); }
         /** Text an ask reads: whole under the faithful profile (nothing the model decides on is cut
-         *  short), {@link #oneLine}'s 90-character cut on legacy profiles, which keep their bytes. */
+         *  short), {@link #oneLine}'s 90-character cut on legacy profiles (the frozen legacy wording). */
         private String fit(String s) { return observer != null ? flat(s) : oneLine(s); }
         /** Engine-formatted text ("Spell Pierce (93) - Counter Umezawa's Jitte (40)") with each engine
          *  card id mapped to the seat's handle under the faithful profile, as the narration is. */
@@ -1962,7 +1959,7 @@ public final class LlmSpikeGui {
             } catch (Exception ignore) { }
         }
         /** Engine text the model reads: whole under the faithful profile, where the 90-character
-         *  {@link #oneLine} cut removed what a question turned on; the legacy profiles keep their bytes. */
+         *  {@link #oneLine} cut removed what a question turned on; the legacy profiles keep the frozen legacy wording. */
 
         private String revealPrefix(String messagePrefix, ZoneType zone, Player owner) {
             String who = owner == null ? "?" : (owner == getPlayer() ? "your" : owner.getName() + "'s");
@@ -6589,7 +6586,7 @@ public final class LlmSpikeGui {
                 // card ends on top; "first = goes in/on top first" was read as "first = top", and in
                 // runs/loop/g09 four Ponders each buried the card the seat meant to draw. Under the
                 // faithful profile the question is asked top-down and the answer reversed, as Forge's
-                // own human controller does; legacy profiles keep their bytes and their literal wording.
+                // own human controller does; legacy profiles keep the frozen legacy wording.
                 boolean topDown = observer != null && orderGoesOnTop(destinationZone, source);
                 String q = "Put these " + opts.size() + " card(s)" + srcAsk(source) + " into " + destinationZone
                         + " in your preferred order. List ALL " + opts.size() + " of them "
@@ -6882,7 +6879,7 @@ public final class LlmSpikeGui {
             }
             try {
                 // A null question printed "null" (critique P36): name the choice instead.
-                String q = observer == null ? String.valueOf(question)   // legacy profiles keep their bytes
+                String q = observer == null ? String.valueOf(question)   // the frozen legacy wording
                         : question == null || question.isEmpty() ? "Choose: " + labels.get(0) + " or " + labels.get(1) : question;
                 int c = decideOne(fast, "binary", q + srcAsk(sa), labels, null);
                 if (c >= 0) return c == 0;
@@ -8002,7 +7999,7 @@ public final class LlmSpikeGui {
             if (PRICING_FOR_SNAPSHOT || !payingForReal) return manaChoices.get(0);
             // Mana is alike only if its colour, its source and what spending it does are alike: two red, one of them from
             // Cavern of Souls ("can't be countered") or restricted, were taken as alike and the first spent (critique P32).
-            if (observer == null) {   // the legacy profiles keep their bytes and their grouping
+            if (observer == null) {   // the frozen legacy wording and grouping
                 java.util.Set<String> alike = new java.util.HashSet<>();
                 for (forge.game.mana.Mana m : manaChoices) alike.add(m.toString());
                 if (alike.size() == 1) return manaChoices.get(0);
@@ -8813,7 +8810,7 @@ public final class LlmSpikeGui {
                 p("[TEXT-FORMAT-LEAK] a text ask on a tool backend (no offerAnswer before it)");
             } else if (observer != null) {
                 // The faithful text lane caps no reasoning either (2026-10-16 review M1); the shared question
-                // builders keep their bytes for the legacy profiles and the ai-teacher pairing.
+                // builders keep the frozen legacy wording and the ai-teacher pairing.
                 prompt = prompt.replace("Reason briefly, then end with", "End with");
             }
             java.util.function.Consumer<String> tap = TEST_ASK_TAP;
@@ -10880,7 +10877,7 @@ public final class LlmSpikeGui {
             return buildDecideOnePrompt(snapshot, question, options, noneLabel, false);
         }
 
-        /** {@code full}: options are not cut at 90 characters (the faithful profile; legacy keeps its bytes). */
+        /** {@code full}: options are not cut at 90 characters (the faithful profile; legacy keeps the frozen legacy wording). */
         static String buildDecideOnePrompt(String snapshot, String question, List<String> options, String noneLabel, boolean full) {
             options = disambiguate(options); // idempotent; keeps prompt == logged options at every caller
             StringBuilder menu = new StringBuilder();
@@ -11066,7 +11063,7 @@ public final class LlmSpikeGui {
             return buildAttackersQuestion(defenderName, oppLife, oppPoison, anyInfect, outlook, profile().faithfulObservation);
         }
 
-        /** {@code faithful}: the faithful profiles' wording; the legacy profiles keep their bytes. */
+        /** {@code faithful}: the faithful profiles' wording; the legacy profiles keep the frozen legacy wording. */
         static String buildAttackersQuestion(String defenderName, int oppLife, int oppPoison, boolean anyInfect, String outlook,
                                              boolean faithful) {
             int poisonNeeded = Math.max(0, 10 - oppPoison);

@@ -192,8 +192,7 @@ final class GameHistory {
 
     // ---- mode 1: the historical fixed tail -------------------------------------------------------
 
-    /** BYTE-IDENTICAL to the pre-extraction block. Any change here silently invalidates every
-     *  artifact recorded under v1-compat; add a mode instead. */
+    /** The pre-extraction block, the frozen v1-compat history (docs/STANDARDS.md section 4: not maintained). */
     private static String renderFixedTail(List<Ev> evs, ContextProfile ctx) {
         int n = Math.min(ctx.recentEvents, evs.size());
         if (n <= 0) return "";

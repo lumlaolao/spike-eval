@@ -85,7 +85,7 @@ PANEL_FILE = REPO_ROOT / "eval" / "suites" / "panels-v1.json"
 CITED_FORCED_KEYS = ("PLAN_A", "PLAN_B")
 # Set only by their dedicated flags (listed in the module docstring).
 # The condition a batch runs when --context-profile is not given: the faithful seat, the same default as
-# run-llm-headless.sh. v1-compat (the JVM's own unset default, kept byte-identical for old artifacts)
+# run-llm-headless.sh. v1-compat (the JVM's own unset default, frozen 2026-12-17: runnable, bytes not maintained)
 # carries coaching, a two-sentence reasoning cap and a 25-decision turn cap; it is only ever a named arm.
 DEFAULT_CONTEXT_PROFILE = "v4-faithful"
 CONDITION_ENV_KEYS = ("CONTEXT_PROFILE", "MEMORY_TOOLS", "RULES_TOOL", "NATIVE_TOOLS", "LOOKAHEAD", "ONE_TIER", "NO_COACHING",

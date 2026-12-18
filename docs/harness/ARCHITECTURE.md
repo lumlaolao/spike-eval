@@ -348,7 +348,7 @@ seat was shown the opposite, and the golden check encoded it).
   and one more card than last time goes on the bottom: `PlayerControllerLLM.nextMulliganBottom`) and no longer says
   "you cannot go below 5", a floor that existed only under the since-deleted `MULLIGAN_HEURISTIC=1`. A paid `jev:` game kept an empty hand
   after the old ask (`MulliganAskTest`). The legacy profiles keep the old ask. The multiplayer ask
-  (`MultiSeat.mulliganPrompt`) states the same rule since harness-epoch-106 (multi-opponent-v2): its first mulligan bottoms
+  (`MultiSeat.mulliganPrompt`) states the same rule since harness-epoch-106 (multi-opponent-v2, v3 at the same epoch): its first mulligan bottoms
   nothing, and it had the same false floor.
 
 **Smaller and labelled for what it is (observation-faithful-v49, harness-epoch-106, critique batch 4).** A search of
@@ -1441,7 +1441,7 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   egress) cover seats A and B, so the model seat is A or B. `--pairs` is refused: a game of more seats is rotated, not
   swapped. The derived cap is 30 minutes with no model seat and 120 + 90 a model seat (four Forge AI seats played 56-77
   turns in 37-84 s; the study estimates 70-100 minutes for one model seat among three AI).
-- What the seat reads with more than one opponent (harness-epoch-103, `multi_opponent_version` multi-opponent-v1, v2 since epoch 105, v3 since 106, on
+- What the seat reads with more than one opponent (harness-epoch-103, `multi_opponent_version` multi-opponent-v1, v2 and v3 since epoch 106, on
   the game line; `MultiSeat.many`, a game of more than two players): the state already had an `OPP [name]` block per opponent; FACTS gives the clocks
   and instant-speed mana against each opponent by name; an opponent's object is labelled with its owner (`[Battlefield,
   Rival's]`, not `opponent's`); the attackers question names each opponent's life and poison and gives the engine
