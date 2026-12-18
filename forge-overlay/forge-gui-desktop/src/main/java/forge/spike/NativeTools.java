@@ -277,7 +277,7 @@ final class NativeTools {
         JsonElement e = args.get(key);
         if (e == null || e.isJsonNull()) return dflt;
         try { return Integer.valueOf(e.getAsBigDecimal().intValueExact()); }
-        catch (RuntimeException ex) { Swallow.note("NativeTools.integer#r1", ex); return null; }
+        catch (RuntimeException ex) { Swallow.note("NativeTools.integer#r1 (expected)", ex); return null; }
     }
 
     static JsonObject arguments(String argumentsJson) {
@@ -286,7 +286,7 @@ final class NativeTools {
             JsonElement e = JsonParser.parseString(argumentsJson);
             return e.isJsonObject() ? e.getAsJsonObject() : null;
         } catch (RuntimeException ex) {
-            Swallow.note("NativeTools.arguments#r1", ex);
+            Swallow.note("NativeTools.arguments#r1 (expected)", ex);
             return null;
         }
     }
@@ -433,7 +433,7 @@ final class NativeTools {
             }
             return new Turn(content, msg.toString(), calls);
         } catch (RuntimeException e) {
-            Swallow.note("NativeTools.parseTurn#r1", e);
+            Swallow.note("NativeTools.parseTurn#r1 (expected)", e);
             return null;
         }
     }

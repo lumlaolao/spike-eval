@@ -13393,7 +13393,7 @@ public final class LlmSpikeGui {
                 if (host.startsWith("[") && host.endsWith("]")) host = host.substring(1, host.length() - 1);
                 return "localhost".equals(host) || "127.0.0.1".equals(host) || "::1".equals(host);
             } catch (Exception e) {
-                Swallow.note("LlmSpikeGui.isLoopbackEndpoint#r1", e);
+                Swallow.note("LlmSpikeGui.isLoopbackEndpoint#r1 (expected)", e);
                 return false;                                        // unparseable => fail closed
             }
         }
