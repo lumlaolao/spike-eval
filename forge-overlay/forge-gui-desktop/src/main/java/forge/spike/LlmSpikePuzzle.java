@@ -822,7 +822,7 @@ public final class LlmSpikePuzzle {
                     turns = outcome.getLastTurnNumber();
                     winCond = String.valueOf(outcome.getWinCondition());
                 }
-            } catch (Exception ignore) {}
+            } catch (Exception ignore) { Swallow.note("LlmSpikePuzzle.IllegalStateException#1", ignore); }
 
             // DECK-OUT TAINT. Puzzle libraries are hand-authored and usually near-empty: 275 of the 300
             // suite rows give a player fewer library cards than the turn limit needs, and 8 multi-turn

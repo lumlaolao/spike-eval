@@ -72,11 +72,15 @@ sacrificed Memnite with zero model asks, and a Cabal Therapy flashback with Ajan
 play sacrificed Ajani.
 
 `PlayerControllerLLM.playChosenSpellAbility` therefore runs the same steps as the engine routine for every cast and
-activation and pays with `LlmCostDecision`, which routes a choosable sacrifice, exile, return or tap to the model and
-hands every other cost part to the engine's own decision. The cost is read after optional keyword costs are added,
-so a Casualty sacrifice is covered. If the model route fails and the engine chooses, it is counted as a
-`[FALLBACK->AI]` delegation. Tests: `LineFindingProbeTest`. Still on the inherited path: an ability with a
-`TargetingPlayer` parameter (another player chooses its targets). The override must be re-diffed against
+activation and pays with `LlmCostDecision`, which routes every cost part and shape with a choice in it to the model,
+as listed in [ARCHITECTURE.md](ARCHITECTURE.md) ("Every cost part with a choice is the seat's"); the types left to the
+engine are on `LlmCostDecision.NO_CHOICE` with their reasons, checked by `SurfaceCostChoicesTest`. The cost is read after optional keyword costs are added,
+so a Casualty sacrifice is covered. If a model route fails, the part is not paid (an `(err:...)` row); only the
+tap part's engine shapes still count a failure as a `[FALLBACK->AI]` delegation. Tests: `LineFindingProbeTest`. A play whose targets another player chooses
+(`TargetingPlayer`: Evangelize, Preacher, Echo Chamber) takes the same routine since harness-epoch-107 (review R2):
+that player's controller chooses the targets after modes and before costs, the seat naming which opponent where the
+card says "an opponent" and there are several (`MenuTruthTest`). Before, it took the inherited path, the seat chose
+the opponent's creature itself at the menu, and the menu hid it when the seat controlled no legal target. The override must be re-diffed against
 `handlePlayingSpellAbility` on every engine re-pin ([ENGINE-PIN.md](ENGINE-PIN.md)).
 
 How the ledger reached this state (the 18 silent hooks of 2026-09-07, routed one at a time) is in git history and

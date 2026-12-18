@@ -122,14 +122,16 @@ public class AskTruthTest {
         Assert.assertTrue(s.contains("takes its do-nothing option"), s);
     }
 
-    /** C4: a yield was described as "anything they cast or activate always asks you", read as "anything they do"; an
-     *  attack does not wake it. One text for the schema and the hint (P16). */
+    /** C4, then review R14: the yield says what wakes it, as the play loop does: anything on the stack, an attack on
+     *  the seat, an opponent's new or turned-up permanent. One text for the schema and both hints (P16). */
     @Test
-    public void theYieldSaysAnAttackDoesNotWakeIt() {
-        Assert.assertTrue(AnswerTool.YIELD_RULE.contains("an attack does not"), AnswerTool.YIELD_RULE);
+    public void theYieldSaysWhatWakesIt() {
+        Assert.assertTrue(AnswerTool.YIELD_RULE.contains("attackers declared against you"), AnswerTool.YIELD_RULE);
+        Assert.assertTrue(AnswerTool.YIELD_RULE.contains("yours or another player's"), AnswerTool.YIELD_RULE);
         Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.YIELD_TOOL_HINT.contains(AnswerTool.YIELD_RULE));
+        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.YIELD_HINT.contains(AnswerTool.YIELD_RULE));
         Assert.assertTrue(new AnswerTool.Ask(AnswerTool.Spec.one(2), false).definitions().toString()
-                .contains("an attack does not, though you are still asked how to block"));
+                .contains(AnswerTool.YIELD_RULE));
     }
 
     /** P12: an ordered move that is not "to the top of a library" (a graveyard that cares, the library under) said "(first = goes in/on top first)", read both ways; it says the last ends on top. */

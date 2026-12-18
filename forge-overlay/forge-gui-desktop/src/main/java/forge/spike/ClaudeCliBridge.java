@@ -183,7 +183,7 @@ final class ClaudeCliBridge implements LLMBridge {
         try {
             int n = Integer.parseInt(v.trim());
             if (n > 0) return Integer.toString(n);
-        } catch (NumberFormatException ignore) { }
+        } catch (NumberFormatException ignore) { Swallow.note("ClaudeCliBridge.thinkingTokens#1 (expected)", ignore); }
         throw new IllegalArgumentException("invalid " + THINKING_ENV + " '" + v.trim() + "': a positive number of tokens");
     }
 
@@ -388,7 +388,7 @@ final class ClaudeCliBridge implements LLMBridge {
     /** A daemon thread copying {@code in} to {@code out}. */
     private Thread drain(InputStream in, ByteArrayOutputStream out, String what) {
         Thread t = new Thread(() -> {
-            try { in.transferTo(out); } catch (IOException ignore) { }
+            try { in.transferTo(out); } catch (IOException ignore) { Swallow.note("ClaudeCliBridge.drain#1", ignore); }
         }, "claude-cli-" + what + "-" + label);
         t.setDaemon(true);
         t.start();
@@ -475,7 +475,7 @@ final class ClaudeCliBridge implements LLMBridge {
         try {
             JsonObject whole = JsonParser.parseString(stdout.trim()).getAsJsonObject();
             if ("result".equals(str(whole, "type"))) return whole;
-        } catch (RuntimeException ignore) { }
+        } catch (RuntimeException ignore) { Swallow.note("ClaudeCliBridge.resultOf#1 (expected)", ignore); /* a parse probe: the lines are tried next */ }
         String[] lines = stdout.split("\\R");
         for (int i = lines.length - 1; i >= 0; i--) {
             String l = lines[i].trim();
@@ -483,7 +483,7 @@ final class ClaudeCliBridge implements LLMBridge {
             try {
                 JsonObject o = JsonParser.parseString(l).getAsJsonObject();
                 if ("result".equals(str(o, "type"))) return o;
-            } catch (RuntimeException ignore) { }
+            } catch (RuntimeException ignore) { Swallow.note("ClaudeCliBridge.resultOf#2 (expected)", ignore); /* a parse probe over the lines */ }
         }
         return null;
     }

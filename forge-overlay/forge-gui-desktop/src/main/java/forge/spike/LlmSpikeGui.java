@@ -495,8 +495,19 @@ public final class LlmSpikeGui {
      *  what was seen, and no library line once none of that is left; a permanent's keywords in the engine's words; the
      *  attackers ask's decision type cannot leak to the next ask; an unless-cost another player paid is asked; the
      *  multiplayer bytes are stamped multi-opponent-v3.
+     *  107 (2026-12-17, the seat as a full player, review full-play.md): every cost part with a choice is the seat's
+     *  (D1: reveal, behold, collect evidence, gift, forage, counters and the rest were Forge's AI's); both land faces
+     *  of a modal card are offered under their own names (D5), and same-named mana sources a player can tell apart
+     *  are each offered (R6); a play whose target another player chooses is the seat's routine, that player choosing
+     *  (R2); a yield wakes for anything on the stack, an attack on the seat and an opponent's new or turned-up
+     *  permanent (R14, answer-tool-v24). The review of that head: cost shapes inside overridden visits are the
+     *  seat's (M1), a failed route is not paid instead of Forge AI's (M2), a lost cost pick on an uncommitted play is
+     *  not paid and CANCEL is offered at the opponent and counter-kind asks (M5, L8), the other targets of a mixed
+     *  chain are kept (M4), a land preview plays its face (M3, lookahead-preview-v20), a play or a yield-less PASS
+     *  ends a yield (L4). Item 7: a failed play stays on the menu and CANCEL stays offered; a loop guard of 30 failed
+     *  or cancelled plays ends the window.
      */
-    static final String HARNESS_EPOCH = "harness-epoch-106";
+    static final String HARNESS_EPOCH = "harness-epoch-107";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */
@@ -533,6 +544,7 @@ public final class LlmSpikeGui {
             }
         }
         static synchronized void init(long seed) {
+            Swallow.reset();   // a game's swallowed count is its own (several games in one JVM: the fork runner)
             String dir = System.getenv("EVAL_OUT");
             if (dir == null || dir.isEmpty()) return;
             initToDir(dir, seed);
@@ -635,7 +647,7 @@ public final class LlmSpikeGui {
         try {
             long n = Long.parseLong(v.trim());
             if (n >= min) return n;
-        } catch (NumberFormatException ignore) { /* refused below */ }
+        } catch (NumberFormatException ignore) { Swallow.note("LlmSpikeGui.envLong#1 (expected)", ignore); /* refused below */ }
         System.err.println("[ENV] " + name + "=" + v + " is not a whole number >= " + min + "; refusing to run");
         System.exit(2);
         return dflt;
@@ -1142,18 +1154,21 @@ public final class LlmSpikeGui {
          *  creature; g10's fast tier undid the Ponder order the smart tier had just chosen. */
         private String actionIntent = null;
         private int actionIntentTurn = -1;
-        /** Cancels in the current priority window (a cancelled play re-asks the menu, at most twice). */
+        /** Cancels in the current priority window (a cancelled play re-asks the menu). */
         private String cancelKey = "";
         private int cancels = 0;
-        /** Plays that failed to pay in the current priority window: not offered again in it. Forge's AI skips a
+        /** Plays that failed in the current priority window, counted with the cancels against the loop guard. */
+        private int windowFailures = 0;
+        /** Failed and cancelled plays in one priority window before the window ends with a logged reason (item 7, owner:
+         *  a legal action is never hidden). A play that failed stays on the menu and CANCEL stays offered until then; a
+         *  recorded game never came near it (the keyword gauntlet's unpayable craft, 999 times, is what it stops). */
+        static final int WINDOW_LOOP_GUARD = 30;
+        /** Plays that failed to pay in the current priority window: labelled on the faithful menu, removed on the legacy
+         *  profiles' (item 7). Forge's AI skips a
          *  failed ability the same way (SpellAbility.setSkip); the menu did not, and the keyword gauntlet's seat was
          *  offered the same unpayable craft 999 times in one window. */
         private final java.util.Set<String> failedInWindow = new java.util.HashSet<>();
-        /** Plays that failed twice in this window: only these leave the menu (critique C2: one failure hid a legal play
-         *  for the rest of the window; the owner rule is that a legal action is never hidden). After one failure the
-         *  play stays, labelled; a second failure in the same window shows the engine will not take it there. */
-        private final java.util.Set<String> failedTwiceInWindow = new java.util.HashSet<>();
-        private void failedPlay(String key) { if (!failedInWindow.add(key)) failedTwiceInWindow.add(key); }
+        private void failedPlay(String key) { windowFailures++; failedInWindow.add(key); }
         static String failedPlayKey(SpellAbility sa) {
             return sa.getHostCard().getId() + "|" + sa.getAlternativeCost() + "|" + sa.getCardStateName() + "|" + sa.getDescription();
         }
@@ -1171,15 +1186,42 @@ public final class LlmSpikeGui {
          *  clears it, and a cancel answer sets {@link #costCancelled} for the cost decision to read. */
         boolean offerCostCancel = false;
         boolean costCancelled = false;
-        /** A pass the MODEL asked for (`YIELD:` on a PASS, offered under the faithful profile): until it ends, windows with nothing of the opponent's on the stack are
-         *  passed for the seat and logged as `yield:` window rows. This replaces the harness's own
-         *  guesses about which windows matter (the upkeep/draw/end-step gate, the own-stack pass, the
-         *  interaction filter) with the seat's. Anything the opponent casts or activates still asks. */
+        /** A pass the MODEL asked for (`yield` on a PASS, offered under the faithful profile): until it ends, quiet
+         *  windows are passed for the seat and logged as `yield:` window rows ({@link #yieldWake} says what is not
+         *  quiet). This replaces the harness's own guesses about which windows matter with the seat's. */
         private String yieldUntil = null;
         private int yieldTurn = -1;
+        /** The opponents' permanents (id and face-down state) at the seat's last window, so a land played or a
+         *  permanent turned face up between two windows wakes a yield (review R14). */
+        private java.util.Set<String> oppBoardSeen = null;
+
+        /** Why a yield asks this window anyway, or null for a quiet one (AnswerTool.YIELD_RULE says the same): any
+         *  spell or ability on the stack, the seat's or another player's (it woke only for an opponent's object on
+         *  top); attackers declared against the seat or what it controls; an opponent's permanent that is new or
+         *  turned face up since the seat's last window. Review R14: a yield must never cost the seat a response it
+         *  could not have predicted. */
+        private String yieldWake(Player me, forge.game.phase.PhaseHandler phh) {
+            java.util.Set<String> now = new java.util.HashSet<>();
+            try {
+                for (Player o : me.getOpponents())
+                    for (Card c : o.getCardsIn(ZoneType.Battlefield)) now.add(c.getId() + (c.isFaceDown() ? "d" : "u"));
+            } catch (RuntimeException e) { p("[ROUTER] yield: the wake check failed (" + e.getClass().getSimpleName() + "), asked"); return "the harness could not read the board"; }
+            java.util.Set<String> before = oppBoardSeen;
+            oppBoardSeen = now;
+            try {
+                if (!me.getGame().getStack().isEmpty()) return "something is on the stack";
+                forge.game.combat.Combat combat = phh.getCombat();
+                if (combat != null && phh.getPhase() == PhaseType.COMBAT_DECLARE_ATTACKERS && !phh.isPlayerTurn(me))
+                    for (Card a : combat.getAttackers()) {
+                        forge.game.GameEntity d = combat.getDefenderByAttacker(a);
+                        if (d == me || (d instanceof Card && ((Card) d).getController() == me)) return "attackers were declared against you";
+                    }
+            } catch (RuntimeException e) { p("[ROUTER] yield: the wake check failed (" + e.getClass().getSimpleName() + "), asked"); return "the harness could not read the board"; }
+            if (before != null && !before.containsAll(now)) return "an opponent's permanent is new or turned face up";
+            return null;
+        }
         static final String YIELD_HINT = "If you PASS, you may also add a line `YIELD: end-of-turn` or `YIELD: my-next-turn`: "
-                + "until then you are not asked in windows where nothing of your opponent's is on the stack "
-                + "(anything they cast or activate always asks you; your own main phases always ask too). ";
+                + "until then " + AnswerTool.YIELD_RULE + " ";
         /** {@link #YIELD_HINT} for the answer tool: a field of the answer, not a line. */
         static final String YIELD_TOOL_HINT = "If you PASS, you may also give `yield` in your `answer` (end-of-turn or my-next-turn): "
                 + "until then " + AnswerTool.YIELD_RULE + " ";
@@ -1252,7 +1294,7 @@ public final class LlmSpikeGui {
             if (pl != null) pl = pl.replaceAll("\\s+", " ").trim();
             if (pl == null || pl.isEmpty()) return false;
             String ph = "";
-            try { ph = " " + getGame().getPhaseHandler().getPhase(); } catch (Exception ignore) { }
+            try { ph = " " + getGame().getPhaseHandler().getPhase(); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.adoptPlanText#1", ignore); }
             planTurn = safeTurn();
             planWhen = "T" + planTurn + ph;           // restated unchanged: still the plan, stated now
             if (pl.equals(turnPlan)) return false;
@@ -1760,7 +1802,7 @@ public final class LlmSpikeGui {
             try {
                 if (host != null && desc.startsWith(name + " - ") && host.getOracleText() != null && !host.getOracleText().isEmpty())
                     desc = host.getOracleText().replace("\\n", " ").replaceAll("\\s+", " ").trim();
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.faithfulSaLabel#1", ignore); }
             // A cast at another cost (prowl, surge, spectacle, overload, dash, a pitch...) is described by the engine as
             // that cost and its reminder only: Morsel Theft's prowl never said the target loses 3 life, Skewer the
             // Critics' spectacle never said it deals 3 damage. The option shows the text of the face being cast.
@@ -1770,7 +1812,7 @@ public final class LlmSpikeGui {
                     if (face == null || face.isEmpty()) face = host.getOracleText();
                     if (face != null && !face.isEmpty()) desc = named(face, host).replace("\\n", " ").replaceAll("\\s+", " ").trim();
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.faithfulSaLabel#2", ignore); }
             String body = desc.isEmpty() ? "" : " [" + desc + "]";
             boolean spell;
             try { spell = sa.isSpell(); } catch (Exception e) { spell = true; }
@@ -1783,10 +1825,10 @@ public final class LlmSpikeGui {
                     String whose = zp == null || actor == null || zp == actor ? "your " : zp.getName() + "'s ";
                     zone = whose + z.getZoneType().name().toUpperCase();
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.faithfulSaLabel#3", ignore); }
             if (!spell) return hostRef + (zone.isEmpty() ? "" : " in " + zone) + body;
             String alt = "";
-            try { if (sa.getAlternativeCost() != null) alt = altCostName(sa.getAlternativeCost()); } catch (Exception ignore) { }
+            try { if (sa.getAlternativeCost() != null) alt = altCostName(sa.getAlternativeCost()); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.faithfulSaLabel#4", ignore); }
             // An option offered with an optional cost (retrace from the graveyard) names it.
             try {
                 if (alt.isEmpty()) {
@@ -1796,7 +1838,7 @@ public final class LlmSpikeGui {
                         names.add(o.getName().replaceAll("^\\((.*)\\)$", "$1"));
                     alt = String.join(", ", names);
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.faithfulSaLabel#5", ignore); }
             // A cast that is not the card's basic spell pays another cost (a pitch spell's static alternative cost has no
             // AlternativeCost, so alt is empty): say that cost, not the mana cost it replaces. Disrupting Shoal's pitch read
             // "CAST Disrupting Shoal {X}{U}{U} [...rather than pay this spell's mana cost.]".
@@ -1804,11 +1846,11 @@ public final class LlmSpikeGui {
             try { basic = sa.isBasicSpell(); } catch (Exception e) { basic = true; }
             if (zone.isEmpty() && alt.isEmpty() && basic) {
                 String mc = null;
-                try { mc = costStr(host); } catch (Exception ignore) { }
+                try { mc = costStr(host); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.faithfulSaLabel#6", ignore); }
                 return hostRef + (mc == null ? "" : " " + mc) + body;
             }
             String cost = "";
-            try { if (sa.getPayCosts() != null) cost = plainFilters(paidCostString(sa).replace("CARDNAME", name).replaceFirst("^\\{0\\},?\\s*", "").trim()); } catch (Exception ignore) { }
+            try { if (sa.getPayCosts() != null) cost = plainFilters(paidCostString(sa).replace("CARDNAME", name).replaceFirst("^\\{0\\},?\\s*", "").trim()); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.faithfulSaLabel#7", ignore); }
             return hostRef + (zone.isEmpty() ? "" : " from " + zone) + (alt.isEmpty() ? "" : " (" + alt + ")")
                     + " — cost: " + (cost.isEmpty() ? "none" : cost) + body;
         }
@@ -1840,13 +1882,18 @@ public final class LlmSpikeGui {
             return empty ? "PASS (do nothing now: the game moves on to the next step)"
                     : "PASS (do nothing now: the top of the stack resolves)";
         }
-        List<String> playLabels(List<SpellAbility> options, List<Card> landCards) {
-            if (observer == null) return buildPlayLabels(options, landCards);
+        List<String> playLabels(List<SpellAbility> options, List<SpellAbility> landPlays) {
+            if (observer == null) return buildPlayLabels(options, landPlays);
             List<String> out = new ArrayList<>();
             for (SpellAbility sa : options)
                 out.add(verbOf(sa) + " " + labelOf(sa) + (failedInWindow.contains(failedPlayKey(sa))
                         ? " [this play failed a moment ago in this window: see the note above]" : ""));
-            for (Card lc : landCards) out.add("PLAY LAND " + observer.describe(lc, true));
+            for (SpellAbility lsa : landPlays) {
+                Card lc = lsa.getHostCard();
+                String face = landFace(lsa);
+                out.add("PLAY LAND " + (face.equals(lc.getName()) ? observer.describe(lc, true)
+                        : face + " (the land face of " + observer.describe(lc, true) + ")"));
+            }
             out.add(passLabel());
             return out;
         }
@@ -1914,7 +1961,7 @@ public final class LlmSpikeGui {
                 observer.recordNotice(forge.util.MessageUtil.formatNotificationMessage(sa, getPlayer(), relatedTarget, value));
             } catch (Exception e) {
                 try { observer.recordNotice((sa == null || sa.getHostCard() == null ? "" : safeName(sa.getHostCard()) + ": ") + value); }
-                catch (Exception ignore) { }
+                catch (Exception ignore) { Swallow.note("LlmSpikeGui.notifyOfValue#1", ignore); }
             }
         }
 
@@ -1939,7 +1986,7 @@ public final class LlmSpikeGui {
                 StringBuilder b = new StringBuilder();
                 for (Card c : cards) { if (b.length() > 0) b.append(", "); b.append(observer.describe(c, true)); }
                 observer.recordReveal(revealPrefix(messagePrefix, zone, owner) + b);
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.reveal#1", ignore); }
         }
         @Override
         public void reveal(List<forge.game.card.CardView> cards, ZoneType zone, forge.game.player.PlayerView owner,
@@ -1956,7 +2003,7 @@ public final class LlmSpikeGui {
                 Player o = null;
                 if (owner != null) for (Player pl : getGame().getPlayers()) if (pl.getView() == owner) { o = pl; break; }
                 observer.recordReveal(revealPrefix(messagePrefix, zone, o) + b);
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.reveal#2", ignore); }
         }
         /** Engine text the model reads: whole under the faithful profile, where the 90-character
          *  {@link #oneLine} cut removed what a question turned on; the legacy profiles keep the frozen legacy wording. */
@@ -2926,7 +2973,7 @@ public final class LlmSpikeGui {
                     try {
                         Player who = sa.getActivatingPlayer();
                         if (who != null) b.append(" (").append(who.getName()).append(')');
-                    } catch (Exception ignore) { }
+                    } catch (Exception ignore) { Swallow.note("LlmSpikeGui.safeStackTop#1", ignore); }
                     try {
                         if (sa.getTargets() != null && !sa.getTargets().isEmpty()) {
                             StringBuilder t = new StringBuilder();
@@ -2936,7 +2983,7 @@ public final class LlmSpikeGui {
                             }
                             if (t.length() > 0) b.append(" -> ").append(t);
                         }
-                    } catch (Exception ignore) { }
+                    } catch (Exception ignore) { Swallow.note("LlmSpikeGui.safeStackTop#2", ignore); }
                 }
                 return b.toString();
             } catch (Exception e) { return "?"; }
@@ -2967,7 +3014,7 @@ public final class LlmSpikeGui {
                     StringBuilder tgt = ids[tapped ? 1 : 0];
                     if (tgt.length() > 0) tgt.append(' ');
                     tgt.append('@').append(c.getId());
-                } catch (Exception ignore) { }
+                } catch (Exception ignore) { Swallow.note("LlmSpikeGui.landSummary#1", ignore); }
             }
             StringBuilder kinds = new StringBuilder();
             for (Map.Entry<String, int[]> e : byName.entrySet()) {
@@ -3043,7 +3090,7 @@ public final class LlmSpikeGui {
                             for (int i = 0; i < 6; i++) if (!can[i] && mp.canProduce(shorts[i], ab)) can[i] = true;
                         }
                     }
-                } catch (Exception ignore) { }
+                } catch (Exception ignore) { Swallow.note("LlmSpikeGui.manaSources#1", ignore); }
                 if (best == 0 && restricted.isEmpty()) continue;
                 ManaSource m = new ManaSource(card.getName(), best);
                 if (best > 0) System.arraycopy(can, 0, m.colors, 0, 6);
@@ -3063,7 +3110,7 @@ public final class LlmSpikeGui {
                 t[6]++;
                 t[7] += m.amount;
             }
-            try { t[7] += pl.getManaPool().totalMana(); } catch (Exception ignore) { }
+            try { t[7] += pl.getManaPool().totalMana(); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.untappedManaTally#1", ignore); }
             return t;
         }
         /** "{U:2 R:1 C:4} up to 5 mana (4 untapped sources; Ancient Tomb makes 2)": colours with nothing are
@@ -3080,7 +3127,7 @@ public final class LlmSpikeGui {
             }
             b.append("} up to ").append(t[7]).append(" mana (").append(t[6]).append(" untapped sources");
             int pool = 0;
-            try { pool = pl.getManaPool().totalMana(); } catch (Exception ignore) { }
+            try { pool = pl.getManaPool().totalMana(); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.manaAvailable#1", ignore); }
             if (pool > 0) b.append("; ").append(pool).append(" already in the mana pool");
             StringBuilder big = new StringBuilder();
             for (ManaSource m : srcs) {
@@ -3120,13 +3167,13 @@ public final class LlmSpikeGui {
                 try {
                     String mc = costStr(c);
                     if (mc != null && !c.isLand()) b.append(' ').append(mc);
-                } catch (Exception ignore) { }
+                } catch (Exception ignore) { Swallow.note("LlmSpikeGui.handList#1", ignore); }
                 if (c.isCreature()) b.append(' ').append(c.getNetPower()).append('/').append(c.getNetToughness());
                 if (!c.isLand()) {
                     try {
                         String afford = affordability(pl, c, tally);
                         if (afford != null) b.append(' ').append(afford);
-                    } catch (Exception ignore) { }
+                    } catch (Exception ignore) { Swallow.note("LlmSpikeGui.handList#2", ignore); }
                 }
             }
             return b.length() == 0 ? "(empty)" : b.toString();
@@ -3213,7 +3260,7 @@ public final class LlmSpikeGui {
                 int po = pl.getCounters(CounterEnumType.POISON);
                 if (b.length() > 0) b.append(", ");
                 b.append("poison ").append(po).append("/10");
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.playerCounters#1", ignore); }
             return b.length() == 0 ? "" : " | " + b;
         }
         /** permanents with P/T, tapped/sick flags, loyalty, and counters (+1/+1 etc.). */
@@ -3224,7 +3271,7 @@ public final class LlmSpikeGui {
                 if (b.length() > 0) b.append(", ");
                 b.append(c.getName());
                 if (c.isCreature()) b.append('(').append(c.getNetPower()).append('/').append(c.getNetToughness()).append(')');
-                if (c.isPlaneswalker()) { try { b.append("[loyalty ").append(c.getCurrentLoyalty()).append(']'); } catch (Exception ignore) { } }
+                if (c.isPlaneswalker()) { try { b.append("[loyalty ").append(c.getCurrentLoyalty()).append(']'); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.perms#1", ignore); } }
                 if (c.isTapped()) b.append("[T]");
                 if (c.isSick() && c.isCreature()) b.append("[sick]");
                 try { // non-loyalty counters: "+1/+1 x2" etc. — P/T above already includes them, but the model should see WHY
@@ -3238,10 +3285,10 @@ public final class LlmSpikeGui {
                         }
                         if (cb.length() > 0) b.append('[').append(cb).append(']');
                     }
-                } catch (Exception ignore) { }
+                } catch (Exception ignore) { Swallow.note("LlmSpikeGui.perms#2", ignore); }
                 // Same @id the menus carry (candidateLabel) — the snapshot and the
                 // targeting menus must name objects identically or the id is noise.
-                try { b.append('@').append(c.getId()); } catch (Exception ignore) { }
+                try { b.append('@').append(c.getId()); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.perms#3", ignore); }
             }
             return b.length() == 0 ? "(no nonland permanents)" : b.toString();
         }
@@ -3566,7 +3613,7 @@ public final class LlmSpikeGui {
         static String illegalAttackNote(Player attacker, Combat combat) {
             Integer max = null;
             try { max = forge.game.combat.GlobalAttackRestrictions.getGlobalRestrictions(attacker, combat.getDefenders()).getMax(); }
-            catch (Exception ignore) { }
+            catch (Exception ignore) { Swallow.note("LlmSpikeGui.illegalAttackNote#1", ignore); }
             return "That set is not a legal attack: " + (max != null ? "at most " + max + " creature"
                     + (max == 1 ? "" : "s") + " can attack this combat" : "it breaks an attack restriction or requirement"
                     + " (a limit, a creature that must attack, a cost)") + ". Choose again.";
@@ -4395,7 +4442,7 @@ public final class LlmSpikeGui {
                 try {
                     for (Card b : CardLists.filterControlledBy(combat.getAllBlockers(), defender)) combat.undoBlockingAssignment(b);
                     took = fallbackBlocks(defender, combat);
-                } catch (Exception ignore) { }
+                } catch (Exception ignore) { Swallow.note("LlmSpikeGui.evalDec#1", ignore); }
                 auto("blockers(err)->" + took);
             }
         }
@@ -4417,15 +4464,20 @@ public final class LlmSpikeGui {
                 PhaseHandler phh = me.getGame().getPhaseHandler();
                 boolean ownMain = phh.isPlayerTurn(me) && (phh.is(PhaseType.MAIN1) || phh.is(PhaseType.MAIN2));
                 String winKey = phh.getTurn() + "|" + phh.getPhase() + "|" + safeStackTop(me.getGame());
-                if (!winKey.equals(cancelKey)) { cancelKey = winKey; cancels = 0; cancelNote = null; failedInWindow.clear(); failedTwiceInWindow.clear(); }
+                if (!winKey.equals(cancelKey)) { cancelKey = winKey; cancels = 0; windowFailures = 0; cancelNote = null; failedInWindow.clear(); }
+                if (observer != null && cancels + windowFailures >= WINDOW_LOOP_GUARD) {
+                    p("[ROUTER] play: loop guard: " + windowFailures + " failed and " + cancels + " cancelled plays in this window -> PASS");
+                    return skipWindow("loop-guard", 0);
+                }
 
                 // Enumerate castable spells + distinct playable lands (shared with the ai-teacher seat so
                 // both build the byte-identical option menu — see enumeratePlayOptions).
                 PlayOptions po = enumeratePlayOptions(me, ownMain, faithfulMenu(observer != null, rnd));
                 List<SpellAbility> options = po.spells;
-                // Faithful: a play that failed once stays on the menu, labelled; one that failed twice in this window leaves
-                // it. The legacy profiles keep their behaviour (removed after one failure).
-                java.util.Set<String> gone = observer != null ? failedTwiceInWindow : failedInWindow;
+                // Faithful: a play that failed stays on the menu, labelled, however often (item 7: a legal action is never
+                // hidden; the loop guard above ends the window). The legacy profiles keep their behaviour (removed after
+                // one failure).
+                java.util.Set<String> gone = observer != null ? java.util.Collections.emptySet() : failedInWindow;
                 if (!gone.isEmpty() && options.removeIf(sa -> gone.contains(failedPlayKey(sa))))
                     p("[ROUTER] play: a play that failed " + (observer != null ? "twice" : "to pay") + " in this window is not offered again");
                 List<SpellAbility> landPlays = po.landPlays;
@@ -4456,15 +4508,17 @@ public final class LlmSpikeGui {
                 try {
                     SpellAbility top = me.getGame().getStack().isEmpty() ? null : me.getGame().getStack().peekAbility();
                     oppOnStack = top != null && top.getActivatingPlayer() != null && top.getActivatingPlayer() != me;
-                } catch (Exception ignore) { }
+                } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseSpellAbilityToPlay#2", ignore); }
+                String woke = yieldWake(me, phh);   // read at every window, so the opponent's board is always current
                 if (yieldUntil != null) {
                     boolean over = "end-of-turn".equals(yieldUntil) ? phh.getTurn() != yieldTurn
                             : phh.isPlayerTurn(me) && phh.getTurn() != yieldTurn;
                     if (over) yieldUntil = null;
                     // The seat's own main phase with an empty stack is never yielded away: its land drop and
                     // sorcery-speed plays live there (runs/luna-v8/g3 yielded at its upkeep and lost both turns).
-                    else if (!oppOnStack && !(ownMain && me.getGame().getStack().isEmpty()))
+                    else if (woke == null && !(ownMain && me.getGame().getStack().isEmpty()))
                         return skipWindow("yield:" + yieldUntil, options.size());
+                    else if (woke != null) p("[ROUTER] yield until " + yieldUntil + ": asked, " + woke);
                 }
                 // pick tier: own main phase = smart sequencing; reactive instant-speed window = fast.
                 // Exception: a main with ZERO castable spells (just land-or-pass) is a fast-tier question —
@@ -4498,7 +4552,7 @@ public final class LlmSpikeGui {
                 // (shared with the ai-teacher seat — see buildPlayLabels/numberedPlayMenu). The numbered
                 // menu string and the land/pass boundary indices are derived from them so BOTH seats
                 // build the byte-identical menu.
-                List<String> playLabels = playLabels(options, landCards);
+                List<String> playLabels = playLabels(options, landPlays);
                 String menuStr = numberedPlayMenu(playLabels);
                 int landStart = 1 + options.size();                       // 1-based menu number of the first land
                 int passIdx = 1 + options.size() + landPlays.size();      // 1-based menu number of PASS
@@ -4772,13 +4826,17 @@ public final class LlmSpikeGui {
                                 yieldUntil = y.startsWith("end") ? "end-of-turn" : "my-next-turn";
                                 yieldTurn = turn;
                                 p("[ROUTER] play: PASS, yield until " + yieldUntil);
-                            }
+                                y = yieldUntil;
+                            } else y = null;
                         }
+                        // "none" (or no yield) is asked at every window, as the field says: a standing yield ends (L4).
+                        if (y == null && yieldUntil != null) { p("[ROUTER] play: PASS, the yield until " + yieldUntil + " ends"); yieldUntil = null; }
                     }
                     p("[ROUTER] play: PASS");
                     return PASS;
                 }
                 lastWasPass = false;
+                yieldUntil = null;   // a play is not a yield: the next window asks (L4)
                 if (haveLand && choice >= landStart && choice < passIdx) {
                     int li = choice - landStart;
                     p("[ROUTER] play: land " + landCards.get(li).getName());
@@ -4807,10 +4865,10 @@ public final class LlmSpikeGui {
                 // AI cast path won't target for us — set legal LLM-chosen targets now. A target ask before
                 // the play is committed may be answered "cancel": the model saw the candidates and no
                 // longer wants the play (runs/loop/g06 Grindstone, g07 Wirewood Symbiote: "there's no
-                // 'don't activate' option"). The menu is asked again, at most twice per window.
+                // 'don't activate' option"). The menu is asked again, up to the window's loop guard.
                 targetUnanswered = false;
                 targetCancelled = false;
-                if (!ensureTargetsSet(chosen, observer != null && rnd == null && cancels < 2, true)) {
+                if (!ensureTargetsSet(chosen, observer != null && rnd == null && cancels + windowFailures < WINDOW_LOOP_GUARD, true)) {
                     for (SpellAbility s = chosen; s != null; s = s.getSubAbility()) s.resetTargets();
                     dropModes(chosen);
                     if (targetUnanswered) {   // no answer, not the seat's cancel: the window passes (its row is written)
@@ -4857,7 +4915,7 @@ public final class LlmSpikeGui {
                     List<String> seen = new ArrayList<>();
                     for (forge.game.card.CardView cv : delayedReveal.getCards()) seen.add(cv.getName());
                     if (!seen.isEmpty()) remember("REVEALED (" + zoneLabel(delayedReveal.getZone()) + "): " + String.join(", ", seen));
-                } catch (Exception ignore) { }
+                } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseSingleEntityForEffect#1", ignore); }
             }
             if (opts.size() == 1 && !isOptional) { auto("entity(forced-only-legal)" + srcOf(sa)); return opts.get(0); }
             try {
@@ -4937,7 +4995,7 @@ public final class LlmSpikeGui {
             // the engine names as decider (it was Forge's AI's when decider was another player). A delayedReveal
             // is revealed in the engine's order, then the pick is routed like any other (#128).
             if (fetchList == null || fetchList.isEmpty()) return null;
-            if (delayedReveal != null) { try { reveal(delayedReveal); } catch (Exception ignore) { } }
+            if (delayedReveal != null) { try { reveal(delayedReveal); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.pickForZoneChange#1", ignore); } }
             List<Card> opts = new ArrayList<>(fetchList);
             if (opts.size() == 1 && !isOptional) { auto("zone-change(forced-only-legal)" + srcOf(sa)); return opts.get(0); }
             try {
@@ -4987,8 +5045,10 @@ public final class LlmSpikeGui {
 
                 // A targeting SUB-ABILITY chain used to bail to the Forge AI for the whole chain.
                 // Route every targeting ability in the chain through the same menu (ensureTargetsSet
-                // walks it), then succeed if the root's own required targets are set (#124).
-                for (SpellAbility sub = sa.getSubAbility(); sub != null; sub = sub.getSubAbility()) {
+                // walks it), then succeed if the root's own required targets are set (#124). A part whose targets
+                // this seat chooses for another player's spell (TargetingPlayer) is that part alone: the rest of the
+                // chain is the caster's (review M4: Volcanic Offering).
+                for (SpellAbility sub = sa.hasParam("TargetingPlayer") ? null : sa.getSubAbility(); sub != null; sub = sub.getSubAbility()) {
                     if (!sub.usesTargeting()) continue;
                     try {
                         ensureTargetsSet(sa);
@@ -4996,7 +5056,7 @@ public final class LlmSpikeGui {
                             p("[ROUTER] targets(chain): " + labelOf(sa));
                             return true;
                         }
-                    } catch (Exception ignore) { }
+                    } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseTargetsFor#1", ignore); }
                     return firstLegalTargets(sa, "targets(chain,unset)");
                 }
                 TargetRestrictions tr = sa.getTargetRestrictions();
@@ -5065,7 +5125,7 @@ public final class LlmSpikeGui {
                 int dividedTotal = 0;
                 if (divided) {
                     try { dividedTotal = forge.game.ability.AbilityUtils.calculateAmount(
-                            sa.getHostCard(), sa.getParam("DividedAsYouChoose"), sa); } catch (Exception ignore) { }
+                            sa.getHostCard(), sa.getParam("DividedAsYouChoose"), sa); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseManyTargets#1", ignore); }
                     if (dividedTotal > 0) hi = Math.max(lo, Math.min(hi, dividedTotal));
                 }
                 // Strive adds its cost for each target beyond the first: as many targets as the cast can pay for.
@@ -5240,6 +5300,7 @@ public final class LlmSpikeGui {
                 clearLast(); // per-ability: a single-candidate auto-target must not inherit a prior ability's prompt
                 try {
                     if (!sa.usesTargeting()) continue;
+                    if (sa.hasParam("TargetingPlayer")) continue;   // another player's choice, asked as the play is made
                     if (sa.getTargets() != null && !sa.getTargets().isEmpty()) continue; // already targeted
                     // A DIVIDED spell whose total is not known yet ({X}: Rolling Thunder, Fireball) must
                     // NOT be pre-targeted here: with no allocation the engine NPEs at resolution. Leave
@@ -5248,7 +5309,7 @@ public final class LlmSpikeGui {
                     if (sa.isDividedAsYouChoose()) {
                         int dt = 0;
                         try { dt = forge.game.ability.AbilityUtils.calculateAmount(
-                                sa.getHostCard(), sa.getParam("DividedAsYouChoose"), sa); } catch (Exception ignore) { }
+                                sa.getHostCard(), sa.getParam("DividedAsYouChoose"), sa); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.ensureTargetsSet#1", ignore); }
                         if (dt <= 0) continue;
                     }
                     if (sa.getActivatingPlayer() == null) sa.setActivatingPlayer(getPlayer());
@@ -5636,7 +5697,7 @@ public final class LlmSpikeGui {
                             SpellAbility with = withOptional(chosen, Lists.newArrayList(v));
                             with.setActivatingPlayer(getPlayer());
                             if (legallyPayable(with, getPlayer(), false)) offer.add(v);
-                        } catch (Exception ignore) { }
+                        } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseOptionalCosts#1", ignore); }
                     }
                     if (offer.isEmpty()) { auto("optional-costs(none payable)->decline-all"); return new ArrayList<>(); }
                     if (!offer.isEmpty()) {
@@ -5681,10 +5742,10 @@ public final class LlmSpikeGui {
          *  AI silently chose which creature Goblin Bombardment or a Cabal Therapy flashback sacrificed
          *  (it takes the "worst" one: with Ajani, Nacatl Pariah and another Cat it sacrifices Ajani).
          *  This runs the same steps as the engine routine at the pinned commit and pays with
-         *  {@link LlmCostDecision}, which routes a choosable sacrifice to the model and delegates every
-         *  other cost part to the engine's own decision. The cost is read AFTER optional keyword costs
-         *  are added, so a sacrifice that arrives that way (Casualty) is covered too. Only an ability
-         *  that defers targeting to another player stays on the inherited path.
+         *  {@link LlmCostDecision}, which routes every cost part with a choice to the model and leaves the
+         *  ones with none to the engine's own decision. The cost is read AFTER optional keyword costs
+         *  are added, so a sacrifice that arrives that way (Casualty) is covered too. A part whose targets another
+         *  player chooses is asked of that player here ({@link #othersChooseTargets}); only a land stays inherited.
          *  It returns true on every branch, also when nothing was played, as Forge's AI controller does. The
          *  engine's priority loop asks the seat again either way; true restarts the round of passes from the seat
          *  (PhaseHandler), so false would be an engine-facing change. Whether the play was made is read from
@@ -5695,8 +5756,6 @@ public final class LlmSpikeGui {
             boolean ours = false;
             try {
                 ours = !sa.isLandAbility() && sa.getHostCard() != null;
-                for (SpellAbility part = sa; ours && part != null; part = part.getSubAbility())
-                    if (part.hasParam("TargetingPlayer")) ours = false;
             } catch (Exception e) { ours = false; }
             boolean modesChosen = sa == modesChosenFor;
             modesChosenFor = null;
@@ -5759,14 +5818,23 @@ public final class LlmSpikeGui {
                 if (observer != null) cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and no mode could be chosen for it, so nothing was played.";
                 return true;
             }
+            if (!othersChooseTargets(sa)) {
+                p("[ROUTER] play: " + labelOf(sa) + " -> the player who chooses its target had none -> nothing was played");
+                failedPlay(chosenKey);
+                playsNotMade++;
+                forge.game.GameActionUtil.rollbackAbility(sa, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
+                if (observer != null) cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and the player who chooses its "
+                        + "target had no legal choice, so nothing was played.";
+                return true;
+            }
 
             final boolean refreeze = game.getStack().isFrozen();
             game.getStack().freezeStack(sa);
             final CostPayment pay = new CostPayment(sa.getPayCosts(), sa);
             // Every cost part is decided before any is paid, so a cost ask can still cancel the play,
-            // as a target ask can (runs/loop/g06, g07); the menu is asked again, at most twice per window.
+            // as a target ask can (runs/loop/g06, g07); the menu is asked again, up to the window's loop guard.
             final LlmCostDecision decision = new LlmCostDecision(ai, sa, false);
-            if (observer != null && rnd == null && cancels < 2) decision.offerCancel();
+            if (observer != null && rnd == null && cancels + windowFailures < WINDOW_LOOP_GUARD) decision.offerCancel();
             costCancelled = false;
             if (pay.payComputerCosts(decision)) {
                 // The stack refuses a play with no legal target left ("Couldn't add to stack, failed to target").
@@ -5807,7 +5875,8 @@ public final class LlmSpikeGui {
                             + (spliced ? " with " + names(sa.getSplicedCards(), false, 10) + " spliced onto it" : "")
                             + " and its cost could not be paid, so nothing was played." + (spliced
                             ? " The spell with no splice, or with a set you can pay for, is still on the menu."
-                            : " It is not offered again in this priority window.");
+                            : " It stays on the menu, marked; the engine refused its payment, so it fails again unless what"
+                            + " pays for it changes.");
                 }
             }
             costCancelled = false;
@@ -5831,13 +5900,13 @@ public final class LlmSpikeGui {
             }
         }
 
-        /** G7: the card-choosing NON-mana costs (which permanent to sacrifice) go to the model via
-         *  {@link LlmCostDecision}; every other cost type stays the engine's. */
+        /** G7: every cost part with a choice goes to the model via {@link LlmCostDecision}; the types with none stay
+         *  the engine's ({@link LlmCostDecision#NO_CHOICE}). */
         @Override
         public forge.game.cost.CostDecisionMakerBase getCostDecisionMaker(Player player, SpellAbility ability, boolean effect, String prompt) {
             try {
                 if (player == getPlayer()) return new LlmCostDecision(player, ability, effect);
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.getCostDecisionMaker#1", ignore); }
             return super.getCostDecisionMaker(player, ability, effect, prompt);
         }
 
@@ -6342,6 +6411,55 @@ public final class LlmSpikeGui {
             if (!pay.payComputerCosts(decision)) return false;
             forge.game.ability.AbilityUtils.resolve(sa);
             return true;
+        }
+
+        /** The targets of each part another player chooses (TargetingPlayer: Evangelize's "target creature of an
+         *  opponent's choice they control"), asked of that player's controller as the human path does, after modes and
+         *  before costs. Where the card says "an opponent" and there are several, which one is the seat's (review R2:
+         *  the play took Forge AI's path and the seat picked the opponent's creature itself). False when a required
+         *  target was not chosen. */
+        private boolean othersChooseTargets(SpellAbility root) {
+            for (SpellAbility cur = root; cur != null; cur = cur.getSubAbility()) {
+                if (!cur.hasParam("TargetingPlayer") || !cur.usesTargeting()) continue;
+                List<Player> who = targetersWithChoice(cur, getPlayer());   // only a player with a legal target is named (L1)
+                if (who.isEmpty()) return false;
+                Player tp = who.get(0);
+                if (who.size() > 1) {
+                    Player named = chooseSingleEntityForEffect(new forge.game.player.PlayerCollection(who), null, cur,
+                            "Which opponent chooses the target of " + labelOf(root),
+                            false, null, null);
+                    if (named != null && who.contains(named)) tp = named;
+                }
+                cur.setTargetingPlayer(tp);
+                cur.clearTargets();
+                // Forge's AI controller walks the whole chain and re-picks every part (DamageDealAi on Volcanic Offering's
+                // own "target creature you don't control"): the other parts' targets are kept as they were (review M4).
+                java.util.Map<SpellAbility, forge.game.spellability.TargetChoices> keep = new java.util.IdentityHashMap<>();
+                for (SpellAbility o = root; o != null; o = o.getSubAbility())
+                    if (o != cur && o.getTargets() != null) keep.put(o, o.getTargets().clone());
+                tp.getController().chooseTargetsFor(cur);
+                for (java.util.Map.Entry<SpellAbility, forge.game.spellability.TargetChoices> e : keep.entrySet()) e.getKey().setTargets(e.getValue());
+                if (!cur.isTargetNumberValid()) return false;
+            }
+            return true;
+        }
+
+        /** The players a TargetingPlayer part names who have enough legal targets for it, each checked with that player
+         *  as the one choosing (TargetingPlayerControls: what they control). The part's targeting player is restored. */
+        static List<Player> targetersWithChoice(SpellAbility part, Player me) {
+            List<Player> out = new ArrayList<>();
+            Player was = part.getTargetingPlayer();
+            try {
+                if (part.getActivatingPlayer() == null) part.setActivatingPlayer(me);
+                TargetRestrictions tr = part.getTargetRestrictions();
+                for (Player p : forge.game.ability.AbilityUtils.getDefinedPlayers(part.getHostCard(), part.getParam("TargetingPlayer"), part)) {
+                    part.setTargetingPlayer(p);
+                    if (tr == null || targetCandidates(part, tr).size() >= Math.max(1, part.getMinTargets())) out.add(p);
+                }
+            } catch (RuntimeException e) {
+                return forge.game.ability.AbilityUtils.getDefinedPlayers(part.getHostCard(), part.getParam("TargetingPlayer"), part);
+            } finally { part.setTargetingPlayer(was); }
+            return out;
         }
 
         /** Modes, then targets, for one of the seat's triggers (PlayerControllerAi.prepareSingleSa with
@@ -7057,7 +7175,7 @@ public final class LlmSpikeGui {
         private static byte firstColorMask(ColorSet colors) {
             try {
                 if (colors != null) for (MagicColor.Color c : colors) return c.getColorMask();
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.firstColorMask#1", ignore); }
             return MagicColor.WHITE;
         }
 
@@ -7131,7 +7249,7 @@ public final class LlmSpikeGui {
                             auto("card-name(" + (rnd != null ? "random" : "no-model") + ")->" + pick);
                             return pick;
                         }
-                    } catch (Exception ignore) { }
+                    } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseCardName#1", ignore); }
                     auto("card-name(no-pool)->none");
                     return "";
                 }
@@ -7163,7 +7281,7 @@ public final class LlmSpikeGui {
                         auto("card-name(no-match)->" + pick);
                         return pick;
                     }
-                } catch (Exception ignore) { }
+                } catch (Exception ignore) { Swallow.note("LlmSpikeGui.evalDec#3", ignore); }
                 auto("card-name(no-pool)->none");   // no card in the database matches: nothing can be named
                 return "";
             } catch (Exception e) {
@@ -8168,7 +8286,7 @@ public final class LlmSpikeGui {
         private List<String> cardLabels(Iterable<Card> cards) {
             List<String> out = new ArrayList<>();
             try { if (cards != null) for (Card c : cards) out.add(c == null ? "(null)" : labelOf(c)); }
-            catch (Exception ignore) { }
+            catch (Exception ignore) { Swallow.note("LlmSpikeGui.cardLabels#1", ignore); }
             return out;
         }
         /** A card's name in a question: the engine's, without an engine id (Forge names an effect
@@ -8386,7 +8504,7 @@ public final class LlmSpikeGui {
             // A blocker that blocks several attackers divides its damage among them: the roles were always stated as an
             // attacker's (critique P35).
             boolean blocking = false;
-            try { Combat cb = attacker.getGame().getCombat(); blocking = cb != null && cb.isBlocking(attacker); } catch (RuntimeException ignore) { }
+            try { Combat cb = attacker.getGame().getCombat(); blocking = cb != null && cb.isBlocking(attacker); } catch (RuntimeException ignore) { Swallow.note("LlmSpikeGui.assignFreeDivision#1", ignore); }
             String who = observer != null ? labelOf(attacker) : safeName(attacker);
             String q = blocking && observer != null
                     ? "COMBAT DAMAGE ASSIGNMENT: " + who + " deals " + damageDealt + " combat damage and blocks " + nb
@@ -8677,7 +8795,7 @@ public final class LlmSpikeGui {
                 // The engine's own lists of ways to play a card, so the gate compares with the engine, not a copy of it.
                 for (forge.game.spellability.AlternativeCost a : forge.game.spellability.AlternativeCost.values()) SURFACES.add("known\tplay:alt:" + a);
                 for (forge.game.spellability.OptionalCost o : forge.game.spellability.OptionalCost.values()) SURFACES.add("known\tplay:opt:" + o);
-                try { java.nio.file.Files.write(java.nio.file.Paths.get(SURFACE_REPORT), SURFACES); } catch (Exception ignore) { }
+                try { java.nio.file.Files.write(java.nio.file.Paths.get(SURFACE_REPORT), SURFACES); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.choosePermanentsToSacrifice#1", ignore); }
             }));
         }
 
@@ -8696,7 +8814,7 @@ public final class LlmSpikeGui {
                 forge.card.CardStateName st = sa.getCardStateName();
                 if (st != null && st != forge.card.CardStateName.Original) k.add("state:" + st);
                 for (String x : k) SURFACES.add("play:" + x + "\tasked");
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.playSeen#1", ignore); }
         }
 
         private static void surfaceSeen(String tier) {
@@ -8742,7 +8860,7 @@ public final class LlmSpikeGui {
                 PhaseHandler ph = getGame().getPhaseHandler();
                 spec.turn = ph.getTurn();
                 spec.phase = ph.getPhase() == null ? null : ph.getPhase().name();
-            } catch (RuntimeException e) { /* no game: a test's bare spec */ }
+            } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.offerAnswer#1", e); /* no game: a test's bare spec */ }
             if (!answerToolFor(b)) { nextAnswer = null; return null; }
             AnswerTool.Ask a = new AnswerTool.Ask(spec, spec.plan || (observer != null && b == smart));
             a.planSink = this::adoptPlanText;
@@ -8793,7 +8911,7 @@ public final class LlmSpikeGui {
         private String ask(LLMBridge b, String prompt, java.util.function.Function<String, String> simulate) {
             prompt = withIntent(prompt);
             if (b instanceof ChatSessionBridge) {
-                try { ((ChatSessionBridge) b).atTurn(getPlayer().getGame().getPhaseHandler().getTurn()); } catch (Exception ignore) { }
+                try { ((ChatSessionBridge) b).atTurn(getPlayer().getGame().getPhaseHandler().getTurn()); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.ask#1", ignore); }
             }
             AnswerTool.Ask answer = nextAnswer;
             nextAnswer = null;
@@ -9134,6 +9252,22 @@ public final class LlmSpikeGui {
         /** A cost decision the seat did not answer, paid with a fixed legal choice (not Forge's AI). */
         void costDecisionDefault(String what) { auto(what); }
 
+        /** A cost's choice among {@code labels} that is no card pick (which opponent is promised a gift, which kind of
+         *  counter is removed), asked like the card picks: CANCEL offered while the play is not committed. Null for a
+         *  lost decision or a cancel ({@link #costCancelled} says which). Review L8. */
+        Integer askCostOption(String type, String question, List<String> labels, SpellAbility sa) {
+            clearLast();
+            boolean canCancel = offerCostCancel;
+            offerCostCancel = false;
+            try {
+                if (!smartOk()) return null;
+                List<Integer> picks = decideCost(type, question + srcAsk(sa), labels, 1, 1, canCancel);
+                if (picks == null || picks.isEmpty() || costCancelled) return null;
+                int i = picks.get(0);
+                return i >= 0 && i < labels.size() ? i : null;
+            } catch (Exception e) { return null; }
+        }
+
         private void noteAi(String where) {
             aiDelegations++;
             p("[FALLBACK->AI] " + where + "  (ai=" + aiDelegations + " smart=" + smartCalls + " fast=" + fastCalls + " auto=" + autoPicks + ")");
@@ -9193,7 +9327,7 @@ public final class LlmSpikeGui {
                          .append(c.isCreature() ? c.getNetPower() + "/" + c.getNetToughness() : "").append(' ');
                     b.append("];");
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.boardDigest#1", ignore); }
             return b.toString();
         }
 
@@ -9221,7 +9355,7 @@ public final class LlmSpikeGui {
                             + ",\"reason\":\"" + reason + "\",\"castable\":" + castable
                             + ",\"stack\":" + g.getStack().size()
                             + ",\"stack_top\":\"" + jsonEscape(safeStackTop(g)) + "\"}");
-                } catch (Exception ignore) { }
+                } catch (Exception ignore) { Swallow.note("LlmSpikeGui.skipWindow#1", ignore); }
             }
             return null; // PASS: the engine passes priority only on null
         }
@@ -9338,7 +9472,7 @@ public final class LlmSpikeGui {
                     AiCardMemory.clearMemorySet(getPlayer(), e.getKey());
                     for (Card c : e.getValue()) AiCardMemory.rememberCard(getPlayer(), c, e.getKey());
                 }
-            } catch (Throwable ignore) { }
+            } catch (Throwable ignore) { Swallow.note("LlmSpikeGui.restoreAiMemory#1", ignore); }
         }
 
         /** Deterministic legal fallback for "pick some cards": take the first n (a legal set), never the AI. */
@@ -9398,8 +9532,8 @@ public final class LlmSpikeGui {
         static String candidateLabel(Card c) {
             StringBuilder s = new StringBuilder(c.getName());
             if (c.isCreature()) s.append(" (").append(c.getNetPower()).append('/').append(c.getNetToughness()).append(')');
-            if (c.isPlaneswalker()) { try { s.append("[loyalty ").append(c.getCurrentLoyalty()).append(']'); } catch (Exception ignore) { } }
-            try { if (c.isInPlay()) s.append(c.isTapped() ? "[tapped]" : "[untapped]"); } catch (Exception ignore) { }
+            if (c.isPlaneswalker()) { try { s.append("[loyalty ").append(c.getCurrentLoyalty()).append(']'); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.candidateLabel#1", ignore); } }
+            try { if (c.isInPlay()) s.append(c.isTapped() ? "[tapped]" : "[untapped]"); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.candidateLabel#2", ignore); }
             try {
                 com.google.common.collect.Multiset<CounterType> cts = c.getCounters();
                 if (cts != null && !cts.isEmpty()) {
@@ -9411,14 +9545,14 @@ public final class LlmSpikeGui {
                     }
                     if (cb.length() > 0) s.append('[').append(cb).append(']');
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.candidateLabel#3", ignore); }
             // Persistent object identity (2026-08-02 user directive): the engine's
             // per-game card id, for IN-PLAY cards only, "@42". Two same-name
             // same-state permanents become distinct objects the model can track
             // across turns and name as targets — the within-menu " #N" ordinals
             // from disambiguate() cannot do either (they are per-menu, not
             // per-object). Battlefield-only keeps hand/yard text stable.
-            try { if (c.isInPlay()) s.append('@').append(c.getId()); } catch (Exception ignore) { }
+            try { if (c.isInPlay()) s.append('@').append(c.getId()); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.candidateLabel#4", ignore); }
             return s.toString();
         }
         private static String entityLabel(GameEntity e) {
@@ -9431,7 +9565,7 @@ public final class LlmSpikeGui {
             try {
                 String mc = sa.getHostCard() != null ? costStr(sa.getHostCard()) : null;
                 if (mc != null) cost = " " + mc;
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.saLabel#1", ignore); }
             String desc = sa.getDescription();
             if (desc == null || desc.isEmpty()) desc = String.valueOf(sa);
             desc = desc.replaceAll("\\s+", " ").trim();
@@ -9574,7 +9708,7 @@ public final class LlmSpikeGui {
                     for (SpellAbility alt : GameActionUtil.getAlternativeCosts(sa, me, false)) {
                         candidates.add(alt); altCosts.add(alt);
                     }
-                } catch (Exception ignore) { /* the base spell is still offered */ }
+                } catch (Exception ignore) { Swallow.note("LlmSpikeGui.enumeratePlayOptions#1", ignore); /* the base spell is still offered */ }
             }
             // A spell playable only WITH an optional cost is offered with it: retrace and jump-start cast from the
             // graveyard (SpellAbility.canPlayWithOptionalCost), an offering lowers a cost the seat cannot otherwise pay.
@@ -9589,19 +9723,20 @@ public final class LlmSpikeGui {
                         with.setActivatingPlayer(me);
                         if (offerable(with, me, true)) { candidates.add(with); altCosts.add(with); }
                     }
-                } catch (Exception ignore) { /* not offered */ }
+                } catch (Exception ignore) { Swallow.note("LlmSpikeGui.enumeratePlayOptions#2", ignore); /* not offered */ }
             }
             // A plain mana ability is a legal play too (float mana before a ritual, tap a land in response to its
-            // destruction): offered once per card name and ability, so twenty lands are five options, not twenty.
+            // destruction): offered once per ability of copies a player cannot tell apart, so twenty basic lands are
+            // five options, not twenty; an enchanted, animated or countered copy is its own (review R6).
             java.util.Set<String> floats = new java.util.HashSet<>();
             for (SpellAbility sa : candidates) {
                 // Every castable entry is offered: a cap here hides spells from the seat without a log
                 // line (issue #106).
                 if (offerable(sa, me, altCosts.contains(sa))) options.add(sa);
                 else if (everyLand && costlyManaAbility(sa, me)) options.add(sa);
-                else if (everyLand && floatableMana(sa, me) && floats.add(sa.getHostCard().getName() + "|" + sa.getDescription())) options.add(sa);
+                else if (everyLand && floatableMana(sa, me) && floats.add(visibleKey(sa.getHostCard()) + "|" + sa.getDescription())) options.add(sa);
             }
-            // Distinct lands we could play this main phase (by name), each offered as its own option so the
+            // Distinct lands we could play this main phase (by name, zone and face), each offered as its own option so the
             // model chooses WHICH land — colored sources, fetchlands, painlands all matter for sequencing.
             List<SpellAbility> landPlays = new ArrayList<>();
             List<Card> landCards = new ArrayList<>();
@@ -9610,15 +9745,32 @@ public final class LlmSpikeGui {
                 if (lands != null) {
                     java.util.HashSet<String> seen = new java.util.HashSet<>();
                     for (Card lc : lands) {
-                        if (!seen.add(lc.getName())) continue;
-                        SpellAbility lsa = null;
-                        for (SpellAbility sa : lc.getAllPossibleAbilities(me, true)) if (sa.isLandAbility()) { lsa = sa; break; }
-                        if (lsa != null) { landPlays.add(lsa); landCards.add(lc); }
+                        // Copies are one option only where a player cannot tell them apart: same name, same zone.
+                        if (!seen.add(lc.getName() + "|" + lc.getZone())) continue;
+                        // One option per land face (review D5): a Pathway's back face is a second land ability.
+                        java.util.Set<String> faces = new java.util.HashSet<>();
+                        for (SpellAbility sa : lc.getAllPossibleAbilities(me, true))
+                            if (sa.isLandAbility() && faces.add(String.valueOf(sa.getCardStateName()))) { landPlays.add(sa); landCards.add(lc); }
                         if (!everyLand && landPlays.size() >= 4) break;
                     }
                 }
             }
             return new PlayOptions(options, landPlays, landCards);
+        }
+
+        /** What a player sees that tells two same-named objects apart: zone, tapped, summoning sickness, P/T and
+         *  creature status, counters, what is attached to it and what it is attached to. Copies with the same key are
+         *  one menu option (review R6). */
+        static String visibleKey(Card c) {
+            StringBuilder b = new StringBuilder(c.getName()).append('|').append(c.getZone()).append('|').append(c.isTapped())
+                    .append('|').append(c.isCreature() ? c.getNetPower() + "/" + c.getNetToughness() + (c.hasSickness() ? "s" : "") : "")
+                    .append('|').append(new java.util.TreeMap<>(c.getCounters().entrySet().stream().collect(
+                            java.util.stream.Collectors.toMap(e -> e.getElement().getName(), e -> e.getCount(), Integer::sum))));
+            List<String> att = new ArrayList<>();
+            for (Card a : c.getAttachedCards()) att.add(a.getName());
+            java.util.Collections.sort(att);
+            b.append('|').append(att).append('|').append(c.getEntityAttachedTo() == null ? "" : c.getEntityAttachedTo().getName());
+            return b.toString();
         }
 
         /** The engine's own "may this be played now": canPlay() leaves out the statics that forbid a play (Pithing Needle,
@@ -9939,7 +10091,7 @@ public final class LlmSpikeGui {
         private void auditEach(List<SpellAbility> options, List<SpellAbility> landPlays, List<Card> landCards, Player me, boolean ownMain) {
             List<SpellAbility> all = new ArrayList<>(options);
             all.addAll(landPlays);
-            List<String> labels = playLabels(options, landCards);
+            List<String> labels = playLabels(options, landPlays);
             int passIdx = 1 + all.size();
             for (int i = 0; i < all.size(); i++) {
                 SpellAbility sa = all.get(i);
@@ -9989,7 +10141,7 @@ public final class LlmSpikeGui {
                 for (SpellAbility sa : c.getSpellAbilities())
                     if (!sa.isSpell() && !sa.isLandAbility() && !sa.isManaAbility() && !sa.isTrigger()) out.add(sa);
                 for (SpellAbility sa : c.getManaAbilities()) out.add(sa);
-            } catch (Exception ignore) { /* a card the engine cannot list: none */ }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.proposalAbilities#1", ignore); /* a card the engine cannot list: none */ }
             return out;
         }
 
@@ -10044,7 +10196,7 @@ public final class LlmSpikeGui {
                     if (sa.isSpell())
                         for (OptionalCostValue v : GameActionUtil.getOptionalCostValues(sa))
                             if (optionalCostName(v.getType()).toLowerCase(java.util.Locale.ROOT).equals(want)) return true;
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.namesTheNormalCast#1", ignore); }
             return false;
         }
 
@@ -10068,7 +10220,7 @@ public final class LlmSpikeGui {
 
         /** The face or half a cast is of, by name (the card's own name for a one-faced card). */
         static String faceOf(SpellAbility sa) {
-            try { if (sa.getCardState() != null && sa.getCardState().getName() != null) return sa.getCardState().getName(); } catch (Exception ignore) { }
+            try { if (sa.getCardState() != null && sa.getCardState().getName() != null) return sa.getCardState().getName(); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.faceOf#1", ignore); }
             return sa.getHostCard() == null ? "" : sa.getHostCard().getName();
         }
 
@@ -10161,7 +10313,7 @@ public final class LlmSpikeGui {
                     return "ILLEGAL (target): " + ref + " cannot be the target of " + what
                             + (d.isEmpty() ? "." : " (" + named(d, sta.getHostCard()) + ").");
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.targetRejection#1", ignore); }
             if (t instanceof Card) {
                 Card c = (Card) t;
                 List<ZoneType> zones = part.getTargetRestrictions().getZone();
@@ -10205,7 +10357,7 @@ public final class LlmSpikeGui {
                     return "FORMAT: " + refOf(c) + " has " + abs.size() + (abs.size() == 1 ? " activated ability" : " activated abilities") + "; there is no ability " + n + ".";
                 SpellAbility want = abs.get(n - 1);
                 for (int i = 0; i < options.size(); i++) if (sameAbility(options.get(i), want, c)) { hit[0] = 1 + i; return withTarget(pr, options.get(i), me, hit); }
-                // A mana ability is on the menu once per card name and ability. Another copy's entry shows the play is
+                // A mana ability is on the menu once per ability of copies a player cannot tell apart. Another copy's entry shows the play is
                 // allowed, when this copy could be activated itself (a tapped copy, or one in the hand, is refused for its
                 // own rule), and this copy's ability takes the entry's place: copies differ (an aura such as Utopia
                 // Sprawl, an awakened land), and the copy proposed is the one tapped (pr-review of #360).
@@ -10334,7 +10486,7 @@ public final class LlmSpikeGui {
             for (SpellAbility o : c.getAllSpellAbilities()) {
                 if (!o.isSpell()) continue;
                 spells.add(o);
-                try { spells.addAll(GameActionUtil.getAlternativeCosts(o, me, false)); } catch (Exception ignore) { }
+                try { spells.addAll(GameActionUtil.getAlternativeCosts(o, me, false)); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.rejection#1", ignore); }
             }
             for (SpellAbility o : spells) {
                 if (pr.face != null && !faceOf(o).equalsIgnoreCase(pr.face.trim())) continue;
@@ -10385,7 +10537,7 @@ public final class LlmSpikeGui {
                         String a = affordability(me, sa.getHostCard(), untappedManaTally(me));
                         if (a != null && a.startsWith("(need")) delta = " " + a;
                     }
-                } catch (Exception ignore) { }
+                } catch (Exception ignore) { Swallow.note("LlmSpikeGui.costOrTarget#1", ignore); }
                 return "ILLEGAL (cost): you cannot pay its mana cost now" + delta + ".";
             }
             if (!canPayRest(sa)) return REST_OF_COST;
@@ -10509,7 +10661,7 @@ public final class LlmSpikeGui {
             boolean was = PRICING_FOR_SNAPSHOT;
             PRICING_FOR_SNAPSHOT = true;
             try { String r = why.get(); if (r != null) return r; }
-            catch (Exception ignore) { }
+            catch (Exception ignore) { Swallow.note("LlmSpikeGui.combatWhy#1", ignore); }
             finally { PRICING_FOR_SNAPSHOT = was; }
             return "ILLEGAL (restriction): the rules do not allow " + what + " now.";
         }
@@ -10740,7 +10892,7 @@ public final class LlmSpikeGui {
                     List<AbilitySub> modes = forge.game.ability.effects.CharmEffect.makePossibleOptions(sa);
                     if (modes.stream().anyMatch(ab -> ab.hasParam("ModeCost")))
                         payable = modes.stream().anyMatch(ab -> modesPayable(sa, List.of(ab), me));
-                } catch (Exception ignore) { }
+                } catch (Exception ignore) { Swallow.note("LlmSpikeGui.offerable#1", ignore); }
             }
             // Harmonize's reduction (tap a creature, the spell costs that much less) is chosen during the cast: priced
             // at full, Channeled Dragonfire's harmonize was never offered with four Mountains and a 3-power creature.
@@ -10753,12 +10905,18 @@ public final class LlmSpikeGui {
             // hidden (pr-review of #343).
             for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
                 if (!part.usesTargeting()) continue;
+                // Another player chooses these targets (Evangelize: "an opponent's choice"), from what they control: the
+                // play path asks them and undoes the play if they have none (review R2: this hid Evangelize).
+                if (part.hasParam("TargetingPlayer")) {
+                    if (targetersWithChoice(part, me).isEmpty()) return false;   // no such player has a legal target (L1)
+                    break;
+                }
                 try {
                     if (part.getActivatingPlayer() == null) part.setActivatingPlayer(me);
                     TargetRestrictions tr = part.getTargetRestrictions();
                     // Only the targets it must have: "up to one target" casts with none (Finale of Promise, RP_006).
                     if (tr != null && targetCandidates(part, tr).size() < part.getMinTargets()) return false;
-                } catch (Exception ignore) { /* can't evaluate -> offer it, prior behavior */ }
+                } catch (Exception ignore) { Swallow.note("LlmSpikeGui.offerable#2", ignore); /* can't evaluate -> offer it, prior behavior */ }
                 break; // only the first part that targets: a later one's targets may depend on it (Searing Blaze)
             }
             return true;
@@ -10794,10 +10952,10 @@ public final class LlmSpikeGui {
                         with.setActivatingPlayer(me);
                         host.setCastSA(with);
                         if (legallyPayable(with, me, false)) out.add(n);
-                    } catch (Exception ignore) { /* not this power */ }
+                    } catch (Exception ignore) { Swallow.note("LlmSpikeGui.harmonizePowers#1", ignore); /* not this power */ }
                     finally { host.setCastSA(cast); }
                 }
-            } catch (Exception ignore) { /* nothing priced */ }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.harmonizePowers#2", ignore); /* nothing priced */ }
             finally { PRICING_FOR_SNAPSHOT = was; }
             return out;
         }
@@ -10837,14 +10995,20 @@ public final class LlmSpikeGui {
         }
 
         /** The play menu's option labels in menu order: "CAST &lt;saLabel&gt;" per spell, "PLAY LAND
-         *  &lt;name&gt;" per land, then the trailing "PASS (do nothing)". Shared by the LLM seat's log row
+         *  &lt;face name&gt;" per land face, then the trailing "PASS (do nothing)". Shared by the LLM seat's log row
          *  and the ai-teacher seat so the {@code options} array is byte-identical. */
-        static List<String> buildPlayLabels(List<SpellAbility> options, List<Card> landCards) {
+        static List<String> buildPlayLabels(List<SpellAbility> options, List<SpellAbility> landPlays) {
             List<String> playLabels = new ArrayList<>();
             for (SpellAbility sa : options) playLabels.add("CAST " + saLabel(sa));
-            for (Card lc : landCards) playLabels.add("PLAY LAND " + lc.getName());
+            for (SpellAbility lsa : landPlays) playLabels.add("PLAY LAND " + landFace(lsa));
             playLabels.add("PASS (do nothing)");
             return disambiguate(playLabels);
+        }
+
+        /** The name of the face a land play plays: the face its land ability belongs to (a Pathway's back, a spell-front
+         *  card's land face; review D5, L10). */
+        static String landFace(SpellAbility lsa) {
+            try { return lsa.getCardState().getName(); } catch (RuntimeException e) { return lsa.getHostCard().getName(); }
         }
 
         /** Returns the list UNCHANGED unless a label repeats; only then are the repeated entries
@@ -10998,7 +11162,7 @@ public final class LlmSpikeGui {
                 // flying Emrakul "can be blocked" when the only untapped creature could not block a flyer).
                 List<Card> blockers = new ArrayList<>();
                 for (Card b : defender.getCreaturesInPlay()) {
-                    try { if (CombatUtil.canBlock(b, combat)) blockers.add(b); } catch (Exception ignore) { }
+                    try { if (CombatUtil.canBlock(b, combat)) blockers.add(b); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.attackersCeiling#1", ignore); }
                 }
                 StringBuilder unblockable = new StringBuilder(), blockable = new StringBuilder();
                 for (Card c : legal) {
@@ -11014,7 +11178,7 @@ public final class LlmSpikeGui {
                         } else {
                             blockable.append(blockable.length() == 0 ? "" : "; ").append(c.getName()).append(" by ").append(by);
                         }
-                    } catch (Exception ignore) { }
+                    } catch (Exception ignore) { Swallow.note("LlmSpikeGui.attackersCeiling#2", ignore); }
                 }
                 return " OUTLOOK (engine, all unblocked): " + dmg + " damage."
                         + (unblockable.length() > 0 ? " No creature of theirs that can block now could block: " + unblockable + "." : "")
@@ -11050,7 +11214,7 @@ public final class LlmSpikeGui {
             List<Player> defenders = new ArrayList<>(combat.getDefendingPlayers());
             boolean anyInfect = false;
             for (Card c : legal)
-                for (Player d : defenders) { try { if (c.isInfectDamage(d)) anyInfect = true; } catch (Exception ignore) { } }
+                for (Player d : defenders) { try { if (c.isInfectDamage(d)) anyInfect = true; } catch (Exception ignore) { Swallow.note("LlmSpikeGui.attackersQuestion#1", ignore); } }
             if (defenders.size() == 1) {
                 Player d = defenders.get(0);
                 // Poison-aware lethal: a life-total-only hint actively misleads an infect/poison deck (SF-1).
@@ -11143,12 +11307,12 @@ public final class LlmSpikeGui {
         static String playKey(SpellAbility sa) {
             if (sa == null) return "|null|";
             String host = "?";
-            try { host = sa.getHostCard() != null ? safeName(sa.getHostCard()) : "?"; } catch (Exception ignore) { }
+            try { host = sa.getHostCard() != null ? safeName(sa.getHostCard()) : "?"; } catch (Exception ignore) { Swallow.note("LlmSpikeGui.playKey#1", ignore); }
             String api = "?";
-            try { api = sa.getApi() != null ? sa.getApi().toString() : "?"; } catch (Exception ignore) { }
+            try { api = sa.getApi() != null ? sa.getApi().toString() : "?"; } catch (Exception ignore) { Swallow.note("LlmSpikeGui.playKey#2", ignore); }
             String desc = "";
             try { desc = sa.getDescription() == null ? "" : sa.getDescription().replaceAll("\\s+", " ").trim(); }
-            catch (Exception ignore) { }
+            catch (Exception ignore) { Swallow.note("LlmSpikeGui.playKey#3", ignore); }
             return host + "|" + api + "|" + desc;
         }
     }
@@ -11245,7 +11409,7 @@ public final class LlmSpikeGui {
                 if (options != null) options = PlayerControllerLLM.disambiguate(options);
                 emitDecisionRow(getPlayer(), seat, type, nOptions, choice, "ai-teacher", 0, fallback, options,
                         prompt, null, 0, 0, null, null, -1, -1);
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.emitDecisionRow#1", ignore); }
         }
 
         // ---------------- return-value decisions (map returned object -> index) ----------------
@@ -11262,7 +11426,7 @@ public final class LlmSpikeGui {
                 for (Card c : hand) { if (n.length() > 0) n.append(", "); n.append(c.getName()); }
                 prompt = PlayerControllerLLM.buildMulliganPrompt(size, lands, n.toString(),
                         getPlayer() == firstPlayer);
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.mulliganKeepHand#1", ignore); }
             boolean keep = super.mulliganKeepHand(firstPlayer, cardsToReturn);
             emit("mulligan", 2, keep ? 0 : 1, java.util.Arrays.asList("KEEP", "MULLIGAN"), prompt);
             return keep;
@@ -11279,7 +11443,7 @@ public final class LlmSpikeGui {
                     String q = "Choose HOW to play " + host + " -- pick the specific cast mode / cost variant.";
                     prompt = PlayerControllerLLM.buildDecideOnePrompt(snap(), q, labels, null);
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.getAbilityToPlay#1", ignore); }
             SpellAbility r = super.getAbilityToPlay(hostCard, abilities, triggerEvent);
             try {
                 if (labels != null) {
@@ -11288,7 +11452,7 @@ public final class LlmSpikeGui {
                     if (idx >= 0) emit("ability-to-play", abilities.size(), idx, labels, prompt);
                     else emit("ability-to-play", -1, -1, "ai-choice-not-in-menu", labels, prompt);
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.getAbilityToPlay#2", ignore); }
             return r;
         }
 
@@ -11306,12 +11470,12 @@ public final class LlmSpikeGui {
                 // only option is PASS carries no learning signal and would flood the log.
                 if (!(po.spells.isEmpty() && po.landCards.isEmpty())) {
                     genuine = true;
-                    labels = PlayerControllerLLM.buildPlayLabels(po.spells, po.landCards);
+                    labels = PlayerControllerLLM.buildPlayLabels(po.spells, po.landPlays);
                     String menuStr = PlayerControllerLLM.numberedPlayMenu(labels);
                     prompt = PlayerControllerLLM.playPromptPrefix(snap(), phh.getPhase(), ownMain, menuStr)
                             + PlayerControllerLLM.PLAY_PROMPT_TAIL;
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseSpellAbilityToPlay#3", ignore); }
             List<SpellAbility> r = super.chooseSpellAbilityToPlay(); // the AI's real decision, returned unchanged
             try {
                 if (genuine && labels != null) {
@@ -11325,7 +11489,7 @@ public final class LlmSpikeGui {
                     // n_options = labels.size() (incl. the trailing PASS slot) == the LLM seat's passIdx.
                     emit("play", labels.size(), choice, labels, prompt);
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseSpellAbilityToPlay#4", ignore); }
             return r;
         }
 
@@ -11333,7 +11497,7 @@ public final class LlmSpikeGui {
         public <T extends GameEntity> T chooseSingleEntityForEffect(FCollectionView<T> optionList, DelayedReveal delayedReveal,
                 SpellAbility sa, String title, boolean isOptional, Player relatedPlayer, Map<String, Object> params) {
             List<T> opts = new ArrayList<>();
-            try { if (optionList != null) for (T t : optionList) if (!PlayerControllerLLM.isListDivider(t)) opts.add(t); } catch (Exception ignore) { }
+            try { if (optionList != null) for (T t : optionList) if (!PlayerControllerLLM.isListDivider(t)) opts.add(t); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseSingleEntityForEffect#2", ignore); }
             List<String> labels = null; String prompt = null;
             try {
                 // delayedReveal != null is delegated (not routed) by the LLM seat -> no "entity" row there.
@@ -11343,7 +11507,7 @@ public final class LlmSpikeGui {
                     String q = (title == null || title.isEmpty() ? "Choose one" : title) + PlayerControllerLLM.srcOf(sa);
                     prompt = PlayerControllerLLM.buildDecideOnePrompt(snap(), q, labels, isOptional ? "Decline / none" : null);
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseSingleEntityForEffect#3", ignore); }
             T r = super.chooseSingleEntityForEffect(optionList, delayedReveal, sa, title, isOptional, relatedPlayer, params);
             try {
                 if (labels != null) {
@@ -11352,7 +11516,7 @@ public final class LlmSpikeGui {
                     if (idx >= 0) emit("entity", opts.size(), idx, labels, prompt);
                     // r == null (isOptional decline) or unmatched -> no enumerable row (never choice=-1)
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseSingleEntityForEffect#4", ignore); }
             return r;
         }
 
@@ -11370,7 +11534,7 @@ public final class LlmSpikeGui {
                             + " (pick the card that best advances your game plan — e.g. reanimate your biggest threat).";
                     prompt = PlayerControllerLLM.buildDecideOnePrompt(snap(), q, labels, isOptional ? "Decline / none" : null);
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseSingleCardForZoneChange#1", ignore); }
             Card r = super.chooseSingleCardForZoneChange(destination, origin, sa, fetchList, delayedReveal, selectPrompt, isOptional, decider);
             try {
                 if (labels != null) {
@@ -11378,7 +11542,7 @@ public final class LlmSpikeGui {
                     for (int i = 0; i < opts.size(); i++) if (opts.get(i) == r) { idx = i; break; }
                     if (idx >= 0) emit("zone-change", opts.size(), idx, labels, prompt);
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseSingleCardForZoneChange#2", ignore); }
             return r;
         }
 
@@ -11393,11 +11557,11 @@ public final class LlmSpikeGui {
                             + PlayerControllerLLM.srcOf(sa);
                     prompt = PlayerControllerLLM.buildDecideOnePrompt(snap(), q, opts, null);
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseNumber#1", ignore); }
             int v = super.chooseNumber(sa, title, min, max);
             try {
                 if (opts != null && v >= min && v <= max) emit("number", opts.size(), v - min, opts, prompt);
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseNumber#2", ignore); }
             return v;
         }
 
@@ -11413,7 +11577,7 @@ public final class LlmSpikeGui {
                     String q = "NAME A CARD" + PlayerControllerLLM.srcOf(sa) + ": " + oneLine(message);
                     prompt = PlayerControllerLLM.buildDecideOnePrompt(snap(), q, labels, null);
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseCardName#2", ignore); }
             String r = super.chooseCardName(sa, faces, message);
             try {
                 if (labels != null && r != null) {
@@ -11421,7 +11585,7 @@ public final class LlmSpikeGui {
                     for (int i = 0; i < faces.size(); i++) if (r.equalsIgnoreCase(faces.get(i).getName())) { idx = i; break; }
                     if (idx >= 0) emit("card-name", faces.size(), idx, labels, prompt);
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseCardName#3", ignore); }
             return r;
         }
 
@@ -11448,7 +11612,7 @@ public final class LlmSpikeGui {
                     prompt = PlayerControllerLLM.buildDecideOnePrompt(snap(), q, labels,
                             sa.getMinTargets() == 0 ? "No target (decline)" : null);
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseTargetsFor#2", ignore); }
             boolean r = super.chooseTargetsFor(sa);
             try {
                 if (labels != null) {
@@ -11465,7 +11629,7 @@ public final class LlmSpikeGui {
                         if (idx >= 0) emit("targets", cands.size(), idx, labels, prompt);
                     }
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseTargetsFor#3", ignore); }
             return r;
         }
 
@@ -11488,7 +11652,7 @@ public final class LlmSpikeGui {
                         prompt = PlayerControllerLLM.buildDecideManyPrompt(snap(), q, labels, 0, nLegal);
                     }
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.declareAttackers#1", ignore); }
             super.declareAttackers(attacker, combat);
             try {
                 if (labels != null) {
@@ -11497,7 +11661,7 @@ public final class LlmSpikeGui {
                     if (declared > nLegal) declared = nLegal;
                     emit("attackers", nLegal, declared, labels, prompt);
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.declareAttackers#2", ignore); }
         }
 
         @Override
@@ -11528,7 +11692,7 @@ public final class LlmSpikeGui {
                                 PlayerControllerLLM.blockersCeiling(combat, defender));
                     }
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.declareBlockers#1", ignore); }
             super.declareBlockers(defender, combat);
             try {
                 if (labels != null && nPool > 0) {
@@ -11537,7 +11701,7 @@ public final class LlmSpikeGui {
                     if (assigned > nPool) assigned = nPool;
                     emit("blockers", nPool, assigned, labels, prompt);
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.declareBlockers#2", ignore); }
         }
 
         @Override
@@ -11557,11 +11721,11 @@ public final class LlmSpikeGui {
                               + "(remember your game plan — e.g. discarding a huge creature you can later reanimate is often correct).";
                     prompt = PlayerControllerLLM.buildDecideManyPrompt(snap(), q, labels, min, max);
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseCardsToDiscardFrom#1", ignore); }
             CardCollection r = super.chooseCardsToDiscardFrom(p, sa, validCards, min, max, visibleToChooser);
             try {
                 if (labels != null) emit("discard", opts.size(), r == null ? 0 : r.size(), labels, prompt);
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseCardsToDiscardFrom#2", ignore); }
             return r;
         }
 
@@ -11580,11 +11744,11 @@ public final class LlmSpikeGui {
                             + ". Choose what to give up — keep your best remaining threats/blockers/mana sources.";
                     prompt = PlayerControllerLLM.buildDecideManyPrompt(snap(), q, labels, min, max);
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.choosePermanentsToSacrifice#2", ignore); }
             CardCollectionView r = super.choosePermanentsToSacrifice(sa, min, max, validTargets, message);
             try {
                 if (labels != null) emit("sacrifice", opts.size(), r == null ? 0 : r.size(), labels, prompt);
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.choosePermanentsToSacrifice#3", ignore); }
             return r;
         }
 
@@ -11599,11 +11763,11 @@ public final class LlmSpikeGui {
                     prompt = PlayerControllerLLM.buildDecideManyPrompt(snap(), q, labels,
                             Math.max(0, min), Math.min(num, possible.size()));
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseModeForAbility#1", ignore); }
             List<AbilitySub> r = super.chooseModeForAbility(sa, possible, min, num, allowRepeat);
             try {
                 if (labels != null) emit("modes", possible.size(), r == null ? 0 : r.size(), labels, prompt);
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseModeForAbility#2", ignore); }
             return r;
         }
 
@@ -11624,7 +11788,7 @@ public final class LlmSpikeGui {
                             if (name.equals(po.landCards.get(i).getName())) return po.spells.size() + i;
                     return -1;
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.indexOfPlay#1", ignore); }
             int id = indexByIdentity(po.spells, chosen);
             if (id >= 0) return id;
             return indexByKey(po.spells, chosen);
@@ -12276,7 +12440,7 @@ public final class LlmSpikeGui {
                 int idx = FORK_DECISION_SEQ.incrementAndGet();
                 ForkHook hook = FORK_HOOK; // read once: volatile, and null in every non-fork run
                 if (hook != null) {
-                    try { hook.onDecision(idx, pl, seat, type, nOptions, choice, options); } catch (Throwable ignore) { }
+                    try { hook.onDecision(idx, pl, seat, type, nOptions, choice, options); } catch (Throwable ignore) { Swallow.note("LlmSpikeGui.emitDecisionRow#2", ignore); }
                 }
             }
         } catch (Exception e) {
@@ -13350,7 +13514,7 @@ public final class LlmSpikeGui {
                             b.append(" — ").append(t);
                         }
                     }
-                } catch (Exception ignore) { }
+                } catch (Exception ignore) { Swallow.note("LlmSpikeGui.cardText#1", ignore); }
                 lines.put(n, b.toString());
             }
             if (lines.isEmpty()) return "";
@@ -13437,7 +13601,12 @@ public final class LlmSpikeGui {
         String set = env.get("ENGINE_SHA");
         if (set != null && !set.isEmpty()) return set;
         try {
-            java.io.File git = new java.io.File(checkout, ".git");
+            // A game runs from the checkout's forge-gui-desktop: the commit is the checkout's, above it (census: 18 of 20
+            // acceptance games said "unknown").
+            java.io.File dir = checkout.getAbsoluteFile();
+            while (dir != null && !new java.io.File(dir, ".git").isDirectory()) dir = dir.getParentFile();
+            if (dir == null) return "unknown";
+            java.io.File git = new java.io.File(dir, ".git");
             String head = new String(Files.readAllBytes(new java.io.File(git, "HEAD").toPath()), StandardCharsets.UTF_8).trim();
             if (!head.startsWith("ref: ")) return head.matches("[0-9a-f]{40}") ? head : "unknown";
             String ref = head.substring(5).trim();
@@ -13445,7 +13614,7 @@ public final class LlmSpikeGui {
             if (loose.isFile()) return new String(Files.readAllBytes(loose.toPath()), StandardCharsets.UTF_8).trim();
             for (String line : Files.readAllLines(new java.io.File(git, "packed-refs").toPath(), StandardCharsets.UTF_8))
                 if (line.endsWith(" " + ref)) return line.substring(0, line.indexOf(' '));
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("LlmSpikeGui.engineSha#1", ignore); }
         return "unknown";
     }
 
@@ -13582,6 +13751,8 @@ public final class LlmSpikeGui {
                 + ",\"circuit_breaker_trips_b\":" + circuitBreakerTrips(nameB)
                 // A row of this log failed to write (issue #427): the log may be cut, so every scorer refuses the game.
                 + ",\"eval_log_write_failed\":" + EvalLog.writeFailed()
+                // Exceptions the harness caught and reported nowhere else (Swallow; research_notes/plan/CENSUS.md).
+                + Swallow.gameLineFields()
                 // The Forge AI profile of each seat, "" for the compiled AiProps defaults (issue #381): a condition.
                 + aiProfileStamp()
                 + ",\"engine_sha\":\"" + jsonEscape(engineSha(System.getenv(), new java.io.File("."))) + "\""
@@ -13676,12 +13847,12 @@ public final class LlmSpikeGui {
         Singletons.initializeOnce(true);
         Singletons.getControl().initialize();
         new Thread(() -> {
-            try { Thread.sleep(3500); } catch (InterruptedException ignored) {}
+            try { Thread.sleep(3500); } catch (InterruptedException ignored) { Swallow.note("LlmSpikeGui.Thread#1 (expected)", ignored); }
             SwingUtilities.invokeLater(LlmSpikeGui::startGuiMatch);
             // Opt-in autonomous window recording (no macOS Screen-Recording permission needed).
             String rec = System.getenv("RECORD");
             if (rec != null && !rec.trim().isEmpty() && !"0".equals(rec.trim())) {
-                try { Thread.sleep(5000); } catch (InterruptedException ignored) {} // let the match window render
+                try { Thread.sleep(5000); } catch (InterruptedException ignored) { Swallow.note("LlmSpikeGui.Thread#2 (expected)", ignored); } // let the match window render
                 WindowRecorder recorder = WindowRecorder.startFromEnv();
                 if (recorder != null) Runtime.getRuntime().addShutdownHook(new Thread(recorder::stop, "recorder-stop"));
             }
@@ -13696,7 +13867,7 @@ public final class LlmSpikeGui {
         // MATCH_GAMES sets games-per-match (default 3 = watch/demo best-of-3; tournament sets 1 for bo1).
         int gpm = 3;
         try { String g = System.getenv("MATCH_GAMES"); if (g != null && !g.trim().isEmpty()) gpm = Math.max(1, Integer.parseInt(g.trim())); }
-        catch (Exception ignore) {}
+        catch (Exception ignore) { Swallow.note("LlmSpikeGui.startGuiMatch#1", ignore); }
         final boolean bo1 = gpm == 1;
         // play-vs-llm.sh: a person's seat gets Forge's match screen to play from.
         RegisteredPlayer human = humanSeat(players);
@@ -13715,7 +13886,7 @@ public final class LlmSpikeGui {
             // wedged manual run. The headless runner defaults 3h — both are overridable, drivers set both.
             long capEnv = 7200000L;
             try { String c = System.getenv("GAME_CAP_MS"); if (c != null && !c.trim().isEmpty()) capEnv = Long.parseLong(c.trim()); }
-            catch (Exception ignore) {}
+            catch (Exception ignore) { Swallow.note("LlmSpikeGui.startGuiMatch#2", ignore); }
             final long capMs = capEnv;
             final long t0 = System.currentTimeMillis();
             Thread mon = new Thread(() -> {
@@ -13725,14 +13896,14 @@ public final class LlmSpikeGui {
                     try { over = hosted.isMatchOver(); } catch (Exception e) { over = false; }
                     // The single-game-outcome fallback is only a valid "match over" signal in bo1; in a
                     // multi-game match game 1's outcome must NOT trigger exit, so gate it on bo1.
-                    if (!over && bo1) { try { g = hosted.getGame(); over = g != null && g.getOutcome() != null; } catch (Exception e) {} }
+                    if (!over && bo1) { try { g = hosted.getGame(); over = g != null && g.getOutcome() != null; } catch (Exception e) { Swallow.note("LlmSpikeGui.startGuiMatch#3", e); } }
                     if (over) break;
                     try { Thread.sleep(1500); } catch (InterruptedException e) { break; }
                 }
                 boolean capped = !over;
                 long dur = System.currentTimeMillis() - t0;
-                try { g = hosted.getGame(); } catch (Exception e) {}
-                try { Thread.sleep(4000); } catch (InterruptedException ignore) {} // let the recorder capture the result screen
+                try { g = hosted.getGame(); } catch (Exception e) { Swallow.note("LlmSpikeGui.startGuiMatch#4", e); }
+                try { Thread.sleep(4000); } catch (InterruptedException ignore) { Swallow.note("LlmSpikeGui.startGuiMatch#5 (expected)", ignore); } // let the recorder capture the result screen
                 try { writeGameSummary(g, seed, dur, capMs, capped); }
                 catch (Exception e) { System.out.println("[AUTO_EXIT] summary failed: " + e); }
                 System.out.println("[AUTO_EXIT] match over (capped=" + capped + ") -> exiting for driver");
@@ -13741,7 +13912,7 @@ public final class LlmSpikeGui {
                 // teardown — can hang the exit indefinitely, stranding the JVM and blocking the
                 // driver. Give the hooks 12s (the recorder finalizes in ~1-2s) then hard-halt.
                 Thread forceHalt = new Thread(() -> {
-                    try { Thread.sleep(12000); } catch (InterruptedException ignore) {}
+                    try { Thread.sleep(12000); } catch (InterruptedException ignore) { Swallow.note("LlmSpikeGui.startGuiMatch#6 (expected)", ignore); }
                     System.out.println("[AUTO_EXIT] shutdown stalled >12s -> Runtime.halt(0)");
                     Runtime.getRuntime().halt(0);
                 }, "force-halt");
@@ -13775,7 +13946,7 @@ public final class LlmSpikeGui {
         static WindowRecorder startFromEnv() {
             int fps = 8;
             try { String f = System.getenv("RECORD_FPS"); if (f != null) fps = Math.max(1, Math.min(30, Integer.parseInt(f.trim()))); }
-            catch (Exception ignore) {}
+            catch (Exception ignore) { Swallow.note("LlmSpikeGui.startFromEnv#1", ignore); }
             String out = System.getenv("RECORD_OUT");
             if (out == null || out.isEmpty())
                 out = System.getProperty("user.home") + "/Downloads/forge-game-" + System.currentTimeMillis() + ".mp4";
@@ -13833,7 +14004,7 @@ public final class LlmSpikeGui {
                     frame.printAll(g); // render the whole frame (skinned title bar + match view) into the image
                     g.dispose();
                     out[0] = bi;
-                } catch (Exception ignore) {}
+                } catch (Exception ignore) { Swallow.note("LlmSpikeGui.capture#1", ignore); }
             };
             if (SwingUtilities.isEventDispatchThread()) r.run(); else SwingUtilities.invokeAndWait(r);
             BufferedImage bi = out[0];
@@ -13851,9 +14022,9 @@ public final class LlmSpikeGui {
         void stop() {
             if (!running && ff == null) return;
             running = false;
-            try { if (thread != null) thread.join(3000); } catch (Exception ignore) {}
-            try { if (ffIn != null) { ffIn.flush(); ffIn.close(); } } catch (Exception ignore) {} // EOF -> ffmpeg finalizes moov
-            try { if (ff != null) ff.waitFor(); } catch (Exception ignore) {}
+            try { if (thread != null) thread.join(3000); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.stop#1", ignore); }
+            try { if (ffIn != null) { ffIn.flush(); ffIn.close(); } } catch (Exception ignore) { Swallow.note("LlmSpikeGui.stop#2", ignore); } // EOF -> ffmpeg finalizes moov
+            try { if (ff != null) ff.waitFor(); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.stop#3", ignore); }
             System.out.println("[REC] recording finalized -> " + outPath);
         }
 
@@ -13870,7 +14041,7 @@ public final class LlmSpikeGui {
                 try {
                     FFrame f = FView.SINGLETON_INSTANCE.getFrame();
                     if (f != null && f.isShowing() && f.getWidth() > 0) return f;
-                } catch (Exception ignore) {}
+                } catch (Exception ignore) { Swallow.note("LlmSpikeGui.waitForFrame#1", ignore); }
                 try { Thread.sleep(200); } catch (InterruptedException ie) { return null; }
             }
             return null;

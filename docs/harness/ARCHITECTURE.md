@@ -89,6 +89,14 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   the activation it found (`prepayTapTypeManaAbilities`), the seat choosing the cards among those the rest of the
   payment does not need. Druid-twice payments the engine could not plan are the seat's too, no longer Forge AI's choice
   of Elves (harness-epoch-83).
+- A play whose target another player chooses ("target creature of an opponent's choice they control": Evangelize,
+  Preacher) is offered whatever the seat controls, and is played by the seat's own routine: that player's controller
+  chooses the target after modes and before costs, and the seat names which opponent where there are several
+  (`othersChooseTargets`, harness-epoch-107, review R2: it took Forge AI's play path and the seat picked the
+  opponent's creature itself). Only a player with a legal target is named, and the play is not offered when none has
+  one (`targetersWithChoice`). The other parts keep their targets while that player chooses (Forge's AI re-picked the
+  whole chain of Volcanic Offering), and the seat, choosing for another player's spell, targets its part alone
+  (review M4).
 - A cost may be paid with the ability's own target, as a human may (Goblin Bombardment sacrificing the creature it
   aims at).
 - Who crews, and which creatures that share a type tap, are the seat's.
@@ -103,7 +111,13 @@ issue, not harness").** Whether something is offered is the engine's legality, n
 - **The one exception is a measurement arm:** under `PROPOSE_ACTIONS=1` the play menu is built as always but not
   shown; the seat proposes its play, its attack and its blocks, and the engine checks them (section 6, "The propose
   condition"). Nothing legal is refused there either: a proposal is accepted exactly when the menu's own checks allow it.
-- Mana abilities are on the menu, one per card name and ability, so mana can be floated.
+- Mana abilities are on the menu so mana can be floated: one per ability of copies a player cannot tell apart
+  (`visibleKey`: name, zone, tapped, P/T and summoning sickness of a creature, counters, attachments), so twenty basic
+  lands are five options while an enchanted, animated or countered copy is its own (harness-epoch-107, review R6). A
+  land to play is one option per name and zone (a land in the graveyard under Crucible of Worlds is not the hand's),
+  and one per land face: a Pathway offers both faces and a spell-front card its land face, each under the face's own
+  name ("PLAY LAND Grimclimb Pathway (the land face of Brightclimb Pathway ...)"; review D5: the back face was never
+  offered and a spell-front card's land play carried the spell's name).
 - What a choice offers is also only what can be paid: a keyword cost's count (conspire, multikicker, squad,
   replicate), escalate's modes and strive's targets stop at what the engine says the cast can pay, so no answer
   the seat may give fails the cast (harness-epoch-43).
@@ -279,6 +293,24 @@ checks found Luna's Force of Will "countering" a Dark Ritual that then resolved 
 counters only targeted spell abilities), Disrupting Shoal's pitch failing at X = 0, and the pitch labelled with the
 mana cost it replaces.
 
+**Every cost part with a choice is the seat's (2026-12-17, harness-epoch-107, review D1):** `LlmCostDecision` asks
+the seat which cards or permanents a cost takes for sacrifice, exile, discard, return, tap, reveal, behold, collect
+evidence, exert, enlist, forage, gain control, put to library, put a counter, untap, unattach, exile from the stack and
+exiled to graveyard; which opponent is promised a gift or gains life; and, one counter at a time, which permanent loses
+a counter (and which kind, where it holds several, by name). Within an overridden visit the shapes are the seat's too:
+exile with a total mana value (The Capitoline Triad), discard with different names (Ormos) or the same name (Sphinx of
+the Chimes), exile from one player's graveyard; the shapes with no choice that Forge's AI class refused, so the play
+could never be paid (exile the top of a graveyard, sacrifice all), are paid as Forge's human path pays them
+(`SurfaceCostChoicesTest.SHAPES`, review M1). A part with exactly one legal way is paid without an ask (a
+`(forced-only-legal)` row). CANCEL is offered at every one of these asks while the play is not committed, the
+opponent and counter-kind asks included. A pick that breaks the cost's rule (collect evidence short of its total,
+forage neither one Food nor three graveyard cards, a same-colour reveal, a name rule) is asked once more with the rule;
+a second miss on a play not yet committed is not paid, so the seat chooses again from the menu (as crew), and on an
+effect takes a fixed legal set recorded `(lost)`. Only the parts with no choice stay `AiCostDecision`'s, each named
+with the reason in `LlmCostDecision.NO_CHOICE`; `SurfaceCostChoicesTest` fails on a `visit` the engine adds that is on
+neither side. A new route that throws is not paid, an `(err:...)` row (review M2: it went to Forge's AI). *Why:*
+fourteen kinds were picked by Forge's AI with no ask, no row and `ai=0` (a gift went to a random opponent).
+
 **Ways to play a card (2026-10-16, harness-epoch-35):** every way the engine lists (Forge's `AlternativeCost` and
 `OptionalCost`) is offered and paid as the human path does it. Optional costs (kicker, multikicker, buyback, entwine,
 bargain) are asked after the seat picks the play (`withOptionalCosts`, CR 601.2b), from the menu and from effects
@@ -302,8 +334,10 @@ Since harness-epoch-39 all 44 are played by a golden check (`eval/play_gaps.txt`
 **The menus (harness-epoch-106, critique batch 5).** An attacker is named by its handle and state, as every other
 option is; a target list puts the opponents' objects first, then the rest, then the seat's own (`opponentsFirst`; the
 arms keep engine order); a multi-target play may be cancelled at its target ask, as a single-target one may; a play
-that failed (unpaid, forbidden, no target left) stays on the menu labelled for the rest of the window, and leaves it
-only after a second failure there, and the seat is told why each kind failed; a pile split's single card is asked
+that failed (unpaid, forbidden, no target left) stays on the menu labelled for the rest of the window however often it
+fails, and CANCEL stays offered (harness-epoch-107, item 7: it left after a second failure, and CANCEL after two
+cancels); a loop guard of 30 failed or cancelled plays in one window ends it as a logged `loop-guard` window
+(`WINDOW_LOOP_GUARD`), and the seat is told why each kind failed; a pile split's single card is asked
 (`chooseCardsForEffect` forced only when every card must be taken); X is searched by doubling and halving with no cap
 at 99; convoke symbols are matched to the most picks.
 
@@ -614,9 +648,15 @@ A text format that survives is logged as `[TEXT-FORMAT-LEAK]` and fails acceptan
   also passed that turn's main phases, so the seat lost its land drop and every sorcery-speed play
   (`runs/luna-v8/g3`, two turns). The main phases with an empty stack always ask (answer-tool-v9).
   The yield's own text says so (answer-tool-v19, #399): the seat's own main phase asks again once the stack is
-  empty, so a window there with its own trigger or spell pending is passed, and `end-of-turn` lasts through this
-  turn's end step (#399 has the recorded windows behind it). The text arm's `YIELD_HINT` keeps its words (a legacy
-  profile's bytes).
+  empty, and `end-of-turn` lasts through this turn's end step (#399 has the recorded windows behind it).
+- *What wakes a yield (answer-tool-v24, harness-epoch-107, review R14):* a yield passes only quiet windows. Any
+  spell or ability on the stack asks, the seat's own included (it woke only for an opponent's object on top, so a
+  pending trigger of the seat's own, or the opponent's spell under it, passed by); so do attackers declared against
+  the seat or what it controls, and an opponent's permanent that is new or turned face up since the seat's last
+  window (a land played or a morph turned up uses no stack) (`yieldWake`; a check that fails asks, logged). A play,
+  or a PASS without a yield, ends a standing yield, as "none" says (review L4). `AnswerTool.YIELD_RULE` says exactly
+  this, and the text arm's `YIELD_HINT` now uses it too (the legacy profiles are frozen). *Why:* a yield must never
+  cost the seat a response it could not have predicted when it gave it.
 
 **No text alternative (answer-tool-v7).**
 - A reply that calls nothing is reminded up to twice in the same conversation, then the decision is lost.
@@ -1452,8 +1492,8 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   outlook against each; the plan signature covers every opponent; the mulligan ask states the multiplayer rules (the
   first mulligan is free, every player draws on their first turn); the system prompt says how many opponents and how a
   free-for-all is won; the proposal arm names an opponent instead of "your opponent" and refuses a bare "opponent";
-  the lookahead resolves the copy's stack with the seat's next opponent (index 1, kept for two players, may be the
-  seat itself; in a two-player game it is for seat B, not changed here). A Commander game (two seats too) states its rules in the system prompt, and each player line shows each
+  the lookahead resolves the copy's stack with the seat's next opponent, in every game (lookahead-preview-v20, review
+  D4: a two-player game used index 1, which for seat B of a swapped game was the seat itself). A Commander game (two seats too) states its rules in the system prompt, and each player line shows each
   commander's casts and tax and the commander damage taken (n/21); the engine's "Commander Effect" object is left out
   of the command zone. A two-player Constructed game asks and shows the same bytes. Not done: the v1 snapshot
   (`buildSnapshot`, a frozen legacy profile) still reads the first opponent.
@@ -1564,6 +1604,15 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
     row that cannot be built (a missing game or phase handler) counts the same: `EvalLog.rowLost` prints `[EVAL] row
     lost: <type>` and sets the flag, and the row's thread-local fields (proposals, `declared`, `lost_reason`) are
     cleared in a `finally` so they never land on the next row (critique A39).
+  - An exception the harness catches and reports nowhere else (an empty catch: 207 sites, most in the menu builder and
+    the observation) is noted by site (`Swallow.note`, a tag of class, method and ordinal; `(expected)` for a parse
+    probe or an interrupted sleep). The first three per site and class print `[SWALLOWED] site Class: message @ frame`;
+    the game line carries `swallowed` and `swallowed_sites` (additive), `match_review.py` lists them as LOG lines and
+    `defect_analyzer.py` reports them. *Why:* a swallow in the observation is state silently missing from what the
+    model reads, in the menu builder a legal action silently missing (research_notes/plan/CENSUS.md). Pinned: the
+    canaries fail on a swallow outside the `(expected)` sites (`defect_analyzer.py`: "swallowed outside expected
+    sites"), and the keyword gauntlet's scan fails on any other `[SWALLOWED]` line (a ceiling of 0) and counts the
+    expected ones. The `(expected)` tag in the code is the one list of allowed sites.
   - A game whose outcome cannot be read is `invalid`, not a draw: the game line's winner starts `invalid` and is
     `draw` only when the outcome says draw (`outcomeWinner`, critique A38).
   - The readers that take no score read it too (issue #430): `puzzles/mine_puzzles.py` (`load_complete_games` skips

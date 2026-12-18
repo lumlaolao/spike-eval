@@ -73,6 +73,9 @@ public class AnswerToolTest {
             Assert.assertTrue(text.contains("your own main phase asks again once the stack is empty"), text);
             Assert.assertTrue(text.contains("end-of-turn lasts through this turn's end step"), text);
         }
+        // The legacy profiles are frozen (owner, 2026-12-17): the text arm's hint states the same rule (review R14).
+        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.YIELD_HINT.contains(AnswerTool.YIELD_RULE),
+                "the text arm's hint states the rule the play loop follows");
     }
 
     @Test

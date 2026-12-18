@@ -668,7 +668,7 @@ public class LineFindingProbeTest {
         card("Goblin Bombardment", me, ZoneType.Battlefield);
         card("Savannah Lions", me, ZoneType.Battlefield);
         LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.buildPlayLabels(po.spells, po.landCards).get(0),
+        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.buildPlayLabels(po.spells, po.landPlays).get(0),
                 "CAST Goblin Bombardment 1{R} [Sacrifice a creature: CARDNAME deals 1 damage to any target.]");
     }
 

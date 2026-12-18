@@ -208,6 +208,11 @@ def review(path):
                 add("TOOL", r, "%s  %s -> %s" % (kind, " ".join(str(r.get("request")).split())[:70],
                                                  " ".join(str(r.get("result")).split())[:90]))
                 out["counts"]["tool " + kind] += 1
+    if game and game.get("swallowed"):
+        # Exceptions the harness caught and reported nowhere else (Swallow; CENSUS.md): what the seat may have lost.
+        for site, n in sorted((game.get("swallowed_sites") or {}).items(), key=lambda kv: -kv[1]):
+            out["findings"].append(("LOG", 0, None, "swallowed exception at %s x%d" % (site, n)))
+            out["counts"]["LOG"] += 1
     log = None
     if game:
         log = os.path.join(os.path.dirname(path), "game-%s-%d.log" % (game.get("seed"), 1 if game.get("swap") else 0))

@@ -68,7 +68,10 @@ final class PlayerLookahead {
     // (ENGINE-PATCHES.md, audit table).
     // v19 (2026-11-17, critique O4, U7): the copy keeps the top of the seat's library it knows in order and the cards it
     // knows are in an opponent's hand; every other player's hand is hidden, a teammate's too.
-    static final String VERSION = "lookahead-preview-v19";
+    // v20 (2026-12-18, review M3 of feat/seat-full-play): a land option plays the face it names on the copy (a Pathway's
+    // back face played the front) and is reported by that face's name; the copy's stack is resolved for the seat's
+    // opponent from either seat (review D4: in a swapped game, seat B resolved it for itself).
+    static final String VERSION = "lookahead-preview-v20";
 
     private PlayerLookahead() { }
 
@@ -153,12 +156,20 @@ final class PlayerLookahead {
                     }
                 copy.getStack().add(match);
                 any = true;
-            } catch (RuntimeException ignore) { }
+            } catch (RuntimeException ignore) { Swallow.note("PlayerLookahead.copyStack#1", ignore); }
         }
         return any;
     }
 
+    /** The player the engine resolves the copy's stack for (GameSimulator.resolveStack gives it a simulating AI
+     *  controller for the resolution: the seat's opponent). */
+    static Player stackResolver(GameSimulator sim, Player seat) {
+        // The seat's next opponent. It was index 1 in a two-player game: for seat B (SWAP_SEATS), the seat itself.
+        return nextOpponent(sim, seat);
+    }
+
     /** The copy's version of mana ability {@code live}: the host's mana ability with the same description. */
+
     /** The seat's next opponent in turn order on the copy (the live seat's copy, then the player after it). */
     static Player nextOpponent(GameSimulator sim, Player seat) {
         Player copySeat = (Player) sim.getGameCopier().find(seat);
@@ -177,7 +188,7 @@ final class PlayerLookahead {
                 s.setActivatingPlayer(copySeat);
                 return s;
             }
-        } catch (RuntimeException ignore) { }
+        } catch (RuntimeException ignore) { Swallow.note("PlayerLookahead.manaAbilityOnCopy#1", ignore); }
         return null;
     }
 
@@ -210,7 +221,7 @@ final class PlayerLookahead {
                     return alt;
                 }
             }
-        } catch (RuntimeException ignore) { }
+        } catch (RuntimeException ignore) { Swallow.note("PlayerLookahead.alternativeOnCopy#1", ignore); }
         return live;
     }
 
@@ -301,7 +312,7 @@ final class PlayerLookahead {
             if (copyHost == null) return null;
             for (forge.game.spellability.SpellAbilityStackInstance si : copyHost.getGame().getStack())
                 if (si.getSpellAbility() != null && si.getSpellAbility().getHostCard() == copyHost) return si.getSpellAbility();
-        } catch (RuntimeException ignore) { }
+        } catch (RuntimeException ignore) { Swallow.note("PlayerLookahead.targetOnCopy#1", ignore); }
         return null;
     }
 
@@ -319,7 +330,7 @@ final class PlayerLookahead {
                         Object ci = copier.find(i);
                         if (ci instanceof forge.game.card.Card) copy.addImprintedCard((forge.game.card.Card) ci);
                     }
-                } catch (RuntimeException ignore) { }
+                } catch (RuntimeException ignore) { Swallow.note("PlayerLookahead.copyImprints#1", ignore); }
             }
         }
     }
@@ -496,7 +507,7 @@ final class PlayerLookahead {
         for (forge.game.spellability.SpellAbility o : liveOptions) {
             for (forge.game.spellability.SpellAbility s = o; s != null; s = s.getSubAbility()) {
                 java.util.List<forge.game.GameObject> t = new java.util.ArrayList<>();
-                try { if (s.getTargets() != null) t.addAll(s.getTargets()); } catch (Exception ignore) { }
+                try { if (s.getTargets() != null) t.addAll(s.getTargets()); } catch (Exception ignore) { Swallow.note("PlayerLookahead.previewLine#1", ignore); }
                 savedTargets.put(s, t);
             }
         }
@@ -541,6 +552,7 @@ final class PlayerLookahead {
                 catch (Exception e) { label = "the spell"; }
                 String assumed = selectFirstTargets(o, i == 0 ? targetHint : null, i == 0 ? aimed : null, at);
                 boolean isLand = o.isLandAbility();
+                if (isLand) try { label = o.getCardState().getName(); } catch (Exception ignore) { Swallow.note("PlayerLookahead.previewLine#2", ignore); }   // the face played
                 boolean ok;
                 if (isLand) {
                     // Play the land on the copy directly. GameSimulator.simulateSpellAbility's land
@@ -554,12 +566,13 @@ final class PlayerLookahead {
                     forge.game.spellability.SpellAbility copyDrop = null;
                     if (copyLand != null && copyMe != null) {
                         for (forge.game.spellability.SpellAbility s : copyLand.getAllPossibleAbilities(copyMe, false)) {
-                            if (s.isLandAbility()) { copyDrop = s; break; }
+                            // The face the option plays: a Pathway's back face is a second land ability (review M3).
+                            if (s.isLandAbility() && s.getCardStateName() == o.getCardStateName()) { copyDrop = s; break; }
                         }
                     }
                     if (copyDrop != null) copyDrop.setActivatingPlayer(copyMe);
                     ok = copyDrop != null && copyDrop.canPlay();
-                    if (ok) copyMe.playLand(copyLand, copyDrop);
+                    if (ok) { copyLand.setSplitStateToPlayAbility(copyDrop); copyMe.playLand(copyLand, copyDrop); }
                     ok = ok && copyLand.isInZone(ZoneType.Battlefield);
                 } else if (o.isManaAbility()) {
                     // A mana ability uses no stack: the copy's own ability is paid for and resolved at once, and the
@@ -585,9 +598,7 @@ final class PlayerLookahead {
                     stopped = label;
                     break;
                 }
-                // The engine resolves with an AI controller for one opponent. Index 1 in a two-player game, as before;
-                // with more players, the seat's next opponent on the copy (index 1 may be the seat).
-                GameSimulator.resolveStack(simGame, MultiSeat.many(simGame) ? nextOpponent(sim, seat) : simGame.getPlayers().get(1));
+                GameSimulator.resolveStack(simGame, stackResolver(sim, seat));
                 b.append(i == 0 ? "" : ", then ")
                  .append(isLand ? "play " : (o.isSpell() ? "cast " : "activate ")).append(label)
                  .append(assumed.isEmpty() ? "" : " " + ASSUMING + assumed + "]");
@@ -621,7 +632,7 @@ final class PlayerLookahead {
                 try {
                     e.getKey().resetTargets();
                     for (forge.game.GameObject go : e.getValue()) e.getKey().getTargets().add(go);
-                } catch (Exception ignore) { }
+                } catch (Exception ignore) { Swallow.note("PlayerLookahead.previewLine#3", ignore); }
             }
             for (forge.game.spellability.SpellAbility o : modesListed) o.setChosenList(null);
             MyRandom.setRandom(liveRandom);
@@ -663,7 +674,7 @@ final class PlayerLookahead {
                     if (assumed.length() > 0) assumed.append(", ");
                     assumed.append(ge instanceof forge.game.card.Card ? ((forge.game.card.Card) ge).getName() : String.valueOf(ge));
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("PlayerLookahead.selectFirstTargets#1", ignore); }
         }
         return assumed.toString();
     }

@@ -48,6 +48,7 @@ Timing (container-local, 4 cores, nothing else running; wall from start to the v
 
 | Run | Wall | CPU | |
 | --- | --- | --- | --- |
+| 2026-12-18 | feat/seat-full-play, the red runs before each fix (single test classes after the preflight, classpath and compile stages, under `/home/user/research_notes/acc/`): `play-d1-red` (overlay 4aa2b1322dc4, SurfaceCostChoicesTest 4 of 8 FAILED: 35 cost types neither routed nor listed, collect evidence, behold, remove counters), `play-d5-red` (20347f631b99, MenuTruthTest 3 of 7 FAILED: no back-face option, the spell-front land labelled by the spell, one Elves option), `play-r2-red` and `play-r2-red2` (9e183184faa6, MenuTruthTest: Evangelize never offered), `play-r14-red` (ee588cf5e88d, PromptFidelityTest: the seat's own spell did not wake a yield), `play-rv-red` (4cf12ada880b, the review fixes' tests on 857156a5: 8 of 101 FAILED, the cost shapes, the lost default, the gift's opponent, the yield ending, the targeting player's filter and chain, the land preview's face). Each went green with its fix (`play-d1-g2`, `play-d5-g1`, `play-r2-g2`, `play-r14-g2`, `play-rv-4`). |
 | origin/main 56423ae, four fixed groups (`/tmp/acc5-base-full`) | 6:23 | 1,225 s | before (a faster container) |
 | origin/main + #470-#472 merged (`/tmp/acc5-merged0`) | 6:15 | 1,370 s | before (this container) |
 | pool, javatests shards, C1 for the short JVMs (`/tmp/acc5-pool2`) | 5:07 | 1,192 s | after |
