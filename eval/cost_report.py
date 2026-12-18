@@ -32,6 +32,8 @@ import json
 import os
 import re
 import sys
+
+from jsonl_rows import read_rows
 from pathlib import Path
 
 PRICES = Path(__file__).resolve().parent / "pricing" / "prices.json"
@@ -196,7 +198,7 @@ def game_usage(path):
     """{'game': the game row or None, 'tiers': {(seat, tier): [calls, prompt, completion, cached, cache_write,
     reported_usd, unreported]}} for one file. `seat` is the row's player name (None on a row that has none);
     `reported_usd` sums the rows' own `cost_usd`, and `unreported` is [prompt, completion, cached, cache_write] of the
-    rows that carry none."""
+    rows that carry none; 'unreadable' counts the rows that do not parse (a log cut mid-write)."""
     ctx, dec, game = {}, {}, None
 
     def add(bucket, tier, r):
@@ -208,20 +210,16 @@ def game_usage(path):
             if r.get("cost_usd") is None:
                 b[6][i] += t
         b[5] += max(0.0, r.get("cost_usd") or 0.0)
-    with open(path, errors="replace") as f:
-        for line in f:
-            try:
-                r = json.loads(line)
-            except ValueError:
-                continue
-            t = r.get("t")
-            if t == "game":
-                game = r
-            elif t == "context_call":
-                add(ctx, r.get("tier") or "?", r)
-            elif t == "decision" and r.get("tier") in ("smart", "fast"):
-                add(dec, r["tier"], r)
-    return {"game": game, "tiers": ctx or dec}
+    rows, unreadable = read_rows(path)
+    for _, r in rows:
+        t = r.get("t")
+        if t == "game":
+            game = r
+        elif t == "context_call":
+            add(ctx, r.get("tier") or "?", r)
+        elif t == "decision" and r.get("tier") in ("smart", "fast"):
+            add(dec, r["tier"], r)
+    return {"game": game, "tiers": ctx or dec, "unreadable": unreadable}
 
 
 # The four parts of a bill, in the order a report prints them. `output` includes reasoning tokens: a provider bills
@@ -259,7 +257,7 @@ def identities_of(g, seat):
 def report_dir(run_dir, prices):
     out = {"dir": run_dir, "games": 0, "calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "cached_tokens": 0,
            "cache_write_tokens": 0, "usd": 0.0, "usd_parts": dict.fromkeys(PARTS + ("reported",), 0.0), "row_cost_usd": 0.0,
-           "unfinished": 0, "unpriced": set(), "models": set(), "checked": set()}
+           "unfinished": 0, "unpriced": set(), "models": set(), "checked": set(), "unreadable": 0}
     # A game that was killed or capped has no game row but was billed all the same: its tiers are
     # priced from the batch manifest, and it is counted as unfinished.
     manifest = {}
@@ -272,6 +270,7 @@ def report_dir(run_dir, prices):
         u = game_usage(path)
         g = u["game"] or manifest
         out["games"] += 1 if u["game"] else 0
+        out["unreadable"] += u["unreadable"]
         out["unfinished"] += 0 if u["game"] or not u["tiers"] else 1
         for (seat, tier), (calls, pin, pout, cached, written, reported, unreported) in u["tiers"].items():
             out["calls"] += calls
@@ -397,15 +396,11 @@ def decision_split(run_dir, prices, stall_s=STALL_S):
     out = {"dir": run_dir, "games": 0, "unscorable": 0, "turns": 0, "model_decisions": 0, "plan_only_decisions": 0,
            "plan_only_rounds": 0, "play_decisions": 0, "play_passes": 0, "play_yields": 0, "windows_yield_skipped": 0,
            "stalls": 0, "stall_s": stall_s, "stall_wait_s": 0.0, "retried_decisions": 0, "retry_s": 0.0,
-           "bridge_down_decisions": 0}
+           "bridge_down_decisions": 0, "unreadable": 0}
     for path in sorted(glob.glob(os.path.join(run_dir, "*.jsonl"))):
-        rows = []
-        with open(path, errors="replace") as f:
-            for line in f:
-                try:
-                    rows.append(json.loads(line))
-                except ValueError:
-                    continue
+        read, unreadable = read_rows(path)
+        rows = [r for _, r in read]
+        out["unreadable"] += unreadable
         game = next((r for r in rows if r.get("t") == "game"), None)
         g = game or manifest
         if game:
@@ -499,6 +494,8 @@ def fmt_split(r):
     lines.append("  stalls (a call of %d s or more): %d, %.0f s; decisions retried: %d, %.0f s of retry; "
                  "decisions lost to a dead bridge: %d" % (r["stall_s"], r["stalls"], r["stall_wait_s"],
                                                           r["retried_decisions"], r["retry_s"], r["bridge_down_decisions"]))
+    if r.get("unreadable"):
+        lines.append("  unreadable rows: %d (a log cut or corrupt)" % r["unreadable"])
     lines.append("  slowest calls:")
     for c in r["slowest"]:
         lines.append("    %6.1f s  %s %s turn %s %s round %s (%s)%s%s" % (
@@ -520,6 +517,8 @@ def fmt(r):
     line += "\n    " + split_line(r)
     if r.get("row_cost_usd") and not r["usd_parts"].get("reported"):
         line += "; the rows' own cost_usd (the provider's figure) sums to $%.4f" % r["row_cost_usd"]
+    if r.get("unreadable"):
+        line += "\n    unreadable rows: %d (a log cut or corrupt)" % r["unreadable"]
     return line
 
 

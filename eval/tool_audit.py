@@ -29,6 +29,8 @@ import os
 import sys
 from collections import Counter
 
+from jsonl_rows import read_rows
+
 # Refusals of a request's FORM, by the message the harness answers with (ContextMemory.execute,
 # ContextMemory.askNative, NativeTools.command).
 FORM_ERRORS = ("ERROR: use exactly one", "ERROR: tool arguments", "ERROR: unknown tool", "ERROR: tool call has no name",
@@ -85,36 +87,33 @@ def tool_name(request):
 
 def audit(paths):
     out = {"games": 0, "model_calls": 0, "requests": 0, "by_outcome": Counter(), "by_tool": Counter(),
-           "native_syntax_in_text": 0, "protocols": Counter(), "examples": {}, "answers": Counter()}
+           "native_syntax_in_text": 0, "protocols": Counter(), "examples": {}, "answers": Counter(), "unreadable": 0}
     for path in paths:
-        with open(path, errors="replace") as f:
-            for n, line in enumerate(f, 1):
-                try:
-                    r = json.loads(line)
-                except ValueError:
+        rows, unreadable = read_rows(path)
+        out["unreadable"] += unreadable
+        for n, r in rows:
+            t = r.get("t")
+            if t == "game":
+                out["games"] += 1
+            elif t == "context_call":
+                out["model_calls"] += 1
+                out["protocols"][r.get("protocol") or "text"] += 1
+            elif t == "context_tool":
+                req, res = r.get("request") or "", r.get("result") or ""
+                if tool_name(req) in ANSWER_TOOLS:
+                    # The decision itself (AnswerTool), not a lookup: an invalid answer is a model
+                    # mistake corrected in the same conversation, counted on the decision row.
+                    out["answers"][(tool_name(req), "accepted" if not res.startswith("ERROR") else "invalid")] += 1
                     continue
-                t = r.get("t")
-                if t == "game":
-                    out["games"] += 1
-                elif t == "context_call":
-                    out["model_calls"] += 1
-                    out["protocols"][r.get("protocol") or "text"] += 1
-                elif t == "context_tool":
-                    req, res = r.get("request") or "", r.get("result") or ""
-                    if tool_name(req) in ANSWER_TOOLS:
-                        # The decision itself (AnswerTool), not a lookup: an invalid answer is a model
-                        # mistake corrected in the same conversation, counted on the decision row.
-                        out["answers"][(tool_name(req), "accepted" if not res.startswith("ERROR") else "invalid")] += 1
-                        continue
-                    kind = classify(req, res)
-                    out["requests"] += 1
-                    out["by_outcome"][kind] += 1
-                    out["by_tool"][(tool_name(req), kind)] += 1
-                    # The model writing its own function-call markup into a TEXT reply.
-                    if not req.startswith("TOOL CALL ") and ("invoke name=" in req or "<tool_call" in req or '"tool_calls"' in req):
-                        out["native_syntax_in_text"] += 1
-                    out["examples"].setdefault(kind, "%s:%d  %s  ->  %s" % (
-                        os.path.basename(path), n, " ".join(req.split())[:110], " ".join(res.split())[:90]))
+                kind = classify(req, res)
+                out["requests"] += 1
+                out["by_outcome"][kind] += 1
+                out["by_tool"][(tool_name(req), kind)] += 1
+                # The model writing its own function-call markup into a TEXT reply.
+                if not req.startswith("TOOL CALL ") and ("invoke name=" in req or "<tool_call" in req or '"tool_calls"' in req):
+                    out["native_syntax_in_text"] += 1
+                out["examples"].setdefault(kind, "%s:%d  %s  ->  %s" % (
+                    os.path.basename(path), n, " ".join(req.split())[:110], " ".join(res.split())[:90]))
     return out
 
 
@@ -140,6 +139,8 @@ def report(name, a):
         print("  by tool: " + "; ".join("%s %s" % (t, ", ".join(
             "%s %d" % (k, a["by_tool"][(t, k)]) for k in OUTCOMES if a["by_tool"].get((t, k))))
             for t in tools))
+    if a["unreadable"]:
+        print("  unreadable rows: %d (a log cut or corrupt)" % a["unreadable"])
 
 
 def main(argv=None):

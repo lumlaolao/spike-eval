@@ -92,5 +92,19 @@ class ToolAuditTest(unittest.TestCase):
             self.assertEqual(json.loads(out.getvalue())["total"]["by_outcome"]["REFUSED"], 3)
 
 
+    def test_a_cut_log_reports_its_unreadable_rows(self):
+        def printed(text):
+            with tempfile.TemporaryDirectory() as d:
+                p = os.path.join(d, "game-1.jsonl")
+                with open(p, "w") as f:
+                    f.write(text)
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    ta.main([p])
+                return out.getvalue()
+        clean = "".join(json.dumps(r) + "\n" for r in ROWS)
+        self.assertIn("unreadable rows: 1", printed(clean + '{"t":"decision","turn":3,"cho'))
+        self.assertNotIn("unreadable", printed(clean))
+
 if __name__ == "__main__":
     unittest.main()

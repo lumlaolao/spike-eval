@@ -157,5 +157,23 @@ class PlanAuditTest(unittest.TestCase):
         self.assertEqual(pa.last_segment("PLAN: bolt face\nSTEPS: Lightning Bolt\nCHOICE: 1", "PLAN:"), "bolt face")
 
 
+    def test_a_cut_log_reports_its_unreadable_rows(self):
+        import contextlib
+        import io
+
+        def printed(text):
+            with tempfile.TemporaryDirectory() as d:
+                p = os.path.join(d, "game-1-0.jsonl")
+                with open(p, "w") as f:
+                    f.write(text)
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    pa.main([p])
+                return out.getvalue()
+        clean = json.dumps({"t": "decision", "type": "play", "seat": "A", "turn": 1, "options": ["PASS", "CAST Bolt"],
+                            "choice": 1, "raw_reply": "PLAN: hold Bolt"}) + "\n"
+        self.assertIn("unreadable rows: 1", printed(clean + '{"t":"decision","turn":3,"cho'))
+        self.assertNotIn("unreadable", printed(clean))
+
 if __name__ == "__main__":
     unittest.main()

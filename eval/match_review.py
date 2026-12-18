@@ -34,6 +34,7 @@ import re
 import sys
 from collections import Counter
 
+from jsonl_rows import read_rows
 import proposal_audit
 import tool_audit
 from defect_analyzer import SUBSET_TYPES
@@ -85,14 +86,10 @@ ENGINE_ID = re.compile(r"\b[A-Z][A-Za-z']* \((\d+)\)")
 
 def review(path):
     rows = []
-    with open(path, errors="replace") as f:
-        for n, line in enumerate(f, 1):
-            try:
-                r = json.loads(line)
-            except ValueError:
-                continue
-            r["_line"] = n
-            rows.append(r)
+    read, unreadable = read_rows(path)
+    for n, r in read:
+        r["_line"] = n
+        rows.append(r)
     game = next((r for r in rows if r.get("t") == "game"), None)
     out = {"file": path, "game": game, "findings": [], "counts": Counter()}
 
@@ -212,6 +209,9 @@ def review(path):
                 add("TOOL", r, "%s  %s -> %s" % (kind, " ".join(str(r.get("request")).split())[:70],
                                                  " ".join(str(r.get("result")).split())[:90]))
                 out["counts"]["tool " + kind] += 1
+    if unreadable:
+        out["findings"].append(("LOG", 0, None, "%d unreadable row(s): the log is cut or corrupt" % unreadable))
+        out["counts"]["LOG"] += 1
     if game and game.get("swallowed"):
         # Exceptions the harness caught and reported nowhere else (Swallow; CENSUS.md): what the seat may have lost.
         for site, n in sorted((game.get("swallowed_sites") or {}).items(), key=lambda kv: -kv[1]):

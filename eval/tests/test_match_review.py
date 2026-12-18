@@ -254,6 +254,14 @@ class MatchReviewTest(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(mr.main([d, "--fail-on-defect"]), 0)
 
+    def test_a_cut_log_is_reported_not_read_as_a_shorter_game(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "game-50-1.jsonl")
+            with open(p, "w") as f:
+                f.write("".join(json.dumps(r) + "\n" for r in ROWS[:-1]) + '{"t":"decision","turn":3,"cho')
+            text = mr.render(mr.review(p))
+        self.assertIn("1 unreadable row(s): the log is cut or corrupt", text)
+        self.assertNotIn("unreadable", self.review()[1], "a clean log says nothing new")
 
 
 class TimeSplitTest(unittest.TestCase):
