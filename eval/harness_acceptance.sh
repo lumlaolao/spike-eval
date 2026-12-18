@@ -263,9 +263,11 @@ if has_stage classpath; then
   # still exists: about 6 s a run. A checkout that is not a git work tree is never cached.
   CP_CACHE_DIR="${HARNESS_CLASSPATH_CACHE-${XDG_CACHE_HOME:-$HOME/.cache}/spike-eval}"
   CP_KEY=""
-  if [ -n "$CP_CACHE_DIR" ] && FORGE_HEAD="$(git -C "$FORGE" rev-parse HEAD 2>/dev/null)"; then
+  # Only a checkout that is its own git work tree: a directory inside another repository would read that one's HEAD.
+  if [ -n "$CP_CACHE_DIR" ] && FORGE_HEAD="$(git -C "$FORGE" rev-parse HEAD 2>/dev/null)" \
+     && [ "$(cd "$(git -C "$FORGE" rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null && pwd -P)" = "$(cd "$FORGE" && pwd -P)" ]; then
     CP_KEY="$( { echo "$FORGE_HEAD"; cat "$REPO/FORGE_COMMIT" 2>/dev/null
-                 git -C "$FORGE" ls-files -- pom.xml '*/pom.xml' | LC_ALL=C sort | while read -r p; do
+                 (cd "$FORGE" && find . -maxdepth 2 -name pom.xml | LC_ALL=C sort) | while read -r p; do
                    echo "== $p"; cat "$FORGE/$p"; done; } | digest)"
   fi
   CP_CACHED="${CP_KEY:+$CP_CACHE_DIR/deps-$CP_KEY.txt}"
@@ -301,11 +303,21 @@ if has_stage classpath; then
   fi
   if [ "${MVN_RC:-0}" != 0 ]; then :   # named above
   elif [ -s "$DEPS" ]; then
-    MODS=""
-    for m in forge-gui-desktop forge-core forge-game forge-ai forge-gui; do MODS="$MODS$FORGE/$m/target/classes:"; done
+    # A build carries every class it plays: the five module class trees are copied into OUT and the classpath names
+    # the copies, so a game or test from this OUT loads no class from the checkout, whose target/ another agent's
+    # mvn may rewrite (run_batch.GameBuild checks the class-load log). forge-home.txt names the checkout (its res/,
+    # card scripts included, is still read from it at run time) and its HEAD.
+    ENG="$OUT/engine-classes"; rm -rf "$ENG"; mkdir -p "$ENG"; MODS=""; MISSING=""; T0="$(date +%s)"
+    for m in forge-gui-desktop forge-core forge-game forge-ai forge-gui; do
+      if [ -d "$FORGE/$m/target/classes" ] && cp -R "$FORGE/$m/target/classes" "$ENG/$m"; then MODS="$MODS$ENG/$m:"
+      else MISSING="$MISSING $m"; fi
+    done
+    COPY="$(du -sm "$ENG" | cut -f1) MB of module classes copied in $(( $(date +%s) - T0 )) s"
+    printf '%s\n%s\n' "$(cd "$FORGE" && pwd -P)" "$(git -C "$FORGE" rev-parse HEAD 2>/dev/null)" > "$OUT/forge-home.txt"
     printf '%s%s' "$MODS" "$(cat "$DEPS")" > "$CP_FILE"
     N="$(tr ':' '\n' < "$CP_FILE" | wc -l | tr -d ' ')"
-    if tr ':' '\n' < "$CP_FILE" | grep -q 'testng'; then pass classpath "$N entries (module target/classes first), TestNG present${CP_REUSED:-}"
+    if [ -n "$MISSING" ]; then fail classpath "no built classes for$MISSING in $FORGE (build the checkout once)"
+    elif tr ':' '\n' < "$CP_FILE" | grep -q 'testng'; then pass classpath "$N entries (module classes first, copied: $COPY), TestNG present${CP_REUSED:-}"
     else fail classpath "TestNG not on the dependency classpath"; fi
   else
     fail classpath "could not build the offline dependency classpath (see $OUT/mvn-classpath.log)"

@@ -168,13 +168,14 @@ class ClasspathStageReadsMavensStatusTest(unittest.TestCase):
     an earlier run's deps.txt passed the stage after Maven had failed (audit D10). The stage runs as the script has
     it, with the script's own `digest`, on a stub `mvn` and a Forge directory that is not a checkout."""
 
-    def stage(self, mvn_rc, d=None, git_forge=False, jars=("/m2/testng-7.jar", "/m2/y.jar")):
+    def stage(self, mvn_rc, d=None, git_forge=False, jars=("/m2/testng-7.jar", "/m2/y.jar"), mvn_writes=None,
+              forge_commit="e" * 40, unbuilt=(), ceiling=True):
         """The stage's output. In `d` (a fresh directory when None) with `git_forge`, the Forge directory is a git
         work tree with one pom, so the classpath cache (`d`/cache) applies; the stub Maven counts its runs in
         `d`/mvn-runs."""
         if d is None:
             with tempfile.TemporaryDirectory() as d:
-                return self.stage(mvn_rc, d, git_forge, jars)
+                return self.stage(mvn_rc, d, git_forge, jars, mvn_writes, forge_commit, unbuilt, ceiling)
         with open(SCRIPT, encoding="utf-8") as f:
             lines = f.read().splitlines()
         start = next(i for i, l in enumerate(lines) if l.startswith("digest() {"))
@@ -184,6 +185,13 @@ class ClasspathStageReadsMavensStatusTest(unittest.TestCase):
             os.makedirs(p, exist_ok=True)
         with open(os.path.join(out, "deps.txt"), "w") as f:   # an earlier run's, with TestNG on it
             f.write("/old/testng-7.jar:/old/x.jar")
+        for m in ("forge-gui-desktop", "forge-core", "forge-game", "forge-ai", "forge-gui"):  # built module classes
+            if m in unbuilt:
+                continue
+            c = os.path.join(forge, m, "target", "classes", "forge")
+            os.makedirs(c, exist_ok=True)
+            open(os.path.join(c, m + ".class"), "w").close()
+            os.utime(os.path.join(c, m + ".class"), (1, 1))     # older than the stage's marker
         if git_forge and not os.path.isdir(os.path.join(forge, ".git")):
             with open(os.path.join(forge, "pom.xml"), "w") as f:
                 f.write("<project>1</project>\n")
@@ -194,14 +202,22 @@ class ClasspathStageReadsMavensStatusTest(unittest.TestCase):
             f.write('#!/bin/sh\necho run >> "%s"\n' % os.path.join(d, "mvn-runs")
                     + 'for a in "$@"; do case "$a" in -Dmdep.outputFile=*) o="${a#*=}";; esac; done\n'
                     + 'printf "%s" > "$o"\n' % ":".join(jars)          # a failing Maven may still write its file
+                    + ('mkdir -p "%s" && touch "%s/x.class"\n' % (os.path.dirname(mvn_writes), os.path.dirname(mvn_writes))
+                       if mvn_writes else "")
                     + ('echo "[ERROR] Cannot access central in offline mode"\nexit %d\n' % mvn_rc if mvn_rc
                        else 'exit 0\n'))
         os.chmod(os.path.join(bin_, "mvn"), 0o755)
         script = ('OUT="$1"; FORGE="$2"; CP_FILE="$1/classpath.txt"; HARNESS_DEPS_FILE=""; REPO="$3"\n'
                   'has_stage() { true; }; pass() { echo "PASS $*"; }; fail() { echo "FAIL $*"; }\n%s\n%s\n'
                   % (digest, stage_text("classpath")))
+        with open(os.path.join(d, "FORGE_COMMIT"), "w") as f:
+            f.write(forge_commit + "\n")
+        # GIT_CEILING_DIRECTORIES: a stub Forge that is no checkout must not find the repository around the test's
+        # temporary directory (under the default acceptance OUT it is inside this worktree: review H1).
         env = dict(os.environ, PATH=bin_ + os.pathsep + os.environ["PATH"],
                    HARNESS_CLASSPATH_CACHE=os.path.join(d, "cache"))
+        if ceiling:
+            env["GIT_CEILING_DIRECTORIES"] = d
         return subprocess.run(["bash", "-c", script, "x", out, forge, d], check=True, stdout=subprocess.PIPE,
                               universal_newlines=True, env=env).stdout
 
@@ -218,7 +234,9 @@ class ClasspathStageReadsMavensStatusTest(unittest.TestCase):
 
     def test_a_maven_that_succeeds_passes(self):
         res = self.stage(0)
-        self.assertIn("PASS classpath 6 entries", res)
+        self.assertIn("PASS classpath 6 entries (module classes first, copied: ", res)
+        out = res.split("PASS classpath", 1)[1]
+        self.assertNotIn("/forge/forge-", out.split("TestNG")[0].split("copied")[0])
         self.assertNotIn("FAIL", res)
 
     def test_a_passing_classpath_is_reused_until_a_pom_changes_or_an_entry_is_gone(self):
@@ -230,7 +248,7 @@ class ClasspathStageReadsMavensStatusTest(unittest.TestCase):
             self.assertIn("PASS classpath", first)
             self.assertNotIn("reused", first)
             again = self.stage(0, d, git_forge=True, jars=jars)
-            self.assertIn("PASS classpath 6 entries (module target/classes first), TestNG present (reused: ", again)
+            self.assertIn("TestNG present (reused: ", again)
             self.assertEqual(self.runs(d), 1)
             with open(os.path.join(d, "out", "deps.txt")) as f:
                 self.assertEqual(f.read(), ":".join(jars))
@@ -241,6 +259,56 @@ class ClasspathStageReadsMavensStatusTest(unittest.TestCase):
             os.remove(jars[1])                                             # an entry gone: Maven again
             self.assertNotIn("reused", self.stage(0, d, git_forge=True, jars=jars))
             self.assertEqual(self.runs(d), 3)
+
+    def test_the_classpath_names_copies_of_the_module_classes_never_the_checkouts(self):
+        with tempfile.TemporaryDirectory() as d:
+            res = self.stage(0, d)
+            with open(os.path.join(d, "out", "classpath.txt")) as f:
+                cp = f.read().split(":")
+            self.assertEqual(cp[:5], [os.path.join(d, "out", "engine-classes", m) for m in
+                                      ("forge-gui-desktop", "forge-core", "forge-game", "forge-ai", "forge-gui")])
+            self.assertTrue(os.path.isfile(os.path.join(d, "out", "engine-classes", "forge-game", "forge",
+                                                        "forge-game.class")))
+            self.assertFalse([e for e in cp if e.startswith(os.path.join(d, "forge"))], res)
+            with open(os.path.join(d, "out", "forge-home.txt")) as f:
+                self.assertEqual(f.readline().strip(), os.path.realpath(os.path.join(d, "forge")))
+        with tempfile.TemporaryDirectory() as d:                                  # a module never built
+            self.assertIn("FAIL classpath no built classes for forge-ai", self.stage(0, d, unbuilt=("forge-ai",)))
+
+    def test_the_cache_key_moves_with_the_checkouts_head_and_the_pin(self):
+        with tempfile.TemporaryDirectory() as d:
+            jars = [os.path.join(d, n) for n in ("testng-7.jar", "y.jar")]
+            for j in jars:
+                open(j, "w").close()
+            self.stage(0, d, git_forge=True, jars=jars)
+            self.assertIn("reused", self.stage(0, d, git_forge=True, jars=jars))
+            subprocess.run(["git", "-C", os.path.join(d, "forge"), "-c", "user.name=t", "-c", "user.email=t@t",
+                            "commit", "-q", "--allow-empty", "-m", "moved"], check=True)
+            self.assertNotIn("reused", self.stage(0, d, git_forge=True, jars=jars))      # HEAD moved
+            self.assertIn("reused", self.stage(0, d, git_forge=True, jars=jars))
+            self.assertNotIn("reused", self.stage(0, d, git_forge=True, jars=jars, forge_commit="f" * 40))
+            self.assertEqual(self.runs(d), 3)
+
+    def test_maven_writing_into_the_engines_target_fails_the_stage_and_is_not_cached(self):
+        with tempfile.TemporaryDirectory() as d:
+            res = self.stage(0, d, git_forge=True, mvn_writes=os.path.join(d, "forge", "forge-x", "target", "y"))
+            self.assertIn("FAIL classpath Maven wrote into the engine's target/ trees", res)
+            self.assertFalse(os.path.isdir(os.path.join(d, "cache")) and os.listdir(os.path.join(d, "cache")))
+
+    def test_a_forge_directory_inside_another_repository_is_never_cached(self):
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["git", "-C", d, "init", "-q"], check=True)
+            with open(os.path.join(d, "x"), "w") as f:
+                f.write("x")
+            subprocess.run(["git", "-C", d, "add", "x"], check=True)
+            subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "outer"],
+                           check=True)
+            inner = os.path.join(d, "inner")
+            os.makedirs(inner)
+            self.stage(0, inner, ceiling=False)                    # git finds the outer repository
+            self.stage(0, inner, ceiling=False)
+            self.assertEqual(self.runs(inner), 2)
+            self.assertFalse(os.path.isdir(os.path.join(inner, "cache")))
 
     def test_a_failed_maven_is_never_cached_and_a_forge_that_is_not_a_checkout_is_never_cached(self):
         with tempfile.TemporaryDirectory() as d:
