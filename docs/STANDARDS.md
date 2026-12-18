@@ -287,10 +287,8 @@ most log questions).
 - A line saying a platform is supported, works or was checked cites the run or workflow that shows it and says
   whether that check is started by hand. A platform nothing has run on is named as not run. (#466: "runs on
   macOS, Linux and Windows" and "WSL2 also works" said more than the `setup` workflow showed.) Checked by review.
-- A doc does not record the acceptance run of its PR's final head: that belongs in the PR's `## Evidence`, or
-  recording it would need a commit that invalidates it. A run on an earlier head of the same PR that changed
-  something (a failure found, a canary moved, a new stage count) is recorded in `docs/harness/ACCEPTANCE.md`
-  with its sha.
+- A doc does not record acceptance runs: the PR's `## Evidence` holds its final run (owner, 2026-12-18: the record
+  of red runs on earlier heads was dropped; the old records are in `docs/harness/history/ACCEPTANCE-RUNS.md`).
 - `docs/harness/ARCHITECTURE.md` stays true: a change that alters how the harness works (a decision path,
   a tool, the prompt, a bridge, a default, an eval rule) updates it in the same PR.
 
