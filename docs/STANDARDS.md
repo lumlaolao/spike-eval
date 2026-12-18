@@ -70,7 +70,7 @@ PR title: the same form as a commit subject. PR body, in this order:
 ## Why         the evidence that it was needed (file:line, a run directory, a count)
 ## Evidence    acceptance run (OUT dir, stages, test counts), measurements with their trivial baseline
 ## Provenance  which stamps moved (observation version, tool versions, canary pins) or "none"
-## Review      pr-review / simplify / standards verdicts for <head sha>
+## Review      the `review` verdict for <head sha> (none for a docs-, tests- or comments-only PR)
 ## Not done    what was left out on purpose, and what would reopen it
 ```
 
@@ -199,6 +199,8 @@ most log questions).
 
 ## 5. Tests
 
+- A test exists because a product behaviour would break without it. A script nothing calls is deleted with its
+  test. A test of prompt text pins a fact the model needs, not the phrasing (owner, 2026-12-18).
 - A test is named for the behaviour it protects, as a sentence
   (`theBudgetIsToolsPerAskExecutedCallsAndAMalformedCallDoesNotSpendIt`).
 - **Say what would make it fail.** A test that passes against the broken implementation is
@@ -207,12 +209,7 @@ most log questions).
   must be ruled out.
 - A re-pinned canary carries a dated reason in `eval/harness_acceptance.expected`. Re-pin when an
   auto/floor path changed on purpose and the new value is explained; never to make a run pass.
-- A canary may be pinned per OS: an `<os>.<key>` line (lowercase `uname -s`) wins over the plain
-  key, and the plain keys are the reference Mac's. An OS pin is taken only from a reproduced run on
-  that OS, carries the same dated reason as a re-pin, and shows that no commit moved it (the same
-  number on that OS at the commit where the plain pin was set, or at the base of the change that
-  adds the OS pin). A change that moves a canary re-pins it on
-  every OS that has a pin, or names the OS left stale in the expectations file and the PR.
+- A canary may be pinned per OS: an `<os>.<key>` line (lowercase `uname -s`) wins over the plain key.
   The naming is script-checked (`eval/tests/test_os_pin_staleness.py`, stdlib only): it fails when a
   re-pinned plain key's `<os>.<key>` siblings are neither re-pinned with a date at or after
   the plain re-pin, nor named STALE with the movers (an issue ref, an epoch, or a dated line), nor
@@ -284,9 +281,6 @@ most log questions).
 - Every number is reproducible from a named command and run directory. Run directories are not in the repository
   (`runs/` is git-ignored): the doc names the one its author kept.
 - Say what was not determined.
-- A line saying a platform is supported, works or was checked cites the run or workflow that shows it and says
-  whether that check is started by hand. A platform nothing has run on is named as not run. (#466: "runs on
-  macOS, Linux and Windows" and "WSL2 also works" said more than the `setup` workflow showed.) Checked by review.
 - A doc does not record acceptance runs: the PR's `## Evidence` holds its final run (owner, 2026-12-18: the record
   of red runs on earlier heads was dropped; the old records are in `docs/harness/history/ACCEPTANCE-RUNS.md`).
 - `docs/harness/ARCHITECTURE.md` stays true: a change that alters how the harness works (a decision path,
