@@ -11,7 +11,6 @@ paths:
   - "forge-overlay/**/spike/ChatSessionBridge.java"
   - "forge-overlay/**/spike/ClaudeCliBridge.java"
   - "eval/tooluse/**"
-  - "eval/tool_use_suite.py"
   - "docs/harness/PROMPT-*.md"
 ---
 
@@ -30,6 +29,5 @@ The rules with their sources are in `docs/harness/PROMPT-CRAFT.md`; the audit in
   is declared on every ask, and `simulate` on every ask of a lookahead seat.
 - Tool definitions live in `NativeTools.java` / `AnswerTool.java` and, identically, in `eval/tooluse/tools.json` and
   `answer_tools.json`; the Python mirror of each instruction text is checked against the Java literal.
-- A tool change is measured with `python3 eval/tool_use_suite.py` before a game is played.
 - Versions are not put in the prompt (no value to the model; they would break the cache). Bump the stamp instead
   (`eval/versions.py`).

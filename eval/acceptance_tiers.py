@@ -27,22 +27,31 @@ CHECK_STAGES = "preflight classpath compile javatests pytests canary answertool 
 # Java test classes left out of the check tier (whole classes; a slow method carries TestNG groups = "slow").
 # KeywordSurfaceSweepTest runs in the check tier as a smoke subset (SWEEP_SMOKE: one shard of SWEEP_SMOKE_OF).
 JAVA_SLOW = ("KeywordSurfaceSweepTest StepRegretTest TwinCardsTest AiProfileSwitchTest HumanSeatTest DemoFeedTest ClaudeCliBridgeTest "
-             "OpenRouterTimeoutTest").split()
+             "OpenRouterTimeoutTest ProposeActionsTest ReplayBridgeTest DecisionsBridgeTest DecisionsV4Test JevProbeTest").split()
 # Python test files left out of the check tier: the RL and harness-building environments, the demo, the installer and
 # the human-play launcher (none scores a model), and the puzzle generator's suite.
-PY_SLOW = ("test_puzzle_gen.py test_harness_env_task_grade.py test_harness_env_episode.py test_mtg_env.py "
-           "test_rollout.py test_setup.py test_play_vs_llm.py test_demo_server.py test_script_suites.py").split()
+HARNESS_ENV_PY = ("test_harness_env_aicount.py test_harness_env_episode.py test_harness_env_generate.py "
+                  "test_harness_env_grade.py test_harness_env_sandbox.py test_harness_env_spec.py "
+                  "test_harness_env_task_grade.py test_harness_env_tasks.py").split()
+RL_PY = "test_mtg_env.py test_rollout.py test_eval_only.py".split()
+DEMO_PY = ("test_demo_cards.py test_demo_compare.py test_demo_eval.py test_demo_events.py test_demo_highlights.py "
+           "test_demo_puzzle.py test_demo_server.py test_demo_state.py").split()
+PUZZLE_SLOW_PY = "test_puzzle_gen.py test_puzzle_twin.py test_puzzle_watch.py test_pzl_probe.py test_rules_probe.py".split()
+PY_SLOW = (HARNESS_ENV_PY + RL_PY + DEMO_PY + PUZZLE_SLOW_PY
+           + "test_setup.py test_play_vs_llm.py test_script_suites.py test_tournament.py".split())
 SWEEP_SMOKE_OF = 20   # the check tier sweeps every 20th card (shard 0/20): about 28 of 553, one stable rule
 
 # (globs, stages, Java classes, Python files, why). "full" as a stage means every stage and test.
 SPIKE = "forge-overlay/forge-gui-desktop/src/*/java/forge/spike/"
 PATH_RULES = [
     ([SPIKE + "MultiSeat*.java", "eval/decks/commander/*"], ["commander"], [], [], "the four-seat Commander game"),
-    ([SPIKE + "Jev*.java", SPIKE + "Decisions*.java", SPIKE + "Hybrid*.java", "eval/jev_*.py"], ["jev"], [], [],
+    ([SPIKE + "Jev*.java", SPIKE + "Decisions*.java", SPIKE + "Hybrid*.java", "eval/jev_*.py"], ["jev"],
+     ["DecisionsBridgeTest", "DecisionsV4Test", "JevProbeTest"], [],
      "the jev: decision-model seat"),
     (["eval/puzzles/*", SPIKE + "LlmSpikePuzzle*.java", SPIKE + "Puzzle*.java", SPIKE + "StepRegret*.java",
       SPIKE + "ReplayBridge*.java", SPIKE + "ScriptBridge*.java"],
-     ["lines", "scoring"], ["StepRegretTest", "TwinCardsTest"], ["test_puzzle_gen.py"], "the puzzle runner and scorer"),
+     ["lines", "scoring"], ["StepRegretTest", "TwinCardsTest", "ReplayBridgeTest"], PUZZLE_SLOW_PY,
+     "the puzzle runner and scorer"),
     ([SPIKE + "HttpDeadline*.java", SPIKE + "Transcript*.java", SPIKE + "OpenRouter*.java", "eval/fake_model_server.py"],
      ["faketool", "gaming", "nativerefuse"], ["OpenRouterTimeoutTest"], [], "the OpenRouter transport"),
     ([SPIKE + "ContextMemory*.java", SPIKE + "ChatSession*.java", "eval/prefix_stability.py"],
@@ -54,11 +63,13 @@ PATH_RULES = [
       "eval/play_gaps.txt", SPIKE + "KeywordSurfaceSweepTest.java"],
      ["surfaces"], ["KeywordSurfaceSweepTest"], [], "the decision hooks and the ways to play a card (full sweep)"),
     ([SPIKE + "AiProfile*.java", SPIKE + "HumanSeat*.java", SPIKE + "DemoFeed*.java", SPIKE + "ClaudeCli*.java",
-      "eval/demo/*", "play-vs-llm.sh", "setup.sh"],
+      "eval/demo/*", "eval/play_commentary.py", "play-vs-llm.sh", "setup.sh", "eval/tournament.py"],
      [], ["AiProfileSwitchTest", "HumanSeatTest", "DemoFeedTest", "ClaudeCliBridgeTest"],
-     ["test_setup.py", "test_play_vs_llm.py", "test_demo_server.py"], "the seats outside the benchmark and the installer"),
-    (["eval/rl/*", "eval/harness_env/*"], [], [],
-     ["test_mtg_env.py", "test_rollout.py", "test_harness_env_task_grade.py", "test_harness_env_episode.py"],
+     DEMO_PY + ["test_setup.py", "test_play_vs_llm.py", "test_tournament.py"],
+     "the seats outside the benchmark, the demo, the tournament and the installer"),
+    ([SPIKE + "*Propose*.java", SPIKE + "AnswerTool*.java"], [], ["ProposeActionsTest"], [],
+     "the PROPOSE_ACTIONS measurement arm"),
+    (["eval/rl/*", "eval/harness_env/*"], [], [], RL_PY + HARNESS_ENV_PY,
      "the RL and harness-building environments"),
     (["eval/tests/test_*.py"], [], [], ["test_script_suites.py"], "the script-style test files"),
     (["eval/harness_acceptance.sh", "eval/harness_acceptance.expected", "eval/acceptance_tiers.py",

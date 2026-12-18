@@ -1736,7 +1736,7 @@ def default_out_label(args):
 
 def load_secrets():
     """Auto-load <repo>/secrets.env into the environment (setdefault — real env
-    wins), same as model_sweep.py/tournament.py. run_batch.py historically
+    wins), same as tournament.py. run_batch.py historically
     lacked this, so a direct invocation from a fresh shell launched JVMs that
     all died at the egress-consent check (2026-07-21 stage0 relaunch: 7 games
     failed at startup before this fix)."""

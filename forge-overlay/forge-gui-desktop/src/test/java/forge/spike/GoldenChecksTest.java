@@ -4045,7 +4045,7 @@ public class GoldenChecksTest {
 
     /** A game the wall-clock cap stopped says so on its game line (#250): its winner is "invalid" and its win_condition
      *  is whatever the engine held (a raw Draw, or nothing), so readers that count capped games had nothing to read
-     *  (latency_report.py's `capped`, line_compare.py's "cap" in win_condition). A finished game says false. */
+     *  (latency_report.py's `capped`). A finished game says false. */
     @Test
     public void aCappedGameLineSaysItWasCapped() throws Exception {
         for (boolean capped : new boolean[] {true, false}) {

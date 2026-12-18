@@ -1,7 +1,6 @@
 # eval/: the batch driver, scoring and review tools
 
-Every Python script here is stdlib-only and has its tests in `eval/tests/test_<name>.py` (or is listed in
-`eval/UNTESTED.txt`). The core (running, scoring, review) sits at the top; three families have folders:
+Every Python script here is stdlib-only and has its tests in `eval/tests/test_<name>.py`. The core (running, scoring, review) sits at the top; three families have folders:
 `demo/` (the live demo), `harness_env/` (the harness-building environment) and `puzzles/` (the puzzle tools,
 beside the puzzle boards). `evalpath.py` puts every folder on `sys.path`, so a script imports any other by
 its module name. Where the rest is described:
@@ -241,16 +240,8 @@ python3 eval/seed_registry.py audit                     # label past runs
 The student-training track (corpus builders, the stage3 student suite, its runner and report builder,
 `datasets/`) was removed on 2026-12-17: the repository is a benchmark.
 
-## Improvement loop
+## Review tools
 
-Two more stdlib-only scripts close the loop between "harness has a defect"
-and "harness is fixed, verify it stayed fixed":
-
-- `improve_loop.py` — plays a small, cheap batch (default: 2 games,
-  `--controller floor` — deterministic legal-fallback controller, free, no
-  API key needed) by shelling out to `run_batch.py` in `--exploratory` mode,
-  then runs `defect_analyzer.py` over the fresh output directory and writes
-  `metrics.json` + `summary.txt` next to the game files.
 - `defect_analyzer.py` — reads a directory of `game-*.jsonl` / `game-*.log`
   pairs and reports: fallback counts by kind, the `tier=ai` hard invariant
   (C1 — sacrifice/combat-damage delegated to Forge AI, MUST be 0), silent
@@ -265,37 +256,3 @@ and "harness is fixed, verify it stayed fixed":
 - `test_defect_analyzer.py` — synthetic-fixture self-test
   (`python3 eval/tests/test_defect_analyzer.py`).
 
-### The iterate cycle
-
-```bash
-# 1. Run one iteration (floor mode: free, deterministic, no API key).
-python3 eval/improve_loop.py --games 2 --controller floor
-# prints the output dir, e.g. runs/improve/20260721-120000/, then writes
-# runs/improve/20260721-120000/{metrics.json,summary.txt}
-
-# 2. Read the metrics: any hard-invariant failure (tier=ai>0, silent drops>0)
-# exits 1 and is spelled out in summary.txt with file/seat/turn detail.
-cat runs/improve/20260721-120000/summary.txt
-
-# 3. Fix the harness (forge-overlay/.../LlmSpikeGui.java), citing the exact
-# defect class the summary flagged.
-
-# 4. Rebuild with no game running (.claude/rules/forge-overlay.md):
-# FORGE_HOME=/root/forge bash install.sh, then
-# (cd /root/forge && mvn -q -pl forge-gui-desktop -am install -o -DskipTests -DskipLaunch4j).
-
-# 5. Rerun the same iteration and diff the two summary.txt files — a real
-# fix drives the flagged count (or the whole hard-invariant gate) to zero;
-# an unrelated regression shows up as a NEW count that wasn't there before.
-python3 eval/improve_loop.py --games 2 --controller floor
-```
-
-`--controller llm` runs real model calls (`--seat-a`/`--seat-b`, default
-`openrouter:google/gemini-3.5-flash` both — cheap) and refuses with a clear
-message if `OPENROUTER_API_KEY` is unset or no `--budget-usd` is given (passed
-on to `run_batch.py`, which refuses a paid model without one); `--dry-run` prints the exact
-`run_batch.py`/`defect_analyzer.py` commands it would run without launching
-anything, useful for checking flags before spending API budget or JVM time.
-`defect_analyzer.py` is also runnable standalone against any existing batch
-(including `runs/tournament-1/match-*/`) for one-off defect audits outside
-the loop.

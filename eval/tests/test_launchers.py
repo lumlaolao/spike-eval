@@ -21,7 +21,6 @@ LAUNCHERS = {
     # Pins every condition from its own flags and stamps it (the reference).
     "eval/run_batch.py": "pins",
     # Launches through run_batch.py, so it inherits the pinning.
-    "eval/improve_loop.py": "through run_batch",
     # Strips run_batch.CONDITION_ENV_KEYS, then sets its own (test_puzzle_baselines).
     "eval/puzzles/puzzle_baselines.py": "strips",
     "eval/tournament.py": "strips",   # _match_env (test_tournament; pr-review of #347)

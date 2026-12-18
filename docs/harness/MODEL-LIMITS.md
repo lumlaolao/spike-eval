@@ -153,8 +153,6 @@ still stops a batch at its budget.
 - `PlanAnytimeTest.aProfileOrLinesLineAtAnyDecisionReplacesThatNote`
 - `NativeToolsTest.simulateIsOfferedOnlyWithAHandlerAndRunsForEveryCall` and the budget tests, now
   written against `ContextMemory.TOOLS_PER_ASK`; `LookaheadProbeTest` (no line-length cap)
-- `eval/tests/test_tool_use_suite.py` keeps the suite's mirror of the executor in step (16 calls, 4000-character
-  pages, 50 results, 2100-character command lines)
 
 Not determined here: this audit has not been repeated since harness-epoch-7, so late-game prompt size, tool calls
 an ask above 2, and calls reaching the 32000-token cap in the games since are not counted on this page. The games

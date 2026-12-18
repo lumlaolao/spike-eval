@@ -910,8 +910,6 @@ hand plus library; every other player's hand is hidden, a teammate's too.
     list is `MANDATORY_REASONING_FLOOR` in `LlmSpikeGui.java`, hashed into `model_cfg_sha`) is never sent
     `enabled:false`, which it refuses: wherever "none" would be sent (the fast tier, the truncation retry) it gets its
     lowest effort, and its truncation retry keeps the whole token budget, since it still reasons.
-    `eval/tool_use_suite.py` sends the same reasoning field wherever "none" is sent, and its floored retry keeps its
-    budget (its copy of the table is pinned to the Java map by its test); its budgets are its own.
   - prices: `eval/pricing/prices.json` holds each model's list price, which reports use, and under `max` its dearest
     endpoint that takes tools, which `--budget-usd` checks against (latency routing may land on a priority tier).
     Each price carries the date it was checked; `cost_report.py` warns when a priced model's list or `max` date is
@@ -1569,11 +1567,9 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   - A game whose outcome cannot be read is `invalid`, not a draw: the game line's winner starts `invalid` and is
     `draw` only when the outcome says draw (`outcomeWinner`, critique A38).
   - The readers that take no score read it too (issue #430): `puzzles/mine_puzzles.py` (`load_complete_games` skips
-    the game, with a warning, so no puzzle is mined from a dead bridge's fallbacks or a cut jsonl), `line_compare.py`
-    (counted apart as `left out, unscorable`), `analyze_ab_stage0.py` (`unscorable=` beside `non-decisive=`, never a
-    pair), `sanity_arms.py` (`aggregate.scored_winner`: an unscorable game is `invalid`, not an arm win, and any arm with
+    the game, with a warning, so no puzzle is mined from a dead bridge's fallbacks or a cut jsonl), `sanity_arms.py` (`aggregate.scored_winner`: an unscorable game is `invalid`, not an arm win, and any arm with
     one fails the check, so neither "the floor won" nor "a fake arm beat the floor" is hidden by the `invalid` reading),
-    `gauntlet_scan.py` (a defect line: a gauntlet game whose model bridge died under load now exits 1), `model_sweep.py` (not a completed game) and `cost_report.py --by-decision` (its calls
+    `gauntlet_scan.py` (a defect line: a gauntlet game whose model bridge died under load now exits 1) and `cost_report.py --by-decision` (its calls
     stay, because latency is per decision and a dead bridge's retries are the point; the game is named `unscorable=`
     and its winner is not shown). `rating.bridge_down_problems` and `defect_analyzer.py` keep their own two checks:
     each reports the dead bridge and the cut log as separate refusals and separate JSON totals
@@ -1740,7 +1736,7 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   refused when it counts a hook name fewer times than the engine's file (any count gates the benchmark to 0). Ours
   (`HarnessEnvOurs`) scores 0.979; the default bridge, the ablations and the toys 0 (2026-10-22,
   `HARNESS-ENV-FRAMEWORK.md` section 4.9).
-  `harness_env_episode.py` runs an episode end to end and `harness_env_calibrate.py` compares scoring settings.
+  `harness_env_episode.py` runs an episode end to end.
   The candidate's seat still runs inside the grader's JVM and could rewrite its report (an open hole, framework
   section 4.7), so an episode emits a candidate's number only with `--trust-candidate`; intake scores 0 a
   submission with an unmarked engine patch or a class in `forge.harnessenv`.
@@ -1842,9 +1838,7 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
    - every reply must be a call with a legal option, a cast must not fill in a yield, forcing must keep the
      reasoning, and a free spell (Force of Will, no land) must be answerable;
    - skipped in every ordinary run, so the suite stays free.
-4. **`eval/tool_use_suite.py`:** tool reach, correctness and restraint, each beside its trivial
-   baseline, before any game is played.
-5. **One game at a time** (the `game-loop` skill): play it, read it decision by decision, fix what the
+4. **One game at a time** (the `game-loop` skill): play it, read it decision by decision, fix what the
    harness did wrong, then play the next. A batch is not how the harness is tested.
 
 - *Why this order:* cheapest first. The rule the canary history earned: before trusting a green gate,

@@ -197,10 +197,7 @@ public class SurfaceCostChoicesTest {
     /** Runs last: a model has answered every surface hook this class owns through the live controller. */
     @Test(priority = 1000)
     public void theSurfaceHooksAreAskedAndAnsweredByTheModel() {
-        Set<String> missing = new TreeSet<>(HOOKS);
-        missing.removeAll(ANSWERED);
-        Assert.assertTrue(missing.isEmpty(),
-                "surface hooks no test here drives through the live controller: " + missing);
+        SurfaceHooks.assertEveryHookAnswered(HOOKS, ANSWERED);
     }
 
     private static List<String> casualtyAsks(Script model) {

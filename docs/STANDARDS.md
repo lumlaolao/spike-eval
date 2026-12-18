@@ -29,9 +29,7 @@ A PR is merged only with `bash scripts/pr_merge.sh <number>`, which refuses unle
    a version stamp: docs/harness/ACCEPTANCE.md, "Tiers"); then N covers every stage: one PASS line per stage
    in `ALL_STAGES` (`eval/harness_acceptance.sh`), two for canary, 22 today. `record-acceptance` checks the counts
    against the run's own `<OUT>/summary.txt` and refuses a `STAGES` subset, which is prose in Evidence, never this line
-   (PR #357);
-4. no `eval/` script the PR changes is still on `eval/UNTESTED.txt` as the PR head has it (#247): changing a listed
-   script gives it its test and takes it off the list in the same PR (section 3).
+   (PR #357).
 
 It merges exactly the commit it checked, with a merge commit. Never squash: the commit list is the
 record of what was reviewed. Merging your own PR is fine once the gate passes.
@@ -96,7 +94,7 @@ Install the commit hook once with `bash scripts/install_hooks.sh`.
 |---|---|---|
 | `forge-overlay/` | all harness Java, and the game launchers `run-llm-headless.sh` / `run-llm-spike.sh` that `install.sh` copies into `$FORGE_HOME` | the only place harness Java is edited; never the Forge checkout; the launchers are bash 3.2 and parsed by `eval/tests/test_gate_parses.py` |
 | `engine-patches/` | our changes to Forge's own files, one unified diff each against the file at `FORGE_COMMIT` | never a whole Forge file in `forge-overlay/` (Forge is GPL); each opens with its notice and is a row of `docs/harness/ENGINE-PATCHES.md` (`eval/tests/test_engine_patches.py`) |
-| `eval/*.py`, `eval/demo/`, `eval/harness_env/`, `eval/puzzles/`, `eval/rl/` | drivers, analyzers, statistics (the demo, harness-env, puzzle and RL-environment scripts in their folders) | stdlib only; a script imports a script in another folder by module name after `import evalpath` (`eval/evalpath.py` puts every script folder on `sys.path`); a script in its own folder is imported directly, without it (`import aggregate` in `eval/panel_score.py`; `eval/tests/test_scripts_start.py` resolves both); `eval/harness_env/HarnessGraderReporter.java` is the one Java file here, the exception to "all harness Java is in `forge-overlay/`": the task grader's own TestNG reporter, compiled by `harness_env_task_grade.py` outside the worktree and never part of the overlay or the engine, with its compile checked by `eval/tests/test_harness_env_task_grade.py`; each file added or changed after 2026-10-13 has `eval/tests/test_<name>.py`. Files without one that day are listed in `eval/UNTESTED.txt`; the list only shrinks (`eval/tests/test_untested_list.py`; its pinned `MAX_UNTESTED` is lowered in the PR that removes a name), and a PR that changes a listed file fails the merge gate (section 1, item 4) |
+| `eval/*.py`, `eval/demo/`, `eval/harness_env/`, `eval/puzzles/`, `eval/rl/` | drivers, analyzers, statistics (the demo, harness-env, puzzle and RL-environment scripts in their folders) | stdlib only; a script imports a script in another folder by module name after `import evalpath` (`eval/evalpath.py` puts every script folder on `sys.path`); a script in its own folder is imported directly, without it (`import aggregate` in `eval/panel_score.py`; `eval/tests/test_scripts_start.py` resolves both); `eval/harness_env/HarnessGraderReporter.java` is the one Java file here, the exception to "all harness Java is in `forge-overlay/`": the task grader's own TestNG reporter, compiled by `harness_env_task_grade.py` outside the worktree and never part of the overlay or the engine, with its compile checked by `eval/tests/test_harness_env_task_grade.py`; every script has `eval/tests/test_<name>.py` (the untested list was emptied and removed, 2026-12-18). |
 | `eval/<name>/` | data a driver reads (`tooluse/`, `decks/`, `suites/`) | versioned inside the file |
 | `eval/research/` | dated literature and pilot notes behind a design decision (`YYYY-MM-DD-<topic>.md`), plus one `README.md` that catalogues them | as `docs/eval/`: each claim cites its source or a run directory; a note is history, and the current rule lives in `docs/harness/ARCHITECTURE.md` or `docs/eval/`; `README.md`, the only undated file, lists every note and dates its idea statuses (`eval/tests/test_research_index.py`); a note's saved data (tool outputs, input hashes) goes to `docs/harness/evidence/<date>-<topic>/` with a README naming the command and the input hash, never a folder here |
 | `.github/workflows/` | CI: the Python suite (`tests.yml`) on the Python floor and a current one; on every PR and push to main; `setup.yml`, started by hand, runs `bash setup.sh` and one no-model game on Linux, macOS and Windows | no secrets, `permissions: contents: read`, `pull_request` (never `pull_request_target`), each action pinned to a commit SHA with its tag in a comment (`.github/dependabot.yml` proposes updates weekly); not the merge gate (section 1) |
@@ -110,7 +108,7 @@ Install the commit hook once with `bash scripts/install_hooks.sh`.
 | `runs/` | generated data | never committed; never `git add -A` at the root |
 
 One concept, one home. Before adding a file, look for the one that already does the job
-(`defect_analyzer.py`, `plan_audit.py`, `line_report.py`, `tool_audit.py`, `mine_puzzles.py` cover
+(`defect_analyzer.py`, `plan_audit.py`, `tool_audit.py`, `mine_puzzles.py` cover
 most log questions).
 
 ## 4. Code
@@ -166,7 +164,7 @@ most log questions).
   are training data, never a score). The puzzle runner also strips every `OPENROUTER*` name by prefix, and
   `CLAUDE_DEADLINE_MS`, which `puzzle_solve.py` sets from `--call-timeout-minutes`
   (`test_a_puzzle_game_never_inherits_the_cli_seats_deadline_from_the_shell`). A launcher that goes
-  through `run_batch.py` (`improve_loop.py`) inherits its pinning; the diagnostics that launch a game JVM directly
+  through `run_batch.py` inherits its pinning; the diagnostics that launch a game JVM directly
   (`keyword_gauntlet.sh`, `demo_compare.py --fake` and the acceptance canaries in
   `harness_acceptance.sh`) are never scored and rely on the game-line stamps; `play-vs-llm.sh`, never scored
   either, scrubs `RUN_DEFINING_KEYS` and `CITED_FORCED_KEYS` except the seed and the operator's Claude CLI

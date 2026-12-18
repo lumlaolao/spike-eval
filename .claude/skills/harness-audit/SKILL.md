@@ -20,7 +20,6 @@ RUN="runs/<arm> [more arms]"
 python3 eval/defect_analyzer.py $RUN          # the hard invariants (docs/STANDARDS.md section 4), fallbacks, truncation
 python3 eval/tool_audit.py $RUN               # every tool request: served / REFUSED / FAILED / empty / bad-args / exhausted
 python3 eval/plan_audit.py $RUN               # plays that contradict the seat's own stated plan
-python3 eval/line_report.py $RUN              # sacrifices, optional triggers, activations, casts from outside the hand
 python3 eval/puzzles/mine_puzzles.py $RUN --out /tmp/puzzle-candidates.jsonl
 ```
 
