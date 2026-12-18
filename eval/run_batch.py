@@ -261,6 +261,29 @@ LAUNCHER_JVM_FLAGS = tuple((
 LAUNCH_JDK_DIRS = "/opt/homebrew/opt/openjdk@17 /usr/local/opt/openjdk@17"
 
 
+CLASS_LOAD = re.compile(r"\] (\S+) source: (\S+)")
+
+
+def class_sources(text, build_dir, forge):
+    """Where the classes of a JVM class-load log (-Xlog:class+load) came from: {"build": n, "checkout": n, "other": n}
+    by the file each was read from (the build directory, the Forge checkout, anything else: the JDK, ~/.m2, classes
+    defined at run time), with the first checkout class, the harness classes (forge.spike) read from outside the
+    build, and whether LlmSpikeGui was read from it."""
+    build, home = "file:%s/" % Path(build_dir), "file:%s/" % Path(forge)
+    out = {"build": 0, "checkout": 0, "other": 0, "checkout_first": None, "spike_elsewhere": [], "spike_gui": False}
+    for name, src in CLASS_LOAD.findall(text):
+        where = "build" if src.startswith(build) else "checkout" if src.startswith(home) else "other"
+        out[where] += 1
+        if where == "checkout" and out["checkout_first"] is None:
+            out["checkout_first"] = name
+        if name.startswith("forge.spike.") and src.startswith("file:"):
+            if where != "build":
+                out["spike_elsewhere"].append(name)
+            elif name == "forge.spike.LlmSpikeGui":
+                out["spike_gui"] = True
+    return out
+
+
 class GameBuild:
     """The isolated build a batch's games run from (puzzle_baselines.Build's rule): an acceptance OUT holding classes/,
     classpath.txt and the overlay-sha.txt its compile stage wrote. Only a build compiled from this worktree's overlay
@@ -326,12 +349,21 @@ class GameBuild:
         return env
 
     def loaded(self, classload_log):
-        """True when the class-load log shows LlmSpikeGui loaded from this build's classes."""
+        """None when the class-load log shows every harness class (forge.spike) loaded from this build, LlmSpikeGui
+        among them, and no class at all from the Forge checkout; else why not."""
         try:
             text = Path(classload_log).read_text(errors="replace")
-        except OSError:
-            return False
-        return ("forge.spike.LlmSpikeGui source: file:%s/" % self.classes) in text
+        except OSError as e:
+            return "no class-load log (%s)" % e
+        src = class_sources(text, self.dir, self.forge)
+        if src["checkout"]:
+            return "%d classes loaded from the Forge checkout %s (first: %s)" % (src["checkout"], self.forge,
+                                                                                src["checkout_first"])
+        if src["spike_elsewhere"]:
+            return "harness classes loaded from outside the build: %s" % ", ".join(src["spike_elsewhere"][:3])
+        if not src["spike_gui"]:
+            return "LlmSpikeGui was not loaded from %s" % self.dir
+        return None
 
     def provenance(self):
         return {"build_dir": str(self.dir), "build_overlay_sha": self.overlay_sha,
@@ -631,6 +663,7 @@ def run_one(args, seed, swap, out_dir):
     else:
         cmd, cwd = ["bash", "run-llm-headless.sh"], str(args.forge_home)
     log("[start] seed=%d swap=%d -> %s" % (seed, swap, log_path.name))
+    started = time.time()
     try:
         with open(log_path, "w", encoding="utf-8") as lf:
             proc = subprocess.run(cmd, cwd=cwd, env=env, stdout=lf, stderr=subprocess.STDOUT, timeout=timeout)
@@ -645,10 +678,16 @@ def run_one(args, seed, swap, out_dir):
     if code != 0:
         log("[fail] seed=%d swap=%d exit=%d (see %s)" % (seed, swap, code, log_path))
         return (seed, swap, "nonzero-exit", code)
-    if build is not None and not build.loaded(classload):
-        log("[fail] seed=%d swap=%d: the class-load log does not show the harness loaded from %s (see %s)"
-            % (seed, swap, build.classes, classload))
-        return (seed, swap, "build-not-loaded", code)
+    if build is not None:
+        why = build.loaded(classload) or (None if build.still_built() else "the build was compiled again during the game")
+        if why:
+            # Not this build's game: set aside under crashed/ (as a dead bridge's is), so nothing counts it.
+            tag = "unbuilt-swap%d-" % (1 if swap else 0)
+            moved = _move_to_crashed(out_dir, [(f, tag + f.name) for f in game_files_since(out_dir, seed, swap, log_path,
+                                                                                         started)])
+            moved += _move_to_crashed(out_dir, [(log_path, tag + log_path.name), (classload, tag + classload.name)])
+            log("[fail] seed=%d swap=%d: %s; set aside %s" % (seed, swap, why, ", ".join(moved)))
+            return (seed, swap, "build-not-loaded", code)
     # Exit 0 but no game line means the game crashed before summarizing;
     # aggregate.py will count the file (if any) as invalid.
     status = combo_status(out_dir, seed, swap, resume_expectation(args))
@@ -1157,6 +1196,19 @@ def hold_live(out_dir, todo):
             "(a launcher killed while its JVM ran on, or another batch on this --out): not set aside and not played by "
             "this batch" % (seed, swap, age))
     return keep, held
+
+
+def game_files_since(out_dir, seed, swap, log_path, since):
+    """The game file(s) a game wrote: the one its log names, else each game-<seed>-*.jsonl written since `since` whose
+    game line, if it has one, is of this seating."""
+    name = log_game_file(log_path)
+    if name:
+        return [Path(out_dir) / name]
+    out = []
+    for f in Path(out_dir).glob("game-%d-*.jsonl" % seed):
+        if f.stat().st_mtime >= since - 1 and all(bool(g.get("swap")) == bool(swap) for g in iter_game_lines_of(f)):
+            out.append(f)
+    return out
 
 
 def set_aside_unfinished(out_dir, seed, swap):
@@ -2109,7 +2161,9 @@ def run_block(args):
     args.forge_home = Path(args.forge_home).expanduser().resolve()
     if getattr(args, "from_checkout", False):
         if getattr(args, "build", None):
-            _refuse("--build and --from-checkout name two ways to run a game: pass one.")
+            print("run_batch: REFUSING: --build and --from-checkout name two ways to run a game: pass one.",
+                  file=sys.stderr)
+            sys.exit(2)
         runner = args.forge_home / "run-llm-headless.sh"
         if not runner.is_file():
             raise SystemExit("run-llm-headless.sh not found in --forge-home: %s"

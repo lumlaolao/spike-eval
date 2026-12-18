@@ -130,6 +130,7 @@ class TestGameBuild(unittest.TestCase):
         java.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$EVAL_OUT/argv"; pwd > "$EVAL_OUT/cwd"\n'
                         'for a in "$@"; do case "$a" in -Xlog:class+load=info:file=*) f="${a#*file=}";; esac; done\n'
                         'echo "[0.1s][info][class,load] forge.spike.LlmSpikeGui source: file:$STUB_LOADED/" > "$f"\n'
+                        '[ -z "$STUB_EXTRA" ] || echo "$STUB_EXTRA" >> "$f"\n'
                         'printf \'{"t":"game","seed":%s,"swap":false,"winner":"A"}\\n\' "$GAME_SEED" '
                         '> "$EVAL_OUT/game-$GAME_SEED-1.jsonl"\n')
         java.chmod(0o755)
@@ -149,8 +150,9 @@ class TestGameBuild(unittest.TestCase):
                 self.assertIn(self.SHA, str(e.exception))
             build, forge, _ = self.make(tmp + "/unknown")
             with mock.patch("puzzle_baselines.checkout_overlay_sha", return_value="unknown"), \
-                    self.assertRaises(SystemExit):
+                    self.assertRaises(SystemExit) as e:
                 run_batch.GameBuild(build, forge)                   # unknown never matches anything
+            self.assertIn("REFUSING", str(e.exception))
             with mock.patch("puzzle_baselines.checkout_overlay_sha", return_value=self.SHA), \
                     self.assertRaises(SystemExit) as e:
                 run_batch.GameBuild(Path(tmp) / "none", forge)
@@ -183,7 +185,8 @@ class TestGameBuild(unittest.TestCase):
                     run_batch.finalize_provenance_and_cap(a, False)
                 self.assertEqual(a.forced_env["OVERLAY_SHA"], self.SHA)
 
-    def test_a_game_that_did_not_load_the_build_or_whose_build_changed_is_not_counted(self):
+    def test_a_game_that_did_not_load_the_build_or_whose_build_changed_is_set_aside(self):
+        engine = "[0.2s][info][class,load] forge.game.Game source: file:%s/forge-game/target/classes/"
         with tempfile.TemporaryDirectory() as tmp:
             build, forge, jdk = self.make(tmp)
             out = Path(tmp) / "out"
@@ -192,17 +195,46 @@ class TestGameBuild(unittest.TestCase):
                 gb = run_batch.GameBuild(build, forge)
             args = make_args(game_build=gb, forge_home=str(forge), controller_a="random", smart_a=None, fast_a=None,
                              pairs=False)
-            with mock.patch.dict(os.environ, self.env(jdk, forge / "forge-gui-desktop/target/classes")), \
+            # The harness from the checkout's target/classes; then the harness from the build but one engine class from
+            # the checkout: neither game is this build's, and neither is left where a reader would count it.
+            for seed, loaded, extra in ((7100, forge / "forge-gui-desktop/target/classes", ""),
+                                        (7102, build.resolve() / "classes", engine % forge.resolve())):
+                env = dict(self.env(jdk, loaded), STUB_EXTRA=extra)
+                with mock.patch.dict(os.environ, env), mock.patch.object(run_batch, "log"):
+                    self.assertEqual(run_batch.run_one(args, seed, False, out)[2], "build-not-loaded")
+                self.assertEqual(list(out.glob("game-%d-*.jsonl" % seed)), [], seed)
+                self.assertTrue(list((out / run_batch.CRASHED_DIR).glob("unbuilt-swap0-game-%d-*.jsonl" % seed)))
+                self.assertNotEqual(run_batch.combo_status(out, seed, False, run_batch.resume_expectation(args)), "ok")
+            with mock.patch.dict(os.environ, self.env(jdk, build.resolve() / "classes")), \
                     mock.patch.object(run_batch, "log"):
-                self.assertEqual(run_batch.run_one(args, 7100, False, out)[2], "build-not-loaded")
                 (build / "overlay-sha.txt").write_text("fedcba987654\n")         # compiled again meanwhile
                 self.assertEqual(run_batch.run_one(args, 7101, False, out)[2], "build-changed")
             self.assertFalse((out / "game-7101-1.jsonl").exists())
 
+    def test_the_class_load_log_is_read_by_source(self):
+        b, f = Path("/o/acc"), Path("/root/forge")
+        log = "\n".join([
+            "[0.1s][info][class,load] java.lang.Object source: shared objects file",
+            "[0.2s][info][class,load] forge.spike.LlmSpikeGui source: file:/o/acc/classes/",
+            "[0.2s][info][class,load] forge.game.Game source: file:/o/acc/engine-classes/forge-game/",
+            "[0.3s][info][class,load] forge.ai.AiPlayDecision source: file:/root/forge/forge-ai/target/classes/",
+            "[0.4s][info][class,load] forge.spike.SeatObservation source: file:/root/forge/forge-gui-desktop/target/classes/",
+            "[0.5s][info][class,load] com.google.Foo source: file:/root/.m2/repository/g.jar"])
+        src = run_batch.class_sources(log, b, f)
+        self.assertEqual((src["build"], src["checkout"], src["other"]), (2, 2, 2))
+        self.assertEqual(src["checkout_first"], "forge.ai.AiPlayDecision")
+        self.assertEqual(src["spike_elsewhere"], ["forge.spike.SeatObservation"])
+        self.assertTrue(src["spike_gui"])
+        self.assertEqual(run_batch.class_sources(log.split("\n")[1], b, f)["checkout"], 0)
+
     def test_build_and_from_checkout_are_one_or_the_other(self):
-        with tempfile.TemporaryDirectory() as tmp, redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+        err = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp, redirect_stderr(err), self.assertRaises(SystemExit):
+            (Path(tmp) / "run-llm-headless.sh").write_text("")
             run_batch.main(["--seeds", "7100", "--exploratory", "--controller-a", "random", "--controller-b", "ai",
                             "--forge-home", tmp, "--out", tmp + "/out", "--build", tmp, "--from-checkout"])
+        self.assertIn("run_batch: REFUSING: --build and --from-checkout name two ways to run a game", err.getvalue())
+        self.assertNotIn("cited mode", err.getvalue())
 
 
 class TestBackstop(unittest.TestCase):
