@@ -15,6 +15,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # eval/
 import evalpath  # noqa: E402,F401  (every eval script folder on sys.path)
+import run_batch  # noqa: E402
 
 LAUNCHERS = {
     # Pins every condition from its own flags and stamps it (the reference).
@@ -154,17 +155,20 @@ class JvmFlagsTest(unittest.TestCase):
         sets = {"run-llm-headless.sh": jvm_flags(launcher("forge-overlay/run-llm-headless.sh")),
                 "run-llm-spike.sh": sorted(set(spike)),
                 "harness_acceptance.sh play()": jvm_flags(addopens + "\n" + play),
-                "keyword_gauntlet.sh": jvm_flags(game)}
+                "keyword_gauntlet.sh": jvm_flags(game),
+                "run_batch.py LAUNCHER_JVM_FLAGS": jvm_flags(" ".join(run_batch.LAUNCHER_JVM_FLAGS))}
         ref = sets["run-llm-headless.sh"]
+        # A paid game from an isolated build (run_batch.GameBuild) has the launcher's heap too, not only its flags.
+        heap = lambda t: re.findall(r"-Xmx\w+", t)
+        self.assertEqual(heap(" ".join(run_batch.LAUNCHER_JVM_FLAGS)), heap(launcher("forge-overlay/run-llm-headless.sh")))
         self.assertGreater(len(ref), 20)
         self.assertNotIn("-Djava.awt.headless=true", ref)
         for name, flags in sets.items():
             self.assertEqual(flags, ref, name)
-        # Outside the pinned set, still with headless=true: acceptance's scoring stand-in (the run-llm-headless.sh the
-        # `scoring` stage writes for its zero-model panel games, which check the scoring, not the JVM) and
-        # eval/demo/demo_compare.py (a demo replay, never a score).
-        self.assertIn("-Djava.awt.headless=true", read("eval/harness_acceptance.sh")[acc.index("\nplay() {") + 1:])
+        # Outside the pinned set, still with headless=true: eval/demo/demo_compare.py (a demo replay, never a score).
+        # Acceptance's scoring panel game runs through run_batch.py --build, so it has the pinned set.
         self.assertIn("-Djava.awt.headless=true", read("eval/demo/demo_compare.py"))
+        self.assertIn('--build "$(dirname "$CLASSES")"', acc)
 
 
 if __name__ == "__main__":

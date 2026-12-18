@@ -27,12 +27,20 @@ the scripts on has not been hunted.
 ## Sharing a machine with other agents
 
 Every hunter and fixer on one machine shares the Forge checkout (`FORGE_HOME`, default
-`~/code/forge`): `install.sh` and `mvn` replace what any running or about-to-start game loads. So:
+`~/code/forge`). A game no longer runs from it: `run_batch.py` plays from an isolated build, an acceptance OUT
+compiled from your worktree (`--build <OUT>`, default the newest one under `runs/harness-acceptance` whose
+`overlay-sha.txt` is your worktree's; a build of another overlay is refused, and a game whose class-load log does not
+show the harness loaded from that build is not counted). Build one with
+`STAGES="preflight classpath compile" OUT=<dir> FORGE_HOME=<checkout> bash eval/harness_acceptance.sh`, or use the
+OUT of your last acceptance run. A running game then never blocks a build, and a build never changes a running game.
+`install.sh` and `mvn` (only `run_batch.py --from-checkout`, the GUI and `play-vs-llm.sh` still need them) and
+acceptance's timing still share the machine. So:
 
 - **Each agent has its own clone or `git worktree` of this repository.** Never switch branches in a
   tree another agent is using.
-- **One agent holds the checkout from install to the end of its game or acceptance run**, by a lock
-  directory (`mkdir` is atomic on macOS and Linux; `flock` is not on macOS):
+- **One agent holds the lock for an `install.sh` plus `mvn`, an acceptance run, or a timing measurement**, not for a
+  game from an isolated build. The lock is a directory (`mkdir` is atomic on macOS and Linux; `flock` is not on
+  macOS):
 
   ```bash
   L="$HOME/.forge-agent-lock"; MINE="$(git -C <your worktree> rev-parse --show-toplevel).forge-lock-mine"

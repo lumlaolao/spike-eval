@@ -233,24 +233,46 @@ fi
 CP_FILE="$OUT/classpath.txt"
 if has_stage classpath; then
   DEPS="$OUT/deps.txt"
+  # The dependency classpath depends only on the checkout's commit and its poms (Maven runs offline), so a passing
+  # Maven run is kept under that key (HARNESS_CLASSPATH_CACHE, "" for none) and reused while every entry it names
+  # still exists: about 6 s a run. A checkout that is not a git work tree is never cached.
+  CP_CACHE_DIR="${HARNESS_CLASSPATH_CACHE-${XDG_CACHE_HOME:-$HOME/.cache}/spike-eval}"
+  CP_KEY=""
+  if [ -n "$CP_CACHE_DIR" ] && FORGE_HEAD="$(git -C "$FORGE" rev-parse HEAD 2>/dev/null)"; then
+    CP_KEY="$( { echo "$FORGE_HEAD"; cat "$REPO/FORGE_COMMIT" 2>/dev/null
+                 git -C "$FORGE" ls-files -- pom.xml '*/pom.xml' | LC_ALL=C sort | while read -r p; do
+                   echo "== $p"; cat "$FORGE/$p"; done; } | digest)"
+  fi
+  CP_CACHED="${CP_KEY:+$CP_CACHE_DIR/deps-$CP_KEY.txt}"
   if [ -n "${HARNESS_DEPS_FILE:-}" ] && [ -f "$HARNESS_DEPS_FILE" ]; then
     cp "$HARNESS_DEPS_FILE" "$DEPS"
+  elif [ -n "$CP_CACHED" ] && [ -s "$CP_CACHED" ] && tr ':' '\n' < "$CP_CACHED" | while IFS= read -r e || [ -n "$e" ]; do
+         [ -z "$e" ] || [ -e "$e" ] || exit 1; done; then
+    cp "$CP_CACHED" "$DEPS"
+    CP_REUSED=" (reused: $CP_CACHED)"
   else
     # Two guards, because target/ is gitignored in the checkout: git status catches source edits,
     # and a mtime marker catches ANY file Maven writes under the engine's target/ trees (a rebuild
-    # of the pinned classes would be invisible to git and must fail this stage).
+    # of the pinned classes would be invisible to git and must fail this stage). The marker is dated two
+    # seconds back, so a file Maven writes in the marker's own second is newer than it on any clock.
     BEFORE="$(git -C "$FORGE" status --porcelain 2>/dev/null | digest)"
-    MARK="$OUT/.mvn-marker"; touch "$MARK"; sleep 1
+    MARK="$OUT/.mvn-marker"; touch "$MARK"
+    python3 -c 'import os, sys, time; t = time.time() - 2; os.utime(sys.argv[1], (t, t))' "$MARK"
     # A reused OUT keeps an earlier run's deps.txt: Maven failing now must not pass on that one.
     rm -f "$DEPS"
     ( cd "$FORGE" && mvn -o -q -pl forge-gui-desktop -am dependency:build-classpath -Dmdep.outputFile="$DEPS" -Dmdep.includeScope=test ) >"$OUT/mvn-classpath.log" 2>&1
     MVN_RC=$?
     [ "$MVN_RC" = 0 ] || fail classpath "mvn dependency:build-classpath exited $MVN_RC (see $OUT/mvn-classpath.log): $(tail -1 "$OUT/mvn-classpath.log" | cut -c1-200)"
     AFTER="$(git -C "$FORGE" status --porcelain 2>/dev/null | digest)"
-    if [ -z "$BEFORE" ]; then fail classpath "no md5 or md5sum on PATH: cannot check the Forge working tree"
-    elif [ "$BEFORE" != "$AFTER" ]; then fail classpath "mvn dependency:build-classpath changed the Forge working tree"; fi
+    CP_OK=1
+    if [ -z "$BEFORE" ]; then fail classpath "no md5 or md5sum on PATH: cannot check the Forge working tree"; CP_OK=0
+    elif [ "$BEFORE" != "$AFTER" ]; then fail classpath "mvn dependency:build-classpath changed the Forge working tree"; CP_OK=0; fi
     TOUCHED="$(find "$FORGE"/forge-*/target -type f -newer "$MARK" 2>/dev/null | head -3)"
-    [ -z "$TOUCHED" ] || fail classpath "Maven wrote into the engine's target/ trees (pinned classes may have been rebuilt): $TOUCHED"
+    [ -z "$TOUCHED" ] || { fail classpath "Maven wrote into the engine's target/ trees (pinned classes may have been rebuilt): $TOUCHED"; CP_OK=0; }
+    # Kept only from a run that passed every guard; written whole, then renamed, so a reader never sees half a file.
+    if [ "$MVN_RC" = 0 ] && [ "$CP_OK" = 1 ] && [ -n "$CP_CACHED" ] && [ -s "$DEPS" ] && mkdir -p "$CP_CACHE_DIR" 2>/dev/null; then
+      cp "$DEPS" "$CP_CACHED.$$" && mv -f "$CP_CACHED.$$" "$CP_CACHED"
+    fi
   fi
   if [ "${MVN_RC:-0}" != 0 ]; then :   # named above
   elif [ -s "$DEPS" ]; then
@@ -258,7 +280,7 @@ if has_stage classpath; then
     for m in forge-gui-desktop forge-core forge-game forge-ai forge-gui; do MODS="$MODS$FORGE/$m/target/classes:"; done
     printf '%s%s' "$MODS" "$(cat "$DEPS")" > "$CP_FILE"
     N="$(tr ':' '\n' < "$CP_FILE" | wc -l | tr -d ' ')"
-    if tr ':' '\n' < "$CP_FILE" | grep -q 'testng'; then pass classpath "$N entries (module target/classes first), TestNG present"
+    if tr ':' '\n' < "$CP_FILE" | grep -q 'testng'; then pass classpath "$N entries (module target/classes first), TestNG present${CP_REUSED:-}"
     else fail classpath "TestNG not on the dependency classpath"; fi
   else
     fail classpath "could not build the offline dependency classpath (see $OUT/mvn-classpath.log)"
@@ -474,7 +496,9 @@ fi
 # fails unless every eval/tests/test_*.py is in exactly one of them, so a new file is never left unrun.
 # PYTEST_SHARDS ('|' between shards, REST for the rest) may be set in the environment; the tests of this stage do.
 if has_stage pytests; then
-  PYTEST_SHARDS="${PYTEST_SHARDS:-test_puzzle_gen.py|test_harness_env_task_grade.py test_harness_env_episode.py test_mtg_env.py test_play_vs_llm.py test_setup.py|REST}"
+  # Seconds alone (2026-12-17): test_puzzle_gen 48, test_mtg_env 22; task_grade 43-58, setup 15, play_vs_llm 7, episode 2;
+  # REST about 87.
+  PYTEST_SHARDS="${PYTEST_SHARDS:-test_puzzle_gen.py test_mtg_env.py|test_harness_env_task_grade.py test_harness_env_episode.py test_play_vs_llm.py test_setup.py|REST}"
   ALL_PY="$(cd "$REPO/eval/tests" && ls test_*.py 2>/dev/null | sort)"
   OLDIFS="$IFS"; IFS='|'; set -- $PYTEST_SHARDS; IFS="$OLDIFS"
   NAMED=""; SHARD_PROBLEMS=""
@@ -1424,11 +1448,10 @@ fi
 # not stamp a game line panel_score.py accepts (deck pin, engine, overlay, benchmark version, condition,
 # gates); the puzzle directory lacks its full record (Transcript: one answered call per loopback request, the
 # engine log, archive_run.check_record clean); or the overlay the launcher ran is not this checkout (drift).
-# The panel launcher is a stand-in Forge home that runs the isolated classes from the real checkout, which is
-# never written.
+# The panel game runs from this build through run_batch.py --build, as a paid game does; the checkout is never written.
 if has_stage scoring; then
   if [ ! -f "$CLASSES/forge/spike/LlmSpikePuzzle.class" ]; then fail scoring "no compiled classes"; else
-    dir="$OUT/scoring"; rm -rf "$dir"; mkdir -p "$dir/forge-home"
+    dir="$OUT/scoring"; rm -rf "$dir"; mkdir -p "$dir"
     : > "$dir/fake_requests.jsonl"
     python3 "$REPO/eval/fake_model_server.py" --port 0 --policy first --answer-tool \
         --log "$dir/fake_requests.jsonl" >"$dir/fake_server.out" 2>&1 &
@@ -1444,23 +1467,14 @@ if has_stage scoring; then
       ( cd "$REPO" && python3 eval/puzzles/puzzle_score.py --suite eval/suites/puzzles-forge-builtin-v1.json --split open --k 1 \
           --ids forge-PP20 --json "$dir/puzzle_score.json" "$dir/puzzle" ) >"$dir/puzzle_score.log" 2>&1; SRC=$?
       say "scoring: one mirror panel cell (random pilot, one seed, both seats) through run_batch.py --panel"
-      cp -R "$REPO/forge-overlay/." "$dir/forge-home/"
-      python3 "$REPO/eval/engine_patches.py" apply --forge "$FORGE" --out "$dir/forge-home" >"$dir/engine_patches.log" 2>&1 \
-        || fail scoring "engine patches: $(tail -2 "$dir/engine_patches.log")"
-      ln -s "$FORGE/.git" "$dir/forge-home/.git"
-      cat > "$dir/forge-home/run-llm-headless.sh" <<EOF
-#!/bin/bash
-cd "$FORGE/forge-gui-desktop"
-exec "$JAVA" $ADDOPENS -Xmx2048m -Dio.netty.tryReflectionSetAccessible=true -Dfile.encoding=UTF-8 \
-  -Djava.util.Arrays.useLegacyMergeSort=true -Dsun.java2d.d3d=false -Dapple.awt.UIElement=true -Djava.awt.headless=true \
-  -Xlog:class+load=info:file="$dir/panel-classload.log" -cp "$CLASSES:$(cat "$CP_FILE")" forge.spike.LlmSpikeHeadless
-EOF
+      # From this build, as a paid game runs (run_batch.GameBuild): the launcher's JVM flags, the Forge checkout never
+      # written, and the game counted only when its class-load log shows the harness loaded from $CLASSES.
       ( cd "$REPO" && python3 eval/run_batch.py --panel mirror --panel-cells ant-storm --seeds 7800 --exploratory --jobs 1 \
-          --budget-usd 0.01 --controller-a random --forge-home "$dir/forge-home" --out "$dir/panel" --cap-minutes 10 --retries 0 ) \
-          >"$dir/panel_batch.log" 2>&1; BRC=$?
+          --budget-usd 0.01 --controller-a random --build "$(dirname "$CLASSES")" --forge-home "$FORGE" --out "$dir/panel" \
+          --cap-minutes 10 --retries 0 ) >"$dir/panel_batch.log" 2>&1; BRC=$?
       ( cd "$REPO" && python3 eval/panel_score.py "$dir/panel" --panel mirror --json ) >"$dir/panel_score.json" 2>"$dir/panel_score.err"
-      if ! grep -Fq "forge.spike.LlmSpikeGui source: file:$CLASSES/" "$dir/panel-classload.log" 2>/dev/null; then
-        fail scoring "the panel launcher did not load LlmSpikeGui from $CLASSES"
+      if ! find "$dir/panel" -name 'classload-*.log' -exec grep -Fl "forge.spike.LlmSpikeGui source: file:$CLASSES/" {} + 2>/dev/null | grep -q .; then
+        fail scoring "the panel game did not load LlmSpikeGui from $CLASSES"
       else
         VERDICT="$(REPO="$REPO" python3 - "$dir" "$PRC" "$SRC" "$BRC" <<'EOF'
 import json,os,sys

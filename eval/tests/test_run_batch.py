@@ -107,6 +107,137 @@ class TestOverlayIdentity(unittest.TestCase):
             self.assertEqual(run_batch._spike_drift(home), [patch])
 
 
+class TestGameBuild(unittest.TestCase):
+    """A game runs from an isolated build (an acceptance OUT's classes and classpath), never from a build of another
+    overlay than the worktree's, with the launcher's JVM flags, and is counted only when its class-load log shows the
+    harness loaded from that build."""
+
+    SHA = "abc123def456"
+
+    def make(self, tmp, sha=SHA):
+        """(build dir, Forge dir, a stub java) under tmp. The stub records its arguments and working directory, writes
+        the class-load line STUB_LOADED names and the game line, as a game JVM would."""
+        tmp = Path(tmp)
+        build, forge, jdk = tmp / "build", tmp / "forge", tmp / "jdk"
+        (build / "classes/forge/spike").mkdir(parents=True)
+        (build / "classes/forge/spike/LlmSpikeHeadless.class").write_text("")
+        (build / "classpath.txt").write_text("/m2/a.jar:/m2/b.jar\n")
+        if sha:
+            (build / "overlay-sha.txt").write_text(sha + "\n")
+        (forge / "forge-gui-desktop").mkdir(parents=True)
+        (jdk / "bin").mkdir(parents=True)
+        java = jdk / "bin" / "java"
+        java.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$EVAL_OUT/argv"; pwd > "$EVAL_OUT/cwd"\n'
+                        'for a in "$@"; do case "$a" in -Xlog:class+load=info:file=*) f="${a#*file=}";; esac; done\n'
+                        'echo "[0.1s][info][class,load] forge.spike.LlmSpikeGui source: file:$STUB_LOADED/" > "$f"\n'
+                        'printf \'{"t":"game","seed":%s,"swap":false,"winner":"A"}\\n\' "$GAME_SEED" '
+                        '> "$EVAL_OUT/game-$GAME_SEED-1.jsonl"\n')
+        java.chmod(0o755)
+        return build, forge, jdk
+
+    def env(self, jdk, loaded):
+        return {"LAUNCH_JDK_DIRS": "", "JAVA_HOME": str(jdk), "STUB_LOADED": str(loaded)}
+
+    def test_a_build_of_another_overlay_is_refused_and_there_is_no_override(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for sha in ("000000000000", None):
+                build, forge, _ = self.make(tmp + "/" + str(sha), sha)
+                with mock.patch("puzzle_baselines.checkout_overlay_sha", return_value=self.SHA), \
+                        self.assertRaises(SystemExit) as e:
+                    run_batch.GameBuild(build, forge)
+                self.assertIn("REFUSING", str(e.exception))
+                self.assertIn(self.SHA, str(e.exception))
+            build, forge, _ = self.make(tmp + "/unknown")
+            with mock.patch("puzzle_baselines.checkout_overlay_sha", return_value="unknown"), \
+                    self.assertRaises(SystemExit):
+                run_batch.GameBuild(build, forge)                   # unknown never matches anything
+            with mock.patch("puzzle_baselines.checkout_overlay_sha", return_value=self.SHA), \
+                    self.assertRaises(SystemExit) as e:
+                run_batch.GameBuild(Path(tmp) / "none", forge)
+            self.assertIn("no compiled harness", str(e.exception))
+
+    def test_a_game_runs_from_the_build_with_the_launchers_flags_and_the_build_is_stamped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build, forge, jdk = self.make(tmp)
+            out = Path(tmp) / "out"
+            out.mkdir()
+            with mock.patch("puzzle_baselines.checkout_overlay_sha", return_value=self.SHA):
+                gb = run_batch.GameBuild(build, forge)
+                args = make_args(game_build=gb, forge_home=str(forge), controller_a="random", smart_a=None,
+                                 fast_a=None, pairs=False)
+                # combo_status (the game line's condition) is tested on its own; here the line only has to exist.
+                with mock.patch.dict(os.environ, self.env(jdk, build.resolve() / "classes")), \
+                        mock.patch.object(run_batch, "combo_status", return_value="ok"), \
+                        mock.patch.object(run_batch, "log"):
+                    self.assertEqual(run_batch.run_one(args, 7100, False, out)[2], "ok")
+                argv = (out / "argv").read_text().split("\n")
+                self.assertEqual(argv[:len(run_batch.LAUNCHER_JVM_FLAGS)], list(run_batch.LAUNCHER_JVM_FLAGS))
+                self.assertIn("%s:/m2/a.jar:/m2/b.jar" % (build.resolve() / "classes"), argv)
+                self.assertEqual(argv[-2], "forge.spike.LlmSpikeHeadless")
+                self.assertEqual((out / "cwd").read_text().strip(), str(forge / "forge-gui-desktop"))
+                # The provenance stamp is the build's hash, and the installed overlay is not checked for drift.
+                a = make_args(game_build=gb, forge_home=str(forge), name_a=None, name_b=None, seeds=[7100],
+                              cap_minutes=15.0, checkpoint=None)
+                with mock.patch.object(run_batch, "_spike_drift", side_effect=AssertionError("drift checked")), \
+                        mock.patch.object(run_batch, "log"):
+                    run_batch.finalize_provenance_and_cap(a, False)
+                self.assertEqual(a.forced_env["OVERLAY_SHA"], self.SHA)
+
+    def test_a_game_that_did_not_load_the_build_or_whose_build_changed_is_not_counted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build, forge, jdk = self.make(tmp)
+            out = Path(tmp) / "out"
+            out.mkdir()
+            with mock.patch("puzzle_baselines.checkout_overlay_sha", return_value=self.SHA):
+                gb = run_batch.GameBuild(build, forge)
+            args = make_args(game_build=gb, forge_home=str(forge), controller_a="random", smart_a=None, fast_a=None,
+                             pairs=False)
+            with mock.patch.dict(os.environ, self.env(jdk, forge / "forge-gui-desktop/target/classes")), \
+                    mock.patch.object(run_batch, "log"):
+                self.assertEqual(run_batch.run_one(args, 7100, False, out)[2], "build-not-loaded")
+                (build / "overlay-sha.txt").write_text("fedcba987654\n")         # compiled again meanwhile
+                self.assertEqual(run_batch.run_one(args, 7101, False, out)[2], "build-changed")
+            self.assertFalse((out / "game-7101-1.jsonl").exists())
+
+    def test_build_and_from_checkout_are_one_or_the_other(self):
+        with tempfile.TemporaryDirectory() as tmp, redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            run_batch.main(["--seeds", "7100", "--exploratory", "--controller-a", "random", "--controller-b", "ai",
+                            "--forge-home", tmp, "--out", tmp + "/out", "--build", tmp, "--from-checkout"])
+
+
+class TestBackstop(unittest.TestCase):
+    """The process backstop kills only a wedged JVM: the cap plus a fixed grace that covers the start-up, the post-cap
+    grace of an in-flight call and a clean shutdown. It was twice the cap plus that: 8.4 hours for the 240-minute
+    default (engine-speed review, finding 13)."""
+
+    def test_the_backstop_is_the_cap_plus_a_fixed_grace(self):
+        self.assertEqual(run_batch.backstop_s(240), 240 * 60 + 1600)
+        self.assertEqual(run_batch.backstop_s(120), 120 * 60 + 1600)
+        self.assertEqual(run_batch.backstop_s(10), 600 + 1600)
+        self.assertIsNone(run_batch.backstop_s(0))
+        # The fixed part covers the JVM's own post-cap grace (pinned on the Java side by ContextProfileTest).
+        self.assertGreaterEqual(run_batch.GRACE_S, 912)
+        self.assertLess(run_batch.backstop_s(240), 5 * 3600)
+
+    def test_run_one_kills_a_game_at_the_backstop(self):
+        seen = {}
+
+        def fake_run(cmd, **kw):
+            seen["timeout"] = kw.get("timeout")
+            raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+        with tempfile.TemporaryDirectory() as tmp:
+            args = make_args(cap_minutes=120.0, game_build=None, forge_home=tmp)
+            with mock.patch.object(run_batch.subprocess, "run", side_effect=fake_run), \
+                    mock.patch.object(run_batch, "log"):
+                self.assertEqual(run_batch.run_one(args, 7100, False, Path(tmp))[2], "timeout")
+        self.assertEqual(seen["timeout"], 120 * 60 + 1600)
+
+    def test_the_cap_defaults_are_unchanged(self):
+        self.assertEqual(run_batch.derive_cap_minutes(make_args(controller_a="random", smart_a=None, fast_a=None)), 15.0)
+        self.assertEqual(run_batch.derive_cap_minutes(make_args(smart_a="openrouter:openai/gpt-6-luna",
+                                                                fast_a="openrouter:openai/gpt-6-luna")), 240.0)
+
+
 class TestCheckpointSha(unittest.TestCase):
     def test_missing_spec_is_unknown(self):
         self.assertEqual(run_batch._checkpoint_sha(None), "unknown")
@@ -1601,7 +1732,7 @@ class TestUnfinishedSetAside(unittest.TestCase):
         for seed, swap in written:
             (out / ("game-%d-%d.log" % (seed, 1 if swap else 0))).write_text("boot\n")
         argv = ["--seeds", ",".join(str(x) for x in seeds), "--exploratory", "--controller-a", "random",
-                "--controller-b", "ai", "--forge-home", str(tmp / "forge"), "--out", str(out)]
+                "--controller-b", "ai", "--forge-home", str(tmp / "forge"), "--out", str(out), "--from-checkout"]
         args = run_batch.build_parser().parse_args(argv)
         played = []
 

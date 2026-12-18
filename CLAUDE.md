@@ -58,7 +58,9 @@ range $0.02 to $0.38) on the provider's bill, mean 18.1 minutes (median 12, rang
 (`runs/loop/g01`..`g33` and `pair-4201`, harness epochs 43-70; audit of 2026-11-14). `python3 eval/cost_report.py <runs>` prices
 any run (`--plan N` for N more). Always pass `run_batch.py --budget-usd X`. Start with a small block (about six games
 per arm), read it, then decide; say the expected cost before any paid run. Play games one at a time with the
-`game-loop` skill; a batch is not how the harness is tested.
+`game-loop` skill; a batch is not how the harness is tested. A scored panel is the exception: it runs its cells with
+`--jobs` up to the measured ceiling of 6 to 10 `openrouter:` games (`docs/eval/CONCURRENCY.md` section 7;
+`run_batch.py` warns above 10).
 
 ## Commands
 
