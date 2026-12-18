@@ -592,42 +592,34 @@ def multiplayer_refusal(args):
     return None
 
 
+# The process backstop of a game, for a WEDGED JVM only; the game's own wall-clock cap is GAME_CAP_MS
+# (worker.join(capMs) in LlmSpikeHeadless). A healthy game's wall time is the cap plus what lies outside it: before the
+# cap timer starts (LlmSpikeHeadless.main sets t0 after it), JVM boot, the non-lazy load of ~33k card scripts and the
+# deck load; after it, the grace an in-flight model call gets before System.exit (LlmSpikeGui.ModelCfg.maxDecisionMs()
+# + 10 s, about 912 s with the 300 s timeout) and the game-summary writes. Only the load before t0 grows when JVMs
+# contend; the cap and the grace are wall-clock. So the backstop is the cap plus two fixed amounts. It was twice the
+# cap plus both (8.4 hours for the 240-minute default: engine-speed review, finding 13).
+#
+# GRACE_S is a documented constant, not derived live: the source of truth (ModelCfg.maxDecisionMs) is Java-side.
+# 1000 = the ~912 s built-in grace (three attempts of the 300 s timeout, raised 2026-10-15 with the 32000-token cap)
+# + margin. ContextProfileTest asserts it.
+GRACE_S = 1000
+# JVM boot + card-script parse + deck load (before the cap timer) + the summary and shutdown writes, generous for
+# parallel contention where every JVM loads card scripts at once (alone: about 7.5 s).
+STARTUP_SHUTDOWN_S = 600
+
+
+def backstop_s(cap_minutes):
+    """The seconds after which a game process is killed as wedged: the cap plus GRACE_S and STARTUP_SHUTDOWN_S, or None
+    for an uncapped game (cap 0)."""
+    return cap_minutes * 60 + GRACE_S + STARTUP_SHUTDOWN_S if cap_minutes > 0 else None
+
+
 def run_one(args, seed, swap, out_dir):
     """Run one game. Returns (seed, swap, status, exit_code)."""
     env = build_env(args, seed, swap, out_dir)
     log_path = game_log(out_dir, seed, swap)
-    # The in-game wall-clock cap is GAME_CAP_MS (worker.join(capMs) in
-    # LlmSpikeHeadless). The subprocess timeout below is a backstop for a WEDGED
-    # JVM only. A HEALTHY game's subprocess wall time is NOT just the cap: the
-    # cap timer starts (LlmSpikeHeadless.main sets t0) AFTER Forge model init
-    # (non-lazy load of ~33k card scripts, LOAD_CARD_SCRIPTS_LAZILY=false) + deck
-    # load, and after the cap fires the JVM grants an in-flight model call a grace
-    # window before System.exit so its jsonl row is never orphaned. That grace
-    # was widened from a flat 15s in the 4cfdaec cap-shutdown-race fix and is now
-    # LlmSpikeGui.ModelCfg.maxDecisionMs() + 10s (~912s with the 300s timeout). So a
-    # healthy game's total wall time ~= [JVM boot + card-script load + deck load,
-    # BEFORE the cap timer] + GAME_CAP_MS + the in-JVM post-cap grace + writeGameSummary/shutdown
-    # writes, all inflated under N-way parallel contention.
-    #
-    # The old `cap*60*2 + 300` formula scaled ONLY with the cap and lacked a fixed
-    # floor for the (cap-independent) grace + card-script load, so small-cap
-    # parallel runs were killed at cap+grace (2 games in the first 5-JVM parallel
-    # run — see the project journal). Keep the 2x-cap load-scaling slush AND add
-    # explicit fixed floors for the grace and the startup/deck-load/shutdown work
-    # so the backstop can only WIDEN, never regress a previously-passing run,
-    # while staying finite (a truly wedged JVM is still killed).
-    #
-    # GRACE_S is a documented constant, not derived live: the source of truth
-    # (ModelCfg.maxDecisionMs) is Java-side and not cheaply callable from Python.
-    # 1000 = the ~912s built-in grace (three attempts of the 300s timeout, raised
-    # 2026-10-15 with the 32000-token cap) + margin. ContextProfileTest asserts it.
-    GRACE_S = 1000
-    # JVM boot + non-lazy ~33k-card-script parse + deck load (all before the cap
-    # timer) + post-cap game-summary/shutdown writes, generous for parallel
-    # contention where all concurrent JVMs load card scripts at once.
-    STARTUP_SHUTDOWN_S = 600
-    timeout = (args.cap_minutes * 60 * 2 + GRACE_S + STARTUP_SHUTDOWN_S
-               if args.cap_minutes > 0 else None)
+    timeout = backstop_s(args.cap_minutes)
     build = getattr(args, "game_build", None)
     if build is not None and not build.still_built():
         log("[fail] seed=%d swap=%d: build %s no longer holds overlay %s (compiled again?); not started"

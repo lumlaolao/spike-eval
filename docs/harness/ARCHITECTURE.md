@@ -1377,6 +1377,8 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
     old path (the checkout's `run-llm-headless.sh`, after `install.sh` and `mvn install`, with the drift refusal below);
     - *Why:* a game no longer holds the checkout for its whole length, a rebuild cannot change a running game, and
       the stamp names the classes that played (engine-speed review, finding 2);
+  - a wedged JVM is killed at its cap plus 1,600 s (`run_batch.backstop_s`: `GRACE_S`, the JVM's post-cap grace, and
+    600 s of start-up and shutdown), not at twice the cap plus that (8.4 hours for the 240-minute default);
   - it pins every condition explicitly (ambient environment is scrubbed) and records provenance;
   - provenance: `overlay_sha` hashes every overlay source (`forge-overlay/*/src/main/**`, the harness
     classes) and every engine patch as the file it makes (`engine-patches/`), and cited mode refuses when

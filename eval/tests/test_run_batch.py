@@ -205,6 +205,39 @@ class TestGameBuild(unittest.TestCase):
                             "--forge-home", tmp, "--out", tmp + "/out", "--build", tmp, "--from-checkout"])
 
 
+class TestBackstop(unittest.TestCase):
+    """The process backstop kills only a wedged JVM: the cap plus a fixed grace that covers the start-up, the post-cap
+    grace of an in-flight call and a clean shutdown. It was twice the cap plus that: 8.4 hours for the 240-minute
+    default (engine-speed review, finding 13)."""
+
+    def test_the_backstop_is_the_cap_plus_a_fixed_grace(self):
+        self.assertEqual(run_batch.backstop_s(240), 240 * 60 + 1600)
+        self.assertEqual(run_batch.backstop_s(120), 120 * 60 + 1600)
+        self.assertEqual(run_batch.backstop_s(10), 600 + 1600)
+        self.assertIsNone(run_batch.backstop_s(0))
+        # The fixed part covers the JVM's own post-cap grace (pinned on the Java side by ContextProfileTest).
+        self.assertGreaterEqual(run_batch.GRACE_S, 912)
+        self.assertLess(run_batch.backstop_s(240), 5 * 3600)
+
+    def test_run_one_kills_a_game_at_the_backstop(self):
+        seen = {}
+
+        def fake_run(cmd, **kw):
+            seen["timeout"] = kw.get("timeout")
+            raise subprocess.TimeoutExpired(cmd, kw.get("timeout"))
+        with tempfile.TemporaryDirectory() as tmp:
+            args = make_args(cap_minutes=120.0, game_build=None, forge_home=tmp)
+            with mock.patch.object(run_batch.subprocess, "run", side_effect=fake_run), \
+                    mock.patch.object(run_batch, "log"):
+                self.assertEqual(run_batch.run_one(args, 7100, False, Path(tmp))[2], "timeout")
+        self.assertEqual(seen["timeout"], 120 * 60 + 1600)
+
+    def test_the_cap_defaults_are_unchanged(self):
+        self.assertEqual(run_batch.derive_cap_minutes(make_args(controller_a="random", smart_a=None, fast_a=None)), 15.0)
+        self.assertEqual(run_batch.derive_cap_minutes(make_args(smart_a="openrouter:openai/gpt-6-luna",
+                                                                fast_a="openrouter:openai/gpt-6-luna")), 240.0)
+
+
 class TestCheckpointSha(unittest.TestCase):
     def test_missing_spec_is_unknown(self):
         self.assertEqual(run_batch._checkpoint_sha(None), "unknown")

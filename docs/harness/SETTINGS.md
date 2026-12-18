@@ -112,7 +112,7 @@ three; only the headless runner, or the GUI with `AUTO_EXIT=1`, writes the game 
   changes a running game. Only `--from-checkout`, the GUI and `play-vs-llm.sh` run the checkout's classes: never
   rebuild the checkout while one of those runs.
 - **A capped game** grants in-flight asks a grace window sized to the slowest model timeout before the JVM exits;
-  `run_batch.py`'s backstop stays wider than cap plus grace.
+  `run_batch.py`'s backstop is the cap plus 1,600 s (`backstop_s`), wider than cap plus grace.
 - **The shadow labeller** (`SHADOW_AI`, `run_batch.py --shadow-ai`) has its own two-gate check: `bash eval/shadow_canary.sh`.
   It is a condition, stamped `shadow_ai` on the game line: an AI timeout during its side evaluation weakens the
   game's isolation (`[SHADOW] ... WEAKENED`), so a shadow-labelled game never pools with a plain one.
