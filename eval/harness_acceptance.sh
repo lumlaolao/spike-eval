@@ -589,8 +589,11 @@ if has_stage canary; then
       ( cd "$REPO" && python3 eval/defect_analyzer.py "$dir" --json "$dir/defects.json" ) >"$dir/defects.txt" 2>&1; ARC=$?
       AI="$(grep -A1 'tier=ai hard invariant' "$dir/defects.txt" | grep -o 'count=[0-9]*')"
       DROP="$(grep -o 'total silent drops=[0-9]*' "$dir/defects.txt")"
+      # A swallowed exception outside the (expected) sites (Swallow.java; CENSUS.md): state or a play the seat lost.
+      SW="$(grep -o 'swallowed outside expected sites: count=[0-9]*' "$dir/defects.txt")"
       EW="$(want $arm.winner)"; ET="$(want $arm.turns)"; ED="$(want $arm.decisions)"
       if [ $ARC -ne 0 ]; then fail "canary-$arm" "defect_analyzer rc=$ARC ($AI, $DROP; see $dir/defects.txt)"
+      elif [ "${SW##*=}" != "0" ]; then fail "canary-$arm" "${SW:-no swallowed count} (see [SWALLOWED] in $dir/game.log)"
       elif [ "$W" != "$EW" ] || [ "$T" != "$ET" ] || [ "$D" != "$ED" ]; then
         fail "canary-$arm" "outcome winner=$W turns=$T decisions=$D differs from pinned winner=$EW turns=$ET decisions=$ED, $(pinset $arm) (re-pin deliberately if an auto/floor path changed)"
       else pass "canary-$arm" "seed $seed: winner=$W turns=$T decisions=$D as pinned ($(pinset $arm)); $AI $DROP; build verified via class-load log"; fi

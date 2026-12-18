@@ -55,6 +55,16 @@ class GauntletScanTest(unittest.TestCase):
                 self.assertEqual(gs.scan(root), 1, extra)
             self.assertIn("unscorable game", out.getvalue())
 
+    def test_a_swallowed_exception_fails_unless_its_site_is_expected(self):
+        # CENSUS.md step 4: a [SWALLOWED] line is state or a play the seat lost; an (expected) site is a control path.
+        bad = "[SWALLOWED] SeatObservation.describe#1 IllegalStateException: no zone @ x\n" + CLEAN
+        ok = "[SWALLOWED] LlmSpikeGui.parse#1 (expected) NumberFormatException: x @ y\n" + CLEAN
+        self.assertEqual(scan(run_dir({"kw00": (bad, "0", "B")})), 1)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(gs.scan(run_dir({"kw00": (ok, "0", "B")})), 0)
+        self.assertIn("1 swallowed at an (expected) site", out.getvalue())
+
     def test_an_empty_run_fails(self):
         self.assertEqual(scan(tempfile.mkdtemp()), 1)
 

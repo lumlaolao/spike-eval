@@ -1594,7 +1594,10 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
     probe or an interrupted sleep). The first three per site and class print `[SWALLOWED] site Class: message @ frame`;
     the game line carries `swallowed` and `swallowed_sites` (additive), `match_review.py` lists them as LOG lines and
     `defect_analyzer.py` reports them. *Why:* a swallow in the observation is state silently missing from what the
-    model reads, in the menu builder a legal action silently missing (research_notes/plan/CENSUS.md).
+    model reads, in the menu builder a legal action silently missing (research_notes/plan/CENSUS.md). Pinned: the
+    canaries fail on a swallow outside the `(expected)` sites (`defect_analyzer.py`: "swallowed outside expected
+    sites"), and the keyword gauntlet's scan fails on any other `[SWALLOWED]` line (a ceiling of 0) and counts the
+    expected ones. The `(expected)` tag in the code is the one list of allowed sites.
   - A game whose outcome cannot be read is `invalid`, not a draw: the game line's winner starts `invalid` and is
     `draw` only when the outcome says draw (`outcomeWinner`, critique A38).
   - A training build (`make_sft_data.py`) refuses a game on a seed of `seed_policy`'s reserved blocks or of an

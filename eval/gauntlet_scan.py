@@ -61,11 +61,18 @@ BAD = re.compile(r"FALLBACK->AI|\(unparsed|TEXT-PARSE|TEXT-FORMAT-LEAK|PLACEHOLD
 def scan(root):
     findings = collections.Counter()
     others = collections.Counter()   # failed targets on the opponent's cards alone (opponent_only): reported
+    swallowed_expected = 0
     games = 0
     for d in sorted(glob.glob(root + "/g-*")):
         games += 1
         tag = d.rsplit("/", 1)[1]
         log = open(d + "/game.log", errors="replace").read()
+        # A swallow at an (expected) site is a real control path (Swallow.java): counted, not a defect. Every other
+        # [SWALLOWED] line matches BAD ("Exception"), so the gauntlet's ceiling for them is 0.
+        expected = len(re.findall(r"(?m)^.*\[SWALLOWED\][^\n]*\(expected\)", log))
+        if expected:
+            swallowed_expected += expected
+            log = re.sub(r"(?m)^.*\[SWALLOWED\][^\n]*\(expected\).*$", "", log)
         tally = re.findall(r"\[TALLY\][^\n]*", log)
         game = None
         for f in glob.glob(d + "/game-*.jsonl"):
@@ -105,7 +112,7 @@ def scan(root):
                 else:
                     findings[key] += 1
     print()
-    print("%d games, %d defect lines" % (games, sum(findings.values())))
+    print("%d games, %d defect lines, %d swallowed at an (expected) site" % (games, sum(findings.values()), swallowed_expected))
     for k, n in findings.most_common():
         print(n, k)
     if others:

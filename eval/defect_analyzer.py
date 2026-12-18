@@ -479,6 +479,7 @@ def summarize(pairs, label, puzzles=()):
         "label": label,
         "n_games": n_games,
         "swallowed_total": sum(swallowed.values()),
+        "swallowed_unexpected": sum(n for k, n in swallowed.items() if not k.endswith("(expected)")),
         "swallowed_sites": swallowed,
         "eval_log_write_failed_total": len(log_cut),
         "eval_log_write_failed_files": log_cut,
@@ -594,6 +595,7 @@ def _render_scope(name, s):
     L.append("")
     L.append("--- exceptions the harness swallowed (reported, not yet a gate) ---")
     L.append("count=%d" % s.get("swallowed_total", 0))
+    L.append("swallowed outside expected sites: count=%d" % s.get("swallowed_unexpected", 0))
     for site, n in sorted((s.get("swallowed_sites") or {}).items(), key=lambda kv: -kv[1]):
         L.append("  %s x%d" % (site, n))
 
