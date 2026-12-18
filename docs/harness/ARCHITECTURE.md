@@ -1382,6 +1382,12 @@ site's decision type is cleared even when its ask returns early.
   beside the replay.
 - The owner rule is a small block first, with the expected cost stated before it starts.
 - *Why:* small per-game costs add up unseen; `eval/cost_report.py` prices any run, and `--plan N` the next N games.
+- `cost_report.py` splits each run's dollars into uncached input, cached input read, cache write and output
+  (reasoning included), with the cached share of input tokens; `--by-decision` splits calls, tokens, dollars and the
+  calls' wall seconds by decision type and by round kind (`lookup`, `plan-only`, `answer`, `no-call`), counts the
+  decisions that took a round only for a plan, play windows passed and yielded, stalls and retries, and lists the ten
+  slowest calls. A memory-tools game's `context_call` rows go to the seat's next decision row. It replaced
+  `latency_report.py` (2026-12-17).
 
 ## 11. Zero-model arms and canaries
 
@@ -1487,6 +1493,19 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   random seat A among three; both seeds replay to the same game.
 
 - **`run_batch.py`** launches games:
+  - each game runs from an isolated build (`run_batch.GameBuild`, puzzle_baselines.Build's rule): an acceptance OUT's
+    `classes/` and `classpath.txt`, by `--build <OUT>` or else the newest one under `runs/harness-acceptance` whose
+    `overlay-sha.txt` is this worktree's overlay hash. A build of another overlay (or an unknown one) is refused with no
+    override; the game line's `overlay_sha` is the build's; the JVM starts from the Forge checkout, which it never
+    writes, with the launcher's flags (`LAUNCHER_JVM_FLAGS`, kept equal to `run-llm-headless.sh` by
+    `test_launchers.py`) and a class-load log (`classload-<seed>-<swap>.log`); a game whose log does not show
+    `LlmSpikeGui` loaded from the build is not counted (`build-not-loaded`), and a build recompiled into the same OUT
+    stops the next game (`build-changed`). `build.json` beside the games names the build. `--from-checkout` keeps the
+    old path (the checkout's `run-llm-headless.sh`, after `install.sh` and `mvn install`, with the drift refusal below);
+    - *Why:* a game no longer holds the checkout for its whole length, a rebuild cannot change a running game, and
+      the stamp names the classes that played (engine-speed review, finding 2);
+  - a wedged JVM is killed at its cap plus 1,600 s (`run_batch.backstop_s`: `GRACE_S`, the JVM's post-cap grace, and
+    600 s of start-up and shutdown), not at twice the cap plus that (8.4 hours for the 240-minute default);
   - it pins every condition explicitly (ambient environment is scrubbed) and records provenance;
   - provenance: `overlay_sha` hashes every overlay source (`forge-overlay/*/src/main/**`, the harness
     classes) and every engine patch as the file it makes (`engine-patches/`), and cited mode refuses when
@@ -1589,7 +1608,7 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
     (counted apart as `left out, unscorable`), `analyze_ab_stage0.py` (`unscorable=` beside `non-decisive=`, never a
     pair), `sanity_arms.py` (`aggregate.scored_winner`: an unscorable game is `invalid`, not an arm win, and any arm with
     one fails the check, so neither "the floor won" nor "a fake arm beat the floor" is hidden by the `invalid` reading),
-    `gauntlet_scan.py` (a defect line: a gauntlet game whose model bridge died under load now exits 1), `model_sweep.py` (not a completed game) and `latency_report.py` (its decisions
+    `gauntlet_scan.py` (a defect line: a gauntlet game whose model bridge died under load now exits 1), `model_sweep.py` (not a completed game) and `cost_report.py --by-decision` (its calls
     stay, because latency is per decision and a dead bridge's retries are the point; the game is named `unscorable=`
     and its winner is not shown). `rating.bridge_down_problems` and `defect_analyzer.py` keep their own two checks:
     each reports the dead bridge and the cut log as separate refusals and separate JSON totals

@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Batch driver for the MTG Forge LLM eval.
 
-Orchestrates N headless games by invoking `bash run-llm-headless.sh` from
-FORGE_HOME with per-game env vars (GAME_SEED, SWAP_SEATS, EVAL_OUT, ...).
-Each game is a separate JVM process. Resumable: seed/swap combos whose JSONL
+Orchestrates N headless games, each a separate JVM with per-game env vars (GAME_SEED, SWAP_SEATS, EVAL_OUT, ...),
+started from an ISOLATED BUILD: an acceptance OUT's classes/ and classpath.txt (--build DIR, default the newest one
+under runs/harness-acceptance compiled from this checkout's overlay), run from the Forge checkout with the game
+launcher's own JVM flags. The checkout is never rebuilt for a game, the game line's overlay_sha is the build's, and a
+build compiled from another overlay than this worktree's is refused. --from-checkout runs `bash run-llm-headless.sh`
+in FORGE_HOME as before (install.sh and mvn install first). Resumable: seed/swap combos whose JSONL
 in --out already contains a final game line RECORDED UNDER THIS BATCH'S
 CONDITION are skipped. The condition (decks, identities, controllers, models,
 context profile, memory tools, checkpoint, shas, cap, plans, env overrides) is
@@ -244,6 +247,102 @@ def _overlay_sha(forge_home):
     overlay_tree_sha over this checkout's file list): the harness classes and the engine patches.
     'unknown' if any is unreadable. It covered only LlmSpikeGui/LlmSpikeHeadless until 2026-10-16."""
     return benchmark_version.overlay_tree_sha(forge_home, benchmark_version.overlay_files(REPO_ROOT))
+
+
+# The game launcher's JVM flags (forge-overlay/run-llm-headless.sh), the ones a game from an isolated build runs with;
+# eval/tests/test_launchers.py keeps the two equal, so a game from a build and one from the checkout run one JVM.
+LAUNCHER_JVM_FLAGS = tuple((
+    "--add-opens java.desktop/java.beans=ALL-UNNAMED --add-opens java.desktop/javax.swing.border=ALL-UNNAMED "
+    "--add-opens java.desktop/javax.swing.event=ALL-UNNAMED --add-opens java.desktop/sun.swing=ALL-UNNAMED "
+    "--add-opens java.desktop/java.awt.image=ALL-UNNAMED --add-opens java.desktop/java.awt.color=ALL-UNNAMED "
+    "--add-opens java.desktop/sun.awt.image=ALL-UNNAMED --add-opens java.desktop/javax.swing=ALL-UNNAMED "
+    "--add-opens java.desktop/java.awt=ALL-UNNAMED --add-opens java.desktop/java.awt.font=ALL-UNNAMED "
+    "--add-opens java.base/java.util=ALL-UNNAMED --add-opens java.base/java.lang=ALL-UNNAMED "
+    "--add-opens java.base/java.lang.reflect=ALL-UNNAMED --add-opens java.base/java.text=ALL-UNNAMED "
+    "--add-opens java.base/jdk.internal.misc=ALL-UNNAMED --add-opens java.base/sun.nio.ch=ALL-UNNAMED "
+    "--add-opens java.base/java.nio=ALL-UNNAMED --add-opens java.base/java.math=ALL-UNNAMED "
+    "--add-opens java.base/java.util.concurrent=ALL-UNNAMED --add-opens java.base/java.net=ALL-UNNAMED "
+    "-Xmx4096m -Dio.netty.tryReflectionSetAccessible=true -Dfile.encoding=UTF-8 "
+    "-Djava.util.Arrays.useLegacyMergeSort=true -Dsun.java2d.d3d=false -Dapple.awt.UIElement=true").split())
+# The launcher's Homebrew JDKs (Apple silicon, then Intel); LAUNCH_JDK_DIRS overrides, as it does for the launcher.
+LAUNCH_JDK_DIRS = "/opt/homebrew/opt/openjdk@17 /usr/local/opt/openjdk@17"
+
+
+class GameBuild:
+    """The isolated build a batch's games run from (puzzle_baselines.Build's rule): an acceptance OUT holding classes/,
+    classpath.txt and the overlay-sha.txt its compile stage wrote. Only a build compiled from this worktree's overlay
+    runs: there is no stale-build override for a game. Each game is a JVM started from the Forge checkout with the
+    launcher's flags (LAUNCHER_JVM_FLAGS) and a class-load log, which run_one reads to prove the game loaded the
+    harness from this build and not from the checkout's own target/classes."""
+
+    def __init__(self, build_dir, forge_home):
+        import puzzle_baselines as pb             # imports run_batch: loaded here, once run_batch is
+        self.checkout_sha = pb.checkout_overlay_sha()
+        self.dir = Path(build_dir).expanduser().resolve() if build_dir else pb.newest_acceptance_build(
+            self.checkout_sha).resolve()
+        self.classes = self.dir / "classes"
+        if not (self.classes / "forge/spike/LlmSpikeHeadless.class").is_file():
+            raise SystemExit("run_batch: no compiled harness in %s: build one first: OUT=<dir> %s"
+                             % (self.classes, pb.BUILD_HOW))
+        cp = self.dir / "classpath.txt"
+        if not cp.is_file():
+            raise SystemExit("run_batch: no classpath.txt in %s" % self.dir)
+        self.classpath = cp.read_text().strip()
+        self.overlay_sha = pb.recorded_overlay_sha(self.dir)
+        if self.overlay_sha is None or self.checkout_sha == "unknown" or self.overlay_sha != self.checkout_sha:
+            raise SystemExit("run_batch: REFUSING: build %s was compiled from overlay %s and this worktree's overlay is "
+                             "%s: its games would play another harness under this worktree's name. Build again: "
+                             "OUT=<dir> %s" % (self.dir, self.overlay_sha or "(not recorded)", self.checkout_sha,
+                                               pb.BUILD_HOW))
+        self.forge = Path(forge_home)
+        if not (self.forge / "forge-gui-desktop").is_dir():
+            raise SystemExit("run_batch: no Forge checkout at %s (set FORGE_HOME or --forge-home)" % self.forge)
+
+    def still_built(self):
+        """True while the build directory still holds the build checked at the start (a recompile into the same OUT
+        removes overlay-sha.txt first, then writes another)."""
+        import puzzle_baselines as pb
+        return pb.recorded_overlay_sha(self.dir) == self.overlay_sha
+
+    def java(self, environ=None):
+        """(java executable, JAVA_HOME or None) as the launcher picks them: a Homebrew JDK 17 first, then JAVA_HOME,
+        then the java on PATH."""
+        environ = os.environ if environ is None else environ
+        for d in environ.get("LAUNCH_JDK_DIRS", LAUNCH_JDK_DIRS).split():
+            home = Path(d) / "libexec/openjdk.jdk/Contents/Home"
+            if home.is_dir():
+                return str(home / "bin" / "java"), str(home)
+        jh = environ.get("JAVA_HOME")
+        return (str(Path(jh) / "bin" / "java") if jh else "java"), jh
+
+    def command(self, classload_log, environ=None):
+        return ([self.java(environ)[0]] + list(LAUNCHER_JVM_FLAGS)
+                + ["-Xlog:class+load=info:file=%s" % classload_log, "-cp", "%s:%s" % (self.classes, self.classpath),
+                   "forge.spike.LlmSpikeHeadless"])
+
+    def env(self, env):
+        """The launcher's own additions to a game's environment: JAVA_HOME (a Homebrew JDK), the claude CLI's
+        directory on PATH, and the rules file (the launcher's RULES_FILE default, from this repository)."""
+        env = dict(env)
+        java, home = self.java(env)
+        if home:
+            env["JAVA_HOME"] = home
+        env["PATH"] = os.pathsep.join(x for x in ((str(Path(home) / "bin") if home else ""),
+                                                  str(Path.home() / ".local/bin"), env.get("PATH", "")) if x)
+        env.setdefault("RULES_FILE", str(REPO_ROOT / "data/rules/MagicCompRules.txt"))
+        return env
+
+    def loaded(self, classload_log):
+        """True when the class-load log shows LlmSpikeGui loaded from this build's classes."""
+        try:
+            text = Path(classload_log).read_text(errors="replace")
+        except OSError:
+            return False
+        return ("forge.spike.LlmSpikeGui source: file:%s/" % self.classes) in text
+
+    def provenance(self):
+        return {"build_dir": str(self.dir), "build_overlay_sha": self.overlay_sha,
+                "checkout_overlay_sha": self.checkout_sha}
 
 
 def _deck_sha(path):
@@ -502,53 +601,48 @@ def multiplayer_refusal(args):
     return None
 
 
+# The process backstop of a game, for a WEDGED JVM only; the game's own wall-clock cap is GAME_CAP_MS
+# (worker.join(capMs) in LlmSpikeHeadless). A healthy game's wall time is the cap plus what lies outside it: before the
+# cap timer starts (LlmSpikeHeadless.main sets t0 after it), JVM boot, the non-lazy load of ~33k card scripts and the
+# deck load; after it, the grace an in-flight model call gets before System.exit (LlmSpikeGui.ModelCfg.maxDecisionMs()
+# + 10 s, about 912 s with the 300 s timeout) and the game-summary writes. Only the load before t0 grows when JVMs
+# contend; the cap and the grace are wall-clock. So the backstop is the cap plus two fixed amounts. It was twice the
+# cap plus both (8.4 hours for the 240-minute default: engine-speed review, finding 13).
+#
+# GRACE_S is a documented constant, not derived live: the source of truth (ModelCfg.maxDecisionMs) is Java-side.
+# 1000 = the ~912 s built-in grace (three attempts of the 300 s timeout, raised 2026-10-15 with the 32000-token cap)
+# + margin. ContextProfileTest asserts it.
+GRACE_S = 1000
+# JVM boot + card-script parse + deck load (before the cap timer) + the summary and shutdown writes, generous for
+# parallel contention where every JVM loads card scripts at once (alone: about 7.5 s).
+STARTUP_SHUTDOWN_S = 600
+
+
+def backstop_s(cap_minutes):
+    """The seconds after which a game process is killed as wedged: the cap plus GRACE_S and STARTUP_SHUTDOWN_S, or None
+    for an uncapped game (cap 0)."""
+    return cap_minutes * 60 + GRACE_S + STARTUP_SHUTDOWN_S if cap_minutes > 0 else None
+
+
 def run_one(args, seed, swap, out_dir):
     """Run one game. Returns (seed, swap, status, exit_code)."""
     env = build_env(args, seed, swap, out_dir)
     log_path = game_log(out_dir, seed, swap)
-    # The in-game wall-clock cap is GAME_CAP_MS (worker.join(capMs) in
-    # LlmSpikeHeadless). The subprocess timeout below is a backstop for a WEDGED
-    # JVM only. A HEALTHY game's subprocess wall time is NOT just the cap: the
-    # cap timer starts (LlmSpikeHeadless.main sets t0) AFTER Forge model init
-    # (non-lazy load of ~33k card scripts, LOAD_CARD_SCRIPTS_LAZILY=false) + deck
-    # load, and after the cap fires the JVM grants an in-flight model call a grace
-    # window before System.exit so its jsonl row is never orphaned. That grace
-    # was widened from a flat 15s in the 4cfdaec cap-shutdown-race fix and is now
-    # LlmSpikeGui.ModelCfg.maxDecisionMs() + 10s (~912s with the 300s timeout). So a
-    # healthy game's total wall time ~= [JVM boot + card-script load + deck load,
-    # BEFORE the cap timer] + GAME_CAP_MS + the in-JVM post-cap grace + writeGameSummary/shutdown
-    # writes, all inflated under N-way parallel contention.
-    #
-    # The old `cap*60*2 + 300` formula scaled ONLY with the cap and lacked a fixed
-    # floor for the (cap-independent) grace + card-script load, so small-cap
-    # parallel runs were killed at cap+grace (2 games in the first 5-JVM parallel
-    # run — see the project journal). Keep the 2x-cap load-scaling slush AND add
-    # explicit fixed floors for the grace and the startup/deck-load/shutdown work
-    # so the backstop can only WIDEN, never regress a previously-passing run,
-    # while staying finite (a truly wedged JVM is still killed).
-    #
-    # GRACE_S is a documented constant, not derived live: the source of truth
-    # (ModelCfg.maxDecisionMs) is Java-side and not cheaply callable from Python.
-    # 1000 = the ~912s built-in grace (three attempts of the 300s timeout, raised
-    # 2026-10-15 with the 32000-token cap) + margin. ContextProfileTest asserts it.
-    GRACE_S = 1000
-    # JVM boot + non-lazy ~33k-card-script parse + deck load (all before the cap
-    # timer) + post-cap game-summary/shutdown writes, generous for parallel
-    # contention where all concurrent JVMs load card scripts at once.
-    STARTUP_SHUTDOWN_S = 600
-    timeout = (args.cap_minutes * 60 * 2 + GRACE_S + STARTUP_SHUTDOWN_S
-               if args.cap_minutes > 0 else None)
+    timeout = backstop_s(args.cap_minutes)
+    build = getattr(args, "game_build", None)
+    if build is not None and not build.still_built():
+        log("[fail] seed=%d swap=%d: build %s no longer holds overlay %s (compiled again?); not started"
+            % (seed, swap, build.dir, build.overlay_sha))
+        return (seed, swap, "build-changed", -1)
+    classload = Path(out_dir) / ("classload-%d-%d.log" % (seed, 1 if swap else 0))
+    if build is not None:
+        cmd, cwd, env = build.command(classload, env), str(build.forge / "forge-gui-desktop"), build.env(env)
+    else:
+        cmd, cwd = ["bash", "run-llm-headless.sh"], str(args.forge_home)
     log("[start] seed=%d swap=%d -> %s" % (seed, swap, log_path.name))
     try:
         with open(log_path, "w", encoding="utf-8") as lf:
-            proc = subprocess.run(
-                ["bash", "run-llm-headless.sh"],
-                cwd=str(args.forge_home),
-                env=env,
-                stdout=lf,
-                stderr=subprocess.STDOUT,
-                timeout=timeout,
-            )
+            proc = subprocess.run(cmd, cwd=cwd, env=env, stdout=lf, stderr=subprocess.STDOUT, timeout=timeout)
         code = proc.returncode
     except subprocess.TimeoutExpired:
         log("[timeout] seed=%d swap=%d killed after backstop timeout" % (seed, swap))
@@ -560,6 +654,10 @@ def run_one(args, seed, swap, out_dir):
     if code != 0:
         log("[fail] seed=%d swap=%d exit=%d (see %s)" % (seed, swap, code, log_path))
         return (seed, swap, "nonzero-exit", code)
+    if build is not None and not build.loaded(classload):
+        log("[fail] seed=%d swap=%d: the class-load log does not show the harness loaded from %s (see %s)"
+            % (seed, swap, build.classes, classload))
+        return (seed, swap, "build-not-loaded", code)
     # Exit 0 but no game line means the game crashed before summarizing;
     # aggregate.py will count the file (if any) as invalid.
     status = combo_status(out_dir, seed, swap, resume_expectation(args))
@@ -1473,8 +1571,10 @@ def finalize_provenance_and_cap(args, cited):
     if args.name_b:
         forced["DECK_B_NAME"] = args.name_b
 
-    # Drift check (cited refuses; exploratory only notes it).
-    drift = _spike_drift(args.forge_home)
+    # Drift check (cited refuses; exploratory only notes it). A game from an isolated build does not run the installed
+    # overlay: GameBuild has already refused a build of any other overlay than this worktree's.
+    build = getattr(args, "game_build", None)
+    drift = _spike_drift(args.forge_home) if build is None else []
     if drift:
         if cited:
             _refuse("installed overlay file(s) differ from this checkout's "
@@ -1486,7 +1586,7 @@ def finalize_provenance_and_cap(args, cited):
 
     forced["RUN_DISCIPLINE"] = "cited" if cited else "exploratory"
     forced["ENGINE_SHA"] = _engine_sha(args.forge_home)
-    forced["OVERLAY_SHA"] = _overlay_sha(args.forge_home)
+    forced["OVERLAY_SHA"] = _overlay_sha(args.forge_home) if build is None else build.overlay_sha
     # A cross-panel cell stamps both decks, so its deck_sha names the whole matchup (panel_score.py
     # checks it per cell). Other runs keep the historical one-deck stamp: changing it would refuse
     # every resume into an existing asymmetric exploratory directory.
@@ -1731,8 +1831,16 @@ def build_parser():
                     help="output dir for JSONL + stdout logs. Optional: defaults "
                          "to runs/<UTC-timestamp>-<label> under the repo root.")
     ap.add_argument("--forge-home", default=puzzle_format.forge_checkout(),
-                    help="the Forge checkout holding run-llm-headless.sh (default: $FORGE_HOME as given if set, else "
+                    help="the Forge checkout the games run from (default: $FORGE_HOME as given if set, else "
                          "~/code/forge or /root/forge; puzzle_format.forge_checkout)")
+    ap.add_argument("--build", metavar="DIR",
+                    help="the isolated build the games run from: an acceptance OUT holding classes/, classpath.txt and "
+                         "overlay-sha.txt (STAGES=\"classpath compile\" builds one). Default: the newest one under "
+                         "runs/harness-acceptance compiled from this worktree's overlay. A build of another overlay "
+                         "is refused")
+    ap.add_argument("--from-checkout", action="store_true",
+                    help="run the games through run-llm-headless.sh in --forge-home instead, on the classes "
+                         "install.sh and mvn install put there (the installed overlay must match this worktree's)")
     ap.add_argument("--cap-minutes", type=float, default=None,
                     help="per-game wall-clock cap in minutes; sets GAME_CAP_MS. "
                          "0 disables. Omitted -> derived per-tier (no-llm 15, "
@@ -2045,10 +2153,18 @@ def run_block(args):
 
     # forge-home + runner check
     args.forge_home = Path(args.forge_home).expanduser().resolve()
-    runner = args.forge_home / "run-llm-headless.sh"
-    if not runner.is_file():
-        raise SystemExit("run-llm-headless.sh not found in --forge-home: %s"
-                         % args.forge_home)
+    if getattr(args, "from_checkout", False):
+        if getattr(args, "build", None):
+            _refuse("--build and --from-checkout name two ways to run a game: pass one.")
+        runner = args.forge_home / "run-llm-headless.sh"
+        if not runner.is_file():
+            raise SystemExit("run-llm-headless.sh not found in --forge-home: %s"
+                             % args.forge_home)
+        args.game_build = None
+    else:
+        args.game_build = GameBuild(getattr(args, "build", None), args.forge_home)
+        log("[build] games run from %s (overlay %s), Forge at %s"
+            % (args.game_build.dir, args.game_build.overlay_sha, args.forge_home))
 
     # Guards 4-5: provenance env + drift refusal + cap derivation.
     finalize_provenance_and_cap(args, cited)
@@ -2062,6 +2178,9 @@ def run_block(args):
         out_dir = REPO_ROOT / "runs" / ("%s-%s" % (ts, default_out_label(args)))
     log("[out] %s" % out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    if args.game_build is not None:
+        # Which build played, beside the games (puzzle_baselines.Build writes the same file for a puzzle run).
+        (out_dir / "build.json").write_text(json.dumps(args.game_build.provenance()) + "\n")
 
     # Guard 7: one directory, one condition. Refuse to resume into a dir whose
     # manifest (or, for a pre-manifest dir, whose game lines) records a

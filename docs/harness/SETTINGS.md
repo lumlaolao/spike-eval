@@ -88,6 +88,7 @@ Read by the code named; the table above holds the ones a game's condition is usu
 | `JAVA` | `eval/puzzles/puzzle_baselines.py`, `eval/rl/mtg_env.py` | `java` | the JVM the puzzle runner and the RL environment start |
 | `HARNESS_ENV_SEED` | `eval/harness_env/harness_env_generate.py`, `harness_env_episode.py` | none | the secret seed of the held-out task set; required for the held-out split |
 | `HARNESS_DEPS_FILE` | `eval/harness_env/harness_env_task_grade.py` | found in the repository | the dependency classpath file the grader compiles against |
+| `HARNESS_CLASSPATH_CACHE` | `eval/harness_acceptance.sh` (classpath stage) | `~/.cache/spike-eval` | where a passing Maven dependency classpath is kept, keyed by the checkout's HEAD, `FORGE_COMMIT` and its poms; empty: never cached |
 | `GH_REPO` | `eval/harness_env/harness_env_tasks.py` | this repository | the GitHub repository the task miner reads issues from |
 | `IMPROVE_GAMES`, `IMPROVE_SEAT_A`, `IMPROVE_SEAT_B`, `IMPROVE_CONTROLLER`, `IMPROVE_SEED`, `IMPROVE_DECK`, `IMPROVE_BUDGET_USD` | `eval/improve_loop.py` | 2, its default seat, `floor`, 1, its deck, none | the defaults of the matching `improve_loop.py` flags |
 
@@ -106,10 +107,16 @@ three; only the headless runner, or the GUI with `AUTO_EXIT=1`, writes the game 
 
 ## Operations
 
-- **Parallel games:** openrouter games 6 to 10 JVMs (RAM-bound, about 1 GB each, counted across all batches); floor 4
-  to 8; Claude CLI specs 1. Never rebuild the checkout while a game runs. `docs/eval/CONCURRENCY.md`.
+- **Parallel games:** openrouter games 6 to 10 JVMs (RAM-bound, about 1 GB each, counted across all batches; 7 measured
+  side by side with 75% of 24 GiB free); floor 4 to 8; Claude CLI specs 1. A scored panel runs with `--jobs` in that
+  range (`warn_parallel_jobs` warns above 10); the game-loop, which tests the harness, plays one game at a time.
+  `docs/eval/CONCURRENCY.md`.
+- **Games run from an isolated build:** `run_batch.py --build <OUT>` (default: the newest acceptance OUT under
+  `runs/harness-acceptance` compiled from the worktree's overlay; another overlay's is refused), so a rebuild never
+  changes a running game. Only `--from-checkout`, the GUI and `play-vs-llm.sh` run the checkout's classes: never
+  rebuild the checkout while one of those runs.
 - **A capped game** grants in-flight asks a grace window sized to the slowest model timeout before the JVM exits;
-  `run_batch.py`'s backstop stays wider than cap plus grace.
+  `run_batch.py`'s backstop is the cap plus 1,600 s (`backstop_s`), wider than cap plus grace.
 - **The shadow labeller** (`SHADOW_AI`, `run_batch.py --shadow-ai`) has its own two-gate check: `bash eval/shadow_canary.sh`.
   It is a condition, stamped `shadow_ai` on the game line: an AI timeout during its side evaluation weakens the
   game's isolation (`[SHADOW] ... WEAKENED`), so a shadow-labelled game never pools with a plain one.

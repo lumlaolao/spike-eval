@@ -93,8 +93,8 @@ by the rules (#419, #433); the RL environments are on main (`eval/rl/`, #423; ha
   since overtaken), draft PR #11 (eval v1.0, the five axes of the first design), and PR #267 (its misreading
   probe is ported; see below).
 - **Owner decisions from a hygiene audit (2026-10-25)** (tracked `runs/` is gone since #332):
-  - four eval scripts nothing current calls: `latency_report.py`, `line_compare.py`, `coverage_audit.py` and
-    `model_sweep.py`, whose default list includes an Opus model (it requires `--budget-usd`, per model's game);
+  - three eval scripts nothing current calls: `line_compare.py`, `coverage_audit.py` and `model_sweep.py`
+    (`latency_report.py` was folded into `cost_report.py --by-decision`, 2026-12-17), whose default list includes an Opus model (it requires `--budget-usd`, per model's game);
   - six `secrets.env` loaders with no parity test: `play-vs-llm.sh`, `run_batch.py`, `tournament.py`,
     `tool_use_suite.py`, `model_sweep.py` and `puzzle_solve.py`;
   - zero-model games still stamp `smart_a` "opus" and `fast_a` "haiku" on the game line (the Java defaults of
