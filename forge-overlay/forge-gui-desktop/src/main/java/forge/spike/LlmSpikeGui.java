@@ -14187,7 +14187,12 @@ public final class LlmSpikeGui {
         String set = env.get("ENGINE_SHA");
         if (set != null && !set.isEmpty()) return set;
         try {
-            java.io.File git = new java.io.File(checkout, ".git");
+            // A game runs from the checkout's forge-gui-desktop: the commit is the checkout's, above it (census: 18 of 20
+            // acceptance games said "unknown").
+            java.io.File dir = checkout.getAbsoluteFile();
+            while (dir != null && !new java.io.File(dir, ".git").isDirectory()) dir = dir.getParentFile();
+            if (dir == null) return "unknown";
+            java.io.File git = new java.io.File(dir, ".git");
             String head = new String(Files.readAllBytes(new java.io.File(git, "HEAD").toPath()), StandardCharsets.UTF_8).trim();
             if (!head.startsWith("ref: ")) return head.matches("[0-9a-f]{40}") ? head : "unknown";
             String ref = head.substring(5).trim();

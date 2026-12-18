@@ -23,6 +23,10 @@ public class ProvenanceTest {
         Files.write(git.resolve("refs/heads/pin"), (sha + "\n").getBytes(StandardCharsets.UTF_8));
         Map<String, String> env = new HashMap<>();
         Assert.assertEquals(LlmSpikeGui.engineSha(env, co.toFile()), sha);
+        // A game runs from the checkout's forge-gui-desktop: the commit is read from the checkout above it (the census
+        // found engine_sha "unknown" on 18 of 20 acceptance games, [SWALLOWED] LlmSpikeGui.engineSha#1).
+        Path module = Files.createDirectories(co.resolve("forge-gui-desktop"));
+        Assert.assertEquals(LlmSpikeGui.engineSha(env, module.toFile()), sha, "from a module directory");
         Files.delete(git.resolve("refs/heads/pin"));
         Files.write(git.resolve("packed-refs"), ("# pack-refs\n" + sha + " refs/heads/pin\n").getBytes(StandardCharsets.UTF_8));
         Assert.assertEquals(LlmSpikeGui.engineSha(env, co.toFile()), sha, "a packed ref");
