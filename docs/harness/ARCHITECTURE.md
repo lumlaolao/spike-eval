@@ -333,8 +333,10 @@ Since harness-epoch-39 all 44 are played by a golden check (`eval/play_gaps.txt`
 **The menus (harness-epoch-106, critique batch 5).** An attacker is named by its handle and state, as every other
 option is; a target list puts the opponents' objects first, then the rest, then the seat's own (`opponentsFirst`; the
 arms keep engine order); a multi-target play may be cancelled at its target ask, as a single-target one may; a play
-that failed (unpaid, forbidden, no target left) stays on the menu labelled for the rest of the window, and leaves it
-only after a second failure there, and the seat is told why each kind failed; a pile split's single card is asked
+that failed (unpaid, forbidden, no target left) stays on the menu labelled for the rest of the window however often it
+fails, and CANCEL stays offered (harness-epoch-107, item 7: it left after a second failure, and CANCEL after two
+cancels); a loop guard of 30 failed or cancelled plays in one window ends it as a logged `loop-guard` window
+(`WINDOW_LOOP_GUARD`), and the seat is told why each kind failed; a pile split's single card is asked
 (`chooseCardsForEffect` forced only when every card must be taken); X is searched by doubling and halving with no cap
 at 99; convoke symbols are matched to the most picks.
 

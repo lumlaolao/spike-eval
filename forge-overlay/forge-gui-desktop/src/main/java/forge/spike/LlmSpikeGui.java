@@ -504,7 +504,8 @@ public final class LlmSpikeGui {
      *  seat's (M1), a failed route is not paid instead of Forge AI's (M2), a lost cost pick on an uncommitted play is
      *  not paid and CANCEL is offered at the opponent and counter-kind asks (M5, L8), the other targets of a mixed
      *  chain are kept (M4), a land preview plays its face (M3, lookahead-preview-v20), a play or a yield-less PASS
-     *  ends a yield (L4).
+     *  ends a yield (L4). Item 7: a failed play stays on the menu and CANCEL stays offered; a loop guard of 30 failed
+     *  or cancelled plays ends the window.
      */
     static final String HARNESS_EPOCH = "harness-epoch-107";
 
@@ -1229,18 +1230,21 @@ public final class LlmSpikeGui {
          *  creature; g10's fast tier undid the Ponder order the smart tier had just chosen. */
         private String actionIntent = null;
         private int actionIntentTurn = -1;
-        /** Cancels in the current priority window (a cancelled play re-asks the menu, at most twice). */
+        /** Cancels in the current priority window (a cancelled play re-asks the menu). */
         private String cancelKey = "";
         private int cancels = 0;
-        /** Plays that failed to pay in the current priority window: not offered again in it. Forge's AI skips a
+        /** Plays that failed in the current priority window, counted with the cancels against the loop guard. */
+        private int windowFailures = 0;
+        /** Failed and cancelled plays in one priority window before the window ends with a logged reason (item 7, owner:
+         *  a legal action is never hidden). A play that failed stays on the menu and CANCEL stays offered until then; a
+         *  recorded game never came near it (the keyword gauntlet's unpayable craft, 999 times, is what it stops). */
+        static final int WINDOW_LOOP_GUARD = 30;
+        /** Plays that failed to pay in the current priority window: labelled on the faithful menu, removed on the legacy
+         *  profiles' (item 7). Forge's AI skips a
          *  failed ability the same way (SpellAbility.setSkip); the menu did not, and the keyword gauntlet's seat was
          *  offered the same unpayable craft 999 times in one window. */
         private final java.util.Set<String> failedInWindow = new java.util.HashSet<>();
-        /** Plays that failed twice in this window: only these leave the menu (critique C2: one failure hid a legal play
-         *  for the rest of the window; the owner rule is that a legal action is never hidden). After one failure the
-         *  play stays, labelled; a second failure in the same window shows the engine will not take it there. */
-        private final java.util.Set<String> failedTwiceInWindow = new java.util.HashSet<>();
-        private void failedPlay(String key) { if (!failedInWindow.add(key)) failedTwiceInWindow.add(key); }
+        private void failedPlay(String key) { windowFailures++; failedInWindow.add(key); }
         static String failedPlayKey(SpellAbility sa) {
             return sa.getHostCard().getId() + "|" + sa.getAlternativeCost() + "|" + sa.getCardStateName() + "|" + sa.getDescription();
         }
@@ -4611,7 +4615,11 @@ public final class LlmSpikeGui {
                 PhaseHandler phh = me.getGame().getPhaseHandler();
                 boolean ownMain = phh.isPlayerTurn(me) && (phh.is(PhaseType.MAIN1) || phh.is(PhaseType.MAIN2));
                 String winKey = phh.getTurn() + "|" + phh.getPhase() + "|" + safeStackTop(me.getGame());
-                if (!winKey.equals(cancelKey)) { cancelKey = winKey; cancels = 0; cancelNote = null; failedInWindow.clear(); failedTwiceInWindow.clear(); }
+                if (!winKey.equals(cancelKey)) { cancelKey = winKey; cancels = 0; windowFailures = 0; cancelNote = null; failedInWindow.clear(); }
+                if (observer != null && cancels + windowFailures >= WINDOW_LOOP_GUARD) {
+                    p("[ROUTER] play: loop guard: " + windowFailures + " failed and " + cancels + " cancelled plays in this window -> PASS");
+                    return skipWindow("loop-guard", 0);
+                }
 
                 // SPEED: on a reactive (not-our-main) priority window, only think when something can
                 // actually matter — a spell/ability on the stack, combat (tricks/removal), or the
@@ -4643,9 +4651,10 @@ public final class LlmSpikeGui {
                 // both build the byte-identical option menu — see enumeratePlayOptions).
                 PlayOptions po = enumeratePlayOptions(me, ownMain, faithfulMenu(observer != null, rnd));
                 List<SpellAbility> options = po.spells;
-                // Faithful: a play that failed once stays on the menu, labelled; one that failed twice in this window leaves
-                // it. The legacy profiles keep their behaviour (removed after one failure).
-                java.util.Set<String> gone = observer != null ? failedTwiceInWindow : failedInWindow;
+                // Faithful: a play that failed stays on the menu, labelled, however often (item 7: a legal action is never
+                // hidden; the loop guard above ends the window). The legacy profiles keep their behaviour (removed after
+                // one failure).
+                java.util.Set<String> gone = observer != null ? java.util.Collections.emptySet() : failedInWindow;
                 if (!gone.isEmpty() && options.removeIf(sa -> gone.contains(failedPlayKey(sa))))
                     p("[ROUTER] play: a play that failed " + (observer != null ? "twice" : "to pay") + " in this window is not offered again");
                 List<SpellAbility> landPlays = po.landPlays;
@@ -5128,10 +5137,10 @@ public final class LlmSpikeGui {
                 // AI cast path won't target for us — set legal LLM-chosen targets now. A target ask before
                 // the play is committed may be answered "cancel": the model saw the candidates and no
                 // longer wants the play (runs/loop/g06 Grindstone, g07 Wirewood Symbiote: "there's no
-                // 'don't activate' option"). The menu is asked again, at most twice per window.
+                // 'don't activate' option"). The menu is asked again, up to the window's loop guard.
                 targetUnanswered = false;
                 targetCancelled = false;
-                if (!ensureTargetsSet(chosen, observer != null && rnd == null && cancels < 2, true)) {
+                if (!ensureTargetsSet(chosen, observer != null && rnd == null && cancels + windowFailures < WINDOW_LOOP_GUARD, true)) {
                     for (SpellAbility s = chosen; s != null; s = s.getSubAbility()) s.resetTargets();
                     dropModes(chosen);
                     if (targetUnanswered) {   // no answer, not the seat's cancel: the window passes (its row is written)
@@ -6095,9 +6104,9 @@ public final class LlmSpikeGui {
             game.getStack().freezeStack(sa);
             final CostPayment pay = new CostPayment(sa.getPayCosts(), sa);
             // Every cost part is decided before any is paid, so a cost ask can still cancel the play,
-            // as a target ask can (runs/loop/g06, g07); the menu is asked again, at most twice per window.
+            // as a target ask can (runs/loop/g06, g07); the menu is asked again, up to the window's loop guard.
             final LlmCostDecision decision = new LlmCostDecision(ai, sa, false);
-            if (observer != null && rnd == null && cancels < 2) decision.offerCancel();
+            if (observer != null && rnd == null && cancels + windowFailures < WINDOW_LOOP_GUARD) decision.offerCancel();
             costCancelled = false;
             if (pay.payComputerCosts(decision)) {
                 // The stack refuses a play with no legal target left ("Couldn't add to stack, failed to target").
@@ -6138,7 +6147,8 @@ public final class LlmSpikeGui {
                             + (spliced ? " with " + names(sa.getSplicedCards(), false, 10) + " spliced onto it" : "")
                             + " and its cost could not be paid, so nothing was played." + (spliced
                             ? " The spell with no splice, or with a set you can pay for, is still on the menu."
-                            : " It is not offered again in this priority window.");
+                            : " It stays on the menu, marked; the engine refused its payment, so it fails again unless what"
+                            + " pays for it changes.");
                 }
             }
             costCancelled = false;

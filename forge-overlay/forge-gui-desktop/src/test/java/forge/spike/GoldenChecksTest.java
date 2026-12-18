@@ -1560,8 +1560,8 @@ public class GoldenChecksTest {
     }
 
     /** A play the stack refused for want of a target is not offered without end in the window (pr-review of #284): rolled
-     *  back, Murder is in hand with its Swamps untapped, the window unchanged. Once refused it stays, labelled; twice, it
-     *  leaves (critique batch 5). */
+     *  back, Murder is in hand with its Swamps untapped, the window unchanged. Refused, it stays, labelled (item 7: it left
+     *  after two); a loop guard far above any recorded game ends the window. */
     @Test
     public void aPlayTheStackRefusedIsNotOfferedAgainInTheWindow() {
         Game g = bareGame(PhaseType.MAIN1);
@@ -1586,7 +1586,13 @@ public class GoldenChecksTest {
         ctrl.playChosenSpellAbility(cast);
         Assert.assertEquals(g.getCardState(murder).getZone().getZoneType(), ZoneType.Hand, "rolled back again");
         ctrl.chooseSpellAbilityToPlay();
-        Assert.assertFalse(lastDecision(model).contains(") CAST Murder"), "refused twice, offered again: " + lastDecision(model));
+        // Item 7 (owner: a legal action is never hidden): refused twice it stays on the menu, labelled.
+        Assert.assertTrue(lastDecision(model).contains(") CAST Murder"), "refused twice, still offered: " + lastDecision(model));
+        // The loop guard, far above any recorded game: past it the window ends with a logged reason, unasked.
+        for (int i = 2; i < LlmSpikeGui.PlayerControllerLLM.WINDOW_LOOP_GUARD; i++) ctrl.playChosenSpellAbility(cast);
+        int before = model.prompts.size();
+        Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "the window passes at the guard");
+        Assert.assertEquals(model.prompts.size(), before, "not asked again past the guard");
     }
 
     private static String lastDecision(Recorder model) {
