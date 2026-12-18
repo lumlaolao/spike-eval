@@ -134,7 +134,7 @@ SHAPE = ("index", "type", "count", "schema")      # what a per-decision JSON Sch
 # Message fragments of AnswerTool.validate / converse, by class; the first class with a match wins.
 FAILURE_PATTERNS = (
     ("engine", ("ILLEGAL (", "are not legal together", "cannot block attacker")),
-    ("index", ("is not on the list", "is out of range", "is not a CAST/ACTIVATE option")),
+    ("index", ("is not on the list", "is out of range")),
     ("count", ("options; you picked", "give exactly", "must sum to", "must be the only number", "must get at least",
                "may be picked once", "amounts cannot be negative", "times; it can block", "blocks attacker ")),
     ("schema", ("this decision is answered with", "unknown field", "FORMAT: this play targets")),

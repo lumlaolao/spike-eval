@@ -9314,6 +9314,33 @@ public final class LlmSpikeGui {
         private boolean okFor(String type) { return smartTierFor(type) ? smartOk() : fastOk(); }
 
         private String tierOf(boolean smartTier) { return rnd != null ? "auto" : (smartTier ? "smart" : "fast"); }
+        /** Copy every AiCardMemory set (getMemorySet hands back the live collection), so a snapshot build leaves the
+         *  AI's memory as it was (snapshot()). Null on any failure,
+         *  which restoreAiMemory treats as "nothing to restore" rather than clobbering real state. */
+        private java.util.Map<AiCardMemory.MemorySet, java.util.List<Card>> snapshotAiMemory() {
+            try {
+                java.util.Map<AiCardMemory.MemorySet, java.util.List<Card>> snap =
+                        new java.util.EnumMap<>(AiCardMemory.MemorySet.class);
+                for (AiCardMemory.MemorySet ms : AiCardMemory.MemorySet.values()) {
+                    java.util.Set<Card> live = AiCardMemory.getMemorySet(getPlayer(), ms);
+                    snap.put(ms, live == null ? null : new java.util.ArrayList<>(live));
+                }
+                return snap;
+            } catch (Throwable t) { return null; }
+        }
+
+        /** Restore the snapshot taken by snapshotAiMemory: clear each set, re-add exactly what was there. */
+        private void restoreAiMemory(java.util.Map<AiCardMemory.MemorySet, java.util.List<Card>> snap) {
+            if (snap == null) return;
+            try {
+                for (java.util.Map.Entry<AiCardMemory.MemorySet, java.util.List<Card>> e : snap.entrySet()) {
+                    if (e.getValue() == null) continue;
+                    AiCardMemory.clearMemorySet(getPlayer(), e.getKey());
+                    for (Card c : e.getValue()) AiCardMemory.rememberCard(getPlayer(), c, e.getKey());
+                }
+            } catch (Throwable ignore) { }
+        }
+
         /** Deterministic legal fallback for "pick some cards": take the first n (a legal set), never the AI. */
         private CardCollection firstN(List<Card> opts, int n, String why) {
             CardCollection out = new CardCollection();

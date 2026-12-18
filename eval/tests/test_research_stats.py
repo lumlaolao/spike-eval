@@ -111,8 +111,7 @@ class TestFailureClasses(unittest.TestCase):
     CASES = {
         "index": ["ERROR: option 0 is not on the list; the options are 1-2. Nothing was done.",
                   "ERROR: blocker 3 is not on the list; your blockers are 1-2. Nothing was done.",
-                  "ERROR: 9 is out of range; choose from 1 through 5. Nothing was done.",
-                  "ERROR: step 4 is not a CAST/ACTIVATE option of this list. Nothing was done."],
+                  "ERROR: 9 is out of range; choose from 1 through 5. Nothing was done."],
         "type": ["ERROR: the arguments are not a JSON object. Nothing was done.",
                  "ERROR: the `option` value must be one integer from the list. Nothing was done.",
                  "ERROR: the `keep` value must be true or false. Nothing was done.",
