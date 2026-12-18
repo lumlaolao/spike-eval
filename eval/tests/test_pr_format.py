@@ -202,6 +202,13 @@ class PrFormatTest(unittest.TestCase):
         self.assertTrue(any("full pass" in p for p in gate(line.replace("22/22", "20/20"), ["eval/x.py"])))
         self.assertTrue(any("full pass" in p for p in gate(line.replace("abc123456", "fff000111"), ["scripts/pr_merge.sh"])))
         self.assertEqual(gate(line, ["install.sh"]), [])
+        # The check tier (eval/acceptance_tiers.py): its pass is enough for a change no path rule sends to full, and
+        # never for one that is (the gate itself, an engine patch).
+        n = pf.stage_lines(pf.tiers().CHECK_STAGES)
+        check = line.replace("22/22 stages PASS", "%d/%d stages PASS, tier check" % (n, n))
+        self.assertEqual(gate(check, ["eval/x.py"]), [])
+        self.assertTrue(any("full pass" in p for p in gate(check, ["eval/harness_acceptance.sh"])))
+        self.assertTrue(any("full pass" in p for p in gate(check.replace("%d/%d" % (n, n), "4/4"), ["eval/x.py"])))
         self.assertEqual(gate("- read it twice", ["docs/a.md"]), [])
         # Every launcher at the root, so a new one cannot skip the acceptance requirement unnoticed.
         for launcher in sorted(p.name for p in evalpath.REPO.glob("*.sh")):
