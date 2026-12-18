@@ -44,7 +44,7 @@ SWEEP_SMOKE_OF = 20   # the check tier sweeps every 20th card (shard 0/20): abou
 # (globs, stages, Java classes, Python files, why). "full" as a stage means every stage and test.
 SPIKE = "forge-overlay/forge-gui-desktop/src/*/java/forge/spike/"
 PATH_RULES = [
-    ([SPIKE + "MultiSeat*.java", "eval/decks/commander/*"], ["commander"], [], [], "the four-seat Commander game"),
+    ([SPIKE + "MultiSeat*.java"], ["commander"], [], [], "the four-seat Commander game"),
     ([SPIKE + "Jev*.java", SPIKE + "Decisions*.java", SPIKE + "Hybrid*.java", "eval/jev_*.py"], ["jev"],
      ["DecisionsBridgeTest", "DecisionsV4Test", "JevProbeTest"], [],
      "the jev: decision-model seat"),
@@ -59,9 +59,13 @@ PATH_RULES = [
     ([SPIKE + "SeatObservation*.java", SPIKE + "GameHistory*.java"], ["faithful"], [], [],
      "the faithful renderer under the text-grammar lane"),
     ([SPIKE + "RulesTool*.java", "data/rules/*"], ["rules"], [], [], "the rules lookup"),
-    ([SPIKE + "PlayerControllerLLM*.java", "docs/harness/controller-ownership.tsv", "eval/surface_gaps.txt",
-      "eval/play_gaps.txt", SPIKE + "KeywordSurfaceSweepTest.java"],
+    (["docs/harness/controller-ownership.tsv", "eval/surface_gaps.txt", "eval/play_gaps.txt",
+      SPIKE + "KeywordSurfaceSweepTest.java", SPIKE + "LlmCostDecision*.java"],
      ["surfaces"], ["KeywordSurfaceSweepTest"], [], "the decision hooks and the ways to play a card (full sweep)"),
+    ([SPIKE + "NativeTools*.java", "eval/tooluse/*"], ["nativerefuse", "faketool"], [], [],
+     "the seat's native lookups and the text-grammar fallback beside them"),
+    (["eval/panel_score.py", "eval/run_batch.py", "eval/aggregate.py", "eval/rating.py", "eval/suites/*"],
+     ["scoring", "lines"], [], [], "the panel launcher, the scorers and the frozen suites"),
     ([SPIKE + "AiProfile*.java", SPIKE + "HumanSeat*.java", SPIKE + "DemoFeed*.java", SPIKE + "ClaudeCli*.java",
       "eval/demo/*", "eval/play_commentary.py", "play-vs-llm.sh", "setup.sh", "eval/tournament.py"],
      [], ["AiProfileSwitchTest", "HumanSeatTest", "DemoFeedTest", "ClaudeCliBridgeTest"],
@@ -73,8 +77,15 @@ PATH_RULES = [
      "the RL and harness-building environments"),
     (["eval/tests/test_*.py"], [], [], ["test_script_suites.py"], "the script-style test files"),
     (["eval/harness_acceptance.sh", "eval/harness_acceptance.expected", "eval/acceptance_tiers.py",
-      "scripts/pr_format.py", "scripts/pr_merge.sh", "install.sh", "engine-patches/*", "FORGE_COMMIT"],
-     ["full"], [], [], "the gate, the build or the engine pin"),
+      "scripts/pr_format.py", "scripts/pr_merge.sh", "install.sh", "engine-patches/*", "FORGE_COMMIT",
+      "forge-overlay/run-llm-*.sh"],
+     ["full"], [], [], "the gate, the build, a game launcher or the engine pin"),
+    # LlmSpikeGui.java holds PlayerControllerLLM: every decision hook, the prompts and the menu builder. No rule can
+    # say which stage a change to it needs, so it runs them all (and the slow-group methods, which only full runs).
+    # docs/harness/VERSIONS.md is generated from the stamps: it changes when one moves, and the merge gate, which
+    # sees the PR's paths and no diff, then asks for the full tier as STAMP_LINE does here.
+    ([SPIKE + "LlmSpikeGui.java", "docs/harness/VERSIONS.md"], ["full"], [], [],
+     "the seat's controller, or a version stamp"),
 ]
 # A moved version stamp or harness epoch (docs/harness/VERSIONS.md) needs the full tier.
 STAMP_LINE = re.compile(r'^[+-]\s*static final String (?:HARNESS_EPOCH|[A-Z_]*VERSION) = "')

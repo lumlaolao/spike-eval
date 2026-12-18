@@ -355,6 +355,7 @@ if has_stage compile; then
     # The checkout build (checkstyle) rejects unused and duplicate imports; this javac does not.
     python3 "$REPO/eval/java_imports.py" "$OVERLAY" >"$OUT/java_imports.log" 2>&1; IRC=$?
     if [ $PRC -ne 0 ]; then fail compile "engine patches do not apply: $(tail -3 "$OUT/engine_patches.log" | tr '\n' ' ')"
+      rm -rf "$CLASSES"   # as below: no later stage runs on an engine without its patches
     elif [ $RC -ne 0 ] || [ ! -f "$CLASSES/forge/spike/LlmSpikeGui.class" ]; then fail compile "javac rc=$RC (see $OUT/javac.log)"
       # javac still writes the classes of the files that compiled. Left there, every later stage ran on that partial
       # build for minutes and failed for reasons that hid this one: with no classes each fails at once, on the build.

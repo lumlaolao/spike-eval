@@ -480,6 +480,13 @@ def main(argv):
             sys.exit("record-acceptance: %s/%s is not a full pass of every stage line of its tier (%s); a STAGES subset is "
                      "reported as prose in Evidence, never as the gate's line" % (args[3], args[4], tier))
         problems = summary_problems(args[2], args[3], args[4], args[1])
+        if tier == "check" and not problems:
+            # A check-tier run is this PR's evidence only if it ran what the PR's paths ask for (a run with a later
+            # ACC_BASE plans fewer stages than the gate would): every stage the path rules add must be among its own.
+            need = tiers().plan("check", [f["path"] for f in gh_pr(args[0]).get("files") or []], None)[0]
+            ran = run_tier(out_dir)[1]
+            problems = ["the PR's paths need stage %s, which this check-tier run did not run (run TIER=full, or "
+                        "with ACC_BASE at the PR's base)" % st for st in need if st not in ran]
         if problems:
             sys.exit("record-acceptance: " + "; ".join(problems))
         record_line(args[0], args[1], "Evidence", "- acceptance @",

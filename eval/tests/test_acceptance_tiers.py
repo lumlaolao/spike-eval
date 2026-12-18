@@ -1,7 +1,9 @@
 """eval/acceptance_tiers.py: nothing is in neither the check tier nor a path rule, so nothing silently never runs
 outside a full run; the stage list is the acceptance script's; a path rule adds what it names."""
+import fnmatch
 import os
 import re
+import subprocess
 import sys
 import unittest
 
@@ -21,7 +23,7 @@ class AcceptanceTiersTest(unittest.TestCase):
     def test_every_stage_test_class_and_slow_file_runs_in_the_check_tier_or_under_a_path_rule(self):
         script = (REPO / "eval/harness_acceptance.sh").read_text(encoding="utf-8")
         stages = re.search(r'^ALL_STAGES="([^"]+)"', script, re.M).group(1).split()
-        self.assertEqual(stages, list(at.ALL_STAGES), "acceptance_tiers.ALL_STAGES is the script's")
+        self.assertEqual(stages, list(at.ALL_STAGES), "acceptance_at.ALL_STAGES is the script's")
         rule_stages = ruled(1)
         self.assertEqual([s for s in stages if s not in at.CHECK_STAGES and s not in rule_stages], [],
                          "a stage outside the check tier that no path rule adds runs only under TIER=full")
@@ -55,6 +57,25 @@ class AcceptanceTiersTest(unittest.TestCase):
         self.assertEqual(at.plan("check", ["x.java"], stamp)[0], list(at.ALL_STAGES))
         self.assertEqual(at.plan("check", None, None)[0], list(at.ALL_STAGES))
         self.assertEqual(at.plan("full", [], "")[1:3], ([], []))
+
+
+    def test_every_path_rule_names_a_file_that_exists(self):
+        # A glob that matches nothing is a rule that never fires: `PlayerControllerLLM*.java` matched no file (the
+        # class is inside LlmSpikeGui.java), so a changed decision hook merged on a check-tier pass with no surfaces
+        # stage (review of 2026-12-18).
+        tracked = subprocess.run(["git", "ls-files"], cwd=REPO, capture_output=True, text=True, check=True).stdout.splitlines()
+        dead = [g for globs, *_ in at.PATH_RULES for g in globs if not any(fnmatch.fnmatch(p, g) for p in tracked)]
+        self.assertEqual(dead, [], "path-rule globs that match no tracked file")
+
+    def test_the_controller_the_scorers_and_a_moved_stamp_need_more_than_the_check_tier(self):
+        full = set(at.ALL_STAGES)
+        for path in ("forge-overlay/forge-gui-desktop/src/main/java/forge/spike/LlmSpikeGui.java",
+                     "docs/harness/VERSIONS.md", "forge-overlay/run-llm-headless.sh", "engine-patches/x.diff"):
+            self.assertEqual(set(at.plan("check", [path], None)[0]), full, path)
+        for path, stage in (("eval/panel_score.py", "scoring"), ("eval/run_batch.py", "scoring"),
+                            ("eval/suites/panels-v1.json", "scoring"),
+                            ("forge-overlay/forge-gui-desktop/src/main/java/forge/spike/NativeTools.java", "nativerefuse")):
+            self.assertIn(stage, at.plan("check", [path], None)[0], path)
 
 
 if __name__ == "__main__":
