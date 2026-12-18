@@ -155,6 +155,12 @@ interface LLMBridge {
     default int getLastCacheWriteTokens() { return -1; }
     /** The provider that served the most recent ask (OpenRouter's response `provider`), or null. */
     default String getLastProvider() { return null; }
+    /** True when the last failed ask was refused for the model's context length (HTTP 400 naming the window): its own
+     *  cause, not an outage, and the identical request is never sent again (defect D2). */
+    default boolean lastFailureWasContextLimit() { return false; }
+    /** The most recent ask's context-length refusal and what the bridge did about it, as additive row fields
+     *  (`,"context_limit":"max-tokens-reduced",...`), or null when there was none. */
+    default String getLastContextLimit() { return null; }
     /** Prompt tokens billed since the bridge was made, every send that came back counted (a truncation retry's first
      *  send included), or -1 when the bridge does not count them. Read as a difference around an ask, it is what the
      *  ask spent, which a failed ask's stale getLastPromptTokens() is not. */
@@ -506,8 +512,11 @@ public final class LlmSpikeGui {
      *  chain are kept (M4), a land preview plays its face (M3, lookahead-preview-v20), a play or a yield-less PASS
      *  ends a yield (L4). Item 7: a failed play stays on the menu and CANCEL stays offered; a loop guard of 30 failed
      *  or cancelled plays ends the window.
+     *  108 (2026-12-19, defect D2): a call refused for the model's context length is sent once more with
+     *  max_tokens cut to the room the window leaves (the prompt is unchanged), and is never resent unchanged; a
+     *  decision it still loses is "context-limit" on its row, not "bridge-down".
      */
-    static final String HARNESS_EPOCH = "harness-epoch-107";
+    static final String HARNESS_EPOCH = "harness-epoch-108";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */
@@ -717,6 +726,9 @@ public final class LlmSpikeGui {
     static final Map<String, Integer> breakerTrips = new ConcurrentHashMap<>();
     static int bridgeDownDecisions(String seat) { return bridgeDown.getOrDefault(seat, 0); }
     static int circuitBreakerTrips(String seat) { return breakerTrips.getOrDefault(seat, 0); }
+    /** Per deck identity, the decisions lost to a context-length refusal (defect D2): the model's limit, not an outage,
+     *  so the game is not refused as a dead bridge; the game line says how many (`context_limit_decisions_a/_b`). */
+    static final Map<String, Integer> contextLimits = new ConcurrentHashMap<>();
 
     /** PZL axis: which seat is the puzzle SOLVER, or null outside puzzle mode.
      *
@@ -1132,7 +1144,7 @@ public final class LlmSpikeGui {
             lastPrompt = null; lastReply = null; lastTier = null; lastAskMs = 0; lastFinishReason = null;
             lastPromptTokens = -1; lastCompletionTokens = -1; lastCachedTokens = -1; lastCacheWriteTokens = -1;
             lastSuccessMs = 0; lastRetryMs = 0; lastAttempts = 0; lastFirstFailedReply = null; lastDeclineLogged = false;
-            lastPicks = null;
+            lastPicks = null; contextLimited = false;
             nextAnswer = null; lastAnswer = null; answerVia = null; answerInvalid = 0; renderFailed = false; hookError = null;
         }
         /** The state of this decision could not be rendered: it was not asked (askModel), and its fallback row says
@@ -9036,6 +9048,7 @@ public final class LlmSpikeGui {
                         + "\",\"elapsed_ms\":" + (System.currentTimeMillis() - start)
                         + ",\"prompt_tokens\":" + lastPromptTokens + ",\"completion_tokens\":" + lastCompletionTokens + cacheFields(lastCachedTokens, lastCacheWriteTokens) + costField(b)
                         + (lastProvider == null ? "" : ",\"provider\":\"" + jsonEscape(lastProvider) + "\"")
+                        + (b.getLastContextLimit() == null ? "" : b.getLastContextLimit())
                         + contextCallPrompt(user, round, messages)
                         + ",\"raw_reply\":" + (text == null ? "null" : "\"" + jsonEscape(text) + "\"")
                         + reasoningField(got[0]) + "}");
@@ -9092,6 +9105,8 @@ public final class LlmSpikeGui {
         }
         /** The stop that refused this seat's last ask: named on the fallback rows in place of "bridge-down". */
         private String stoppedBy;
+        /** This decision's ask was refused for the model's context length (defect D2): its rows say "context-limit". */
+        private boolean contextLimited;
 
         private String askModel(LLMBridge b, String prompt, java.util.function.Supplier<String> call) {
             // At the cap the runner sets the game over and waits one decision's grace before the JVM exits; a
@@ -9152,6 +9167,12 @@ public final class LlmSpikeGui {
                     stoppedBy = stop;
                     break;
                 }
+                if (b.lastFailureWasContextLimit()) {
+                    // The same request hits the same window (defect D2): never sent again. Its own cause on the row.
+                    p("[BRIDGE " + b.getLabel() + "] refused for the model's context length: not retried; the decision"
+                            + " takes its fixed legal option, counted as lost to the context limit");
+                    break;
+                }
                 if (b.lastFailureIsFinal()) {
                     p("[BRIDGE " + b.getLabel() + "] the provider refused the call for good (HTTP " + b.lastFailureStatus()
                             + ": a refused key or no credits): not retried; the decision takes its fixed legal option");
@@ -9182,6 +9203,7 @@ public final class LlmSpikeGui {
                 if (routing0 != null && routing1 != null && routing1 > routing0) lostToRouting++;
                 consecutiveBridgeFailures++;
                 if (b.lastFailureWasTransport()) { bridgeDown.merge(seat, 1, Integer::sum); lostToTransport++; }
+                if (b.lastFailureWasContextLimit()) { contextLimited = true; contextLimits.merge(seat, 1, Integer::sum); }
                 if (consecutiveBridgeFailures >= BREAKER_STREAK && !circuitBreakerTripped) {
                     circuitBreakerTripped = true;
                     breakerTrips.merge(seat, 1, Integer::sum);
@@ -9287,8 +9309,9 @@ public final class LlmSpikeGui {
         /** "(bridge-down)" in a fallback renamed to what stopped the ask when the bridge was not down: the state did not
          *  render (critique O12), or the game had ended (audit B4). */
         private String namedCause(String fallback) {
-            if (fallback != null && fallback.contains("(bridge-down)") && (renderFailed || stoppedBy != null))
-                return fallback.replace("(bridge-down)", "(" + (renderFailed ? "render-failed" : stoppedBy) + ")");
+            if (fallback != null && fallback.contains("(bridge-down)") && (renderFailed || stoppedBy != null || contextLimited))
+                return fallback.replace("(bridge-down)", "(" + (renderFailed ? "render-failed" : stoppedBy != null ? stoppedBy
+                        : "context-limit") + ")");
             return fallback;
         }
         /** The exception a hook caught before its fixed fallback; consumed by the next {@link #auto} row (critique A25). */
@@ -12876,6 +12899,8 @@ public final class LlmSpikeGui {
             final long deadline = t0 + timeoutMs;
             lastSendCount = 0;
             transportFailure = false;
+            lastContextLimit = null;
+            contextLimitFailure = false;
             try {
                 int maxTokens = fastTier ? cfg.fastMaxTokens : cfg.maxTokens;
                 // reasoning_effort/temperature are smart-tier-only hints — the fast tier's contract is
@@ -12893,6 +12918,25 @@ public final class LlmSpikeGui {
                             + " ms its Retry-After names, within the call's deadline, then sending again");
                     Thread.sleep(lastRetryAfterMs);
                     r = send(messages, toolsJson, allowCalls, maxTokens, reasoningEffort, temperature, deadline);
+                }
+                if (r == null && contextRefusalBody != null) {
+                    // Step (a): the request asked for more completion room than the window leaves. Sent once more
+                    // with max_tokens cut to the room left; the prompt, the reasoning and everything the seat reads
+                    // are unchanged. A prompt past the window itself is not sent again.
+                    int room = roomLeft(contextRefusalBody);
+                    if (room > 0 && room < maxTokens && !askStopped()) {
+                        System.out.println("[OPENROUTER " + label + "] [CONTEXT-LIMIT->RETRY] max_tokens " + maxTokens
+                                + " -> " + room + ", the room the window leaves");
+                        lastContextLimit = ",\"context_limit\":\"max-tokens-reduced\",\"max_tokens_sent\":" + room;
+                        maxTokens = room;
+                        r = send(messages, toolsJson, allowCalls, maxTokens, reasoningEffort, temperature, deadline);
+                    }
+                    if (r == null && contextRefusalBody != null) {
+                        contextLimitFailure = true;
+                        lastContextLimit = ",\"context_limit\":\"" + (lastContextLimit != null ? "refused-after-max-tokens-reduced"
+                                : room == 0 ? "prompt-exceeds-window" : room < 0 ? "window-not-stated" : "refused-within-room") + "\"";
+                        return null;
+                    }
                 }
                 if (r == null) return null; // transport/HTTP-status failure, already logged by send()
                 bill(r);
@@ -12971,6 +13015,7 @@ public final class LlmSpikeGui {
             lastSendCount++;
             lastStatus = 0;
             lastRetryAfterMs = -1;
+            contextRefusalBody = null;
             StringBuilder body = new StringBuilder();
             body.append("{\"model\":\"").append(jsonEscape(model)).append("\",");
             body.append("\"messages\":[");
@@ -13077,6 +13122,14 @@ public final class LlmSpikeGui {
                             + ": no endpoint the filter allows took the request; native tools kept");
                     return null;
                 }
+                // A refusal for the model's context length is its own cause (defect D2): asking the same again hits the
+                // same wall, so it is not the transport failing; complete() decides whether a smaller request can fit.
+                if (contextLimitRefusal(st, resp.body())) {
+                    contextRefusalBody = resp.body();
+                    System.out.println("[OPENROUTER " + label + "] [CONTEXT-LIMIT] HTTP " + st
+                            + ": the request does not fit the model's context window");
+                    return null;
+                }
                 // A refusal of function calling is an answer (native tools end, native_tools_downgraded says so);
                 // any other status is the transport failing: 402 credits, 401, 429, 5xx.
                 boolean toolRefusal = toolsJson != null && refusesTools(resp.statusCode(), resp.body());
@@ -13115,6 +13168,40 @@ public final class LlmSpikeGui {
             }
             return new OrResult(content, finishReason, promptTokens, completionTokens, null)
                     .withCache(cachedTokens, cacheWriteTokens);
+        }
+
+        /** The body of a context-length refusal from the last send, else null. */
+        private volatile String contextRefusalBody = null;
+        private volatile boolean contextLimitFailure = false;
+        private volatile String lastContextLimit = null;
+        @Override public boolean lastFailureWasContextLimit() { return contextLimitFailure; }
+        @Override public String getLastContextLimit() { return lastContextLimit; }
+
+        /** A 400 that names the model's context length or window (OpenAI's wording, OpenRouter's relay of it, or the
+         *  `context_length_exceeded` code). Package-private for ContextLimitTest. */
+        static boolean contextLimitRefusal(int status, String body) {
+            if (status != 400 || body == null) return false;
+            String b = body.toLowerCase(java.util.Locale.ROOT);
+            return b.contains("context_length_exceeded") || b.contains("maximum context length")
+                    || b.contains("context length") || b.contains("context window");
+        }
+
+        private static final java.util.regex.Pattern WINDOW =
+                java.util.regex.Pattern.compile("context length is (\\d+)");
+        private static final java.util.regex.Pattern REQUESTED =
+                java.util.regex.Pattern.compile("requested about (\\d+) tokens.*?(\\d+) in the output");
+
+        /** The completion tokens the window leaves beside the prompt, read from the refusal's own numbers (window minus
+         *  the prompt: what was requested less the output asked for); 0 when the prompt alone is past the window, -1 when
+         *  the refusal does not say. */
+        static int roomLeft(String body) {
+            if (body == null) return -1;
+            java.util.regex.Matcher w = WINDOW.matcher(body), q = REQUESTED.matcher(body);
+            if (!w.find() || !q.find()) return -1;
+            try {
+                long window = Long.parseLong(w.group(1)), input = Long.parseLong(q.group(1)) - Long.parseLong(q.group(2));
+                return (int) Math.max(0, Math.min(Integer.MAX_VALUE, window - input));   // 0: the prompt alone is past it
+            } catch (NumberFormatException e) { return -1; }
         }
 
         /** PROMPT_CACHE=0 turns it off, to reproduce a run made before caching. */
@@ -13774,6 +13861,8 @@ public final class LlmSpikeGui {
                 + ",\"bridge_down_decisions_b\":" + bridgeDownDecisions(nameB)
                 + ",\"circuit_breaker_trips_a\":" + circuitBreakerTrips(nameA)
                 + ",\"circuit_breaker_trips_b\":" + circuitBreakerTrips(nameB)
+                + ",\"context_limit_decisions_a\":" + contextLimits.getOrDefault(nameA, 0)
+                + ",\"context_limit_decisions_b\":" + contextLimits.getOrDefault(nameB, 0)
                 // A row of this log failed to write (issue #427): the log may be cut, so every scorer refuses the game.
                 + ",\"eval_log_write_failed\":" + EvalLog.writeFailed()
                 // Exceptions the harness caught and reported nowhere else (Swallow; research_notes/plan/CENSUS.md).

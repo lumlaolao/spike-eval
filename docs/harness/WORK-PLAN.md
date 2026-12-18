@@ -41,7 +41,13 @@ by the rules (#419, #433); the RL environments are on main (`eval/rl/`, #423; ha
     lower cap, or both clear it (an A/B on the 8 logged requests; size alone does not, since a 0.41 MB follow-up
     passed), then either `puzzle_solve.py` refuses a cap with no room for a
     follow-up or the bridge reads that 400 and retries with the room left (a seat-visible change, its own version).
-    Either way the 400 should be its own row reason, not "bridge-down";
+    Either way the 400 should be its own row reason, not "bridge-down". **Partly done (harness-epoch-107, defect
+    D2):** the bridge reads that 400 as its own cause (`[CONTEXT-LIMIT]`, never an outage, never resent unchanged),
+    retries once with `max_tokens` cut to the room the refusal's own numbers leave (`max-tokens-reduced` on the
+    context_call row), and a decision still lost says `context-limit` on its row and in the game line's
+    `context_limit_decisions_a/_b`. Still open: dropping the echoed reasoning of earlier rounds (step b), and a prompt
+    past the window ending the game as a scored model-limit loss that scorers report apart (step c); the 8 logged
+    requests have not been replayed through the new path;
   - the seat's prompt still says "a second illegal call costs you the decision"; since answer-tool-v12 (PR #330)
     two illegal calls in one reply are one invalid reply, so "reply" is the true word (a prompt change, its own
     version bump);

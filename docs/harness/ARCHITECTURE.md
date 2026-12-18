@@ -979,6 +979,17 @@ hand plus library; every other player's hand is hidden, a teammate's too.
     one the seat's retry recovered, any other 400, a 429 or a timeout is scored, as without a filter.
   - a stalled connection is retried (`HttpDeadline`, `OPENROUTER_IDLE_MS`, default 90 s, 0 off): no headers, or
     bytes and then silence, for that long, inside the ask's deadline.
+  - a 400 that names the model's context length or window (`contextLimitRefusal`) is its own cause, not the transport
+    (harness-epoch-108, defect D2): the bridge logs `[CONTEXT-LIMIT]`, and when the refusal's own numbers say the
+    request asked for more completion room than the window leaves beside the prompt (`roomLeft`), sends it once more
+    with `max_tokens` cut to that room (`[CONTEXT-LIMIT->RETRY]`; the prompt and the reasoning setting are unchanged).
+    The context_call row carries `context_limit` (`max-tokens-reduced`, `refused-after-max-tokens-reduced`,
+    `prompt-exceeds-window`, `window-not-stated` or `refused-within-room`) and `max_tokens_sent`. A failure that is
+    still a context limit (`LLMBridge.lastFailureWasContextLimit`) is never resent by the seat's bridge retries; the
+    decision takes its fixed legal option with `(context-limit)` in place of `(bridge-down)` on its row, counted in
+    the game line's `context_limit_decisions_a/_b` (an outcome) and not in `bridge_down_decisions`.
+    Not built: dropping echoed reasoning of earlier rounds, and ending a game whose prompt alone is past the
+    window as a scored model-limit loss.
   - a 429 whose Retry-After (seconds) fits in the call's own deadline is sent again after that wait, up to three
     times; one that does not fit fails as before. A 401 or 402 is final (`LLMBridge.lastFailureIsFinal`): the seat's
     bridge retry is skipped with one `[BRIDGE ...] the provider refused the call for good (HTTP <n>...)` line, and the

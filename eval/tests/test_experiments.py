@@ -342,7 +342,9 @@ class GroupingTest(unittest.TestCase):
                    # A row of the game's log failed to write (#427): an outcome every scorer refuses, not a condition.
                    "eval_log_write_failed",
                    # Whether the wall-clock cap stopped the game (#250): an outcome (winner "invalid"), not a condition.
-                   "capped"}
+                   "capped",
+                   # Decisions lost to the model's context window (defect D2): an outcome, not a condition.
+                   "context_limit_decisions_a", "context_limit_decisions_b"}
         known = set(aggregate.CONDITION_FIELDS) | set(aggregate.NON_BEHAVIORAL_PROVENANCE) | outcome
         self.assertEqual([k for k in keys if k not in known], [],
                          "add the new game-line key to aggregate.PROVENANCE_FIELDS (or, if it is an "

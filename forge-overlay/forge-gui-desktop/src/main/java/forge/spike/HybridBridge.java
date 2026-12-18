@@ -68,6 +68,8 @@ final class HybridBridge implements LLMBridge {
     @Override public long getBilledCompletionTokens() { return Math.max(0, jev.getBilledCompletionTokens()) + Math.max(0, partner.getBilledCompletionTokens()); }
     @Override public boolean lastFailureWasTransport() { return partner.lastFailureWasTransport() || jev.lastFailureWasTransport(); }
     @Override public String getLastProvider() { return partner.getLastProvider(); }
+    @Override public String getLastContextLimit() { return partner.getLastContextLimit(); }
+    @Override public boolean lastFailureWasContextLimit() { return partner.lastFailureWasContextLimit(); }
 
     @Override public NativeTools.Turn chat(String messagesJson, String toolsJson, boolean allowCalls) {
         return partner.chat(messagesJson, toolsJson, allowCalls);
