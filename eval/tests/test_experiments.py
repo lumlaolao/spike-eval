@@ -345,7 +345,9 @@ class GroupingTest(unittest.TestCase):
                    "capped",
                    # Calls the hedge raced, and those its second request won (HttpDeadline.HEDGE_MS): transport
                    # outcomes; the delay itself is the condition openrouter_hedge_ms.
-                   "hedged_calls_a", "hedged_calls_b", "hedge_wins_a", "hedge_wins_b"}
+                   "hedged_calls_a", "hedged_calls_b", "hedge_wins_a", "hedge_wins_b",
+                   # Decisions lost to the model's context window (defect D2): an outcome, not a condition.
+                   "context_limit_decisions_a", "context_limit_decisions_b"}
         known = set(aggregate.CONDITION_FIELDS) | set(aggregate.NON_BEHAVIORAL_PROVENANCE) | outcome
         self.assertEqual([k for k in keys if k not in known], [],
                          "add the new game-line key to aggregate.PROVENANCE_FIELDS (or, if it is an "

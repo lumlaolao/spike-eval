@@ -177,6 +177,8 @@ final class ChatSessionBridge implements LLMBridge {
     @Override public int getLastCacheWriteTokens() { return inner.getLastCacheWriteTokens(); }
     @Override public String getLastProvider() { return inner.getLastProvider(); }
     @Override public String getLastHedge() { return inner.getLastHedge(); }
+    @Override public String getLastContextLimit() { return inner.getLastContextLimit(); }
+    @Override public boolean lastFailureWasContextLimit() { return inner.lastFailureWasContextLimit(); }
     @Override public long getBilledPromptTokens() { return inner.getBilledPromptTokens(); }
     @Override public long getBilledCompletionTokens() { return inner.getBilledCompletionTokens(); }
 }
