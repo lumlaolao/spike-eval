@@ -120,6 +120,9 @@ fi
 JAVA_SLOW="${JAVA_SLOW:-}"; PY_SLOW="${PY_SLOW:-}"; SWEEP_SMOKE_OF="${SWEEP_SMOKE_OF:-0}"; TIER="${TIER:-custom}"
 STAGES="${STAGES:-$ALL_STAGES}"
 EXPECTED="$REPO/eval/harness_acceptance.expected"
+# The harness epoch every played stage's game line must carry: one pin, moved WITH LlmSpikeGui.HARNESS_EPOCH (the
+# stages read it from the environment).
+export HARNESS_EPOCH_PIN="harness-epoch-106"
 OVERLAY="$REPO/forge-overlay/forge-gui-desktop/src"
 LEDGER="$REPO/docs/harness/controller-ownership.tsv"
 DECK_A_FILE="$REPO/eval/decks/grixis-reanimator.txt"
@@ -1091,7 +1094,7 @@ if has_stage answertool; then
       if ! check_build_loaded "$dir"; then fail answertool "JVM did not load LlmSpikeGui from $CLASSES"; else
         ( cd "$REPO" && python3 eval/defect_analyzer.py "$dir" --json "$dir/defects.json" ) >"$dir/defects.txt" 2>&1; ARC=$?
         VERDICT="$(cd "$REPO/eval" && python3 - "$dir" "$sdir" "$ARC" <<'EOF'
-import collections,glob,json,sys
+import collections,glob,json,os,sys
 import match_review
 d,sdir,arc=sys.argv[1],sys.argv[2],int(sys.argv[3]); problems=[]
 files=glob.glob(d+"/game-*.jsonl")
@@ -1106,7 +1109,7 @@ else:
     if game.get("answer_tool") is not True: problems.append("answer_tool=%r not stamped"%game.get("answer_tool"))
     if game.get("answer_tool_version")!="answer-tool-v23": problems.append("answer_tool_version=%r (move this pin WITH AnswerTool.VERSION)"%game.get("answer_tool_version"))
     if game.get("answer_tool_seats")!="A/smart,A/fast": problems.append("answer_tool_seats=%r"%game.get("answer_tool_seats"))
-    if game.get("harness_epoch")!="harness-epoch-106": problems.append("harness_epoch=%r (move this pin WITH HARNESS_EPOCH)"%game.get("harness_epoch"))
+    if game.get("harness_epoch")!=os.environ["HARNESS_EPOCH_PIN"]: problems.append("harness_epoch=%r (move HARNESS_EPOCH_PIN WITH HARNESS_EPOCH)"%game.get("harness_epoch"))
 dec=[r for r in rows if r.get("t")=="decision"]
 model=[r for r in dec if r.get("tier") in ("smart","fast")]
 via=collections.Counter(r.get("answer_via") for r in model)
@@ -1250,7 +1253,7 @@ if has_stage faithful; then
       if ! check_build_loaded "$dir"; then fail faithful "JVM did not load LlmSpikeGui from $CLASSES"; else
         ( cd "$REPO" && python3 eval/defect_analyzer.py "$dir" --json "$dir/defects.json" ) >"$dir/defects.txt" 2>&1; ARC=$?
         VERDICT="$(python3 - "$dir" "$ARC" <<'EOF'
-import glob,json,sys,re
+import glob,json,os,sys,re
 d=sys.argv[1]; arc=int(sys.argv[2]); problems=[]; facts=[]
 files=glob.glob(d+"/game-*.jsonl")
 if len(files)!=1: print("FAIL jsonl files=%d"%len(files)); sys.exit(0)
@@ -1269,7 +1272,7 @@ if game is None: problems.append("no game row")
 else:
     if game.get("context_profile")!="v4-faithful": problems.append("context_profile=%s"%game.get("context_profile"))
     if game.get("memory_tools") is not True: problems.append("memory_tools not stamped")
-    if game.get("harness_epoch")!="harness-epoch-106": problems.append("harness_epoch=%s"%game.get("harness_epoch"))
+    if game.get("harness_epoch")!=os.environ["HARNESS_EPOCH_PIN"]: problems.append("harness_epoch=%s"%game.get("harness_epoch"))
     facts.append("winner=%s turns=%s context_sha=%s"%(game.get("winner"),game.get("turns"),game.get("context_sha")))
 if ai_rows: problems.append("%d tier=ai rows"%ai_rows)
 if model_rows<5: problems.append("only %d model-tier rows"%model_rows)
@@ -1466,14 +1469,14 @@ if has_stage lines; then
     # The model seat's result row carries the epoch puzzle_score.py refuses to pool across, and what the attempt spent
     # (pr-review of #282: nothing failed when either was dropped).
     ROWP=$(python3 - "$dir/played/puzzle-results.jsonl" <<'PY'
-import json, sys
+import json, os, sys
 try:
     rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
 except Exception as e:
     print("no result rows: %s" % e); sys.exit()
 r = rows[-1] if rows and isinstance(rows[-1], dict) else {}
 p = []
-if r.get("harness_epoch") != "harness-epoch-106": p.append("harness_epoch=%r (move this pin WITH HARNESS_EPOCH)" % r.get("harness_epoch"))
+if r.get("harness_epoch") != os.environ["HARNESS_EPOCH_PIN"]: p.append("harness_epoch=%r (move HARNESS_EPOCH_PIN WITH HARNESS_EPOCH)" % r.get("harness_epoch"))
 for k in ("model_calls", "prompt_tokens", "completion_tokens", "model_ms", "lookups"):
     if not isinstance(r.get(k), int): p.append("%s=%r" % (k, r.get(k)))
 if isinstance(r.get("model_calls"), int) and r["model_calls"] < 1: p.append("model_calls=0 for a played line")

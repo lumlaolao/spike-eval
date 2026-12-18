@@ -46,8 +46,9 @@ never a whole copy in `forge-overlay/`; every change marked `HARNESS PATCH` and 
 
 ## When a change alters what the seat sees or how its answer is carried out
 
-- Bump the stamp that covers it (`eval/versions.py` lists them; `docs/harness/VERSIONS.md` is generated) and
-  `HARNESS_EPOCH`, with a dated line in the constant's comment. Move the pins in `eval/harness_acceptance.sh` with it.
+- Bump the stamp that covers it (`eval/versions.py` lists them; `docs/harness/VERSIONS.md` is generated). Move
+  `HARNESS_EPOCH` once per landing that changes what the model sees, not once per PR, with a dated line in the
+  constant's comment and `HARNESS_EPOCH_PIN` in `eval/harness_acceptance.sh` (the one place acceptance pins it).
 - A canary that moves because an automatic path changed on purpose is re-pinned in `eval/harness_acceptance.expected`
   with the reason in `docs/harness/ACCEPTANCE.md`; never to make a run pass.
 - Update `docs/harness/ARCHITECTURE.md` in the same change.
