@@ -101,7 +101,7 @@ would have made it fail.
 | When | Skill |
 |---|---|
 | before every commit, PR title/body, and merge | `pr-format` |
-| on every PR, before merging | `pr-review`, then `simplify`, then `standards` (fresh subagents where possible) |
+| on every PR that touches code, before merging | `review` (one pass; a fresh subagent where possible) |
 | whenever a game is played | `game-loop` (one match: play, read, fix, next) |
 | whenever game logs are reviewed | `harness-audit` |
 | filling or working the defect backlog | `defect-hunt`, `defect-fix` |
@@ -119,4 +119,4 @@ PRs; a model's name in prose is fine (owner, 2026-10-21).
 
 ## Before committing
 
-Stage, run `pr-format`, then land through a PR, the three review skills and `scripts/pr_merge.sh`.
+Stage, run `pr-format`, then land through a PR, the `review` skill and `scripts/pr_merge.sh`.

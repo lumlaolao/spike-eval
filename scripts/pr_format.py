@@ -30,13 +30,12 @@ SUBJECT = re.compile(r"^(%s)(\([^()\n]{1,40}\))?: \S.*$" % "|".join(TYPES))
 SUBJECT_MAX = 100
 EXEMPT_SUBJECTS = ("Merge ", "Revert ")
 SECTIONS = ("What", "Why", "Evidence", "Provenance", "Review", "Not done")
-SKILLS = ("pr-review", "simplify", "standards")
+# One review (owner, 2026-12-18: the three review skills were merged into .claude/skills/review).
+SKILLS = ("review",)
 # Each skill reports in its own words; the gate refuses the blocking ones.
-SKILL_VERDICTS = {"pr-review": ("CLEAN", "LOW", "MEDIUM", "HIGH", "BLOCKER"),
-                  "simplify": ("CLEAN", "SUGGESTIONS"),
-                  "standards": ("CLEAN", "VIOLATIONS")}
+SKILL_VERDICTS = {"review": ("CLEAN", "LOW", "MEDIUM", "HIGH", "BLOCKER")}
 VERDICTS = tuple(sorted(set(v for vs in SKILL_VERDICTS.values() for v in vs)))
-BLOCKING = ("HIGH", "BLOCKER", "VIOLATIONS")
+BLOCKING = ("HIGH", "BLOCKER")
 REVIEW_LINE = re.compile(r"^- (%s) @ ([0-9a-f]{7,40}): (%s)\b(.*)$" % ("|".join(SKILLS), "|".join(VERDICTS)), re.M)
 CODE_PATHS = ("forge-overlay/", "engine-patches/", "eval/", "scripts/", "install.sh", "play-vs-llm.sh",
               "setup.sh")
@@ -153,6 +152,7 @@ SIGNATURE = re.compile(r"^\s*(?:🤖\s*)?_?Generated with "
 # The `new-pr` skeleton's placeholders, matched exactly: a shape (any `<...>` line) also caught real
 # HTML such as `<img src=...>` and `<details open>`.
 PH_WHY = "<the evidence it was needed: file:line, a run directory, a count>"
+PH_WHAT = "<what is now true, in prose>"
 PH_OUT = "OUT=/tmp/<name>"
 PH_COUNT = "<N>/<N>"
 PH_JAVA = "<J> Java"
@@ -161,7 +161,7 @@ PH_MEASURE = "<measurement, next to its trivial baseline>"
 PH_PROVENANCE = "<which stamps moved, or: none>"
 PH_REVIEW = "<one line>"
 PH_NOT_DONE = "<left out on purpose, and what would reopen it>"
-PLACEHOLDERS = (PH_WHY, PH_OUT, PH_COUNT, PH_JAVA, PH_PYTHON, PH_MEASURE, PH_PROVENANCE, PH_REVIEW, PH_NOT_DONE)
+PLACEHOLDERS = (PH_WHAT, PH_WHY, PH_OUT, PH_COUNT, PH_JAVA, PH_PYTHON, PH_MEASURE, PH_PROVENANCE, PH_REVIEW, PH_NOT_DONE)
 CODE_SPAN = re.compile(r"`[^`\n]*`")
 # Refused: an `openrouter:` spec, and any slug under `models` in eval/pricing/prices.json. The
 # loopback stub (`fake/`) is no model: it sends nothing out, and the gauntlet docs name it.
@@ -278,17 +278,11 @@ def pr_problems(title, body, head=None, files=(), gate=False, commits=()):
         out.append("sections are out of order; expected %s" % ", ".join(SECTIONS))
     if not gate:
         return out
-    # `## What`'s bullets, each with its wrapped lines joined: a subject is listed when a bullet is it, or starts with it.
-    bullets = [" ".join(b.split()) for b in re.split(r"(?m)^\s*-\s+", secs.get("What", ""))[1:]]
     for sha, message in commits:
         out += ["commit %s: %s" % (sha[:9], p) for p in commit_problems(message)]
-        # The body is the record the gate merges on: a commit pushed after review (#343) is listed like the first. A
-        # merge commit is not a change of its own (pr_commits drops two-parent ones; a "Merge " subject from a caller
-        # without parents is skipped here); a revert is, so it is listed.
-        subject = " ".join(message.strip().split("\n", 1)[0].split())
-        if subject and not subject.startswith("Merge ") and not any(
-                b == subject or b.startswith(subject + " ") for b in bullets):
-            out.append("`## What` does not list commit %s (%s); list every commit subject" % (sha[:9], subject))
+    # A change that touches only docs, tests or comments needs no review (the review skill says so).
+    if files and all(needs_no_review(f) for f in files):
+        return out + acceptance_problems(secs, head, files)
     got = reviews(body)
     for agent in SKILLS:
         if agent not in got:
@@ -301,6 +295,18 @@ def pr_problems(title, body, head=None, files=(), gate=False, commits=()):
             out.append("%s verdict %s is not one of %s" % (agent, verdict, "/".join(SKILL_VERDICTS[agent])))
         if verdict in BLOCKING:
             out.append("%s verdict is %s; fix it and review again" % (agent, verdict))
+    return out + acceptance_problems(secs, head, files)
+
+
+
+def needs_no_review(path):
+    """Docs, tests and the skills' prose: a change made only of these needs no review."""
+    return (path.endswith(".md") or path.startswith(("eval/tests/", "docs/"))
+            or "/src/test/" in path)
+
+
+def acceptance_problems(secs, head, files):
+    out = []
     if any(f.startswith(CODE_PATHS) for f in files):
         runs = ACCEPTANCE.findall(secs.get("Evidence", ""))
         if not runs:
@@ -385,7 +391,7 @@ def skeleton(base):
     subjects = [m.splitlines()[0] for _, m in commits]
     title = subjects[-1] if len(subjects) == 1 else (subjects[0] if subjects else "type(scope): what is now true")
     head = run("git", "rev-parse", "--short=9", "HEAD").strip()
-    body = ["## What", ""] + ["- " + s for s in reversed(subjects)] + [
+    body = ["## What", "", PH_WHAT] + [
         "", "## Why", "", PH_WHY, "",
         "## Evidence", "", "- acceptance @ %s: %s %s stages PASS, %s, %s" % (head, PH_OUT, PH_COUNT, PH_JAVA, PH_PYTHON),
         "- " + PH_MEASURE, "",

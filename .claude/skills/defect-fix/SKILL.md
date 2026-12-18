@@ -138,7 +138,7 @@ Then `pr-format` from start to finish:
   `Fixes #<n>` (one per issue) so the merge closes it.
 - **Evidence** has the red-then-green test, the rung b/c rerun if any, and the acceptance line.
 - **Not done** lists what the issue mentioned that this PR does not cover.
-- The three reviews and `record-review` as `pr-format` says, on the final head.
+- The `review` skill and `record-review` as `pr-format` says, on the final head.
 
 Merge only with `bash scripts/pr_merge.sh <pr>`, once the gate passes (`docs/STANDARDS.md`
 section 1), unless the owner has said to hold merges. If main moves first and the PR conflicts,

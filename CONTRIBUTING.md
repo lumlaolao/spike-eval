@@ -82,9 +82,9 @@ python3 scripts/pr_format.py new-pr > /tmp/pr.txt   # title on line 1, then the 
 # fill in every section; save the body (without the title line) as body.md, then open the PR over REST
 # (`gh pr create` uses GraphQL, which cloud sessions are refused):
 gh api -X POST repos/{owner}/{repo}/pulls -f head=fix/<slug> -f base=main -f title="<line 1>" -F body=@body.md
-# acceptance and the three review skills on the final head, each recorded on the PR:
+# acceptance and the review on the final head, each recorded on the PR:
 python3 scripts/pr_format.py record-acceptance <n> <sha> <OUT dir> <passed> <total> "<note>"
-python3 scripts/pr_format.py record-review <n> <sha> pr-review <verdict> "<note>"   # and simplify, standards
+python3 scripts/pr_format.py record-review <n> <sha> review <verdict> "<note>"
 bash scripts/pr_merge.sh <n>             # the merge gate; merges with a merge commit
 ```
 
@@ -133,7 +133,7 @@ it isn't evidence.
 
 ### Review
 
-Every PR: the `pr-review`, `simplify` and `standards` skills on the diff, with their
-verdicts recorded for the head commit ([docs/STANDARDS.md](docs/STANDARDS.md) section 1).
+Every PR that touches code: the `review` skill on the diff, with its
+verdict recorded for the head commit ([docs/STANDARDS.md](docs/STANDARDS.md) section 1).
 `eval/defect_analyzer.py` is the merge gate for eval runs (`ai_tier_count=0`,
 `silent_drop_total=0`); never weaken it to make a run pass.

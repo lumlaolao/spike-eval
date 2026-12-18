@@ -12,7 +12,7 @@ sections as they apply (1-2 before a PR). This file only points at them and repe
   says when its skill is required; run the review skills as fresh subagents when your runtime has
   them and the owner has not asked for none:
   - `pr-format` before every commit, PR title/body and merge;
-  - `pr-review`, then `simplify`, then `standards` on **every** PR before it is merged;
+  - `review` on every PR that touches code, before it is merged;
   - `game-loop` whenever a game is played: one match, read it, fix the harness, then the next;
   - `harness-audit` whenever game logs are reviewed;
   - `defect-hunt` when a game is played to fill the defect backlog: each harness defect is filed as

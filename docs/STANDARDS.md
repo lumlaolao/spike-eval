@@ -2,24 +2,20 @@
 
 The rules that keep this repository workable for the next agent or person. Each rule has a reason
 and a check: a script, or a named item in a skill's checklist. Anything a script cannot check is
-checked by the `pr-review`, `simplify` or `standards` skill (`.claude/skills/`) before a
-merge. `CLAUDE.md` holds what the project is and how to run it; this file holds how to change it.
+checked by the `review` skill (`.claude/skills/review/`) before a merge. `CLAUDE.md` holds what the project is and how to run it; this file holds how to change it.
 
-Changing a rule here is a normal PR. The `standards` skill proposes a change when the same
-kind of finding shows up in two reviews.
+Changing a rule here is a normal PR. The review proposes a change when the same kind of finding shows up in two
+reviews.
 
 ## 1. The merge gate (every PR, no exceptions)
 
 A PR is merged only with `bash scripts/pr_merge.sh <number>`, which refuses unless:
 
-1. `python3 scripts/pr_format.py check-pr <number> --gate` passes: title, body sections, the
-   message of every commit on the PR as GitHub holds it, and `## What` listing every commit's subject
-   (merges aside: a commit with two parents, whatever its subject, as `check-branch` leaves it out; PR #353), so a
-   commit pushed after review is in the record too (PR #343);
-2. the body's `## Review` section holds one line per skill for the PR's current head commit,
-   written by `pr_format.py record-review`. `pr-review` records CLEAN/LOW/MEDIUM/HIGH/BLOCKER,
-   `simplify` CLEAN or SUGGESTIONS, `standards` CLEAN or VIOLATIONS. The gate refuses BLOCKER, HIGH
-   and VIOLATIONS; a violation is cleared by a fix and a new review, or by a standards change;
+1. `python3 scripts/pr_format.py check-pr <number> --gate` passes: title, body sections (`## What` is prose; it need
+   not list the commits, owner 2026-12-18) and the message of every commit on the PR as GitHub holds it;
+2. the body's `## Review` section holds one `review` line for the PR's current head commit, written by
+   `pr_format.py record-review`: CLEAN/LOW/MEDIUM/HIGH/BLOCKER. The gate refuses HIGH and BLOCKER. A PR that touches
+   only docs, tests or comments needs no review (`pr_format.needs_no_review`);
 3. the body's `## Evidence` section has a line
    `- acceptance @ <head sha>: OUT=<dir> <N>/<N> stages PASS, tier check|full` (written by
    `pr_format.py record-acceptance`) for any PR that touches `forge-overlay/`, `engine-patches/`, `eval/`,
@@ -40,18 +36,11 @@ request and refuses force pushes and deletion, for admins too, but requires no c
 workflows, neither required: `tests.yml` runs the Python suite on every PR and push to `main`, and `setup.yml`,
 started by hand, runs `bash setup.sh` and one no-model game on Linux, macOS and Windows (about 5 minutes a job);
 the local acceptance run is the evidence. Writing a verdict
-no skill produced, or merging any other way, is a violation the next `standards` review reports.
-Because a verdict is for one head, finish the fixes first, then run acceptance and the three
-skills on the final commit; a re-review after fixes checks the fixes and the delta.
-
-| Skill | Question it answers | Blocks the merge on |
-|---|---|---|
-| `pr-review` | What is wrong with this change that its author has not seen? | BLOCKER, HIGH |
-| `simplify` | What can be deleted or made plainer without changing behaviour? | nothing; its accepted suggestions are applied or declined with a reason |
-| `standards` | Does the change follow this file? Does this file need to change? | VIOLATIONS |
-
-Run each as a fresh subagent where the runtime has them, on the diff, not on a description of it,
-and give it the code rather than your conclusion. Re-run after any commit that follows a review: a verdict is for one head commit.
+no skill produced, or merging any other way, is a violation the next review reports.
+Because a verdict is for one head, finish the fixes first, then run acceptance and the review on the final commit; a
+re-review after fixes checks the fixes and the delta. One review (owner, 2026-12-18; it was three: `pr-review`,
+`simplify`, `standards`): what is wrong, what can go, and which rule is broken, in one pass with a token budget
+(the skill says it). Run it as a fresh subagent on the diff, not on a description of it.
 
 ## 2. Commits and PRs (checked by `scripts/pr_format.py`)
 
@@ -77,7 +66,7 @@ be used as it is; the PR title then carries the type.
 PR title: the same form as a commit subject. PR body, in this order:
 
 ```
-## What        one bullet per commit subject (merges aside; `check-pr --gate` checks it), then the behaviour
+## What        what is now true, in prose (it need not list the commits; owner, 2026-12-18)
 ## Why         the evidence that it was needed (file:line, a run directory, a count)
 ## Evidence    acceptance run (OUT dir, stages, test counts), measurements with their trivial baseline
 ## Provenance  which stamps moved (observation version, tool versions, canary pins) or "none"
