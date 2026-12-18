@@ -48,11 +48,15 @@ def check_pin(forge, pin_file=PIN_FILE):
         pin = pin_file.read_text(encoding="utf-8").strip()
     except OSError:
         return
-    try:
-        head = subprocess.run(["git", "-C", str(forge), "rev-parse", "HEAD"], capture_output=True, text=True,
-                              timeout=10).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        head = ""
+    # The checkout's own commit: a folder that is not a checkout root (no .git) has none, even when it sits inside
+    # another repository (an acceptance run's temp folder is under the worktree's runs/).
+    head = ""
+    if (Path(forge) / ".git").exists():
+        try:
+            head = subprocess.run(["git", "-C", str(forge), "rev-parse", "HEAD"], capture_output=True, text=True,
+                                  timeout=10).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            head = ""
     if not head:
         print("deck_legality: cannot read the commit of %s; its data is taken as the pin's (%s)" % (forge, pin[:12]),
               file=sys.stderr)
