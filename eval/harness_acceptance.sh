@@ -312,6 +312,10 @@ if has_stage classpath; then
       if [ -d "$FORGE/$m/target/classes" ] && cp -R "$FORGE/$m/target/classes" "$ENG/$m"; then MODS="$MODS$ENG/$m:"
       else MISSING="$MISSING $m"; fi
     done
+    # The checkout's own forge/spike classes are whatever overlay `install.sh` + `mvn` last built there, perhaps
+    # another worktree's. This run compiles its overlay itself, so they are dropped: a class this overlay no longer
+    # has then fails the compile instead of resolving to the stale copy, and no run needs an install first.
+    rm -rf "$ENG"/*/forge/spike
     COPY="$(du -sm "$ENG" | cut -f1) MB of module classes copied in $(( $(date +%s) - T0 )) s"
     printf '%s\n%s\n' "$(cd "$FORGE" && pwd -P)" "$(git -C "$FORGE" rev-parse HEAD 2>/dev/null)" > "$OUT/forge-home.txt"
     printf '%s%s' "$MODS" "$(cat "$DEPS")" > "$CP_FILE"
