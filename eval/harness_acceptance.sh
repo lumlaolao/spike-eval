@@ -143,7 +143,9 @@ if [ -z "${ACC_CHILD:-}" ]; then
   printf '%s\n%s\n' "$ACC_HEAD" "$ACC_DIRTY" > "$OUT/head.txt"
   # The tier and the stages it ran (scripts/pr_format.py record-acceptance records them; pr_merge.sh reads them), and
   # the worktree compiled, so a run's evidence names what it built.
-  printf 'tier=%s\nstages=%s\nrepo=%s\n' "$TIER" "$STAGES" "$REPO" > "$OUT/tier.txt"
+  # java_slow / py_slow: the test classes and files this run left out, which the gate compares with what the PR's
+  # paths allow to be left out (scripts/pr_format.py record-acceptance).
+  printf 'tier=%s\nstages=%s\nrepo=%s\njava_slow=%s\npy_slow=%s\n' "$TIER" "$STAGES" "$REPO" "$JAVA_SLOW" "$PY_SLOW" > "$OUT/tier.txt"
   echo "tier $TIER: $STAGES (worktree $REPO)"
   case "$ACC_DIRTY" in 0) ;; *) echo "$ACC_DIRTY uncommitted changes: this run cannot be recorded" ;; esac
 fi

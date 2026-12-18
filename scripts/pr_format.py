@@ -80,6 +80,18 @@ def tier_pass(passed, total, tier):
     return passed == total and int(total) >= stage_lines(tiers().CHECK_STAGES)
 
 
+def skipped_test_problems(outdir, java_ok, py_ok):
+    """The slow test classes and files a check-tier run left out that the PR's paths do not allow to be left out
+    (a path rule turns them on; a run planned from a later ACC_BASE skips them)."""
+    f = Path(outdir) / "tier.txt"
+    kv = dict(l.split("=", 1) for l in f.read_text(encoding="utf-8").splitlines() if "=" in l) if f.is_file() else {}
+    if "java_slow" not in kv or "py_slow" not in kv:
+        return ["%s does not record the tests the run left out (java_slow, py_slow): run acceptance again" % f]
+    return ["the PR's paths need test %s, which this check-tier run left out (run TIER=full, or with ACC_BASE at the "
+            "PR's base)" % t
+            for t in sorted((set(kv["java_slow"].split()) - set(java_ok)) | (set(kv["py_slow"].split()) - set(py_ok)))]
+
+
 def run_tier(outdir):
     """(tier, stages) a run's tier.txt records; ("full", all stages) for a run from before the tiers."""
     f = Path(outdir) / "tier.txt"
@@ -483,10 +495,11 @@ def main(argv):
         if tier == "check" and not problems:
             # A check-tier run is this PR's evidence only if it ran what the PR's paths ask for (a run with a later
             # ACC_BASE plans fewer stages than the gate would): every stage the path rules add must be among its own.
-            need = tiers().plan("check", [f["path"] for f in gh_pr(args[0]).get("files") or []], None)[0]
+            need, java_ok, py_ok, _ = tiers().plan("check", [f["path"] for f in gh_pr(args[0]).get("files") or []], None)
             ran = run_tier(out_dir)[1]
             problems = ["the PR's paths need stage %s, which this check-tier run did not run (run TIER=full, or "
                         "with ACC_BASE at the PR's base)" % st for st in need if st not in ran]
+            problems += skipped_test_problems(out_dir, java_ok, py_ok)
         if problems:
             sys.exit("record-acceptance: " + "; ".join(problems))
         record_line(args[0], args[1], "Evidence", "- acceptance @",
