@@ -497,8 +497,9 @@ EOF
       fail javatests "no ownership.silent_ai_strategic_max pin in $EXPECTED (a deleted pin must not turn the check off)"
     elif [ "$OWN_N" != "$OWN_EXP" ]; then
       fail javatests "ownership count $OWN_N != pinned $OWN_EXP (update harness_acceptance.expected AND ControllerOwnershipTest deliberately)"
-    # The jev: seat's question version, by literal value, from a loopback answer DecisionsBridgeTest drew through it.
-    elif ! grep -qF "] decisions-bridge-v4 ONE -> answer" "$OUT/javatests.log"; then
+    # The jev: seat's question version, by literal value, from a loopback answer DecisionsBridgeTest drew through it
+    # (when that class ran: in the check tier it is slow unless a path rule adds it).
+    elif echo "$TCLASSES" | grep -q DecisionsBridgeTest && ! grep -qF "] decisions-bridge-v4 ONE -> answer" "$OUT/javatests.log"; then
       fail javatests "no [JEV] answer stamped decisions-bridge-v4 (move this pin WITH DecisionsBridge.VERSION)"
     # The claude-cli: seat's bridge version, by literal value, from a fake-CLI answer ClaudeCliBridgeTest drew through it.
     elif ! grep -qF "] claude-cli-bridge-v2 -> TOOL CALL answer" "$OUT/javatests.log"; then
