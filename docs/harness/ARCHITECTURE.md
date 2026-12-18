@@ -93,7 +93,10 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   Preacher) is offered whatever the seat controls, and is played by the seat's own routine: that player's controller
   chooses the target after modes and before costs, and the seat names which opponent where there are several
   (`othersChooseTargets`, harness-epoch-107, review R2: it took Forge AI's play path and the seat picked the
-  opponent's creature itself).
+  opponent's creature itself). Only a player with a legal target is named, and the play is not offered when none has
+  one (`targetersWithChoice`). The other parts keep their targets while that player chooses (Forge's AI re-picked the
+  whole chain of Volcanic Offering), and the seat, choosing for another player's spell, targets its part alone
+  (review M4).
 - A cost may be paid with the ability's own target, as a human may (Goblin Bombardment sacrificing the creature it
   aims at).
 - Who crews, and which creatures that share a type tap, are the seat's.
@@ -293,13 +296,19 @@ mana cost it replaces.
 the seat which cards or permanents a cost takes for sacrifice, exile, discard, return, tap, reveal, behold, collect
 evidence, exert, enlist, forage, gain control, put to library, put a counter, untap, unattach, exile from the stack and
 exiled to graveyard; which opponent is promised a gift or gains life; and, one counter at a time, which permanent loses
-a counter (and which kind, where it holds several). A part with exactly one legal way is paid without an ask (a
-`(forced-only-legal)` row). A pick that breaks the cost's rule (collect evidence short of its total, forage neither one
-Food nor three graveyard cards, a same-colour reveal) is asked once more with the rule, then takes a fixed legal set
-recorded `(lost)`. Only the parts with no choice stay `AiCostDecision`'s, each named with the reason in
-`LlmCostDecision.NO_CHOICE`; `SurfaceCostChoicesTest` fails on a `visit` the engine adds that is on neither side. A part
-whose route throws is a `[FALLBACK->AI]` row, so `ai=` counts it. *Why:* fourteen kinds were picked by Forge's AI with
-no ask, no row and `ai=0` (a gift went to a random opponent).
+a counter (and which kind, where it holds several, by name). Within an overridden visit the shapes are the seat's too:
+exile with a total mana value (The Capitoline Triad), discard with different names (Ormos) or the same name (Sphinx of
+the Chimes), exile from one player's graveyard; the shapes with no choice that Forge's AI class refused, so the play
+could never be paid (exile the top of a graveyard, sacrifice all), are paid as Forge's human path pays them
+(`SurfaceCostChoicesTest.SHAPES`, review M1). A part with exactly one legal way is paid without an ask (a
+`(forced-only-legal)` row). CANCEL is offered at every one of these asks while the play is not committed, the
+opponent and counter-kind asks included. A pick that breaks the cost's rule (collect evidence short of its total,
+forage neither one Food nor three graveyard cards, a same-colour reveal, a name rule) is asked once more with the rule;
+a second miss on a play not yet committed is not paid, so the seat chooses again from the menu (as crew), and on an
+effect takes a fixed legal set recorded `(lost)`. Only the parts with no choice stay `AiCostDecision`'s, each named
+with the reason in `LlmCostDecision.NO_CHOICE`; `SurfaceCostChoicesTest` fails on a `visit` the engine adds that is on
+neither side. A new route that throws is not paid, an `(err:...)` row (review M2: it went to Forge's AI). *Why:*
+fourteen kinds were picked by Forge's AI with no ask, no row and `ai=0` (a gift went to a random opponent).
 
 **Ways to play a card (2026-10-16, harness-epoch-35):** every way the engine lists (Forge's `AlternativeCost` and
 `OptionalCost`) is offered and paid as the human path does it. Optional costs (kicker, multikicker, buyback, entwine,
@@ -641,7 +650,8 @@ A text format that survives is logged as `[TEXT-FORMAT-LEAK]` and fails acceptan
   spell or ability on the stack asks, the seat's own included (it woke only for an opponent's object on top, so a
   pending trigger of the seat's own, or the opponent's spell under it, passed by); so do attackers declared against
   the seat or what it controls, and an opponent's permanent that is new or turned face up since the seat's last
-  window (a land played or a morph turned up uses no stack) (`yieldWake`). `AnswerTool.YIELD_RULE` says exactly
+  window (a land played or a morph turned up uses no stack) (`yieldWake`; a check that fails asks, logged). A play,
+  or a PASS without a yield, ends a standing yield, as "none" says (review L4). `AnswerTool.YIELD_RULE` says exactly
   this, and the text arm's `YIELD_HINT` now uses it too (the legacy profiles are frozen). *Why:* a yield must never
   cost the seat a response it could not have predicted when it gave it.
 

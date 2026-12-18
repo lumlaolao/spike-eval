@@ -500,7 +500,11 @@ public final class LlmSpikeGui {
      *  of a modal card are offered under their own names (D5), and same-named mana sources a player can tell apart
      *  are each offered (R6); a play whose target another player chooses is the seat's routine, that player choosing
      *  (R2); a yield wakes for anything on the stack, an attack on the seat and an opponent's new or turned-up
-     *  permanent (R14, answer-tool-v24).
+     *  permanent (R14, answer-tool-v24). The review of that head: cost shapes inside overridden visits are the
+     *  seat's (M1), a failed route is not paid instead of Forge AI's (M2), a lost cost pick on an uncommitted play is
+     *  not paid and CANCEL is offered at the opponent and counter-kind asks (M5, L8), the other targets of a mixed
+     *  chain are kept (M4), a land preview plays its face (M3, lookahead-preview-v20), a play or a yield-less PASS
+     *  ends a yield (L4).
      */
     static final String HARNESS_EPOCH = "harness-epoch-107";
 
@@ -1253,11 +1257,10 @@ public final class LlmSpikeGui {
          *  clears it, and a cancel answer sets {@link #costCancelled} for the cost decision to read. */
         boolean offerCostCancel = false;
         boolean costCancelled = false;
-        /** A pass the MODEL asked for (`YIELD:` on a PASS, offered when SKIP_HEURISTICS=0 under the
-         *  faithful profile): until it ends, windows with nothing of the opponent's on the stack are
-         *  passed for the seat and logged as `yield:` window rows. This replaces the harness's own
-         *  guesses about which windows matter (the upkeep/draw/end-step gate, the own-stack pass, the
-         *  interaction filter) with the seat's. Anything the opponent casts or activates still asks. */
+        /** A pass the MODEL asked for (`yield` on a PASS, offered when SKIP_HEURISTICS=0 under the
+         *  faithful profile): until it ends, quiet windows are passed for the seat and logged as `yield:` window
+         *  rows ({@link #yieldWake} says what is not quiet). This replaces the harness's own guesses about which
+         *  windows matter (the upkeep/draw/end-step gate, the own-stack pass, the interaction filter) with the seat's. */
         private String yieldUntil = null;
         private int yieldTurn = -1;
         /** The opponents' permanents (id and face-down state) at the seat's last window, so a land played or a
@@ -1274,7 +1277,7 @@ public final class LlmSpikeGui {
             try {
                 for (Player o : me.getOpponents())
                     for (Card c : o.getCardsIn(ZoneType.Battlefield)) now.add(c.getId() + (c.isFaceDown() ? "d" : "u"));
-            } catch (RuntimeException e) { return null; }
+            } catch (RuntimeException e) { p("[ROUTER] yield: the wake check failed (" + e.getClass().getSimpleName() + "), asked"); return "the harness could not read the board"; }
             java.util.Set<String> before = oppBoardSeen;
             oppBoardSeen = now;
             try {
@@ -1285,7 +1288,7 @@ public final class LlmSpikeGui {
                         forge.game.GameEntity d = combat.getDefenderByAttacker(a);
                         if (d == me || (d instanceof Card && ((Card) d).getController() == me)) return "attackers were declared against you";
                     }
-            } catch (RuntimeException e) { return null; }
+            } catch (RuntimeException e) { p("[ROUTER] yield: the wake check failed (" + e.getClass().getSimpleName() + "), asked"); return "the harness could not read the board"; }
             if (before != null && !before.containsAll(now)) return "an opponent's permanent is new or turned face up";
             return null;
         }
@@ -1974,15 +1977,15 @@ public final class LlmSpikeGui {
             return empty ? "PASS (do nothing now: the game moves on to the next step)"
                     : "PASS (do nothing now: the top of the stack resolves)";
         }
-        List<String> playLabels(List<SpellAbility> options, List<Card> landCards) {
-            if (observer == null) return buildPlayLabels(options, landCards);
+        List<String> playLabels(List<SpellAbility> options, List<SpellAbility> landPlays) {
+            if (observer == null) return buildPlayLabels(options, landPlays);
             List<String> out = new ArrayList<>();
             for (SpellAbility sa : options)
                 out.add(verbOf(sa) + " " + labelOf(sa) + (failedInWindow.contains(failedPlayKey(sa))
                         ? " [this play failed a moment ago in this window: see the note above]" : ""));
-            for (int i = 0; i < landCards.size(); i++) {
-                Card lc = landCards.get(i);
-                String face = landFace(landCards, i);
+            for (SpellAbility lsa : landPlays) {
+                Card lc = lsa.getHostCard();
+                String face = landFace(lsa);
                 out.add("PLAY LAND " + (face.equals(lc.getName()) ? observer.describe(lc, true)
                         : face + " (the land face of " + observer.describe(lc, true) + ")"));
             }
@@ -4730,7 +4733,7 @@ public final class LlmSpikeGui {
                 // (shared with the ai-teacher seat — see buildPlayLabels/numberedPlayMenu). The numbered
                 // menu string and the land/pass boundary indices are derived from them so BOTH seats
                 // build the byte-identical menu.
-                List<String> playLabels = playLabels(options, landCards);
+                List<String> playLabels = playLabels(options, landPlays);
                 String menuStr = numberedPlayMenu(playLabels);
                 int landStart = 1 + options.size();                       // 1-based menu number of the first land
                 int passIdx = 1 + options.size() + landPlays.size();      // 1-based menu number of PASS
@@ -5076,13 +5079,17 @@ public final class LlmSpikeGui {
                                 yieldUntil = y.startsWith("end") ? "end-of-turn" : "my-next-turn";
                                 yieldTurn = turn;
                                 p("[ROUTER] play: PASS, yield until " + yieldUntil);
-                            }
+                                y = yieldUntil;
+                            } else y = null;
                         }
+                        // "none" (or no yield) is asked at every window, as the field says: a standing yield ends (L4).
+                        if (y == null && yieldUntil != null) { p("[ROUTER] play: PASS, the yield until " + yieldUntil + " ends"); yieldUntil = null; }
                     }
                     p("[ROUTER] play: PASS");
                     return PASS;
                 }
                 lastWasPass = false;
+                yieldUntil = null;   // a play is not a yield: the next window asks (L4)
                 if (haveLand && choice >= landStart && choice < passIdx) {
                     int li = choice - landStart;
                     p("[ROUTER] play: land " + landCards.get(li).getName());
@@ -5300,8 +5307,10 @@ public final class LlmSpikeGui {
 
                 // A targeting SUB-ABILITY chain used to bail to the Forge AI for the whole chain.
                 // Route every targeting ability in the chain through the same menu (ensureTargetsSet
-                // walks it), then succeed if the root's own required targets are set (#124).
-                for (SpellAbility sub = sa.getSubAbility(); sub != null; sub = sub.getSubAbility()) {
+                // walks it), then succeed if the root's own required targets are set (#124). A part whose targets
+                // this seat chooses for another player's spell (TargetingPlayer) is that part alone: the rest of the
+                // chain is the caster's (review M4: Volcanic Offering).
+                for (SpellAbility sub = sa.hasParam("TargetingPlayer") ? null : sa.getSubAbility(); sub != null; sub = sub.getSubAbility()) {
                     if (!sub.usesTargeting()) continue;
                     try {
                         ensureTargetsSet(sa);
@@ -5995,8 +6004,8 @@ public final class LlmSpikeGui {
          *  AI silently chose which creature Goblin Bombardment or a Cabal Therapy flashback sacrificed
          *  (it takes the "worst" one: with Ajani, Nacatl Pariah and another Cat it sacrifices Ajani).
          *  This runs the same steps as the engine routine at the pinned commit and pays with
-         *  {@link LlmCostDecision}, which routes a choosable sacrifice to the model and delegates every
-         *  other cost part to the engine's own decision. The cost is read AFTER optional keyword costs
+         *  {@link LlmCostDecision}, which routes every cost part with a choice to the model and leaves the
+         *  ones with none to the engine's own decision. The cost is read AFTER optional keyword costs
          *  are added, so a sacrifice that arrives that way (Casualty) is covered too. A part whose targets another
          *  player chooses is asked of that player here ({@link #othersChooseTargets}); only a land stays inherited.
          *  It returns true on every branch, also when nothing was played, as Forge's AI controller does. The
@@ -6152,8 +6161,8 @@ public final class LlmSpikeGui {
             }
         }
 
-        /** G7: the card-choosing NON-mana costs (which permanent to sacrifice) go to the model via
-         *  {@link LlmCostDecision}; every other cost type stays the engine's. */
+        /** G7: every cost part with a choice goes to the model via {@link LlmCostDecision}; the types with none stay
+         *  the engine's ({@link LlmCostDecision#NO_CHOICE}). */
         @Override
         public forge.game.cost.CostDecisionMakerBase getCostDecisionMaker(Player player, SpellAbility ability, boolean effect, String prompt) {
             try {
@@ -6673,7 +6682,7 @@ public final class LlmSpikeGui {
         private boolean othersChooseTargets(SpellAbility root) {
             for (SpellAbility cur = root; cur != null; cur = cur.getSubAbility()) {
                 if (!cur.hasParam("TargetingPlayer") || !cur.usesTargeting()) continue;
-                List<Player> who = forge.game.ability.AbilityUtils.getDefinedPlayers(cur.getHostCard(), cur.getParam("TargetingPlayer"), cur);
+                List<Player> who = targetersWithChoice(cur, getPlayer());   // only a player with a legal target is named (L1)
                 if (who.isEmpty()) return false;
                 Player tp = who.get(0);
                 if (who.size() > 1) {
@@ -6684,10 +6693,34 @@ public final class LlmSpikeGui {
                 }
                 cur.setTargetingPlayer(tp);
                 cur.clearTargets();
+                // Forge's AI controller walks the whole chain and re-picks every part (DamageDealAi on Volcanic Offering's
+                // own "target creature you don't control"): the other parts' targets are kept as they were (review M4).
+                java.util.Map<SpellAbility, forge.game.spellability.TargetChoices> keep = new java.util.IdentityHashMap<>();
+                for (SpellAbility o = root; o != null; o = o.getSubAbility())
+                    if (o != cur && o.getTargets() != null) keep.put(o, o.getTargets().clone());
                 tp.getController().chooseTargetsFor(cur);
+                for (java.util.Map.Entry<SpellAbility, forge.game.spellability.TargetChoices> e : keep.entrySet()) e.getKey().setTargets(e.getValue());
                 if (!cur.isTargetNumberValid()) return false;
             }
             return true;
+        }
+
+        /** The players a TargetingPlayer part names who have enough legal targets for it, each checked with that player
+         *  as the one choosing (TargetingPlayerControls: what they control). The part's targeting player is restored. */
+        static List<Player> targetersWithChoice(SpellAbility part, Player me) {
+            List<Player> out = new ArrayList<>();
+            Player was = part.getTargetingPlayer();
+            try {
+                if (part.getActivatingPlayer() == null) part.setActivatingPlayer(me);
+                TargetRestrictions tr = part.getTargetRestrictions();
+                for (Player p : forge.game.ability.AbilityUtils.getDefinedPlayers(part.getHostCard(), part.getParam("TargetingPlayer"), part)) {
+                    part.setTargetingPlayer(p);
+                    if (tr == null || targetCandidates(part, tr).size() >= Math.max(1, part.getMinTargets())) out.add(p);
+                }
+            } catch (RuntimeException e) {
+                return forge.game.ability.AbilityUtils.getDefinedPlayers(part.getHostCard(), part.getParam("TargetingPlayer"), part);
+            } finally { part.setTargetingPlayer(was); }
+            return out;
         }
 
         /** Modes, then targets, for one of the seat's triggers (PlayerControllerAi.prepareSingleSa with
@@ -9482,6 +9515,22 @@ public final class LlmSpikeGui {
         /** A cost decision the seat did not answer, paid with a fixed legal choice (not Forge's AI). */
         void costDecisionDefault(String what) { auto(what); }
 
+        /** A cost's choice among {@code labels} that is no card pick (which opponent is promised a gift, which kind of
+         *  counter is removed), asked like the card picks: CANCEL offered while the play is not committed. Null for a
+         *  lost decision or a cancel ({@link #costCancelled} says which). Review L8. */
+        Integer askCostOption(String type, String question, List<String> labels, SpellAbility sa) {
+            clearLast();
+            boolean canCancel = offerCostCancel;
+            offerCostCancel = false;
+            try {
+                if (!smartOk()) return null;
+                List<Integer> picks = decideCost(type, question + srcAsk(sa), labels, 1, 1, canCancel);
+                if (picks == null || picks.isEmpty() || costCancelled) return null;
+                int i = picks.get(0);
+                return i >= 0 && i < labels.size() ? i : null;
+            } catch (Exception e) { return null; }
+        }
+
         private void noteAi(String where) {
             aiDelegations++;
             p("[FALLBACK->AI] " + where + "  (ai=" + aiDelegations + " smart=" + smartCalls + " fast=" + fastCalls + " auto=" + autoPicks + ")");
@@ -10228,7 +10277,7 @@ public final class LlmSpikeGui {
                 else if (everyLand && costlyManaAbility(sa, me)) options.add(sa);
                 else if (everyLand && floatableMana(sa, me) && floats.add(visibleKey(sa.getHostCard()) + "|" + sa.getDescription())) options.add(sa);
             }
-            // Distinct lands we could play this main phase (by name), each offered as its own option so the
+            // Distinct lands we could play this main phase (by name, zone and face), each offered as its own option so the
             // model chooses WHICH land — colored sources, fetchlands, painlands all matter for sequencing.
             List<SpellAbility> landPlays = new ArrayList<>();
             List<Card> landCards = new ArrayList<>();
@@ -10583,7 +10632,7 @@ public final class LlmSpikeGui {
         private void auditEach(List<SpellAbility> options, List<SpellAbility> landPlays, List<Card> landCards, Player me, boolean ownMain) {
             List<SpellAbility> all = new ArrayList<>(options);
             all.addAll(landPlays);
-            List<String> labels = playLabels(options, landCards);
+            List<String> labels = playLabels(options, landPlays);
             int passIdx = 1 + all.size();
             for (int i = 0; i < all.size(); i++) {
                 SpellAbility sa = all.get(i);
@@ -10849,7 +10898,7 @@ public final class LlmSpikeGui {
                     return "FORMAT: " + refOf(c) + " has " + abs.size() + (abs.size() == 1 ? " activated ability" : " activated abilities") + "; there is no ability " + n + ".";
                 SpellAbility want = abs.get(n - 1);
                 for (int i = 0; i < options.size(); i++) if (sameAbility(options.get(i), want, c)) { hit[0] = 1 + i; return withTarget(pr, options.get(i), me, hit); }
-                // A mana ability is on the menu once per card name and ability. Another copy's entry shows the play is
+                // A mana ability is on the menu once per ability of copies a player cannot tell apart. Another copy's entry shows the play is
                 // allowed, when this copy could be activated itself (a tapped copy, or one in the hand, is refused for its
                 // own rule), and this copy's ability takes the entry's place: copies differ (an aura such as Utopia
                 // Sprawl, an awakened land), and the copy proposed is the one tapped (pr-review of #360).
@@ -11399,7 +11448,10 @@ public final class LlmSpikeGui {
                 if (!part.usesTargeting()) continue;
                 // Another player chooses these targets (Evangelize: "an opponent's choice"), from what they control: the
                 // play path asks them and undoes the play if they have none (review R2: this hid Evangelize).
-                if (part.hasParam("TargetingPlayer")) break;
+                if (part.hasParam("TargetingPlayer")) {
+                    if (targetersWithChoice(part, me).isEmpty()) return false;   // no such player has a legal target (L1)
+                    break;
+                }
                 try {
                     if (part.getActivatingPlayer() == null) part.setActivatingPlayer(me);
                     TargetRestrictions tr = part.getTargetRestrictions();
@@ -11484,31 +11536,20 @@ public final class LlmSpikeGui {
         }
 
         /** The play menu's option labels in menu order: "CAST &lt;saLabel&gt;" per spell, "PLAY LAND
-         *  &lt;name&gt;" per land, then the trailing "PASS (do nothing)". Shared by the LLM seat's log row
+         *  &lt;face name&gt;" per land face, then the trailing "PASS (do nothing)". Shared by the LLM seat's log row
          *  and the ai-teacher seat so the {@code options} array is byte-identical. */
-        static List<String> buildPlayLabels(List<SpellAbility> options, List<Card> landCards) {
+        static List<String> buildPlayLabels(List<SpellAbility> options, List<SpellAbility> landPlays) {
             List<String> playLabels = new ArrayList<>();
             for (SpellAbility sa : options) playLabels.add("CAST " + saLabel(sa));
-            for (int i = 0; i < landCards.size(); i++) playLabels.add("PLAY LAND " + landFace(landCards, i));
+            for (SpellAbility lsa : landPlays) playLabels.add("PLAY LAND " + landFace(lsa));
             playLabels.add("PASS (do nothing)");
             return disambiguate(playLabels);
         }
 
-        /** The name of the land face entry {@code i} plays: a card listed twice is a modal card with two land faces,
-         *  front then back (enumeratePlayOptions); a card listed once plays its only land face, which for a spell-front
-         *  card is its back (review D5: it was labelled with the spell's name). */
-        static String landFace(List<Card> landCards, int i) {
-            Card lc = landCards.get(i);
-            List<String> faces = new ArrayList<>();
-            try {
-                if (lc.isModal() && lc.hasState(forge.card.CardStateName.Backside))
-                    for (forge.card.CardStateName st : new forge.card.CardStateName[] {forge.card.CardStateName.Original, forge.card.CardStateName.Backside})
-                        if (lc.getState(st).getType().isLand()) faces.add(lc.getState(st).getName());
-            } catch (RuntimeException e) { faces.clear(); }
-            if (faces.isEmpty()) return lc.getName();
-            int k = 0;
-            for (int j = 0; j < i; j++) if (landCards.get(j) == lc) k++;
-            return faces.get(Math.min(k, faces.size() - 1));
+        /** The name of the face a land play plays: the face its land ability belongs to (a Pathway's back, a spell-front
+         *  card's land face; review D5, L10). */
+        static String landFace(SpellAbility lsa) {
+            try { return lsa.getCardState().getName(); } catch (RuntimeException e) { return lsa.getHostCard().getName(); }
         }
 
         /** Returns the list UNCHANGED unless a label repeats; only then are the repeated entries
@@ -11983,7 +12024,7 @@ public final class LlmSpikeGui {
                 // only option is PASS carries no learning signal and would flood the log.
                 if (!(po.spells.isEmpty() && po.landCards.isEmpty())) {
                     genuine = true;
-                    labels = PlayerControllerLLM.buildPlayLabels(po.spells, po.landCards);
+                    labels = PlayerControllerLLM.buildPlayLabels(po.spells, po.landPlays);
                     String menuStr = PlayerControllerLLM.numberedPlayMenu(labels);
                     prompt = PlayerControllerLLM.playPromptPrefix(snap(), phh.getPhase(), ownMain, menuStr)
                             + PlayerControllerLLM.PLAY_PROMPT_TAIL;

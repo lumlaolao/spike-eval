@@ -68,7 +68,9 @@ final class PlayerLookahead {
     // (ENGINE-PATCHES.md, audit table).
     // v19 (2026-11-17, critique O4, U7): the copy keeps the top of the seat's library it knows in order and the cards it
     // knows are in an opponent's hand; every other player's hand is hidden, a teammate's too.
-    static final String VERSION = "lookahead-preview-v19";
+    // v20 (2026-12-18, review M3 of feat/seat-full-play): a land option plays the face it names on the copy (a Pathway's
+    // back face played the front) and is reported by that face's name.
+    static final String VERSION = "lookahead-preview-v20";
 
     private PlayerLookahead() { }
 
@@ -541,6 +543,7 @@ final class PlayerLookahead {
                 catch (Exception e) { label = "the spell"; }
                 String assumed = selectFirstTargets(o, i == 0 ? targetHint : null, i == 0 ? aimed : null, at);
                 boolean isLand = o.isLandAbility();
+                if (isLand) try { label = o.getCardState().getName(); } catch (Exception ignore) { }   // the face played
                 boolean ok;
                 if (isLand) {
                     // Play the land on the copy directly. GameSimulator.simulateSpellAbility's land
@@ -554,12 +557,13 @@ final class PlayerLookahead {
                     forge.game.spellability.SpellAbility copyDrop = null;
                     if (copyLand != null && copyMe != null) {
                         for (forge.game.spellability.SpellAbility s : copyLand.getAllPossibleAbilities(copyMe, false)) {
-                            if (s.isLandAbility()) { copyDrop = s; break; }
+                            // The face the option plays: a Pathway's back face is a second land ability (review M3).
+                            if (s.isLandAbility() && s.getCardStateName() == o.getCardStateName()) { copyDrop = s; break; }
                         }
                     }
                     if (copyDrop != null) copyDrop.setActivatingPlayer(copyMe);
                     ok = copyDrop != null && copyDrop.canPlay();
-                    if (ok) copyMe.playLand(copyLand, copyDrop);
+                    if (ok) { copyLand.setSplitStateToPlayAbility(copyDrop); copyMe.playLand(copyLand, copyDrop); }
                     ok = ok && copyLand.isInZone(ZoneType.Battlefield);
                 } else if (o.isManaAbility()) {
                     // A mana ability uses no stack: the copy's own ability is paid for and resolved at once, and the

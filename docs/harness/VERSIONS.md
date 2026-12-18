@@ -13,7 +13,7 @@ Versions are not in the model's prompt: the model gains nothing from them, and a
 | `AnswerTool.VERSION` | `answer-tool-v24` | `answer_tool_version` | the `answer` and `set_plan` functions and their validation. |
 | `NativeTools.VERSION` | `seat-tools-v13` | `native_tools_version` | the lookup tools' definitions (inspect, search, read, simulate). |
 | `ContextMemory.VERSION` | `evidence-tools-v8` | `memory_tools_version` | what the evidence lookups return. |
-| `PlayerLookahead.VERSION` | `lookahead-preview-v19` | `lookahead_version` | the `simulate` preview and the attack outlook. |
+| `PlayerLookahead.VERSION` | `lookahead-preview-v20` | `lookahead_version` | the `simulate` preview and the attack outlook. |
 | `RulesTool.VERSION` | `rules-tool-v3` | `rules_tool_version` | the comprehensive-rules lookup. |
 | `ChatSessionBridge.VERSION` | `one-chat-v4` | `one_chat_version` | the one-conversation-per-seat arm (ONE_CHAT). |
 | `ChatSessionBridge.TURN_VERSION` | `turn-chat-v2` | `turn_chat_version` | the conversation bounded by the turn (TURN_CHAT). |

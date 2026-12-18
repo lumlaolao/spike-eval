@@ -283,6 +283,129 @@ public class SurfaceCostChoicesTest {
         Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
     }
 
+    /** One cost shape inside an overridden visit: the cost text, the board it is paid on, and the cards it must take.
+     *  Review M1: these shapes went to Forge's AI (a total mana value, different names) or were refused by it (the
+     *  rest), so a play with one could never be paid. */
+    static final String[][] SHAPES = {
+            // cost, the seat's hand, its graveyard (bottom first), the rival's graveyard, its battlefield, the model's
+            // picks, the cards paid
+            {"Discard<2/Card+WithDifferentNames>", "Grizzly Bears,Grizzly Bears,Serra Angel", "", "", "", "Grizzly Bears,Serra Angel", "Grizzly Bears,Serra Angel"},
+            {"Discard<2/Card.nonLand+WithSameName/nonland cards with the same name>", "Grizzly Bears,Grizzly Bears,Serra Angel", "", "", "", "", "Grizzly Bears,Grizzly Bears"},
+            {"ExileFromGrave<1+/Card+withTotalCMCGE5>", "", "Grizzly Bears,Hill Giant,Serra Angel", "", "", "Grizzly Bears,Hill Giant", "Grizzly Bears,Hill Giant"},
+            {"ExileFromGrave<1/Creature+FromTopGrave>", "", "Grizzly Bears,Serra Angel", "", "", "", "Serra Angel"},
+            {"ExileSameGrave<2/Creature>", "", "Grizzly Bears", "Serra Angel,Hill Giant", "", "", "Hill Giant,Serra Angel"},
+            {"Sac<All/Creature.nonLegendary>", "", "", "", "Grizzly Bears,Serra Angel", "", "Grizzly Bears,Serra Angel"},
+    };
+
+    @Test
+    public void everyCostShapeInsideAnOverriddenVisitIsPaidTheSeatsWay() {
+        List<String> wrong = new ArrayList<>();
+        for (String[] shape : SHAPES) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+            SpellAbility sa = izoniAbility(me);
+            for (String n : names(shape[1])) card(n, me, ZoneType.Hand);
+            for (String n : names(shape[2])) card(n, me, ZoneType.Graveyard);
+            for (String n : names(shape[3])) card(n, rival, ZoneType.Graveyard);
+            for (String n : names(shape[4])) card(n, me, ZoneType.Battlefield);
+            Script model = new Script("CHOICE: 1").on("COST", shape[5].isEmpty() ? p -> "PICKS: 1" : picks(names(shape[5]).toArray(new String[0])));
+            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+            forge.game.cost.PaymentDecision d = pay(me, sa, shape[0]);
+            List<String> paid = new ArrayList<>();
+            if (d != null) for (Card c : d.cards) paid.add(c.getName());
+            Collections.sort(paid);
+            if (d == null || !paid.equals(names(shape[6])) || ctrl.aiDelegationsCount() != 0)
+                wrong.add(shape[0] + " paid " + (d == null ? "nothing" : paid) + ": " + decisions(model));
+        }
+        Assert.assertTrue(wrong.isEmpty(), String.join("\n", wrong));
+    }
+
+    private static List<String> names(String csv) {
+        List<String> out = new ArrayList<>();
+        for (String n : csv.split(",")) if (!n.isEmpty()) out.add(n);
+        return out;
+    }
+
+    /** Review M5: a pick that breaks the cost's rule is asked once more with the rule, and the second, valid pick is
+     *  the one paid. */
+    @Test
+    public void aPickThatBreaksTheRuleIsAskedAgainWithIt() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        SpellAbility sa = izoniAbility(me);
+        card("Grizzly Bears", me, ZoneType.Graveyard);
+        card("Hill Giant", me, ZoneType.Graveyard);
+        Card angel = card("Serra Angel", me, ZoneType.Graveyard);
+        Script model = new Script("CHOICE: 1").on("COLLECT EVIDENCE",
+                p -> p.contains("do not") ? picks("Serra Angel").apply(p) : picks("Grizzly Bears").apply(p));
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        forge.game.cost.PaymentDecision d = pay(me, sa, "CollectEvidence<4>");
+        Assert.assertEquals(new ArrayList<>(d.cards), Collections.singletonList(angel), decisions(model));
+        Assert.assertEquals(model.prompts.stream().filter(p -> p.contains("COLLECT EVIDENCE")).count(), 2L, "asked twice");
+        Assert.assertTrue(model.prompts.get(1).contains("total mana value must be 4 or more"), "the rule is given");
+    }
+
+    /** Review M5: twice a pick that breaks the rule. An effect's cost takes a fixed legal set, recorded; a cast or
+     *  activation not committed yet is not paid (as crew), so the seat chooses again from the menu. */
+    @Test
+    public void aLostPickIsAFixedSetForAnEffectAndNotPaidForAPlay() {
+        for (boolean effect : new boolean[] {true, false}) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0);
+            SpellAbility sa = izoniAbility(me);
+            for (String n : new String[] {"Grizzly Bears", "Hill Giant", "Serra Angel", "Llanowar Elves"}) card(n, me, ZoneType.Graveyard);
+            Script model = new Script("CHOICE: 1").on("FORAGE", picks("Grizzly Bears", "Hill Giant"));
+            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+            LlmCostDecision dec = new LlmCostDecision(me, sa, effect);
+            if (!effect) dec.offerCancel();
+            forge.game.cost.PaymentDecision d = new forge.game.cost.Cost("Forage", true).getCostParts().get(0).accept(dec);
+            if (effect) Assert.assertEquals(d.cards.size(), 3, "three graveyard cards, a fixed legal set: " + decisions(model));
+            else Assert.assertNull(d, "a play not committed is not paid: " + decisions(model));
+            Assert.assertFalse(dec.cancelled());
+            Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+        }
+    }
+
+    /** Review M5, L8: CANCEL is offered at the new cost asks while the play is not committed, the gift's opponent
+     *  included, and answering it pays nothing. */
+    @Test
+    public void cancelIsOfferedAtTheNewCostAsks() {
+        Game g = bareGame(PhaseType.MAIN1, 3);
+        Player me = g.getPlayers().get(0), third = g.getPlayers().get(2);
+        SpellAbility sa = izoniAbility(me);
+        card("Grizzly Bears", me, ZoneType.Graveyard);
+        card("Serra Angel", me, ZoneType.Graveyard);
+        Script model = new Script("CHOICE: 1")
+                .on("COLLECT EVIDENCE", p -> "PICKS: " + GoldenChecksTest.opt(p, "CANCEL"))
+                .on("PROMISE A GIFT", p -> p.contains("CANCEL") ? "PICKS: " + GoldenChecksTest.opt(p, "opponent (Third)") : "PICKS: 99");
+        seat(g, model, model);
+        LlmCostDecision dec = new LlmCostDecision(me, sa, false).offerCancel();
+        Assert.assertNull(new forge.game.cost.Cost("CollectEvidence<4>", true).getCostParts().get(0).accept(dec));
+        Assert.assertTrue(dec.cancelled(), "collect evidence was cancelled: " + decisions(model));
+        LlmCostDecision gift = new LlmCostDecision(me, sa, false).offerCancel();
+        forge.game.cost.PaymentDecision d = new forge.game.cost.Cost("PromiseGift", true).getCostParts().get(0).accept(gift);
+        Assert.assertNotNull(d, "the gift was paid: " + decisions(model));
+        Assert.assertEquals(d.players, Collections.singletonList(third), "the opponent the seat named");
+    }
+
+    /** Review L7: putting two cards from one graveyard on the library offers only the graveyards that hold two. */
+    @Test
+    public void putFromTheSameGraveyardOffersOnlyOwnersWithEnough() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        SpellAbility sa = izoniAbility(me);
+        card("Grizzly Bears", me, ZoneType.Graveyard);
+        card("Serra Angel", rival, ZoneType.Graveyard);
+        card("Hill Giant", rival, ZoneType.Graveyard);
+        card("Llanowar Elves", rival, ZoneType.Graveyard);
+        Script model = new Script("CHOICE: 1").on("PUT", picks("Serra Angel", "Hill Giant"));
+        seat(g, model, model);
+        forge.game.cost.PaymentDecision d = pay(me, sa, "PutCardToLibFromSameGrave<2/-1/Card>");
+        Assert.assertNotNull(d, decisions(model));
+        Assert.assertEquals(d.cards.size(), 2);
+        Assert.assertFalse(decisions(model).contains("Grizzly Bears"), "the seat's one card is not offered: " + decisions(model));
+    }
+
     // ------------------------------------------------------------------ the gate
 
     /** Runs last: a model has answered every surface hook this class owns through the live controller. */

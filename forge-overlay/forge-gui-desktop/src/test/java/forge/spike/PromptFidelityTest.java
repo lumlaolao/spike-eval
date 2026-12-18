@@ -852,6 +852,41 @@ public class PromptFidelityTest {
         }
     }
 
+    /** Review L4: the field says "none" is asked at every window. A PASS with no yield ends a standing one. */
+    @Test
+    public void aPassWithNoYieldEndsAStandingYield() {
+        boolean was = LlmSpikeGui.PlayerControllerLLM.SKIP_HEUR;
+        LlmSpikeGui.PlayerControllerLLM.SKIP_HEUR = false;
+        try {
+            Game g = bareGame(PhaseType.MAIN2);
+            Player me = g.getPlayers().get(0);
+            card("Mountain", me, ZoneType.Battlefield);
+            card("Lightning Bolt", me, ZoneType.Hand);
+            Recorder model = new Recorder("") {
+                @Override public String ask(String prompt) {
+                    prompts.add(prompt);
+                    return prompts.size() == 1 ? "CHOICE: 99\nYIELD: my-next-turn" : "CHOICE: 99";
+                }
+            };
+            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+            ctrl.chooseSpellAbilityToPlay();
+            Card ponder = card("Ponder", me, ZoneType.Hand);   // the seat's own spell on the stack wakes the yield
+            forge.game.spellability.SpellAbility own = ponder.getFirstSpellAbility();
+            own.setActivatingPlayer(me);
+            own.setHostCard(g.getAction().moveToStack(ponder, own));
+            g.getStack().add(own);
+            g.getPhaseHandler().devModeSet(PhaseType.END_OF_TURN, me);
+            ctrl.chooseSpellAbilityToPlay();
+            Assert.assertEquals(model.prompts.size(), 2);
+            while (!g.getStack().isEmpty()) g.getStack().resolveStack();   // Ponder's own asks
+            int before = model.prompts.size();
+            ctrl.chooseSpellAbilityToPlay();
+            Assert.assertEquals(model.prompts.size(), before + 1, "the PASS with no yield ended it: a quiet window asks");
+        } finally {
+            LlmSpikeGui.PlayerControllerLLM.SKIP_HEUR = was;
+        }
+    }
+
     /** The plan and profile asks named Grixis Reanimator's line in every deck's prompt, and the
      *  mulligan ask gave combo advice to Burn. Under the faithful profile no ask names a deck's line. */
     @Test

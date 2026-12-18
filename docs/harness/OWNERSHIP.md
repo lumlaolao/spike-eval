@@ -72,17 +72,11 @@ sacrificed Memnite with zero model asks, and a Cabal Therapy flashback with Ajan
 play sacrificed Ajani.
 
 `PlayerControllerLLM.playChosenSpellAbility` therefore runs the same steps as the engine routine for every cast and
-activation and pays with `LlmCostDecision`, which routes every cost part with a choice in it to the model: sacrifice,
-exile, discard, return, tap, and (review D1, 2026-12-17; before it Forge's AI chose these with no row and `ai=0`)
-reveal, behold, collect evidence, gift's opponent, an opponent who gains life, exile from the stack, exiled to
-graveyard, exert, enlist, forage, gain control, put to library, put a counter, untap, unattach and remove counters.
-The parts left to the engine's own decision have no choice (a fixed amount, the source itself, a colour or creature
-type the AI class asks through the seat's own hook); they are listed with the reason in `LlmCostDecision.NO_CHOICE`,
-and `SurfaceCostChoicesTest.everyCostTypeWithAChoiceIsTheSeatsOrNamedAsNoChoice` fails on a cost type the engine
-adds that is in neither. A pick that breaks the cost's rule (collect evidence short of its total, forage neither one
-Food nor three cards) is asked once more with the rule, then takes a fixed legal set recorded as `(lost)`. The cost is read after optional keyword costs are added,
-so a Casualty sacrifice is covered. If the model route fails and the engine chooses, it is counted as a
-`[FALLBACK->AI]` delegation. Tests: `LineFindingProbeTest`. A play whose targets another player chooses
+activation and pays with `LlmCostDecision`, which routes every cost part and shape with a choice in it to the model,
+as listed in [ARCHITECTURE.md](ARCHITECTURE.md) ("Every cost part with a choice is the seat's"); the types left to the
+engine are on `LlmCostDecision.NO_CHOICE` with their reasons, checked by `SurfaceCostChoicesTest`. The cost is read after optional keyword costs are added,
+so a Casualty sacrifice is covered. If a model route fails, the part is not paid (an `(err:...)` row); only the
+tap part's engine shapes still count a failure as a `[FALLBACK->AI]` delegation. Tests: `LineFindingProbeTest`. A play whose targets another player chooses
 (`TargetingPlayer`: Evangelize, Preacher, Echo Chamber) takes the same routine since harness-epoch-107 (review R2):
 that player's controller chooses the targets after modes and before costs, the seat naming which opponent where the
 card says "an opponent" and there are several (`MenuTruthTest`). Before, it took the inherited path, the seat chose

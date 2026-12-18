@@ -195,4 +195,74 @@ public class MenuTruthTest {
         Assert.assertEquals(angel.getController(), me, "the creature the chosen opponent chose changed control");
         Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
     }
+
+    /** Review M4 (b): Volcanic Offering mixes the caster's targets with an opponent's. Forge's AI opponent, asked for
+     *  its part, walked the chain and re-picked the seat's own targets; they are kept. */
+    @Test
+    public void theSeatsOwnTargetsSurviveTheOpponentsChoiceOnVolcanicOffering() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 5; i++) card("Mountain", me, ZoneType.Battlefield);
+        card("Volcanic Island", rival, ZoneType.Battlefield);
+        card("Tropical Island", rival, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        card("Serra Angel", rival, ZoneType.Battlefield);
+        card("Volcanic Offering", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Volcanic Offering"))
+                .on("nonbasic land", GoldenChecksTest.choice("Volcanic Island"))
+                .on("creature", GoldenChecksTest.choice("Grizzly Bears"));
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, PromptFidelityTest.decisions(model));
+        ctrl.playChosenSpellAbility(r.get(0));
+        Assert.assertEquals(g.getStack().size(), 1, "cast: " + PromptFidelityTest.decisions(model));
+        forge.game.spellability.SpellAbility cast = g.getStack().peekAbility();
+        for (forge.game.spellability.SpellAbility part = cast; part != null; part = part.getSubAbility()) {
+            if (!part.usesTargeting() || part.hasParam("TargetingPlayer")) continue;
+            String want = "DealDamage".equals(String.valueOf(part.getApi())) ? "Grizzly Bears" : "Volcanic Island";
+            Assert.assertEquals(part.getTargets().getFirstTargetedCard() == null ? null : part.getTargets().getFirstTargetedCard().getName(),
+                    want, "the seat's own target of " + part.getApi() + " was kept");
+        }
+        Assert.assertTrue(bears.isInPlay());
+    }
+
+    /** Review M4 (a): the seat, as the opponent who chooses a target of another player's Volcanic Offering, is asked
+     *  for that part alone; the caster's later parts are not targeted by it. */
+    @Test
+    public void theSeatChoosingForAnotherPlayersSpellTargetsOnlyItsPart() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Volcanic Island", me, ZoneType.Battlefield);
+        card("Tropical Island", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card offering = card("Volcanic Offering", rival, ZoneType.Hand);
+        forge.game.spellability.SpellAbility sa = offering.getFirstSpellAbility();
+        sa.setActivatingPlayer(rival);
+        forge.game.spellability.SpellAbility mine = null, later = null;
+        for (forge.game.spellability.SpellAbility p = sa; p != null; p = p.getSubAbility()) {
+            if (p.hasParam("TargetingPlayer") && mine == null) mine = p;
+            else if (mine != null && p.usesTargeting() && !p.hasParam("TargetingPlayer") && later == null) later = p;
+        }
+        Assert.assertNotNull(mine); Assert.assertNotNull(later);
+        mine.setTargetingPlayer(me);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("TARGET", GoldenChecksTest.choice("Tropical Island"));
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        ctrl.chooseTargetsFor(mine);
+        Assert.assertEquals(mine.getTargets().getFirstTargetedCard().getName(), "Tropical Island", PromptFidelityTest.decisions(model));
+        Assert.assertTrue(later.getTargets() == null || later.getTargets().isEmpty(), "the caster's own part was not targeted");
+    }
+
+    /** Review L1: a play whose target another player chooses is not offered when no such player has a legal target. */
+    @Test
+    public void anOpponentsChoiceWithNothingToChooseIsNotOffered() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 5; i++) card("Plains", me, ZoneType.Battlefield);
+        card("Evangelize", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99");
+        seat(g, model).chooseSpellAbilityToPlay();
+        Assert.assertFalse(model.prompts.stream().anyMatch(p -> decision(p).contains("CAST Evangelize")), "offered with no creature");
+    }
 }

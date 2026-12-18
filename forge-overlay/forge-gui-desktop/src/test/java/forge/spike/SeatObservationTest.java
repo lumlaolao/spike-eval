@@ -979,7 +979,7 @@ public class SeatObservationTest {
         card("Unmask", me, ZoneType.Hand);
         card("Griselbrand", me, ZoneType.Hand);
         LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true);
-        List<String> labels = LlmSpikeGui.PlayerControllerLLM.buildPlayLabels(po.spells, po.landCards);
+        List<String> labels = LlmSpikeGui.PlayerControllerLLM.buildPlayLabels(po.spells, po.landPlays);
         Assert.assertTrue(labels.stream().anyMatch(l -> l.contains("Unmask")), labels.toString());
     }
 
@@ -995,7 +995,7 @@ public class SeatObservationTest {
                 "Urza's Bauble", "Welding Jar"};
         for (String n : hand) card(n, me, ZoneType.Hand);
         LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true);
-        List<String> labels = LlmSpikeGui.PlayerControllerLLM.buildPlayLabels(po.spells, po.landCards);
+        List<String> labels = LlmSpikeGui.PlayerControllerLLM.buildPlayLabels(po.spells, po.landPlays);
         for (String n : hand)
             Assert.assertTrue(labels.stream().anyMatch(l -> l.startsWith("CAST " + n + " ")), n + " missing from " + labels);
     }

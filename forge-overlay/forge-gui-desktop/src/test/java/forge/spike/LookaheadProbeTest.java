@@ -271,6 +271,22 @@ public class LookaheadProbeTest {
         Assert.assertTrue(s.getTargets() == null || s.getTargets().isEmpty());
     }
 
+    /** Review M3: previewing a Pathway's back face played the front on the copy and named it so. */
+    @Test
+    public void aPathwaysBackFaceIsPreviewedAsTheBackFace() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = g.getPlayers().get(0);
+        forge.game.card.Card path = SeatObservationTest.card("Brightclimb Pathway", me, forge.game.zone.ZoneType.Hand);
+        forge.game.spellability.SpellAbility back = null;
+        for (forge.game.spellability.SpellAbility s : path.getAllPossibleAbilities(me, true))
+            if (s.isLandAbility() && "Grimclimb Pathway".equals(s.getCardState().getName())) back = s;
+        Assert.assertNotNull(back, "fixture: no back-face land ability");
+        back.setActivatingPlayer(me);
+        String report = PlayerLookahead.previewLine(g, me, java.util.Arrays.asList(back), 5L, null);
+        Assert.assertTrue(report.startsWith("if you play Grimclimb Pathway"), report);
+        Assert.assertTrue(report.contains("entered the battlefield: Grimclimb Pathway"), report);
+    }
+
     /**
      * v2: an activated ability is previewed. In runs/lines/ctl/native-lookahead 19 of the seat's 38
      * preview requests were for one (Goblin Bombardment, a planeswalker) and every one was refused.
