@@ -4,11 +4,7 @@ paths:
   - "runs/**"
 ---
 
-# Working on the eval and its runs
-
-The benchmark is the deliverable: STR-AI (win rate against Forge's AI over the frozen panels), STR-HELDOUT (the same
-on held-out seeds), PUZ (the puzzle suite). Design: `docs/eval/EVAL-DESIGN.md`; scores: `docs/eval/SCORING.md`; puzzles:
-`docs/eval/PUZZLES.md`.
+# Working on the eval and its runs (scores: `docs/eval/SCORING.md`; puzzles: `docs/eval/PUZZLES.md`)
 
 ## Every number reports its floor (the 88% lesson)
 
@@ -38,7 +34,6 @@ trivial baseline is near zero.
 
 ## Free checks before a paid game
 
-`FORGE_HOME=/root/forge bash eval/keyword_gauntlet.sh` (564 cards, 29 fake-model games; `FORGE_HOME` is the checkout), with `GAUNTLET_POLICY=random`, `GAUNTLET_SEED=<salt>`
-and `GAUNTLET_TOOLS=1`; `python3 eval/gauntlet_scan.py <run>` fails on any defect. Never edit the script while it runs.
-After a game: `match_review.py` (its labels: the table in the `game-loop` skill), `tool_audit.py`, `plan_audit.py`,
+`bash eval/keyword_gauntlet.sh` (`GAUNTLET_POLICY=random`, `GAUNTLET_SEED`, `GAUNTLET_TOOLS=1`), then
+`python3 eval/gauntlet_scan.py <run>`. After a game: `match_review.py`, `tool_audit.py`, `plan_audit.py`,
 `defect_analyzer.py`, `cost_report.py`.

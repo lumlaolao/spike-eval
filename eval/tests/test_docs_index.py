@@ -27,8 +27,10 @@ class DocsIndexTest(unittest.TestCase):
         root = os.path.dirname(os.path.dirname(DOCS))
         for path in ("CLAUDE.md", ".claude/rules/forge-overlay.md", ".claude/rules/eval.md", ".claude/rules/seat-prompts.md"):
             self.assertTrue(os.path.isfile(os.path.join(root, path)), path)
-        self.assertLessEqual(sum(1 for _ in open(os.path.join(root, "CLAUDE.md"), encoding="utf-8")), 200,
-                             "CLAUDE.md is loaded into every session: keep it under 200 lines (move detail to .claude/rules/)")
+            if path.startswith(".claude/rules/"):   # read into the context of every task that touches its paths
+                self.assertLessEqual(sum(1 for _ in open(os.path.join(root, path), encoding="utf-8")), 40, path)
+        self.assertLessEqual(sum(1 for _ in open(os.path.join(root, "CLAUDE.md"), encoding="utf-8")), 60,
+                             "CLAUDE.md is loaded into every session: keep it under 60 lines (owner, 2026-12-18)")
 
 
 if __name__ == "__main__":

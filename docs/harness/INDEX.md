@@ -57,6 +57,7 @@ New to the project? Five documents cover most of it:
 
 | Document | What it records |
 |---|---|
+| history/ACCEPTANCE-RUNS.md | the acceptance runs recorded in ACCEPTANCE.md until 2026-12-18 |
 | history/ARCHITECTURE-REVIEW.md | 2026-10-13 review of why the seat did not play cards together |
 | history/CLAUDE-WORK-ORDER.md, history/CLAUDE-EVAL-WORK-ORDER.md, history/CLAUDE-EVAL-IDENTITY-WORK-ORDER.md, history/CLAUDE-OWNERSHIP-WORK-ORDER.md, history/CLAUDE-OBSERVATION-REVIEW-WORK-ORDER.md, history/CLAUDE-DURABLE-CONTEXT-WORK-ORDER.md | the September-October work orders (A to D and follow-ups), all carried out |
 | history/G7-REMAINING-WORK-ORDER.md | the four hard hooks, routed since |

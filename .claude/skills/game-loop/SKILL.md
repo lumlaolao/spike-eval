@@ -5,6 +5,18 @@ description: Play ONE game, watch it, notice everything the harness did wrong, f
 
 # The game loop: one match, read it, fix the harness, next match
 
+## Cost of paid runs (moved here from CLAUDE.md, 2026-12-18)
+
+A one-tier Luna game against Forge's AI costs about $0.09 and takes about 18 minutes: mean $0.094 (median $0.067,
+range $0.02 to $0.38) on the provider's bill, mean 18.1 minutes (median 12, range 5 to 91), measured on 32 games
+(`runs/loop/g01`..`g33` and `pair-4201`, harness epochs 43-70; audit of 2026-11-14). `python3 eval/cost_report.py <runs>` prices
+any run (`--plan N` for N more). Always pass `run_batch.py --budget-usd X`. Start with a small block (about six games
+per arm), read it, then decide; say the expected cost before any paid run. Play games one at a time with the
+`game-loop` skill; a batch is not how the harness is tested. A scored panel is the exception: it runs its cells with
+`--jobs` up to the measured ceiling of 6 to 10 `openrouter:` games (`docs/eval/CONCURRENCY.md` section 7;
+`run_batch.py` warns above 10).
+
+
 Wins over a batch tell you almost nothing here: sixteen paired games resolve a 35-point difference.
 Every real defect so far was found by READING one game (a harness that attacked for the model, a
 retry prompt with no board in it, previews that never worked). So games are played one at a time,
