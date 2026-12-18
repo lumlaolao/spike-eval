@@ -60,6 +60,18 @@ class MatchReviewTest(unittest.TestCase):
         self.assertNotIn("Voice of Victory", text, "a forced pick is counted, not listed")
         self.assertLess(text.index("LOST"), text.index("TAKEN x"), "lost decisions are listed first")
 
+    def test_swallowed_exceptions_are_listed_as_log_lines(self):
+        game = {"t": "game", "seed": 1, "swap": False, "swallowed": 3,
+                "swallowed_sites": {"SeatObservation.describe#2": 2, "LlmSpikeGui.offerable#1": 1}}
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "game-1-0.jsonl")
+            with open(p, "w") as f:
+                f.write(json.dumps(game) + "\n")
+            r = mr.review(p)
+        text = mr.render(r)
+        self.assertIn("swallowed exception at SeatObservation.describe#2 x2", text)
+        self.assertIn("swallowed exception at LlmSpikeGui.offerable#1 x1", text)
+
     def test_refused_proposals_are_the_models_and_not_a_lost_answer(self):
         rows = [dec("play", "smart", "play(unparsed)->PASS", answer_via="lost", answer_invalid=4,
                     proposals=[{"action": {"verb": "cast", "card": "@3"}, "verdict": "illegal", "category": "timing"}] * 4),

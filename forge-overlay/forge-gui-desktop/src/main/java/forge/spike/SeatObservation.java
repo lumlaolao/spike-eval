@@ -348,7 +348,7 @@ final class SeatObservation {
         try {
             for (ZoneType z : OWN_SEEN_ZONES)
                 for (Card c : viewer.getCardsIn(z)) noteText(ownNewCardText, oppCardText, c);
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.noteOwnCards#1", ignore); }
     }
 
     /** Record {@code c}'s printed text in {@code into} the first time the viewer can identify it, unless {@code other}
@@ -390,7 +390,7 @@ final class SeatObservation {
             }
             for (KnownLoc k : knownHidden.values())
                 if (k.owner != viewer) noteText(oppCardText, ownNewCardText, k.name);
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.noteOpponentCards#1", ignore); }
     }
 
     /** "{cost} | type P/T — oracle text" from the card database, or null when the card has no rules
@@ -404,9 +404,9 @@ final class SeatObservation {
             String text = r.getOracleText();
             if (text == null || text.trim().isEmpty()) return null;
             StringBuilder b = new StringBuilder();
-            try { if (r.getManaCost() != null && !r.getType().isLand()) b.append(r.getManaCost().getShortString()).append(" | "); } catch (Exception ignore) { }
+            try { if (r.getManaCost() != null && !r.getType().isLand()) b.append(r.getManaCost().getShortString()).append(" | "); } catch (Exception ignore) { Swallow.note("SeatObservation.cardTextLine#1", ignore); }
             b.append(r.getType());
-            try { if (r.getType().isCreature()) b.append(' ').append(r.getPower()).append('/').append(r.getToughness()); } catch (Exception ignore) { }
+            try { if (r.getType().isCreature()) b.append(' ').append(r.getPower()).append('/').append(r.getToughness()); } catch (Exception ignore) { Swallow.note("SeatObservation.cardTextLine#2", ignore); }
             if (r.getType().isBasicLand()) return null;
             text = text.replace("\\n", " ").replaceAll("\\s+", " ").trim();
             return b.append(" — ").append(text).toString();
@@ -523,7 +523,7 @@ final class SeatObservation {
             String from = ev.from() == null ? "?" : zoneWord(ev.from().zoneType());
             String to = ev.to() == null ? "?" : zoneWord(ev.to().zoneType());
             t.trail.add("T" + safeTurn() + ": " + from + " -> " + to + (t.linkAllowed ? "" : " (via a hidden zone)"));
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.onZoneChange#1", ignore); }
     }
 
     /** Maintain {@link #knownHidden} from PUBLIC moves only. A move we can see OUT of a hidden zone
@@ -691,7 +691,7 @@ final class SeatObservation {
     private String spentThisTurn() {
         // Only on the seat's own turn: on the opponent's turn and at upkeep "attackers declared none" read as a choice
         // already made (critique O13).
-        try { if (game.getPhaseHandler().getPlayerTurn() != viewer) return ""; } catch (Exception ignore) { }
+        try { if (game.getPhaseHandler().getPlayerTurn() != viewer) return ""; } catch (Exception ignore) { Swallow.note("SeatObservation.spentThisTurn#1", ignore); }
         StringBuilder b = new StringBuilder("SPENT THIS TURN: ");
         boolean any = false;
         try {
@@ -702,12 +702,12 @@ final class SeatObservation {
                     ? "AVAILABLE (" + played + "/" + (infinite ? "inf" : max) + ")"
                     : "USED (" + played + "/" + max + ")");
             any = true;
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.spentThisTurn#2", ignore); }
         try {
             if (any) b.append(" | ");
             b.append("spells cast ").append(viewer.getSpellsCastThisTurn());
             any = true;
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.spentThisTurn#3", ignore); }
         try {
             if (any) b.append(" | ");
             java.util.List<Card> atk = viewer.getCreaturesAttackedThisTurn();
@@ -716,7 +716,7 @@ final class SeatObservation {
             b.append(atk == null || atk.isEmpty() ? (pastAttack ? "no attack this turn" : "no attack declared yet")
                     : "attackers declared " + atk.size());
             any = true;
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.spentThisTurn#4", ignore); }
         return any ? b.append('\n').toString() : "";
     }
 
@@ -738,7 +738,7 @@ final class SeatObservation {
             int mana = forge.ai.ComputerUtilMana.getAvailableManaEstimate(opp);
             if (b.length() > 0) b.append(" | ");
             b.append("they can make up to ").append(mana).append(" mana at instant speed right now");
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.facts#1", ignore); }
         return estimates(b);
     }
 
@@ -759,7 +759,7 @@ final class SeatObservation {
                 int mana = forge.ai.ComputerUtilMana.getAvailableManaEstimate(opp);
                 if (b.length() > 0) b.append(" | ");
                 b.append(opp.getName()).append(" can make up to ").append(mana).append(" mana at instant speed right now");
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("SeatObservation.factsEach#1", ignore); }
         }
         return estimates(b);
     }
@@ -783,7 +783,7 @@ final class SeatObservation {
             b.append(label).append(": ").append(legal.size()).append(" attacker(s) dealing ").append(dmg)
              .append(" if none is blocked; ").append(to == viewer ? "YOUR" : MultiSeat.many(game) ? to.getName() + "'s" : "their")
              .append(" life ").append(to.getLife());
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.clock#1", ignore); }
     }
 
     /** Whether `from` still has a combat before a puzzle's last turn ends the game (#398: on the limit turn after
@@ -878,16 +878,16 @@ final class SeatObservation {
             try {
                 if (inPlay && (c.getNetPower() != c.getBasePower() || c.getNetToughness() != c.getBaseToughness()))
                     s.append(" (base ").append(c.getBasePower()).append('/').append(c.getBaseToughness()).append(')');
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("SeatObservation.describe#1", ignore); }
         }
         if (inPlay) {
-            if (c.isPlaneswalker()) { try { s.append(" [loyalty ").append(c.getCurrentLoyalty()).append(']'); } catch (Exception ignore) { } }
+            if (c.isPlaneswalker()) { try { s.append(" [loyalty ").append(c.getCurrentLoyalty()).append(']'); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#2", ignore); } }
             s.append(c.isTapped() ? " [tapped]" : " [untapped]");
             if (c.isSick()) s.append(" [sick]");
-            try { if (c.isPhasedOut()) s.append(" [phased out]"); } catch (Exception ignore) { }
+            try { if (c.isPhasedOut()) s.append(" [phased out]"); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#3", ignore); }
             String cts = counters(c);
             if (!cts.isEmpty()) s.append(" [").append(cts).append(']');
-            try { int dmg = c.getDamage(); if (dmg > 0) s.append(" [damage ").append(dmg).append(']'); } catch (Exception ignore) { }
+            try { int dmg = c.getDamage(); if (dmg > 0) s.append(" [damage ").append(dmg).append(']'); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#4", ignore); }
             if (known) {
                 String kw = keywords(c);
                 if (!kw.isEmpty()) s.append(" [").append(kw).append(']');
@@ -897,14 +897,14 @@ final class SeatObservation {
                 GameEntity to = c.getEntityAttachedTo();
                 if (to instanceof Card) s.append(" [attached to ").append(shortRef((Card) to)).append(']');
                 else if (to instanceof Player) s.append(" [attached to ").append(((Player) to).getName()).append(']');
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("SeatObservation.describe#5", ignore); }
             try {
                 if (c.hasCardAttachments()) {
                     StringBuilder a = new StringBuilder();
                     for (Card att : c.getAttachedCards()) { if (a.length() > 0) a.append(", "); a.append(shortRef(att)); }
                     if (a.length() > 0) s.append(" [has attached: ").append(a).append(']');
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("SeatObservation.describe#6", ignore); }
         } else if (c.isCreature() && !known && onStack) {
             // nothing more: a face-down spell shows only what a face-down spell shows
         } else if (known && (zt == ZoneType.Exile || zt == ZoneType.Graveyard || zt == ZoneType.Command)) {
@@ -912,10 +912,10 @@ final class SeatObservation {
             // counters were not shown, so neither player could see when it resolves (surface check).
             String cts = counters(c);
             if (!cts.isEmpty()) s.append(" [").append(cts).append(']');
-            try { if (zt == ZoneType.Exile && c.hasSuspend() && c.getCounters(CounterEnumType.TIME) > 0) s.append(" [suspended]"); } catch (Exception ignore) { }
-            try { if (c.isOnAdventure()) s.append(" [on an adventure: may be cast as the creature]"); } catch (Exception ignore) { }
-            try { if (c.isForetold()) s.append(" [foretold]"); } catch (Exception ignore) { }
-            try { if (c.isPlotted()) s.append(" [plotted]"); } catch (Exception ignore) { }
+            try { if (zt == ZoneType.Exile && c.hasSuspend() && c.getCounters(CounterEnumType.TIME) > 0) s.append(" [suspended]"); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#7", ignore); }
+            try { if (c.isOnAdventure()) s.append(" [on an adventure: may be cast as the creature]"); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#8", ignore); }
+            try { if (c.isForetold()) s.append(" [foretold]"); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#9", ignore); }
+            try { if (c.isPlotted()) s.append(" [plotted]"); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#10", ignore); }
         }
         s.append(" @").append(t.handle);
         if (t.showWas(safeTurn())) s.append(" (was @").append(t.predecessor).append(')');
@@ -927,21 +927,21 @@ final class SeatObservation {
      *  it was shown: a Needle on Jace read "Pithing Needle [untapped]" (surface check). */
     private String chosen(Card c) {
         StringBuilder b = new StringBuilder();
-        try { if (c.isToken()) b.append(" [token]"); } catch (Exception ignore) { }
-        try { List<String> n = c.getNamedCards(); if (n != null && !n.isEmpty()) b.append(" [named: ").append(String.join(", ", n)).append(']'); } catch (Exception ignore) { }
-        try { String t = c.getChosenType(); if (t != null && !t.isEmpty()) b.append(" [chosen type: ").append(t).append(']'); } catch (Exception ignore) { }
+        try { if (c.isToken()) b.append(" [token]"); } catch (Exception ignore) { Swallow.note("SeatObservation.chosen#1", ignore); }
+        try { List<String> n = c.getNamedCards(); if (n != null && !n.isEmpty()) b.append(" [named: ").append(String.join(", ", n)).append(']'); } catch (Exception ignore) { Swallow.note("SeatObservation.chosen#2", ignore); }
+        try { String t = c.getChosenType(); if (t != null && !t.isEmpty()) b.append(" [chosen type: ").append(t).append(']'); } catch (Exception ignore) { Swallow.note("SeatObservation.chosen#3", ignore); }
         try {
             List<String> cols = new ArrayList<>();
             for (String col : c.getChosenColors()) cols.add(col);
             if (!cols.isEmpty()) b.append(" [chosen colour: ").append(String.join(", ", cols)).append(']');
-        } catch (Exception ignore) { }
-        try { Player p = c.getChosenPlayer(); if (p != null) b.append(" [chosen player: ").append(p == viewer ? "you" : p.getName()).append(']'); } catch (Exception ignore) { }
-        try { Integer n = c.getChosenNumber(); if (n != null) b.append(" [chosen number: ").append(n).append(']'); } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.chosen#4", ignore); }
+        try { Player p = c.getChosenPlayer(); if (p != null) b.append(" [chosen player: ").append(p == viewer ? "you" : p.getName()).append(']'); } catch (Exception ignore) { Swallow.note("SeatObservation.chosen#5", ignore); }
+        try { Integer n = c.getChosenNumber(); if (n != null) b.append(" [chosen number: ").append(n).append(']'); } catch (Exception ignore) { Swallow.note("SeatObservation.chosen#6", ignore); }
         try {
             List<String> imp = new ArrayList<>();
             for (Card i : c.getImprintedCards()) imp.add(identityKnown(i) ? shortRef(i) : "a face-down card");
             if (!imp.isEmpty()) b.append(" [imprinted: ").append(String.join(", ", imp)).append(']');
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.chosen#7", ignore); }
         return b.toString();
     }
 
@@ -985,7 +985,7 @@ final class SeatObservation {
         try {
             String n = c.getName();
             if ((n == null || n.isEmpty()) && c.isFaceDown()) {
-                try { n = c.getState(CardStateName.Original).getName(); } catch (Exception ignore) { }
+                try { n = c.getState(CardStateName.Original).getName(); } catch (Exception ignore) { Swallow.note("SeatObservation.safeName#1", ignore); }
             }
             return n == null ? "" : withoutEngineId(c, n);
         } catch (Exception e) { return "?"; }
@@ -1007,7 +1007,7 @@ final class SeatObservation {
             if (depth > 0 && src != null && src != c && n.startsWith(src.toString()))
                 return withoutEngineId(src, src.getName(), depth - 1)
                         + ENGINE_ID.matcher(n.substring(src.toString().length())).replaceAll("");
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.withoutEngineId#1", ignore); }
         return ENGINE_ID.matcher(n).replaceAll("");
     }
 
@@ -1029,7 +1029,7 @@ final class SeatObservation {
                     cb.append(e.getElement().getName()).append(" x").append(e.getCount());
                 }
             }
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.counters#1", ignore); }
         return cb.toString();
     }
 
@@ -1058,7 +1058,7 @@ final class SeatObservation {
                 if (b.length() > 0) b.append(", ");
                 b.append(shown);
             }
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.keywords#1", ignore); }
         return b.toString();
     }
 
@@ -1116,7 +1116,7 @@ final class SeatObservation {
 
     private Map<Integer, Card> cardsById() {
         Map<Integer, Card> m = new HashMap<>();
-        try { for (Card c : game.getCardsInGame()) m.put(c.getId(), c); } catch (Exception ignore) { }
+        try { for (Card c : game.getCardsInGame()) m.put(c.getId(), c); } catch (Exception ignore) { Swallow.note("SeatObservation.cardsById#1", ignore); }
         return m;
     }
 
@@ -1129,14 +1129,14 @@ final class SeatObservation {
         try {
             if (source != null && source.isFaceDown() && !source.canFaceDownBeShownTo(viewer.getView())) {
                 String hidden = null;
-                try { if (source.getAlternateState() != null) hidden = source.getAlternateState().getName(); } catch (Exception ignore) { }
+                try { if (source.getAlternateState() != null) hidden = source.getAlternateState().getName(); } catch (Exception ignore) { Swallow.note("SeatObservation.redact#1", ignore); }
                 if (hidden == null || hidden.isEmpty()) {
                     Card real = byId == null ? null : byId.get(source.getId());
-                    if (real != null) { try { hidden = real.getState(CardStateName.Original).getName(); } catch (Exception ignore) { } }
+                    if (real != null) { try { hidden = real.getState(CardStateName.Original).getName(); } catch (Exception ignore) { Swallow.note("SeatObservation.redact#2", ignore); } }
                 }
                 if (hidden != null && !hidden.isEmpty()) out = out.replace(hidden, "a face-down card");
             }
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.redact#3", ignore); }
         out = HIDDEN_ID.matcher(out).replaceAll("");
         // Object-anchored redaction. The engine formats a card reference as "Name (id)", so an id is
         // the reliable pointer to the object an event names. An id that resolves to a visible object
@@ -1189,7 +1189,7 @@ final class SeatObservation {
         try {
             String n = c.getState(CardStateName.Original).getName();
             if (n != null && !n.isEmpty()) return n;
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.originalName#1", ignore); }
         try { return c.getName(); } catch (Exception e) { return null; }
     }
 
@@ -1244,7 +1244,7 @@ final class SeatObservation {
                     if (!note.isEmpty()) triggerNotes.add(" [" + note + "]");
                 }
             }
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.onCast#1", ignore); }
         try {
             if (ev == null || ev.sa() == null || ev.si() == null || !ev.sa().isSpell()) return;
             Player who = playerFromView(ev.si().getActivatingPlayer());
@@ -1254,7 +1254,7 @@ final class SeatObservation {
             if (c != null && c.isCopiedSpell()) return;
             boolean hidden = c != null ? !faceKnown(c) : host.isFaceDown();
             plays.add(new Play(who, false, hidden ? "a face-down spell" : host.getName()));
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.onCast#2", ignore); }
     }
 
     /** A land played, from the engine's event. */
@@ -1267,7 +1267,7 @@ final class SeatObservation {
             Card c = game.findById(ev.land().getId());
             boolean hidden = c != null ? !faceKnown(c) : ev.land().isFaceDown();
             plays.add(new Play(who, true, hidden ? "a face-down land" : ev.land().getName()));
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.onLandPlayed#1", ignore); }
     }
 
     /** "<Name> -> count" for one player's casts or land drops this game. */
@@ -1381,7 +1381,7 @@ final class SeatObservation {
              .append(" (active: ").append(active == null ? "none yet" : active.getName())
              .append(" | priority: ").append(prio == null ? "none" : (prio == viewer ? "you" : prio.getName()));
             // Day/night once it has begun (daybound, nightbound): it was nowhere in the state (surface check).
-            try { if (game.isDay()) s.append(" | it is day"); else if (game.isNight()) s.append(" | it is night"); } catch (Exception ignore) { }
+            try { if (game.isDay()) s.append(" | it is day"); else if (game.isNight()) s.append(" | it is night"); } catch (Exception ignore) { Swallow.note("SeatObservation.renderState#1", ignore); }
             s.append(") ==\n");
 
             s.append("YOU [").append(seatLabel).append("] ").append(playerLine(viewer)).append('\n');
@@ -1468,14 +1468,14 @@ final class SeatObservation {
                    .append(e.getValue()).append("/21");
             }
             if (dmg.length() > 0) b.append(" | commander damage taken: ").append(dmg);
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.commanderFacts#1", ignore); }
         return b.toString();
     }
 
     private String playerLine(Player p) {
         StringBuilder b = new StringBuilder("life ").append(p.getLife());
         int poison = 0;
-        try { poison = p.getCounters(CounterEnumType.POISON); } catch (Exception ignore) { }
+        try { poison = p.getCounters(CounterEnumType.POISON); } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#1", ignore); }
         b.append(" | poison ").append(poison).append("/10");
         try {
             com.google.common.collect.Multiset<CounterType> cts = p.getCounters();
@@ -1485,7 +1485,7 @@ final class SeatObservation {
                     b.append(" | ").append(e.getElement().getName().toLowerCase(Locale.ROOT)).append(' ').append(e.getCount());
                 }
             }
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#2", ignore); }
         b.append(" | hand ").append(p.getCardsIn(ZoneType.Hand).size());
         b.append(" | library ").append(p.getCardsIn(ZoneType.Library).size()).append(" (hidden, order unknown)");
         b.append(" | graveyard ").append(p.getCardsIn(ZoneType.Graveyard).size());
@@ -1493,15 +1493,15 @@ final class SeatObservation {
         try {
             b.append(" | lands played this turn ").append(p.getLandsPlayedThisTurn()).append('/')
              .append(p.getMaxLandPlaysInfinite() ? "unlimited" : String.valueOf(p.getMaxLandPlays()));
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#3", ignore); }
         b.append(" | mana pool ").append(manaPool(p));
-        try { b.append(" | spells cast this turn ").append(p.getSpellsCastThisTurn()); } catch (Exception ignore) { }
-        try { if (p.isMonarch()) b.append(" | monarch"); } catch (Exception ignore) { }
+        try { b.append(" | spells cast this turn ").append(p.getSpellsCastThisTurn()); } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#4", ignore); }
+        try { if (p.isMonarch()) b.append(" | monarch"); } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#5", ignore); }
         b.append(commanderFacts(p));
         // The initiative and the city's blessing were not shown, though the monarch was (surface check).
-        try { if (p.hasInitiative()) b.append(" | has the initiative"); } catch (Exception ignore) { }
-        try { if (p.hasBlessing()) b.append(" | has the city's blessing"); } catch (Exception ignore) { }
-        try { if (p.hasLost()) b.append(" | HAS LOST"); } catch (Exception ignore) { }
+        try { if (p.hasInitiative()) b.append(" | has the initiative"); } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#6", ignore); }
+        try { if (p.hasBlessing()) b.append(" | has the city's blessing"); } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#7", ignore); }
+        try { if (p.hasLost()) b.append(" | HAS LOST"); } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#8", ignore); }
         // A keyword granted to the player (Leyline of Sanctity's hexproof), by its title (#368). Its original is a script
         // string ("Protection:Player.Opponent:..."); one the engine gives no title (Winter Orb's "UntapAdjust:Land:1") is
         // left out; the card or effect that gives it is shown.
@@ -1510,7 +1510,7 @@ final class SeatObservation {
                 String title = k.getTitle();
                 if (title != null && !title.isBlank()) b.append(" | has ").append(title.toLowerCase(Locale.ROOT));
             }
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#9", ignore); }
         return b.toString();
     }
 
@@ -1557,7 +1557,7 @@ final class SeatObservation {
                 try {
                     String afford = LlmSpikeGui.PlayerControllerLLM.castTag(viewer, c, tally);
                     if (afford != null) b.append(' ').append(afford);
-                } catch (Exception ignore) { }
+                } catch (Exception ignore) { Swallow.note("SeatObservation.handList#1", ignore); }
             }
         }
         return b.length() == 0 ? "(empty)" : b.toString();
@@ -1619,7 +1619,7 @@ final class SeatObservation {
                 if (c.isCreature()) x.append(' ').append(c.getNetPower()).append('/').append(c.getNetToughness());
                 String cts = counters(c);
                 if (!cts.isEmpty()) x.append(" [").append(cts).append(']');
-                try { int dmg = c.getDamage(); if (dmg > 0) x.append(" [damage ").append(dmg).append(']'); } catch (Exception ignore) { }
+                try { int dmg = c.getDamage(); if (dmg > 0) x.append(" [damage ").append(dmg).append(']'); } catch (Exception ignore) { Swallow.note("SeatObservation.lands#1", ignore); }
                 x.append(chosen(c));
                 if (x.length() > 0) tgt.append(" (").append(x.toString().trim()).append(')');
             }
@@ -1704,7 +1704,7 @@ final class SeatObservation {
                 int n = forge.game.ability.AbilityUtils.calculateAmount(part.getHostCard(), part.getParamOrDefault("Amount", "1"), part);
                 return "makes " + n + (n == 1 ? " copy" : " copies");
             }
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.copiesMade#1", ignore); }
         return "";
     }
 
@@ -1787,7 +1787,7 @@ final class SeatObservation {
         Tracked t = byHandle.get(h);
         if (t == null) return null;
         Card c = null;
-        try { for (Card x : game.getCardsInGame()) if (x.getId() == t.engineId) { c = x; break; } } catch (Exception ignore) { }
+        try { for (Card x : game.getCardsInGame()) if (x.getId() == t.engineId) { c = x; break; } } catch (Exception ignore) { Swallow.note("SeatObservation.currentCard#1", ignore); }
         boolean current = c != null && byEngineId.get(t.engineId) == t && !t.pendingNew && c.getGameTimestamp() == t.timestamp;
         return current && zoneVisible(zoneTypeOf(c), zoneOwnerOf(c)) ? c : null;
     }
@@ -1806,7 +1806,7 @@ final class SeatObservation {
             Tracked t = byHandle.get(h);
             if (t == null) return "ERROR: unknown handle @" + h + " (handles exist only for objects you have observed).";
             Card c = null;
-            try { for (Card x : game.getCardsInGame()) if (x.getId() == t.engineId) { c = x; break; } } catch (Exception ignore) { }
+            try { for (Card x : game.getCardsInGame()) if (x.getId() == t.engineId) { c = x; break; } } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#1", ignore); }
             boolean current = c != null && byEngineId.get(t.engineId) == t && !t.pendingNew && c.getGameTimestamp() == t.timestamp;
             if (!current || !zoneVisible(zoneTypeOf(c), zoneOwnerOf(c))) {
                 return "@" + h + " is HISTORICAL (no longer the current object, or now in a zone you cannot see). Last seen: "
@@ -1819,8 +1819,8 @@ final class SeatObservation {
              .append(" | owner: ").append(c.getOwner() == viewer ? "you" : c.getOwner().getName());
             if (identityKnown(c)) {
                 b.append("\ntypes: ").append(typeLine(c));
-                try { String mc = LlmSpikeGui.PlayerControllerLLM.costStr(c); if (mc != null) b.append(" | cost ").append(mc); } catch (Exception ignore) { }
-                try { String o = c.getOracleText(); if (o != null && !o.isEmpty()) b.append("\noracle: ").append(LlmSpikeGui.flat(o)); } catch (Exception ignore) { }
+                try { String mc = LlmSpikeGui.PlayerControllerLLM.costStr(c); if (mc != null) b.append(" | cost ").append(mc); } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#2", ignore); }
+                try { String o = c.getOracleText(); if (o != null && !o.isEmpty()) b.append("\noracle: ").append(LlmSpikeGui.flat(o)); } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#3", ignore); }
             } else {
                 b.append("\ntypes: ").append(typeLine(c)).append(" | identity hidden from you (face-down)");
             }
@@ -1844,9 +1844,9 @@ final class SeatObservation {
             forge.card.CardRules r = pc.getRules();
             StringBuilder b = new StringBuilder("CARD REFERENCE (public database text; not evidence that this card is in the game): ")
                     .append(r.getName());
-            try { if (r.getManaCost() != null) b.append(" ").append(r.getManaCost().getShortString()); } catch (Exception ignore) { }
+            try { if (r.getManaCost() != null) b.append(" ").append(r.getManaCost().getShortString()); } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#4", ignore); }
             b.append("\ntypes: ").append(r.getType());
-            try { if (r.getType().isCreature()) b.append(" | ").append(r.getPower()).append('/').append(r.getToughness()); } catch (Exception ignore) { }
+            try { if (r.getType().isCreature()) b.append(" | ").append(r.getPower()).append('/').append(r.getToughness()); } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#5", ignore); }
             b.append("\noracle: ").append(LlmSpikeGui.flat(r.getOracleText()));
             return b.toString();
         } catch (Exception e) {

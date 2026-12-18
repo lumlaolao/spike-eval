@@ -367,7 +367,7 @@ final class PuzzleArms {
             try {
                 String v = System.getenv("PZL_SEARCH_MAX_DRAWS");
                 if (v != null) return Math.max(1, Integer.parseInt(v.trim()));
-            } catch (NumberFormatException ignore) { }
+            } catch (NumberFormatException ignore) { Swallow.note("PuzzleArms.maxDrawsFromEnv#1 (expected)", ignore); }
             return 3000;
         }
     }

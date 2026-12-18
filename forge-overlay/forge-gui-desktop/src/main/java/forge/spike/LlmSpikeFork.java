@@ -405,7 +405,7 @@ public final class LlmSpikeFork {
                 // mirrors LlmSpikeHeadless's wall-clock-cap shutdown: flip game-over and let
                 // PhaseHandler's `while (!game.isGameOver())` loop unwind on its own, no
                 // GameCopier/mid-stack surgery needed.
-                try { pl.getGame().setGameOver(GameEndReason.Draw); } catch (Throwable ignore) { }
+                try { pl.getGame().setGameOver(GameEndReason.Draw); } catch (Throwable ignore) { Swallow.note("LlmSpikeFork.runEnumerate#1", ignore); }
             }
         };
 
@@ -630,7 +630,7 @@ public final class LlmSpikeFork {
         try {
             gameSeed = Long.parseLong(seedEnv.trim());
             seedOk = true;
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("LlmSpikeFork.runRollout#1", ignore); }
         if (!seedOk) {
             System.err.println("[FORK] rollout requires GAME_SEED (an unset seed draws a fresh random "
                     + "prefix and can never re-reach the source position); got '" + seedEnv + "'");
@@ -896,7 +896,7 @@ public final class LlmSpikeFork {
             } catch (Throwable t) {
                 System.out.println("[FORK] rollout probe hook failed: " + t);
             } finally {
-                try { pl.getGame().setGameOver(GameEndReason.Draw); } catch (Throwable ignore) { }
+                try { pl.getGame().setGameOver(GameEndReason.Draw); } catch (Throwable ignore) { Swallow.note("LlmSpikeFork.runProbe#1", ignore); }
             }
         };
         GameRunResult r = playDeterministicGame(hook, null);
@@ -935,7 +935,7 @@ public final class LlmSpikeFork {
                 var w = game.getOutcome().getWinningLobbyPlayer();
                 if (w != null) winner = nameA.equals(w.getName()) ? "A" : (nameB.equals(w.getName()) ? "B" : "invalid");
             }
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("LlmSpikeFork.outcomeOf#1", ignore); }
         if (capped) winner = "invalid";
         return new String[] {winner, String.valueOf(turns), winCond};
     }

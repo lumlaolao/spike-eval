@@ -155,7 +155,7 @@ final class PlayerLookahead {
                     }
                 copy.getStack().add(match);
                 any = true;
-            } catch (RuntimeException ignore) { }
+            } catch (RuntimeException ignore) { Swallow.note("PlayerLookahead.copyStack#1", ignore); }
         }
         return any;
     }
@@ -179,7 +179,7 @@ final class PlayerLookahead {
                 s.setActivatingPlayer(copySeat);
                 return s;
             }
-        } catch (RuntimeException ignore) { }
+        } catch (RuntimeException ignore) { Swallow.note("PlayerLookahead.manaAbilityOnCopy#1", ignore); }
         return null;
     }
 
@@ -212,7 +212,7 @@ final class PlayerLookahead {
                     return alt;
                 }
             }
-        } catch (RuntimeException ignore) { }
+        } catch (RuntimeException ignore) { Swallow.note("PlayerLookahead.alternativeOnCopy#1", ignore); }
         return live;
     }
 
@@ -303,7 +303,7 @@ final class PlayerLookahead {
             if (copyHost == null) return null;
             for (forge.game.spellability.SpellAbilityStackInstance si : copyHost.getGame().getStack())
                 if (si.getSpellAbility() != null && si.getSpellAbility().getHostCard() == copyHost) return si.getSpellAbility();
-        } catch (RuntimeException ignore) { }
+        } catch (RuntimeException ignore) { Swallow.note("PlayerLookahead.targetOnCopy#1", ignore); }
         return null;
     }
 
@@ -321,7 +321,7 @@ final class PlayerLookahead {
                         Object ci = copier.find(i);
                         if (ci instanceof forge.game.card.Card) copy.addImprintedCard((forge.game.card.Card) ci);
                     }
-                } catch (RuntimeException ignore) { }
+                } catch (RuntimeException ignore) { Swallow.note("PlayerLookahead.copyImprints#1", ignore); }
             }
         }
     }
@@ -498,7 +498,7 @@ final class PlayerLookahead {
         for (forge.game.spellability.SpellAbility o : liveOptions) {
             for (forge.game.spellability.SpellAbility s = o; s != null; s = s.getSubAbility()) {
                 java.util.List<forge.game.GameObject> t = new java.util.ArrayList<>();
-                try { if (s.getTargets() != null) t.addAll(s.getTargets()); } catch (Exception ignore) { }
+                try { if (s.getTargets() != null) t.addAll(s.getTargets()); } catch (Exception ignore) { Swallow.note("PlayerLookahead.previewLine#1", ignore); }
                 savedTargets.put(s, t);
             }
         }
@@ -543,7 +543,7 @@ final class PlayerLookahead {
                 catch (Exception e) { label = "the spell"; }
                 String assumed = selectFirstTargets(o, i == 0 ? targetHint : null, i == 0 ? aimed : null, at);
                 boolean isLand = o.isLandAbility();
-                if (isLand) try { label = o.getCardState().getName(); } catch (Exception ignore) { }   // the face played
+                if (isLand) try { label = o.getCardState().getName(); } catch (Exception ignore) { Swallow.note("PlayerLookahead.previewLine#2", ignore); }   // the face played
                 boolean ok;
                 if (isLand) {
                     // Play the land on the copy directly. GameSimulator.simulateSpellAbility's land
@@ -625,7 +625,7 @@ final class PlayerLookahead {
                 try {
                     e.getKey().resetTargets();
                     for (forge.game.GameObject go : e.getValue()) e.getKey().getTargets().add(go);
-                } catch (Exception ignore) { }
+                } catch (Exception ignore) { Swallow.note("PlayerLookahead.previewLine#3", ignore); }
             }
             for (forge.game.spellability.SpellAbility o : modesListed) o.setChosenList(null);
             MyRandom.setRandom(liveRandom);
@@ -667,7 +667,7 @@ final class PlayerLookahead {
                     if (assumed.length() > 0) assumed.append(", ");
                     assumed.append(ge instanceof forge.game.card.Card ? ((forge.game.card.Card) ge).getName() : String.valueOf(ge));
                 }
-            } catch (Exception ignore) { }
+            } catch (Exception ignore) { Swallow.note("PlayerLookahead.selectFirstTargets#1", ignore); }
         }
         return assumed.toString();
     }

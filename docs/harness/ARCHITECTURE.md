@@ -1587,6 +1587,12 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
     row that cannot be built (a missing game or phase handler) counts the same: `EvalLog.rowLost` prints `[EVAL] row
     lost: <type>` and sets the flag, and the row's thread-local fields (proposals, `declared`, `lost_reason`) are
     cleared in a `finally` so they never land on the next row (critique A39).
+  - An exception the harness catches and reports nowhere else (an empty catch: 207 sites, most in the menu builder and
+    the observation) is noted by site (`Swallow.note`, a tag of class, method and ordinal; `(expected)` for a parse
+    probe or an interrupted sleep). The first three per site and class print `[SWALLOWED] site Class: message @ frame`;
+    the game line carries `swallowed` and `swallowed_sites` (additive), `match_review.py` lists them as LOG lines and
+    `defect_analyzer.py` reports them. *Why:* a swallow in the observation is state silently missing from what the
+    model reads, in the menu builder a legal action silently missing (research_notes/plan/CENSUS.md).
   - A game whose outcome cannot be read is `invalid`, not a draw: the game line's winner starts `invalid` and is
     `draw` only when the outcome says draw (`outcomeWinner`, critique A38).
   - A training build (`make_sft_data.py`) refuses a game on a seed of `seed_policy`'s reserved blocks or of an

@@ -1068,7 +1068,7 @@ final class LlmCostDecision extends AiCostDecision {
      *  name, which does not tell two abilities or two copies apart (critique P39). */
     private String costFor() {
         LlmSpikeGui.PlayerControllerLLM seat = seat();
-        try { if (seat != null && ability != null) return seat.labelOf(ability); } catch (RuntimeException ignore) { }
+        try { if (seat != null && ability != null) return seat.labelOf(ability); } catch (RuntimeException ignore) { Swallow.note("LlmCostDecision.costFor#1", ignore); }
         return source.getName();
     }
 
@@ -1082,6 +1082,6 @@ final class LlmCostDecision extends AiCostDecision {
         try {
             if (player.getController() instanceof LlmSpikeGui.PlayerControllerLLM)
                 ((LlmSpikeGui.PlayerControllerLLM) player.getController()).costDecisionFellBack(kind, why);
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("LlmCostDecision.fellBack#1", ignore); }
     }
 }
