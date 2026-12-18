@@ -1488,8 +1488,8 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   outlook against each; the plan signature covers every opponent; the mulligan ask states the multiplayer rules (the
   first mulligan is free, every player draws on their first turn); the system prompt says how many opponents and how a
   free-for-all is won; the proposal arm names an opponent instead of "your opponent" and refuses a bare "opponent";
-  the lookahead resolves the copy's stack with the seat's next opponent (index 1, kept for two players, may be the
-  seat itself; in a two-player game it is for seat B, not changed here). A Commander game (two seats too) states its rules in the system prompt, and each player line shows each
+  the lookahead resolves the copy's stack with the seat's next opponent, in every game (lookahead-preview-v20, review
+  D4: a two-player game used index 1, which for seat B of a swapped game was the seat itself). A Commander game (two seats too) states its rules in the system prompt, and each player line shows each
   commander's casts and tax and the commander damage taken (n/21); the engine's "Commander Effect" object is left out
   of the command zone. A two-player Constructed game asks and shows the same bytes. Not done: the v1 snapshot
   (`buildSnapshot`, a frozen legacy profile) still reads the first opponent.

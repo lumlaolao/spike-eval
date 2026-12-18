@@ -69,7 +69,8 @@ final class PlayerLookahead {
     // v19 (2026-11-17, critique O4, U7): the copy keeps the top of the seat's library it knows in order and the cards it
     // knows are in an opponent's hand; every other player's hand is hidden, a teammate's too.
     // v20 (2026-12-18, review M3 of feat/seat-full-play): a land option plays the face it names on the copy (a Pathway's
-    // back face played the front) and is reported by that face's name.
+    // back face played the front) and is reported by that face's name; the copy's stack is resolved for the seat's
+    // opponent from either seat (review D4: in a swapped game, seat B resolved it for itself).
     static final String VERSION = "lookahead-preview-v20";
 
     private PlayerLookahead() { }
@@ -160,7 +161,15 @@ final class PlayerLookahead {
         return any;
     }
 
+    /** The player the engine resolves the copy's stack for (GameSimulator.resolveStack gives it a simulating AI
+     *  controller for the resolution: the seat's opponent). */
+    static Player stackResolver(GameSimulator sim, Player seat) {
+        // The seat's next opponent. It was index 1 in a two-player game: for seat B (SWAP_SEATS), the seat itself.
+        return nextOpponent(sim, seat);
+    }
+
     /** The copy's version of mana ability {@code live}: the host's mana ability with the same description. */
+
     /** The seat's next opponent in turn order on the copy (the live seat's copy, then the player after it). */
     static Player nextOpponent(GameSimulator sim, Player seat) {
         Player copySeat = (Player) sim.getGameCopier().find(seat);
@@ -589,9 +598,7 @@ final class PlayerLookahead {
                     stopped = label;
                     break;
                 }
-                // The engine resolves with an AI controller for one opponent. Index 1 in a two-player game, as before;
-                // with more players, the seat's next opponent on the copy (index 1 may be the seat).
-                GameSimulator.resolveStack(simGame, MultiSeat.many(simGame) ? nextOpponent(sim, seat) : simGame.getPlayers().get(1));
+                GameSimulator.resolveStack(simGame, stackResolver(sim, seat));
                 b.append(i == 0 ? "" : ", then ")
                  .append(isLand ? "play " : (o.isSpell() ? "cast " : "activate ")).append(label)
                  .append(assumed.isEmpty() ? "" : " " + ASSUMING + assumed + "]");
