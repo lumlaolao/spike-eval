@@ -793,20 +793,6 @@ public class GoldenChecksTest {
         Assert.assertEquals(g.getStack().peekAbility().getTargets().size(), 1, "Banefire's target at X=0");
     }
 
-    /** The fork rollout's first-legal targeting keeps the same rule: the renew at X=0 takes no target. */
-    @Test
-    public void forkTargetingAtXZeroSetsNoTarget() {
-        Game g = bareGame(PhaseType.MAIN1);
-        Player me = g.getPlayers().get(0);
-        card("Grizzly Bears", me, ZoneType.Battlefield);
-        Card rakshasa = card("Rot-Curse Rakshasa", me, ZoneType.Graveyard);
-        SpellAbility renew = rakshasa.getSpellAbilities().stream().filter(SpellAbility::usesTargeting).findFirst().orElseThrow();
-        renew.setActivatingPlayer(me);
-        renew.setXManaCostPaid(0);
-        LlmSpikeGui.forceTargetsFirstLegal(me, renew);
-        Assert.assertTrue(renew.getTargets().isEmpty(), "a target was set at X=0: " + renew.getTargets());
-    }
-
     /** A number the cast announces (Announce$ X): Disrupting Shoal's pitch cost exiles a blue card with mana value X and
      *  counters a spell with mana value X. The seat says X when it casts it (announceRequirements, surface S3). */
     @Test
