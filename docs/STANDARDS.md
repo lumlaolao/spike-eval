@@ -21,10 +21,12 @@ A PR is merged only with `bash scripts/pr_merge.sh <number>`, which refuses unle
    `simplify` CLEAN or SUGGESTIONS, `standards` CLEAN or VIOLATIONS. The gate refuses BLOCKER, HIGH
    and VIOLATIONS; a violation is cleared by a fix and a new review, or by a standards change;
 3. the body's `## Evidence` section has a line
-   `- acceptance @ <head sha>: OUT=<dir> <N>/<N> stages PASS` (written by
+   `- acceptance @ <head sha>: OUT=<dir> <N>/<N> stages PASS, tier check|full` (written by
    `pr_format.py record-acceptance`) for any PR that touches `forge-overlay/`, `engine-patches/`, `eval/`,
    `scripts/` or a root launcher (any `*.sh` at the root; `eval/tests/test_pr_format.py` fails when one is missing from
-   `pr_format.CODE_PATHS`). The sha must be the PR's current head, and N covers every stage: one PASS line per stage
+   `pr_format.CODE_PATHS`). The sha must be the PR's current head. A check-tier pass (every stage of the check tier,
+   `eval/acceptance_tiers.py`) is enough unless the PR's paths need the full tier (the gate, the build, the engine pin,
+   a version stamp: docs/harness/ACCEPTANCE.md, "Tiers"); then N covers every stage: one PASS line per stage
    in `ALL_STAGES` (`eval/harness_acceptance.sh`), two for canary, 22 today. `record-acceptance` checks the counts
    against the run's own `<OUT>/summary.txt` and refuses a `STAGES` subset, which is prose in Evidence, never this line
    (PR #357);

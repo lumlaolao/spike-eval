@@ -7,6 +7,20 @@ under `runs/harness-acceptance/<utc-stamp>/` and prints a PASS/FAIL line per sta
 checkout: sources are compiled into an isolated directory and the pinned engine classes
 are only read.
 
+## Tiers (owner, 2026-12-18: strip acceptance)
+
+`TIER=check` is the default and what a merge needs: preflight, classpath, compile, the Java tests without the slow
+group (the keyword sweep as a smoke subset, shard 0 of 20), the Python tests without the slow files, both canaries,
+and the scored default path played once (answertool, nativetool, lookahead). A change under a path a rule names adds
+that rule's stages and tests, and a change to the gate, the build, the engine pin or a version stamp makes the run
+full (`eval/acceptance_tiers.py`, against `ACC_BASE`, default `origin/main`; the run prints what it added and why).
+`TIER=full` runs every stage and every test: before a scored run, and whenever the rules above say so.
+`eval/tests/test_acceptance_tiers.py` fails when a stage, a slow Java class or a slow Python file is in neither the
+check tier nor a path rule. A slow test method carries TestNG `groups = "slow"`. An explicit `STAGES=...` is a
+subset (tier custom), never the gate's evidence. `OUT/tier.txt` records the tier, its stages and the worktree
+compiled; `scripts/pr_format.py record-acceptance` records the tier, and the gate accepts a check-tier pass unless the
+PR's paths need the full tier.
+
 A full run is bound by the CPU its JVMs and Python processes use, not by any one stage: on 4 cores, 1,370 s of CPU
 cannot finish in under 343 s however it is packed. So a run (`ACCEPTANCE_JOBS`, default 4) spends less CPU and packs
 what is left:

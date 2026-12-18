@@ -100,6 +100,24 @@ export JAVA_HOME JAVA
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 OUT="${OUT:-$REPO/runs/harness-acceptance/$STAMP}"
 ALL_STAGES="preflight classpath compile javatests surfaces pytests canary commander gaming faketool faithful lookahead nativetool nativerefuse answertool cacheorder turnchat rules lines scoring jev"
+# The tier (eval/acceptance_tiers.py; docs/harness/ACCEPTANCE.md, "Tiers"): TIER=check, the default, runs the build,
+# the fast tests, both canaries and the scored default path, plus what the changed paths need (against ACC_BASE, default
+# origin/main); TIER=full runs every stage and test. An explicit STAGES runs those stages with every test (TIER=custom).
+# A child run of the pool inherits the parent's choice through the exported variables.
+if [ -z "${ACC_CHILD:-}" ]; then
+  if [ -z "${STAGES:-}" ]; then
+    TIER="${TIER:-check}"
+    case "$TIER" in check|full) ;; *) echo "TIER='$TIER' is check or full" >&2; exit 2;; esac
+    TIER_PLAN="$(cd "$REPO" && python3 eval/acceptance_tiers.py plan --tier "$TIER" --base "${ACC_BASE:-origin/main}")" || exit 2
+    eval "$TIER_PLAN"
+    STAGES="$TIER_STAGES"
+    [ -z "$JAVA_SLOW$PY_SLOW" ] && [ "$STAGES" = "$ALL_STAGES" ] && TIER=full
+  else
+    TIER=custom; JAVA_SLOW=""; PY_SLOW=""; SWEEP_SMOKE_OF=0
+  fi
+  export TIER JAVA_SLOW PY_SLOW SWEEP_SMOKE_OF
+fi
+JAVA_SLOW="${JAVA_SLOW:-}"; PY_SLOW="${PY_SLOW:-}"; SWEEP_SMOKE_OF="${SWEEP_SMOKE_OF:-0}"; TIER="${TIER:-custom}"
 STAGES="${STAGES:-$ALL_STAGES}"
 EXPECTED="$REPO/eval/harness_acceptance.expected"
 OVERLAY="$REPO/forge-overlay/forge-gui-desktop/src"
@@ -120,6 +138,10 @@ if [ -z "${ACC_CHILD:-}" ]; then
   ACC_DIRTY="$(git -C "$REPO" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
   [ "$ACC_HEAD" = unknown ] && ACC_DIRTY=unknown
   printf '%s\n%s\n' "$ACC_HEAD" "$ACC_DIRTY" > "$OUT/head.txt"
+  # The tier and the stages it ran (scripts/pr_format.py record-acceptance records them; pr_merge.sh reads them), and
+  # the worktree compiled, so a run's evidence names what it built.
+  printf 'tier=%s\nstages=%s\nrepo=%s\n' "$TIER" "$STAGES" "$REPO" > "$OUT/tier.txt"
+  echo "tier $TIER: $STAGES (worktree $REPO)"
   case "$ACC_DIRTY" in 0) ;; *) echo "$ACC_DIRTY uncommitted changes: this run cannot be recorded" ;; esac
 fi
 FAILED=0
@@ -372,15 +394,24 @@ fi
 # ---------------------------------------------------------------- javatests
 if has_stage javatests; then
   if [ ! -f "$CLASSES/forge/spike/LlmSpikeGui.class" ]; then fail javatests "no compiled classes"; else
-    TCLASSES="$(ls "$OVERLAY"/test/java/forge/spike/*Test.java | xargs -n1 basename | sed 's/\.java$//;s/^/forge.spike./' | paste -sd, -)"
+    # The check tier leaves out JAVA_SLOW's classes (the sweep runs as a smoke subset instead) and every @Test in
+    # TestNG group "slow" (-excludegroups slow); DECLARED counts what the tier runs.
+    TFILES=""; for f in "$OVERLAY"/test/java/forge/spike/*Test.java; do
+      c="$(basename "$f" .java)"
+      case " $JAVA_SLOW " in *" $c "*) [ "$c" = KeywordSurfaceSweepTest ] || continue;; esac
+      TFILES="$TFILES $f"
+    done
+    TCLASSES="$(for f in $TFILES; do basename "$f" .java; done | sed 's/^/forge.spike./' | paste -sd, -)"
+    EXCLUDE_SLOW=""; [ "$TIER" = check ] && EXCLUDE_SLOW=1
     # A test class that extends another runs the parent's tests too (GoldenChecksToolTest reruns every golden
     # check on the tool protocol), so its parent's @Test methods are declared once more for it.
-    DECLARED="$(python3 - "$OVERLAY"/test/java/forge/spike/*Test.java <<'PYEOF'
+    DECLARED="$(EXCLUDE_SLOW="$EXCLUDE_SLOW" python3 - $TFILES <<'PYEOF'
 import re,sys,os
 count={}; parent={}
+slow=os.environ.get("EXCLUDE_SLOW")=="1"
 for f in sys.argv[1:]:
     t=open(f,encoding="utf-8").read(); n=os.path.basename(f)[:-5]
-    count[n]=len(re.findall(r"(?m)^[ \t]+@Test", t))
+    count[n]=len([m for m in re.findall(r"(?m)^[ \t]+@Test(\([^)]*\))?", t) if not (slow and 'groups = "slow"' in m)])
     m=re.search(r"class "+n+r" extends (\w+Test)\b", t)
     if m: parent[n]=m.group(1)
 def total(n, seen=()):
@@ -393,6 +424,7 @@ PYEOF
     # the sweep's @Test once, so the declared count grows by the extra shards.
     # One JVM when the run is one stage after another (ACCEPTANCE_JOBS=1), two beside the other groups.
     SWEEP_SHARDS="${SWEEP_SHARDS:-$([ "$ACCEPTANCE_JOBS" -gt 1 ] && echo 2 || echo 1)}"
+    [ "$SWEEP_SMOKE_OF" -gt 0 ] && SWEEP_SHARDS=1   # the smoke subset: one JVM sweeping shard 0 of SWEEP_SMOKE_OF
     case "$SWEEP_SHARDS" in ''|*[!0-9]*|0) fail javatests "SWEEP_SHARDS='$SWEEP_SHARDS' must be a number >= 1"; SWEEP_SHARDS=1;; esac
     # A reused OUT keeps an earlier run's results: a shard that crashed now must not be filled in by one from then.
     rm -rf "$OUT"/testng-* "$OUT"/surfaces-*.tsv "$OUT"/javatests-*.log "$OUT"/keyword-sweep-*.tsv
@@ -419,12 +451,13 @@ PYEOF
       local name="$1" classes="$2"; shift 2
       ( cd "$FORGE/forge-gui-desktop" && env -u EVAL_OUT TMPDIR="$JTMP" MEMORY_TOOLS=1 "$JAVA" $ACC_JVM "$@" -Djava.io.tmpdir="$JTMP" -Dapple.awt.UIElement=true \
           -Dharness.ownership.tsv="$LEDGER" -Dharness.surface.report="$OUT/surfaces-$name.tsv" -Dharness.engine.patched="${ACC_BUILD:-$OUT}/patched-engine" -Dharness.rules.file="$REPO/data/rules/MagicCompRules.txt" -Dharness.decks.dir="$REPO/eval/decks" -Dharness.tooluse.json="$REPO/eval/tooluse/tools.json" -cp "$CLASSES:$(cat "$CP_FILE")" \
-          org.testng.TestNG -testclass "$classes" -d "$OUT/testng-$name" ) >"$OUT/javatests-$name.log" 2>&1
+          org.testng.TestNG ${EXCLUDE_SLOW:+-excludegroups slow} -testclass "$classes" -d "$OUT/testng-$name" ) >"$OUT/javatests-$name.log" 2>&1
     }
     TPIDS=""
     k=0; for l in $MAIN_LISTS; do testng "main$k" "$l" $ACC_C1 & TPIDS="$TPIDS $!"; k=$((k + 1)); done
     k=0; while [ "$k" -lt "$SWEEP_SHARDS" ]; do
-      testng "sweep$k" "$SWEEP" -Dharness.keyword.shard="$k/$SWEEP_SHARDS" -Dharness.keyword.report="$OUT/keyword-sweep-$k.tsv" &
+      sh="$k/$SWEEP_SHARDS"; [ "$SWEEP_SMOKE_OF" -gt 0 ] && sh="0/$SWEEP_SMOKE_OF"
+      testng "sweep$k" "$SWEEP" -Dharness.keyword.shard="$sh" -Dharness.keyword.report="$OUT/keyword-sweep-$k.tsv" &
       TPIDS="$TPIDS $!"; k=$((k + 1))
     done
     for pid in $TPIDS; do wait "$pid"; done
@@ -498,13 +531,19 @@ fi
 if has_stage pytests; then
   # Seconds alone (2026-12-17): test_puzzle_gen 48, test_mtg_env 22; task_grade 43-58, setup 15, play_vs_llm 7, episode 2;
   # REST about 87.
-  PYTEST_SHARDS="${PYTEST_SHARDS:-test_puzzle_gen.py test_mtg_env.py|test_harness_env_task_grade.py test_harness_env_episode.py test_play_vs_llm.py test_setup.py|REST}"
+  # The check tier leaves out PY_SLOW's files and splits the rest into two shards.
+  if [ -n "$PY_SLOW" ]; then
+    PYTEST_SHARDS="${PYTEST_SHARDS:-HALF1|HALF2}"
+  else
+    PYTEST_SHARDS="${PYTEST_SHARDS:-test_puzzle_gen.py test_mtg_env.py|test_harness_env_task_grade.py test_harness_env_episode.py test_play_vs_llm.py test_setup.py|REST}"
+  fi
   ALL_PY="$(cd "$REPO/eval/tests" && ls test_*.py 2>/dev/null | sort)"
+  for f in $PY_SLOW; do ALL_PY="$(echo "$ALL_PY" | grep -vxF "$f")"; done
   OLDIFS="$IFS"; IFS='|'; set -- $PYTEST_SHARDS; IFS="$OLDIFS"
   NAMED=""; SHARD_PROBLEMS=""
   for spec in "$@"; do
     for f in $spec; do
-      [ "$f" = REST ] && continue
+      case "$f" in REST|HALF1|HALF2) continue;; esac
       NAMED="${NAMED:+$NAMED
 }$f"
       echo "$ALL_PY" | grep -qxF "$f" || SHARD_PROBLEMS="$SHARD_PROBLEMS $f(no such test file)"
@@ -518,7 +557,11 @@ if has_stage pytests; then
   PYTMP="$OUT/pytests-tmp"; rm -rf "$PYTMP"; mkdir -p "$PYTMP"
   for spec in "$@"; do
     i=$((i + 1))
-    files=""; for f in $spec; do if [ "$f" = REST ]; then files="$files $REST_PY"; else files="$files $f"; fi; done
+    files=""; for f in $spec; do case "$f" in
+      REST) files="$files $REST_PY";;
+      HALF1) files="$files $(echo "$REST_PY" | awk 'NR % 2 == 1')";;
+      HALF2) files="$files $(echo "$REST_PY" | awk 'NR % 2 == 0')";;
+      *) files="$files $f";; esac; done
     files="$(echo $files)"
     [ -n "$files" ] || continue
     COVERED="$COVERED $files"

@@ -15,31 +15,19 @@ import org.testng.annotations.AfterClass;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
-import forge.GuiDesktop;
 import forge.game.Game;
 import forge.game.card.Card;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.zone.ZoneType;
-import forge.gui.GuiBase;
-import forge.localinstance.properties.ForgePreferences.FPref;
-import forge.model.FModel;
 
 /** The demo's audience feed (DemoFeed) shows the screen both hands and the seat's handle map, and changes nothing
  *  the seat is shown: with the feed on and off the seat's prompts are byte-identical. */
 public class DemoFeedTest {
-    private static boolean initialized;
 
     @BeforeClass
     public void initializeModel() {
-        if (initialized) return;
-        GuiBase.setInterface(new GuiDesktop());
-        FModel.initialize(null, preferences -> {
-            preferences.setPref(FPref.LOAD_CARD_SCRIPTS_LAZILY, false);
-            preferences.setPref(FPref.UI_LANGUAGE, "en-US");
-            return null;
-        });
-        initialized = true;
+        new LineFindingProbeTest().initializeModel();   // one model per JVM: every test class shares its guard
     }
 
     /** The seat the demo shows plays the faithful profile, so its observation (and handle map) exists. */

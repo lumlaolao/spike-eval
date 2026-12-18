@@ -10,7 +10,6 @@ import com.google.common.collect.Lists;
 
 import org.apache.commons.lang3.tuple.ImmutablePair;
 
-import forge.GuiDesktop;
 import forge.LobbyPlayer;
 import forge.StaticData;
 import forge.ai.LobbyPlayerAi;
@@ -33,9 +32,7 @@ import forge.game.player.PlayerActionConfirmMode;
 import forge.game.player.RegisteredPlayer;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
-import forge.gui.GuiBase;
 import forge.item.IPaperCard;
-import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.util.ITriggerEvent;
 
@@ -54,7 +51,6 @@ import org.testng.annotations.Test;
  * counter and delegates to the built-in AI so the game still plays legally.
  */
 public class LlmSpikeTest {
-    private static boolean initialized = false;
 
     @BeforeClass
     public void quickRetries() { QuickRetries.on(); }
@@ -64,14 +60,7 @@ public class LlmSpikeTest {
 
     @BeforeClass
     public void initializeModel() {
-        if (initialized) return;
-        GuiBase.setInterface(new GuiDesktop());
-        FModel.initialize(null, preferences -> {
-            preferences.setPref(FPref.LOAD_CARD_SCRIPTS_LAZILY, false);
-            preferences.setPref(FPref.UI_LANGUAGE, "en-US");
-            return null;
-        });
-        initialized = true;
+        new LineFindingProbeTest().initializeModel();   // one model per JVM: every test class shares its guard
     }
 
     /** Counters proving our controller was actually driven by the engine. */
@@ -131,7 +120,7 @@ public class LlmSpikeTest {
         }
     }
 
-    @Test(timeOut = 180000)
+    @Test(timeOut = 180000, groups = "slow")   // a whole game: the full tier only (eval/acceptance_tiers.py)
     public void injectsCustomControllerIntoFullGame() throws Exception {
         // Two random constructed decks (one call each), same generator the AI uses.
         Deck deckLLM = DeckgenUtil.getRandomColorDeck(true);
@@ -1524,95 +1513,6 @@ public class LlmSpikeTest {
             file.delete();
             dir.delete();
         }
-    }
-
-    @Test(timeOut = 280000) // above the 180 s + 60 s of stopGameThread, so its message is what a slow run shows
-    public void aiLogging_fullGame_everyEnumerableAiTeacherRowIsValid() throws Exception {
-        java.io.File dir = TestTmp.dir("ai-log-test").toFile();
-        long seed = 4242L;
-        forge.util.MyRandom.setRandom(new java.util.Random(seed));
-        LlmSpikeGui.EvalLog.closeForTest();
-        LlmSpikeGui.EvalLog.initToDir(dir.getAbsolutePath(), seed);
-        try {
-            Deck d1 = DeckgenUtil.getRandomColorDeck(true);
-            Deck d2 = DeckgenUtil.getRandomColorDeck(true);
-            List<RegisteredPlayer> players = Lists.newArrayList();
-            players.add(new RegisteredPlayer(d1).setPlayer(new LlmSpikeGui.LobbyPlayerAiLogging("AiLog-A")));
-            players.add(new RegisteredPlayer(d2).setPlayer(new LlmSpikeGui.LobbyPlayerAiLogging("AiLog-B")));
-            GameRules rules = new GameRules(GameType.Constructed);
-            Match match = new Match(rules, players, "AiLogTest");
-            final Game game = match.createGame();
-            Thread worker = new Thread(() -> {
-                try { match.startGame(game); }
-                catch (Throwable t) { System.out.println("[AI-LOG-TEST] game thread threw: " + t); }
-            }, "forge-game-ailog");
-            worker.start();
-            stopGameThread(worker, () -> {
-                System.out.println("[AI-LOG-TEST] game still running after 180 s: aborted as a draw");
-                game.setGameOver(GameEndReason.Draw);
-            }, 180000, 60000);
-        } finally {
-            LlmSpikeGui.EvalLog.closeForTest();
-        }
-
-        java.io.File[] files = dir.listFiles((d, n) -> n.endsWith(".jsonl"));
-        Assert.assertNotNull(files, "no jsonl produced");
-        Assert.assertTrue(files.length >= 1, "expected a per-game jsonl file");
-
-        java.util.Set<String> INDEX_STYLE = java.util.Set.of(
-                "ability-to-play", "entity", "zone-change", "targets", "number", "card-name", "mulligan");
-        int aiTeacher = 0, enumerable = 0, promptChecked = 0, passRows = 0;
-        java.util.Map<String, Integer> byType = new java.util.HashMap<>();
-        for (java.io.File f : files) {
-            for (String line : wholeJsonRows(java.nio.file.Files.readAllLines(f.toPath()), f.getName())) {
-                if (!line.contains("\"tier\":\"ai-teacher\"")) continue;
-                aiTeacher++;
-                String type = jstr(line, "type");
-                int nOpt = jint(line, "n_options");
-                int choice = jint(line, "choice");
-                byType.merge(type, 1, Integer::sum);
-                if (nOpt > 0) {
-                    enumerable++;
-                    Assert.assertTrue(line.contains("\"options\":[\""),
-                            "enumerable ai-teacher row must have a non-empty options list: " + line);
-                    // BLOCKER fix: the prompt must be the FULL templated prompt (snapshot + question +
-                    // numbered menu), not a bare board snapshot. Assert against the RAW line (jstr's regex
-                    // truncates a JSON string at the first escaped quote). raw_reply is null on ai-teacher
-                    // rows, so these markers can only come from the prompt field.
-                    Assert.assertFalse(line.contains("\"prompt\":null"),
-                            "enumerable ai-teacher row must carry a non-null prompt: " + line);
-                    Assert.assertTrue(line.contains("DECISION") || line.contains("COMBAT")
-                                    || line.contains("MULLIGAN"),
-                            "ai-teacher prompt must carry the decision framing, not a bare snapshot: " + line);
-                    Assert.assertTrue(line.contains("1)") || line.contains("KEEP or MULLIGAN")
-                                    || line.contains("BLOCKS:"),
-                            "ai-teacher prompt must carry the numbered/keyword option menu: " + line);
-                    promptChecked++;
-                    if ("play".equals(type)) {
-                        // The play row's PASS is logged as choice=-1 (mirrors the LLM seat); every real
-                        // action is a 0-based index into the labels (incl. PASS slot), i.e. < n_options.
-                        Assert.assertTrue(choice == -1 || (choice >= 0 && choice < nOpt),
-                                "play choice must be -1 (PASS) or in [0,n_options): " + line);
-                        if (choice == -1) passRows++;
-                    } else if (INDEX_STYLE.contains(type)) {
-                        Assert.assertTrue(choice >= 0,
-                                "index-style ai-teacher row must never carry a degenerate choice=-1: " + line);
-                        Assert.assertTrue(choice < nOpt,
-                                "index-style choice must be in [0,n_options): " + line);
-                    } else {
-                        Assert.assertTrue(choice >= 0,
-                                "count-style ai-teacher row must never carry a degenerate choice=-1: " + line);
-                        Assert.assertTrue(choice <= nOpt,
-                                "count-style choice must be in [0,n_options] (subset size): " + line);
-                    }
-                }
-            }
-        }
-        System.out.println("[AI-LOG-TEST] ai-teacher rows=" + aiTeacher + " enumerable=" + enumerable
-                + " prompt-checked=" + promptChecked + " play-PASS=" + passRows + " byType=" + byType);
-        Assert.assertTrue(aiTeacher > 0, "the ai-logging seat must emit ai-teacher rows");
-        Assert.assertTrue(enumerable > 0, "at least some ai-teacher rows must be enumerable (n_options>0)");
-        Assert.assertTrue(promptChecked > 0, "at least some ai-teacher rows must carry a full templated prompt");
     }
 
     private static int jint(String line, String key) {

@@ -42,7 +42,7 @@ REVIEW_LINE = re.compile(r"^- (%s) @ ([0-9a-f]{7,40}): (%s)\b(.*)$" % ("|".join(
 CODE_PATHS = ("forge-overlay/", "engine-patches/", "eval/", "scripts/", "install.sh", "play-vs-llm.sh",
               "setup.sh")
 # `- acceptance @ <head sha>: OUT=<dir> <N>/<N> stages PASS ...`
-ACCEPTANCE = re.compile(r"^- acceptance @ ([0-9a-f]{7,40}): OUT=(\S+) (\d+)/(\d+) stages PASS\b", re.M)
+ACCEPTANCE = re.compile(r"^- acceptance @ ([0-9a-f]{7,40}): OUT=(\S+) (\d+)/(\d+) stages PASS\b(?:, tier (check|full))?", re.M)
 
 
 @functools.lru_cache(maxsize=None)
@@ -58,6 +58,37 @@ def all_stages():
 def full_stage_count():
     """PASS lines a full run writes: one per stage, and canary writes two (canary-floor, canary-random)."""
     return len(all_stages()) + ("canary" in all_stages())
+
+
+def tiers():
+    """eval/acceptance_tiers.py, the one source of the check tier and its path rules."""
+    import importlib.util
+    path = Path(__file__).resolve().parents[1] / "eval" / "acceptance_tiers.py"
+    spec = importlib.util.spec_from_file_location("acceptance_tiers", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def stage_lines(stages):
+    """PASS lines a run of `stages` writes: canary writes two."""
+    return len(stages) + ("canary" in stages)
+
+
+def tier_pass(passed, total, tier):
+    """A check-tier run is evidence when every line passed and it ran at least the check tier's stages."""
+    if tier != "check":
+        return full_pass(passed, total)
+    return passed == total and int(total) >= stage_lines(tiers().CHECK_STAGES)
+
+
+def run_tier(outdir):
+    """(tier, stages) a run's tier.txt records; ("full", all stages) for a run from before the tiers."""
+    f = Path(outdir) / "tier.txt"
+    if not f.is_file():
+        return "full", list(all_stages())
+    kv = dict(l.split("=", 1) for l in f.read_text(encoding="utf-8").splitlines() if "=" in l)
+    return kv.get("tier", "full"), kv.get("stages", "").split()
 
 
 def full_pass(passed, total):
@@ -99,7 +130,14 @@ def summary_problems(outdir, passed, total, sha=None):
         return ["%s not found: record-acceptance reads the run's own summary" % path]
     lines = [l for l in path.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()]
     problems = ["%s holds a FAIL line: %s" % (path, l[:80]) for l in lines if l.startswith("FAIL")]
-    for st in all_stages():
+    tier, ran = run_tier(path.parent)
+    want = all_stages() if tier != "check" else ran
+    if tier == "check":
+        problems += ["%s ran the check tier without stage %s" % (path.parent, st)
+                     for st in tiers().CHECK_STAGES if st not in ran]
+    elif tier == "custom":
+        problems.append("%s is a STAGES subset (tier custom), never the gate's evidence" % path.parent)
+    for st in want:
         if not any(re.match(r"PASS %s[-:]" % re.escape(st), l) for l in lines):
             problems.append("%s has no PASS line for stage %s" % (path, st))
     n = sum(l.startswith("PASS") for l in lines)
@@ -276,10 +314,16 @@ def pr_problems(title, body, head=None, files=(), gate=False, commits=(), untest
         if not runs:
             out.append("code changed but `## Evidence` has no line "
                        "`- acceptance @ <head sha>: OUT=<dir> <N>/<N> stages PASS`")
-        elif not any(full_pass(passed, total) and (not head or same_commit(head, sha))
-                     for sha, _, passed, total in runs):
-            out.append("no acceptance run in `## Evidence` is a full pass (every stage, at least %d) for the PR head %s"
-                       % (full_stage_count(), (head or "")[:9]))
+        else:
+            # A check-tier pass is enough unless the changed paths need the full tier (eval/acceptance_tiers.py).
+            needs_full = set(tiers().plan("check", list(files), None)[0]) == set(all_stages())
+            ok = [(sha, passed, total, tier) for sha, _, passed, total, tier in runs
+                  if (not head or same_commit(head, sha))
+                  and (full_pass(passed, total) if needs_full or tier != "check" else tier_pass(passed, total, "check"))]
+            if not ok:
+                out.append("no acceptance run in `## Evidence` is a %s for the PR head %s"
+                           % ("full pass (every stage, at least %d)" % full_stage_count() if needs_full
+                              else "check-tier or full pass", (head or "")[:9]))
     return out
 
 
@@ -447,15 +491,18 @@ def main(argv):
         print("%s %s" % (pr["state"], str(pr["isDraft"]).lower()))
         return 0
     elif cmd == "record-acceptance" and len(args) >= 5:
-        if not (args[3].isdigit() and args[4].isdigit()) or not full_pass(args[3], args[4]):
-            sys.exit("record-acceptance: %s/%s is not a full pass of all %d stage lines; a STAGES subset is reported "
-                     "as prose in Evidence, never as the gate's line" % (args[3], args[4], full_stage_count()))
+        out_dir = Path(args[2]) if Path(args[2]).is_absolute() else Path(__file__).resolve().parents[1] / args[2]
+        tier = run_tier(out_dir)[0]
+        if not (args[3].isdigit() and args[4].isdigit()) or not tier_pass(args[3], args[4], tier):
+            sys.exit("record-acceptance: %s/%s is not a full pass of every stage line of its tier (%s); a STAGES subset is "
+                     "reported as prose in Evidence, never as the gate's line" % (args[3], args[4], tier))
         problems = summary_problems(args[2], args[3], args[4], args[1])
         if problems:
             sys.exit("record-acceptance: " + "; ".join(problems))
         record_line(args[0], args[1], "Evidence", "- acceptance @",
-                    "- acceptance @ {sha}: OUT=%s %s/%s stages PASS%s" % (
-                        args[2], args[3], args[4], (", " + " ".join(args[5:])) if args[5:] else ""))
+                    "- acceptance @ {sha}: OUT=%s %s/%s stages PASS, tier %s%s" % (
+                        args[2], args[3], args[4], "check" if tier == "check" else "full",
+                        (", " + " ".join(args[5:])) if args[5:] else ""))
         return 0
     elif cmd == "record-review" and len(args) >= 4:
         record_review(args[0], args[1], args[2], args[3], " ".join(args[4:]))

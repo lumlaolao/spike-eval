@@ -69,7 +69,8 @@ Every command that builds or plays needs `FORGE_HOME` when Forge is not at `~/co
 expand: set it as below).
 
 ```bash
-FORGE_HOME=/root/forge bash eval/harness_acceptance.sh        # everything: compile, all tests, canaries, fake-model games
+FORGE_HOME=/root/forge bash eval/harness_acceptance.sh        # TIER=check (default): build, fast tests, canaries, default path
+TIER=full FORGE_HOME=/root/forge bash eval/harness_acceptance.sh   # every stage and test (scored runs, gate/stamp changes)
 STAGES="preflight classpath compile javatests" FORGE_HOME=/root/forge bash eval/harness_acceptance.sh   # a subset
 FORGE_HOME=/root/forge bash eval/keyword_gauntlet.sh          # 29 free fake-model games over 564 cards
 python3 eval/tests/test_<name>.py                                    # one Python test file
