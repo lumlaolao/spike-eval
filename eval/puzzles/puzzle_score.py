@@ -121,8 +121,8 @@ def bridge_down(row):
     return bridge_down_decisions(row)
 
 
-# lost_decisions(row), imported from aggregate: routing refusals, dead-bridge decisions, a cut log. attempt_success
-# refuses a row with any; a resume plays it again.
+# lost_decisions(row), imported from aggregate: routing refusals, dead-bridge decisions, decisions lost to the model's
+# context limit, a cut log. attempt_success refuses a row with any; a resume plays it again.
 
 
 def with_log_counts(rows, puzzle_dir):
