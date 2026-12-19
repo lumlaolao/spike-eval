@@ -95,13 +95,53 @@ ENGINE_FILTER = re.compile(r"\b[A-Z][a-z]+\.[a-z]*[A-Z!][A-Za-z]")
 ENGINE_ID = re.compile(r"\b[A-Z][A-Za-z']* \((\d+)\)")
 
 
-def review(path):
+def _rows(path):
     rows = []
     read, unreadable = read_rows(path)
     for n, r in read:
         r["_line"] = n
         rows.append(r)
+    return rows, unreadable
+
+
+def review(path):
+    rows, unreadable = _rows(path)
     game = next((r for r in rows if r.get("t") == "game"), None)
+    return review_rows(path, rows, unreadable, game)
+
+
+def review_match(path):
+    """A best-of-three match file (MATCH=bo3: game lines with game_no, the match line after the last), else None:
+    {"file", "match" (the match line or None: interrupted), "games" (one review_rows per game: the rows up to and
+    including its game line; rows after the last one are a game that never finished), "log" (the findings and time
+    of the match's one log, read once with one controller per seat per game expected)}."""
+    rows, unreadable = _rows(path)
+    match = next((r for r in rows if r.get("t") == "match"), None)
+    lines = [r for r in rows if r.get("t") == "game"]
+    if match is None and not any(g.get("game_no") is not None for g in lines):
+        return None
+    segments, cur = [], []
+    for r in rows:
+        if r.get("t") == "match":
+            continue
+        cur.append(r)
+        if r.get("t") == "game":
+            segments.append((cur, r))
+            cur = []
+    if cur:
+        segments.append((cur, None))
+    games = [review_rows(path, seg, unreadable if i == 0 else 0, g, read_log=False) for i, (seg, g) in enumerate(segments)]
+    log = {"file": path, "game": None, "findings": [], "counts": Counter()}
+    last = match or (lines[-1] if lines else None)
+    if last is not None:
+        duration = sum(g.get("duration_ms") or 0 for g in lines) if lines and all(
+            g.get("duration_ms") is not None for g in lines) else None
+        read_game_log(log, path, dict(last, duration_ms=duration), per_seat=max(1, len(segments)))
+    return {"file": path, "match": match, "games": games, "log": log}
+
+
+def review_rows(path, rows, unreadable, game, read_log=True):
+    """The sheet of one game: its rows, its game line (None: unfinished) and, with read_log, the log beside it."""
     out = {"file": path, "game": game, "findings": [], "counts": Counter()}
 
     def add(kind, r, text):
@@ -235,6 +275,14 @@ def review(path):
         for site, n in sorted((game.get("swallowed_sites") or {}).items(), key=lambda kv: -kv[1]):
             out["findings"].append(("LOG", 0, None, "swallowed exception at %s x%d" % (site, n)))
             out["counts"]["LOG"] += 1
+    if read_log:
+        read_game_log(out, path, game)
+    return out
+
+
+def read_game_log(out, path, game, per_seat=1):
+    """Add the log's findings and time split to `out`. `per_seat` controllers per seat are expected: one per game (a
+    match builds new controllers for each game)."""
     log = None
     if game:
         log = os.path.join(os.path.dirname(path), "game-%s-%d.log" % (game.get("seed"), 1 if game.get("swap") else 0))
@@ -244,7 +292,7 @@ def review(path):
         # One controller per seat. A second banner for the same seat is a preview copy that was given
         # the seat's model (runs/loop/g01: it answered attack and trigger questions for the copy).
         for seat, n in sorted(Counter(re.findall(r"(?m)^\[([^\]]+)\] \[OBSERVATION\]", text)).items()):
-            if n > 1:
+            if n > per_seat:
                 out["findings"].append(("LOG", 0, None, "seat %s: the model controller was built %d times (preview copies) (%s)"
                                         % (seat, n, os.path.basename(log))))
                 out["counts"]["LOG"] += 1
@@ -254,7 +302,6 @@ def review(path):
             if n:
                 out["findings"].append(("LOG", 0, None, "%s x%d  (%s)" % (name, n, os.path.basename(log))))
                 out["counts"]["LOG"] += 1
-    return out
 
 
 def time_split(text, jsonl_path, log_path, duration_ms=None):
@@ -282,11 +329,34 @@ def defects(r):
     return c["TAKEN"] + c["LOST"] + c["SKIP"] + c["LEAK"] + c["tool FAILED"] + c["tool REFUSED"]
 
 
-def render(r):
+def render_match(m):
+    """A match's sheet: its header (result, games, sideboarding), one sheet per game, then the match log's lines."""
+    x = m["match"]
+    g0 = (m["games"][0]["game"] if m["games"] else None) or {}
+    n = len(m["games"])
+    if x is None:
+        head = "== %s  MATCH seed %s swap %s  no match line: interrupted after %d game line(s), not scored" % (
+            os.path.basename(m["file"]), g0.get("seed"), g0.get("swap"), sum(1 for r in m["games"] if r["game"]))
+    else:
+        head = "== %s  MATCH seed %s swap %s  winner %s  games %s (%s)%s  sideboarded A %s B %s" % (
+            os.path.basename(m["file"]), x.get("seed"), x.get("swap"), x.get("winner"), x.get("games"),
+            " ".join(str(w) for w in x.get("game_winners") or []), "  CAPPED" if x.get("capped") else "",
+            x.get("sideboarded_a"), x.get("sideboarded_b"))
+    lines = [head]
+    for i, r in enumerate(m["games"], 1):
+        lines.append(render(r, "-- game %d of %d" % (i, n)))
+    log = render(m["log"], "-- the match's log").split("\n")[2:]
+    if log and log != ["   nothing taken, lost or unserved"]:
+        lines.append("   -- the match's log")
+        lines += log
+    return "\n".join(lines)
+
+
+def render(r, label=None):
     g = r["game"] or {}
     c = r["counts"]
-    lines = ["== %s  seed %s swap %s  winner %s  turns %s  %s" % (
-        os.path.basename(r["file"]), g.get("seed"), g.get("swap"), g.get("winner", "(unfinished)"), g.get("turns"),
+    lines = ["%s%s  seed %s swap %s  winner %s  turns %s  %s" % (
+        "   " if label else "== ", label or os.path.basename(r["file"]), g.get("seed"), g.get("swap"), g.get("winner", "(unfinished)"), g.get("turns"),
         g.get("win_condition", "")),
         "   model decisions %d | forced picks %d | tool requests %d | TAKEN %d  LOST %d  SKIP %d  TOOL %d  SLOW %d" % (
             c["model decisions"], c["forced picks"], c["tool requests"], c["TAKEN"], c["LOST"], c["SKIP"], c["TOOL"],
@@ -336,6 +406,11 @@ def main(argv=None):
         ap.error("no game JSONL found")
     bad = 0
     for f in files:
+        m = review_match(f)
+        if m is not None:       # a best-of-three match: a sheet per game under the match's header
+            print(render_match(m))
+            bad += sum(defects(r) for r in m["games"]) + defects(m["log"])
+            continue
         r = review(f)
         print(render(r))
         bad += defects(r)
