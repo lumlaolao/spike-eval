@@ -21,23 +21,26 @@ docs/work-plan. Harness epoch 108; puzzle lines replayed at 108. PR text: prs/in
 The helper session ("spike-eval PR lander (Dec 18 landing)") has both instructions; each merge needs the owner to
 type "go" there.
 
-## Three landings ready, each waiting on the owner's go in the helper session
+## Four landings ready, each waiting on the owner's go in the helper session
 | Landing | Branch | Head | Acceptance | Review |
 |---|---|---|---|---|
 | 1 (PR #499, open) | integrate/dec18 | 30651fb2 | full 22/22 | MEDIUM, nothing blocking |
-| 2 (opened after #499 merges) | integrate/dec19 | 3353d417 | full 22/22 (evidence/int19) | LOW |
-| 3 (opened after 2 merges) | integrate/dec20 | b3dc80cd | full 22/22, 1433 Java, 1802 Python (evidence/int20) | LOW |
+| 2 | integrate/dec19 | 3353d417 | full 22/22 (evidence/int19) | LOW |
+| 3 | integrate/dec20 | b3dc80cd | full 22/22 (evidence/int20) | LOW |
+| 4 | integrate/dec21 | 3ec8d332 | full 22/22, 1451 Java, 1826 Python (evidence/int21) | LOW |
+PR texts: prs/integrate-dec19.md, -dec20.md, -dec21.md on this branch. The helper session ("spike-eval PR lander
+(Dec 18 landing)") has the sequence: each PR is opened after the one before it merges, and each merge needs the
+owner to type "go" there.
 Landing 3 (epoch 109): concede, untested plays offered, pay_with, repeat, the board's makes: note, pod seats C/D as
-model seats, family-clustered puzzle intervals, the launcher (`python3 eval/launcher.py`), the isolated-build review
-items. Puzzle lines replayed at 109. PR text: prs/integrate-dec20.md. The helper has the three-step sequence.
+model seats, family-clustered puzzle intervals, the launcher (`python3 eval/launcher.py`).
+Landing 4 (epoch stays 109): best-of-three with sideboarding (`run_batch.py --match bo3`, exploratory), a concession
+in a pod, the work plan rewritten (docs/harness/WORK-PLAN.md lists what is open).
 
-## Landing 4, in progress (stacked on integrate/dec20)
-- feat/pod-concede-and-lows (wt-l4): a concession in a pod of 3-4; the repeat marker's two LOW notes.
-- Next: best-of-three with sideboards (design/full-play.md section 5; 36 of 72 decks in eval/decks have a sideboard):
-  first the Java match loop and the `sideboard` ask, then run_batch, aggregate and the seed policy for match lines.
-- Decided against for now: splitting LlmSpikeGui.java by moving whole classes (design/gui-split.md): the controller
-  class alone is 11,000 lines, so the move gains little; a useful split means breaking the controller by concern,
-  which is a design decision. ARCHITECTURE.md (215 KB, 15 sections): agents read it by section already.
+## What is left needs the owner
+- The four "go"s; the two paid blocks (about $3); a paid read of the new play surface (one game, one match, one pod).
+- The open decisions: `autoCompactWindow`, the text-grammar lane, the RL environments, the context-limit scoring rule.
+- Not started and not blocked: the hybrid bridge's framing in a match (LOW); a block-runner test of the match budget
+  (LOW); splitting the controller by concern (a design decision, design/gui-split.md).
 
 ## After the merges
 - Play the reasoning-effort block (low, medium = provider default, high; about $1.70) and the cache-order block

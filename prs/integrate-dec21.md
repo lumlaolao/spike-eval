@@ -36,7 +36,8 @@ left on the seat that could be built without the owner: a match.
 
 ## Evidence
 
-- acceptance @ ACC_SHA: OUT=evidence/int21 22/22 stages PASS, ACC_COUNTS
+- acceptance @ 3ec8d332: OUT=evidence/int21 22/22 stages PASS, 1451 Java, 1826 Python
+  (TIER=full; summary.txt, head.txt and tier.txt of the run are on the branch notes/session under evidence/int21)
 - every pin unchanged: seed 42 floor A/108/1828, random A/55/365; commander seed 5 B/51 and C/37
 - a scripted three-game match runs through the headless loop in the tests (`MatchTest`): the sideboard ask is put
   before game 2, a valid swap changes the deck, the match ends at two wins, and the lines are as described
@@ -51,7 +52,11 @@ additive fields on a match's lines: `match_id`, `game_no`, `match`, `match_cap_m
 
 ## Review
 
-- review @ REVIEW_SHA: REVIEW_LINE
+- review @ 3ec8d332: LOW three notes, listed under Not done; nothing blocking
+- that pass read the fix commits. The first version was read in two passes, both MEDIUM and both fixed: on the Java
+  side the seat was still shown its game-1 decklist after a swap and never saw the rules text of sideboard cards
+  (fixing it showed the match memory had not reached the model's prompt at all); on the Python side a rerun of a
+  match could mix games from two runs, and a capped match was half-counted in the per-game table
 
 ## Not done
 
@@ -59,6 +64,9 @@ additive fields on a match's lines: `match_id`, `game_no`, `match`, `match_cap_m
   sideboards, so there is no headline match score yet; `--match bo3` requires `--exploratory`.
 - A text-only backend (no function calling) cannot answer `swaps` and keeps its deck.
 - Pods are single games: a match of three or four seats is refused.
+- From the last review (LOW): a jev seat with a model partner (the hybrid bridge) does not get the rebuilt framing in
+  games 2 and 3; the budget rule for a match has no test through the block runner; with nothing measured yet, up to
+  `--jobs` matches can start before the per-match estimate applies.
 - The owner's open decisions are unchanged (the text-grammar lane, the RL environments, the scoring of a
   context-limit loss).
 
