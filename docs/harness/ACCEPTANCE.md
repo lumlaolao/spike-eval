@@ -122,6 +122,11 @@ that OS, reproduced, with the same note a re-pin needs.
 The final run of each PR is in that PR's `## Evidence`. Runs recorded here before 2026-12-18 are in
 [history/ACCEPTANCE-RUNS.md](history/ACCEPTANCE-RUNS.md).
 
+- 2026-12-19, refactor/split-controller-file (LlmSpikeGui.java's nested types moved to their own files; no
+  stamp moves, HARNESS_EPOCH stays: nothing the seat sees or does changes), on 1a48c0f3: full tier PASS, javatests
+  1452/1452 and pytests 1827 (main's counts), canaries floor A/108/1828 and random A/55/365, commander seed 5 B/51
+  and C/37. javap of every overlay class against main: identical but four widened `private` flags and the
+  enum-switch map holders (one per top-level class; the pooled 60 entries equal).
 - 2026-12-19, feat/seat-restrictions (board `makes:` note, observation-faithful-v51, answer-tool-v28), working
   tree on 5a318282: full tier FAIL, javatests 1418/1419: `theLegacyFaithfulStateAndGuideKeepTheirBytes` pinned
   v4-faithful's context_sha 865535b6645d, now 9124f2054104 (the observation version is in the profile's
