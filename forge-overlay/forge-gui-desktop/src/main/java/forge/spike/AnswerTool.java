@@ -88,8 +88,9 @@ final class AnswerTool {
      *  v26 (2026-12-19, design full-play #1): the play ask has a `pay_with` field: the mana sources that pay for the
      *  play, in order, each by handle and, for a source with more than one mana ability, the mana it makes.
      *  v27 (2026-12-19, design full-play #3): the play ask has a `repeat` field (an integer N from 2 to MAX_REPEAT):
-     *  the loop shortcut (CR 732.2a), the same play N times in a row, asked again as soon as anything differs. */
-    static final String VERSION = "answer-tool-v27";
+     *  the loop shortcut (CR 732.2a), the same play N times in a row, asked again as soon as anything differs.
+     *  v28 (2026-12-19, full-play #3): `pay_with`'s description says the board's `makes:` note lists each source's mana. */
+    static final String VERSION = "answer-tool-v28";
     static final String NAME = "answer";
     static final String SET_PLAN = "set_plan";
     /** Model rounds one answer ask may take: the lookup rounds, the answer, one correction, one reminder. */
@@ -608,7 +609,8 @@ final class AnswerTool {
         props.add("keep_untapped", keep);
         JsonObject pay = obj("type", "array", "description", "Optional, on a play decision whose choice has a mana cost: "
                 + "the mana sources to tap for it, in order, by handle, with the mana the ability you use makes when the "
-                + "source has more than one (for example [{\"source\": \"@12\", \"mana\": \"C\"}]). Omit it, or leave it "
+                + "source has more than one, as your board's `makes:` note lists it (for example [{\"source\": \"@12\", "
+                + "\"mana\": \"C\"}]). Omit it, or leave it "
                 + "empty, and the sources are chosen for you.");
         JsonObject payItemProps = new JsonObject();
         payItemProps.add("source", obj("type", "string"));

@@ -521,6 +521,7 @@ public final class LlmSpikeGui {
      *  bound is colour-aware (a colour no source can make keeps the play off), and both say to float mana first.
      *  Also (2026-12-19, full-play #1): a play's `pay_with` names the mana sources that pay for it (answer-tool-v26).
      *  Also (2026-12-19, full-play #3): a play's `repeat: N` repeats it without an ask (answer-tool-v27).
+     *  Also (2026-12-19, full-play #3): the board says what each own mana source's abilities make (answer-tool-v28).
      */
     static final String HARNESS_EPOCH = "harness-epoch-109";
 

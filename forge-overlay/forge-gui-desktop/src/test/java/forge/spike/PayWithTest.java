@@ -118,6 +118,29 @@ public class PayWithTest {
         Assert.assertEquals(me.getLife(), 20, "the Wastes' damaging ability was used, not its {C}");
     }
 
+    /** (b2) Each product in the board's `makes:` note of the Wastes, given as `mana`, names one ability of it. */
+    @Test
+    public void eachProductOfTheBoardsNoteNamesAnAbility() {
+        board("Adarkar Wastes", "Plains");
+        Card wastes = on("Adarkar Wastes", 0);
+        String note = SeatObservation.makesNote(wastes);
+        Assert.assertTrue(note.startsWith(" makes: "), note);
+        List<String> products = new java.util.ArrayList<>();
+        for (String item : note.substring(" makes: ".length()).split(" \\| ")) products.add(item.split(" ", 2)[0]);
+        Assert.assertEquals(products, List.of("C", "W", "U"), note);
+        for (String m : products) {
+            board("Adarkar Wastes", "Plains");
+            Card w = on("Adarkar Wastes", 0);
+            SpellAbility ring = spell(m.equals("C") ? "Sol Ring" : m.equals("W") ? "Savannah Lions" : "Delver of Secrets");
+            int d = dropped();
+            ctrl.sayPayWith(ring, List.of(pw(w, m)));
+            Assert.assertTrue(pay(ring), m + " did not pay");
+            Assert.assertTrue(w.isTapped(), "the Wastes did not pay with " + m);
+            Assert.assertEquals(dropped() - d, 0, m + " was dropped");
+            Assert.assertEquals(me.getLife(), m.equals("C") ? 20 : 19, m + " used the wrong ability");
+        }
+    }
+
     /** (c) Two Llanowar Elves are alike by name; the one the seat names taps, the other stays up. */
     @Test
     public void theNamedOneOfTwoSameNamedCreaturesTaps() {

@@ -359,6 +359,36 @@ public class SeatObservationTest {
         Assert.assertTrue(r.contains("LANDS PLAYED, NOT IN PLAY NOW: Mountain"), r);
     }
 
+    /** The seat's own multi-ability mana sources say what each ability makes, and what else it costs (full-play #3):
+     *  `pay_with` names a source's ability by that mana, so the board says it without an INSPECT per land. A basic land
+     *  says nothing; the opponent's copies say nothing. */
+    @Test
+    public void ownManaSourcesSayWhatEachAbilityMakes() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (Player p : new Player[]{me, rival}) {
+            card("Plains", p, ZoneType.Battlefield);
+            card("Adarkar Wastes", p, ZoneType.Battlefield);
+            card("Birds of Paradise", p, ZoneType.Battlefield);
+        }
+        String r = render(observerFor(g, 0), "");
+        String[] lines = r.split("\n");
+        List<String> lands = new ArrayList<>(), boards = new ArrayList<>();
+        for (String l : lines) {
+            if (l.startsWith("  lands: ")) lands.add(l);
+            if (l.startsWith("  board: ")) boards.add(l);
+        }
+        Assert.assertEquals(lands.size(), 2, r);
+        Assert.assertEquals(boards.size(), 2, r);
+        String mine = lands.get(0);
+        Assert.assertTrue(mine.contains("Adarkar Wastes x1 [untapped @")
+                && mine.contains("] makes: C | W (Adarkar Wastes deals 1 damage to you) | U (Adarkar Wastes deals 1 damage to you)"), mine);
+        Assert.assertEquals(mine.split("makes:", -1).length - 1, 1, "only the Wastes carries a note: " + mine);
+        Assert.assertTrue(boards.get(0).contains("makes: W | U | B | R | G"), boards.get(0));
+        Assert.assertFalse(lands.get(1).contains("makes:"), lands.get(1));
+        Assert.assertFalse(boards.get(1).contains("makes:"), boards.get(1));
+    }
+
     /** A card of {@code who}'s in the game's stack zone (the stack is not a player's zone). */
     static Card onStack(Game g, Player who, String name) {
         Card c = card(name, who, ZoneType.Hand);
@@ -1315,14 +1345,16 @@ public class SeatObservationTest {
         // 2026-11-17 (critique P4, observation-faithful-v47): FACTS' combat line changed for every faithful profile.
         // 2026-12-12 (critique batches 3-4, observation-faithful-v49, harness-epoch-106): the plan line says only its age,
         // FACTS is headed ESTIMATES, the mana caveat and NOT VISIBLE's fixed text moved to the guide, on purpose.
-        Assert.assertEquals(sha12(r), "37abe78ee8ad", r);
+        // 2026-12-19 (full-play #3, observation-faithful-v51): the seat's Volcanic Islands say "makes: U | R", on purpose.
+        Assert.assertEquals(sha12(r), "7e35f3ba9550", r);
         // 2026-12-19 (observation-faithful-v50, full-play #2): the guide explains the untested-payment hand tag.
         Assert.assertEquals(sha12(SeatObservation.guide()), "8a91a8527c3a", SeatObservation.guide());
         Assert.assertEquals(SeatObservation.guide(ContextProfile.V4_FAITHFUL), SeatObservation.guide());
         Assert.assertEquals(SeatObservation.version(ContextProfile.V4_FAITHFUL), SeatObservation.VERSION);
         // 2026-11-17: moved with observation-faithful-v47 (critique P4), on purpose; 2026-12-12 with v49 (batches 3-4);
-        // 2026-12-19 with v50 (the guide line on the untested-payment hand tag).
-        Assert.assertEquals(ContextProfile.V4_FAITHFUL.sha(), "865535b6645d", "v4-faithful's context_sha moved");
+        // 2026-12-19 with v50 (the guide line on the untested-payment hand tag); 2026-12-19 with v51 (the version string
+        // is in the profile's preimage; the board's makes: note; the guide is unchanged).
+        Assert.assertEquals(ContextProfile.V4_FAITHFUL.sha(), "9124f2054104", "v4-faithful's context_sha moved");
     }
 
     /** The cache order opens the state with a record that only grows: a decision's state starts with the previous

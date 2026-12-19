@@ -501,7 +501,11 @@ phased-out permanents (a phased-out one used to vanish), poison and other player
 the city's blessing, day or night; what a permanent remembers (Pithing Needle's named card, Cavern of Souls' type, a
 chosen colour, player or number, Chrome Mox's imprint, a token), also on lands; counters and waiting states off the
 battlefield (a suspended card's time counters, an adventure, foretold, plotted). *Why:* a Needle naming Jace read
-"Pithing Needle [untapped]", and a suspended Ancestral Vision showed no countdown.
+"Pithing Needle [untapped]", and a suspended Ancestral Vision showed no countdown. The seat's own mana source with more than
+one product, or a cost or rider beyond tapping, ends its line (once per land name) with what each mana ability makes,
+as `pay_with`'s `mana` names it: `Adarkar Wastes x1 [untapped @3] makes: C | W (Adarkar Wastes deals 1 damage to you) | U
+(...)`, Birds `makes: W | U | B | R | G` (`SeatObservation.makesNote`, observation-faithful-v51). A basic land, Llanowar
+Elves or Sol Ring says nothing, and the opponent's side never does (INSPECT has their text).
 
 **How to read the state is explained once, in the system prompt (`SeatObservation.GUIDE`).**
 - *Why:* the per-message legend cost about 200 tokens a call outside the cache. It also disagreed with an
@@ -2036,7 +2040,8 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   recorded as an auto row (harness-epoch-45). A cancelled modal spell drops its modes, so the next cast asks again.
   **`pay_with`** (answer-tool-v26, harness-epoch-109; design full-play #1): the play answer may also name the
   sources that pay, in order, each `{"source": "@12", "mana": "C"}`, the mana saying which ability of a source with
-  more than one (a painland's {C} or its damaging colour; one colour of a source that chooses). A handle that is not a
+  more than one (a painland's {C} or its damaging colour; one colour of a source that chooses). The board's `makes:`
+  note lists those values for each such source, and the field's description says so (answer-tool-v28). A handle that is not a
   permanent of the seat is refused with a retry. `payManaCost` activates the named abilities first (`payWith`), the
   way `prepayTapTypeManaAbilities` does; the engine spends the floating mana first and pays the rest as before, so
   named sources are never also kept. It stops once the pool covers the cost (the rest logged as not needed). An entry
