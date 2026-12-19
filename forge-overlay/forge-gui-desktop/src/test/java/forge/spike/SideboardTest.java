@@ -65,6 +65,26 @@ public class SideboardTest {
         Assert.assertTrue(answer("{\"swaps\":[1]}").startsWith("ERR `swaps` is an object"));
     }
 
+    /** `swaps` is declared only in a match: a single game's schema is answer-tool-v30's, byte for byte (the mirror,
+     *  eval/tooluse/answer_tools.json, is that single-game form: AnswerToolTest.theFixedFunctionsMatchTheToolUseSuite). */
+    @Test
+    public void swapsIsDeclaredOnlyInAMatch() {
+        Assert.assertEquals(LlmSpikeGui.MatchMemory.gameNo, 0);
+        String single = new AnswerTool.Ask(AnswerTool.Spec.one(2), false).definitions().toString();
+        Assert.assertFalse(single.contains("\"swaps\""), single);
+        Assert.assertFalse(AnswerTool.definition(AnswerTool.Spec.one(2)).toString().contains("\"swaps\""));
+        try {
+            LlmSpikeGui.MatchMemory.start("1-0");
+            Assert.assertTrue(AnswerTool.fixedDefinition().toString().contains("\"swaps\""), "every ask of a match offers it");
+            Assert.assertTrue(AnswerTool.definition(AnswerTool.Spec.swaps()).toString().contains("\"swaps\""));
+            Assert.assertFalse(AnswerTool.definition(AnswerTool.Spec.one(2)).toString().contains("\"swaps\""),
+                    "a per-decision schema other than the sideboard ask's has no swaps");
+        } finally {
+            LlmSpikeGui.MatchMemory.clear();
+        }
+        Assert.assertEquals(new AnswerTool.Ask(AnswerTool.Spec.one(2), false).definitions().toString(), single);
+    }
+
     @Test
     public void theQuestionListsTheMatchAndBothZonesCounted() {
         String q = Sideboard.question("MATCH SO FAR (x):\n  Game 1: you won on turn 3.\n", MAIN, SIDE, "  Pyroblast {R} — Text.\n");
@@ -74,7 +94,6 @@ public class SideboardTest {
         Assert.assertTrue(q.contains("YOUR MAIN DECK (40 cards):\n  36 Mountain\n  4 Plains\n"), q);
         Assert.assertTrue(q.contains("YOUR SIDEBOARD (6 cards):\n  4 Island\n  2 Pyroblast\n"), q);
         Assert.assertTrue(q.contains("the total out must equal the total in"), q);
-        Assert.assertTrue(AnswerTool.fixedDefinition().toString().contains("\"swaps\""), "every ask offers the field");
         Assert.assertEquals(List.of(AnswerTool.instruction(AnswerTool.Spec.swaps(), false).startsWith("ANSWER: call `answer` with `swaps`")),
                 List.of(true));
     }

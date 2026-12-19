@@ -95,7 +95,11 @@ final class AnswerTool {
      *  v30 (2026-12-19, CR 732.2a): `repeat`'s description says a question asked before with the same options is
      *  answered the same way each time though life and the board changed, and that a changed cost stops it.
      *  v31 (2026-12-19, design full-play #5): a best-of-three match (MATCH=bo3) asks a `sideboard` decision before
-     *  games 2 and 3, answered with a new `swaps` field (Sideboard.RULE); every ask's fixed schema carries it. */
+     *  games 2 and 3, answered with a new `swaps` field (Sideboard.RULE), declared only in a match (the fixed
+     *  schema of every ask of a match, and the sideboard ask's own): a single game's requests are v30's byte for byte.
+     *  In a match the seat's text changed with it (no further stamp: the mode is new here): the sideboard ask lists
+     *  each sideboard card's rules text, the framing of games 2 and 3 is rebuilt from that game's deck with the match
+     *  so far first, and after a drawn game the play-or-draw ask says the previous game was a draw. */
     static final String VERSION = "answer-tool-v31";
     static final String NAME = "answer";
     static final String SET_PLAN = "set_plan";
@@ -570,7 +574,10 @@ final class AnswerTool {
     /** The one `answer` function every decision is answered with. Every field is optional in the
      *  schema; which one a decision needs is said in the decision itself, and {@link #validate} checks
      *  the call against that decision and explains any mistake. */
-    static JsonObject fixedDefinition() {
+    /** The fixed `answer` function as the current run declares it (with `swaps` only in a match). */
+    static JsonObject fixedDefinition() { return fixedDefinition(LlmSpikeGui.MatchMemory.gameNo > 0); }
+
+    static JsonObject fixedDefinition(boolean match) {
         JsonObject props = new JsonObject();
         props.add("option", obj("type", "integer", "description", "For a decision that asks for ONE option from a numbered "
                 + "list: that option's number. A decline/none/PASS option, when listed, is just another number."));
@@ -644,7 +651,8 @@ final class AnswerTool {
         payItem.addProperty("additionalProperties", false);
         pay.add("items", payItem);
         props.add("pay_with", pay);
-        props.add("swaps", swapsProperty());
+        // Declared only in a best-of-three match (MATCH=bo3), so a single game's schema is v30's byte for byte.
+        if (match) props.add("swaps", swapsProperty());
         props.add("why", obj("type", "string", "description", "Optional: one sentence on why you chose this, kept in the "
                 + "game record for the people reviewing it. It does not change the answer."));
         JsonObject params = new JsonObject();
@@ -1317,7 +1325,8 @@ final class AnswerTool {
 
     // ------------------------------------------------------------------ the ask
 
-    private static final JsonObject FIXED = fixedDefinition();
+    /** The fixed function of a single game, and of a match (with `swaps`): built once each. */
+    private static final JsonObject FIXED = fixedDefinition(false), FIXED_MATCH = fixedDefinition(true);
     private static final JsonObject SET_PLAN_FIXED = setPlanDefinition();
 
     /** The per-ask line that tells the model how to answer. */
@@ -1438,7 +1447,7 @@ final class AnswerTool {
         JsonArray definitions() {
             JsonArray a = new JsonArray();
             if (!perDecision()) {
-                a.add(FIXED);
+                a.add(LlmSpikeGui.MatchMemory.gameNo > 0 ? FIXED_MATCH : FIXED);
                 a.add(SET_PLAN_FIXED);
                 return a;
             }

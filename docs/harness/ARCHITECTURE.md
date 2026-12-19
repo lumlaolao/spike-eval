@@ -693,7 +693,9 @@ one game exactly as before: no new field on any line (`MatchTest.aSingleGameWrit
 - *The sideboard ask* (`sideboard`, `PlayerControllerLLM.sideboard`): before games 2 and 3 a model seat with a
   sideboard is shown the match so far, its main deck and sideboard as counted names and the rules text of each
   sideboard card (`YOUR SIDEBOARD CARDS`, rendered as `YOUR CARDS` is), and answers `swaps`
-  (`{"out": [{"name", "count"}], "in": [...]}`, `Sideboard.RULE`). Every name must be in that zone with that count and
+  (`{"out": [{"name", "count"}], "in": [...]}`, `Sideboard.RULE`). The `swaps` field is declared only in a match
+  (every ask's fixed schema there, and the sideboard ask's own): a single game's requests are answer-tool-v30's byte
+  for byte, and `eval/tooluse/answer_tools.json` mirrors that single-game form (`SideboardTest.swapsIsDeclaredOnlyInAMatch`). Every name must be in that zone with that count and
   the totals out and in must be equal, so the deck keeps its size; absent or empty keeps the deck. An invalid answer
   gets the tool's correction; a lost one keeps the deck (`[AUTO-LEGAL] sideboard(default)->no change`). The engine
   puts the swapped-out cards in the sideboard, so game 3 starts from game 2's deck. Zero-model seats never sideboard,
