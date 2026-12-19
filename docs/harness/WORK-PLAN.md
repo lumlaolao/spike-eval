@@ -1,4 +1,4 @@
-# Work plan: what is left (updated 2026-12-19, after the fourth landing)
+# Work plan: what is left (updated 2026-12-19, after PR #503)
 
 The plan of 2026-11-14, with every item that was open then, is
 [history/WORK-PLAN-2026-11-14.md](history/WORK-PLAN-2026-11-14.md); the one before it is
@@ -12,7 +12,7 @@ stronger, and that is cheap and fast to run. Not a stronger student: the trainin
 
 ## Where things stand
 
-Four landings, stacked, each with its own PR:
+The landings so far:
 
 - **2026-12-18** (PR #499): the critique fixes, the training track and four retired arms removed, every cost with a
   choice routed to the seat, swallowed exceptions counted, acceptance in two tiers (a 90 s check tier by default),
@@ -24,6 +24,11 @@ Four landings, stacked, each with its own PR:
   the template families; a launcher page (`python3 eval/launcher.py`). Harness epoch 109.
 - **Fourth:** a best-of-three match with sideboarding (`run_batch.py --match bo3`, exploratory), and a concession in
   a pod.
+- **2026-12-19** (PRs #502, #503): the free keyword gauntlet failed on the merged main and is now a stage of the
+  full tier. The mana bound behind an untested offer is an assignment of mana units to symbols, a failed try waits
+  for the mana to change, and the bound holds when a trigger adds no mana, a harmonize cast has no creature to pay
+  the difference, or a mana conversion does not apply to the cast: failed untested tries in the three gauntlet arms
+  went from 1,740 and 75 to none. Harness epoch 111.
 
 **No headline score has been played yet** on any frozen panel at a current epoch, and no paid game has used any of
 the new answer fields. The last paid games are the 41 Jev games of December (branch `results/jev-2026-12`).
@@ -41,20 +46,32 @@ the new answer fields. The last paid games are the 41 Jev games of December (bra
 4. **A match score.** Best-of-three is exploratory: no panel has sideboards frozen, no baseline (Forge AI against
    itself in a match) is measured, and a match of three or four seats is refused.
 5. **What still restricts the seat:** spells that spend before paying (delve, convoke, improvise, assist) are left
-   off the untested list on purpose; when the mana bound cannot be computed every legal card is offered as untested;
-   a mana ability whose product the harness cannot name cannot be picked with `pay_with`; a text-only backend gets
-   none of the new answer fields.
+   off the untested list on purpose; where mana can come from somewhere the bound cannot count (a repeatable mana
+   ability, one in hand, a trigger or replacement that adds mana) every card the test payment rejects is offered as
+   untested; a mana ability whose product the harness cannot name cannot be picked with `pay_with`; a text-only
+   backend gets none of the new answer fields. A held untested play makes every land-only window of that turn an
+   ask: count those asks in a paid game before deciding whether it earns its calls.
 6. **The 81 instrumented catches that never fired in free play**, among them the menu checks that answer "not
    playable" on any exception. Only paid games or a wider card pool reach them: read `swallowed_sites` on every game
    line.
 7. **Benchmark design:** the held-out split is public with its solutions (make the mined split private); no anchor
    set of models; the hard suites saturate at the bottom (the game model solved 0 of 5 of the hardest); the
    generated suites have 6, 7 and 4 template families, too few for a tight family interval.
+   **The random baseline is stale and blind to one kind of answer** (found 2026-12-19 re-recording the built-in
+   lines): the random arm splits combat damage evenly instead of drawing a split (`decideAllocation`), so it can
+   never solve a puzzle whose answer is an uneven split (forge-PS_WAR1: 1/2/4), and the built-in suite's hashed
+   random rates were measured at an older harness (re-measured at epoch 111, forge-PS_STX4 is solved 9 times in
+   40, above the cut-off; AKH1 and GRND 0 in 40). Fix both together: draw the split, re-pin the random canary,
+   re-measure every suite's free arms and freeze the suites as v2. That changes every random floor, so it is done
+   once, before the first PUZ score is quoted.
 8. **Structure:** `LlmSpikeGui.java` is 15,000 lines, 11,000 of them one controller class. Moving whole classes out
    gains little; a useful split breaks the controller by concern (menu, payment, targeting, the repeat), which is a
    design decision. `ARCHITECTURE.md` is 215 KB and read by section.
-9. **Small and known:** `forge-builtin` has 11 of 30 stored lines that fail replay at every epoch since 101; the
-   launcher's Forge-window route has not been tried on a machine with a display.
+9. **Small and known:** `forge-builtin` has one stored line that fails replay (forge-PS_WAR1, see item 7); ten
+   others were re-recorded on 2026-12-19 as random-arm tapes, which drift again when the harness changes the order
+   of its asks. A line that survives needs the search replay to accept a puzzle with no `[acceptance]` section, or
+   a written line kept beside a Forge puzzle. The launcher's Forge-window route has not been tried on a machine
+   with a display.
 
 ## Waiting on the owner
 
