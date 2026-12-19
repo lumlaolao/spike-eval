@@ -87,6 +87,12 @@ final class NativeTools {
         return String.join(",", out);
     }
 
+    /** The seats form of the game line over every model seat in play (A to D), as {@link AnswerTool#seats(Map)} reads
+     *  them; empty without the memory tools. */
+    static String seats(boolean memoryTools, java.util.Map<String, String> env) {
+        return memoryTools ? MultiSeat.seatTiers(env, NativeTools::usedBy) : "";
+    }
+
     /** Bridge labels ("Seat/smart") whose provider refused function calling mid-game and were moved
      *  to the text grammar. Stamped on the game line: such a game is not a clean native-tools game. */
     static final java.util.Set<String> DOWNGRADED = java.util.concurrent.ConcurrentHashMap.newKeySet();

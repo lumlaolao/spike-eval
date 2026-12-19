@@ -115,7 +115,10 @@ final class SeatObservation {
     // the cast-only ones on a permanent (O6, O7); ESTIMATES, not FACTS, for Forge AI's arithmetic, for every opponent
     // (O8, U2); LANDS PLAYED only for lands no longer in play (O10); SPENT THIS TURN on the seat's own turn (O13); a
     // changed P/T shows its base (O15); a turn's digest keeps its order (O22); no library line once nothing seen is left.
-    static final String VERSION = "observation-faithful-v49";
+    // v50 (2026-12-19, full-play #2): the guide explains the hand tag of a play the automatic payment could not pay.
+    // v51 (2026-12-19, full-play #3): the seat's own mana source with more than one product, or a cost or rider beyond
+    // tapping, says what each ability makes as `pay_with` names it ("makes: C | W (... 1 damage to you) | U (...)").
+    static final String VERSION = "observation-faithful-v51";
 
     /** The version a game is stamped with: under PROPOSE_ACTIONS the state shows no hand tags and lists the seat's
      *  activated abilities ({@link #abilitiesBlock}), so it is its own observation (2026-11-03). */
@@ -178,7 +181,8 @@ final class SeatObservation {
     static final String HAND_TAGS_GUIDE = "- Your hand lists each card with its mana cost and, for a spell, whether you can cast it now: \"(castable)\", "
             + "\"(castable by an alternative cost)\", \"(castable only with <optional cost>)\", \"(payable, not castable now)\" "
             + "(the mana is there but not the timing, such as a sorcery on the opponent's turn), what is missing, such as "
-            + "\"(need 1 more B)\", or \"(not castable now)\". The opponent's hand is only a count.\n";
+            + "\"(need 1 more B)\", or \"(not castable now)\". \"(the automatic payment could not pay this; ...)\" means the play "
+            + "is on the menu but likely needs you to make the mana first with your mana abilities. The opponent's hand is only a count.\n";
     static final String HAND_NO_TAGS_GUIDE = "- Your hand lists each card with its mana cost. Whether a card can be cast now is "
             + "not said: you propose a play and the rules engine checks it. The opponent's hand is only a count.\n";
     static final String ACTIVATE_GUIDE = "- ACTIVATE options include your mana abilities: activating one only adds mana to your pool, where it stays until "
@@ -1588,8 +1592,45 @@ final class SeatObservation {
             if (c.isLand() && !c.isPhasedOut()) continue;
             if (b.length() > 0) b.append(", ");
             b.append(describe(c, false));
+            if (p == viewer && identityKnown(c) && !c.isPhasedOut()) b.append(makesNote(c));
         }
         return b.length() == 0 ? "(no nonland permanents)" : b.toString();
+    }
+
+    /** What each mana ability of the seat's own source makes, as a play's `pay_with` names it (" makes: C | W (Adarkar
+     *  Wastes deals 1 damage to you) | U (...)"), with what else the ability costs or does beside tapping; "" for a
+     *  source with one fixed product and nothing else to weigh (a basic land, Llanowar Elves, Sol Ring), so a
+     *  mono-coloured board does not grow (full-play #3). A product the harness cannot name (the chosen colour, a
+     *  conditional mana) is the ability's own text in parentheses. */
+    static String makesNote(Card c) {
+        List<String> items = new ArrayList<>();
+        boolean weigh = false;
+        try {
+            for (forge.game.spellability.SpellAbility ma : c.getManaAbilities()) {
+                forge.game.spellability.AbilityManaPart part = ma.getManaPart();
+                if (part == null) continue;
+                String d = LlmSpikeGui.flat(ma.getDescription()).replace("CARDNAME", c.getName()).replace("NICKNAME", c.getName());
+                int colon = d.indexOf(": ");
+                String cost = colon < 0 ? "{T}" : d.substring(0, colon);
+                String effect = colon < 0 ? d : d.substring(colon + 2);
+                // What the ability does beside its mana: the sentences after "Add ...." (a painland's damage).
+                String rider = effect.matches("(?s)Add [^.]*\\..*") ? effect.replaceFirst("(?s)Add [^.]*\\.\\s*", "") : "";
+                rider = rider.replaceAll("\\.$", "");
+                List<String> extra = new ArrayList<>();
+                if (!cost.equals("{T}")) extra.add("costs " + cost);
+                if (!rider.isEmpty()) extra.add(rider);
+                String tail = extra.isEmpty() ? "" : " (" + String.join("; ", extra) + ")";
+                weigh |= !extra.isEmpty();
+                if (part.isAnyMana() || part.isComboMana()) {
+                    for (String m : new String[]{"W", "U", "B", "R", "G", "C"}) if (part.canProduce(m, ma)) items.add(m + tail);
+                } else if (part.isSpecialMana() || part.getOrigProduced() == null) {
+                    items.add("(" + d + ")");
+                } else {
+                    items.add(part.getOrigProduced().replaceAll("[{}\\s]", "").toUpperCase(java.util.Locale.ROOT) + tail);
+                }
+            }
+        } catch (RuntimeException e) { Swallow.note("SeatObservation.makesNote", e); return ""; }
+        return items.size() > 1 || (weigh && !items.isEmpty()) ? " makes: " + String.join(" | ", items) : "";
     }
 
     /** Per-copy land listing grouped by name and tap state, each copy carrying its handle. */
@@ -1597,6 +1638,7 @@ final class SeatObservation {
         int untapped = 0, total = 0;
         LinkedHashMap<String, int[]> byName = new LinkedHashMap<>();
         LinkedHashMap<String, StringBuilder[]> handles = new LinkedHashMap<>();
+        Map<String, String> notes = new HashMap<>();
         for (Card c : p.getCardsIn(ZoneType.Battlefield)) {
             if (!c.isLand()) continue;
             total++;
@@ -1604,6 +1646,8 @@ final class SeatObservation {
             if (!tapped) untapped++;
             String key = identityKnown(c) ? safeName(c) : "face-down land";
             byName.computeIfAbsent(key, k -> new int[2])[tapped ? 1 : 0]++;
+            // The seat's own source says once per name what each of its mana abilities makes (makesNote).
+            if (p == viewer && identityKnown(c)) notes.putIfAbsent(key, makesNote(c));
             StringBuilder[] hs = handles.computeIfAbsent(key, k -> new StringBuilder[] { new StringBuilder(), new StringBuilder() });
             StringBuilder tgt = hs[tapped ? 1 : 0];
             if (tgt.length() > 0) tgt.append(' ');
@@ -1626,8 +1670,9 @@ final class SeatObservation {
         for (Map.Entry<String, int[]> e : byName.entrySet()) {
             int u = e.getValue()[0], t = e.getValue()[1];
             StringBuilder[] hs = handles.get(e.getKey());
-            if (u > 0) { if (kinds.length() > 0) kinds.append(", "); kinds.append(e.getKey()).append(" x").append(u).append(" [untapped ").append(hs[0]).append(']'); }
-            if (t > 0) { if (kinds.length() > 0) kinds.append(", "); kinds.append(e.getKey()).append(" x").append(t).append(" [tapped ").append(hs[1]).append(']'); }
+            String note = notes.getOrDefault(e.getKey(), "");
+            if (u > 0) { if (kinds.length() > 0) kinds.append(", "); kinds.append(e.getKey()).append(" x").append(u).append(" [untapped ").append(hs[0]).append(']').append(note); note = ""; }
+            if (t > 0) { if (kinds.length() > 0) kinds.append(", "); kinds.append(e.getKey()).append(" x").append(t).append(" [tapped ").append(hs[1]).append(']').append(note); }
         }
         return untapped + " untapped / " + total + " total" + (kinds.length() == 0 ? "" : " (" + kinds + ")");
     }

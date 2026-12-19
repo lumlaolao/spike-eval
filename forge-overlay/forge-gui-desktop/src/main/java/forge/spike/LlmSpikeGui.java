@@ -515,8 +515,15 @@ public final class LlmSpikeGui {
      *  108 (2026-12-19, defect D2): a call refused for the model's context length is sent once more with
      *  max_tokens cut to the room the window leaves (the prompt is unchanged), and is never resent unchanged; a
      *  decision it still loses is "context-limit" on its row, not "bridge-down".
+     *  109 (2026-12-19): the seat may concede (an answer field on the play menu). Also (2026-12-19, full-play #2):
+     *  a play the test payment cannot pay but the seat's mana bound allows is on the model seat's menu with
+     *  UNTESTED_PAY_NOTE, and its hand tag says so (UNTESTED_PAY_TAG) instead of "(not castable now)"; the
+     *  bound is colour-aware (a colour no source can make keeps the play off), and both say to float mana first.
+     *  Also (2026-12-19, full-play #1): a play's `pay_with` names the mana sources that pay for it (answer-tool-v26).
+     *  Also (2026-12-19, full-play #3): a play's `repeat: N` repeats it without an ask (answer-tool-v27).
+     *  Also (2026-12-19, full-play #3): the board says what each own mana source's abilities make (answer-tool-v28).
      */
-    static final String HARNESS_EPOCH = "harness-epoch-108";
+    static final String HARNESS_EPOCH = "harness-epoch-109";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */
@@ -702,6 +709,20 @@ public final class LlmSpikeGui {
 
     /** A two-player game line's winner from its outcome: "draw" only when the outcome says draw, A or B by name, and
      *  "invalid" for anything else (no winner and no draw, or a name neither seat has; critique A38). */
+    /** The game line's `conceded_a` / `conceded_b`: whether that deck identity's player conceded (design full-play #4). */
+    static String concededFields(Game game, String nameA, String nameB) {
+        boolean a = false, bb = false;
+        try {
+            if (game != null)
+                for (Player pl : game.getRegisteredPlayers()) {
+                    if (!pl.conceded()) continue;
+                    String n = pl.getLobbyPlayer() == null ? pl.getName() : pl.getLobbyPlayer().getName();
+                    if (nameA.equals(n)) a = true;
+                    else if (nameB.equals(n)) bb = true;
+                }
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.concededFields", e); }
+        return ",\"conceded_a\":" + a + ",\"conceded_b\":" + bb;
+    }
     static String outcomeWinner(boolean draw, String winnerName, String nameA, String nameB) {
         if (winnerName != null) return nameA.equals(winnerName) ? "A" : nameB.equals(winnerName) ? "B" : "invalid";
         return draw ? "draw" : "invalid";
@@ -730,6 +751,14 @@ public final class LlmSpikeGui {
      *  so it is not counted as a dead bridge; the game line says how many (`context_limit_decisions_a/_b`), and the
      *  scorers leave the game out and replay it as they do a dead-bridge one, under the reason `context-limit`. */
     static final Map<String, Integer> contextLimits = new ConcurrentHashMap<>();
+    /** Per seat: plays the engine allowed that the harness's test payment could not pay, once per candidate per
+     *  priority window (the game line's {@code menu_unpayable_a/_b}; full-play #2). */
+    static final Map<String, Integer> menuUnpayable = new ConcurrentHashMap<>();
+    static int menuUnpayable(String seat) { return menuUnpayable.getOrDefault(seat, 0); }
+    /** Per seat: `pay_with` entries carried out (a named mana ability activated before the engine's payment) and
+     *  dropped (logged `[ROUTER] pay_with:`), the game line's {@code pay_with_used_a/_b} and
+     *  {@code pay_with_dropped_a/_b} (design full-play #1). */
+    static final Map<String, Integer> payWithUsed = new ConcurrentHashMap<>(), payWithDropped = new ConcurrentHashMap<>();
 
     /** PZL axis: which seat is the puzzle SOLVER, or null outside puzzle mode.
      *
@@ -1143,12 +1172,20 @@ public final class LlmSpikeGui {
         /** A play answer's `keep_untapped` (handles), for the payment of the play it chose; null when not given. */
         private List<Integer> pendingKeep = null;
         private SpellAbility pendingKeepFor = null;
+        /** A play answer's `pay_with`, for the payment of the play it chose; null when not given. */
+        private List<AnswerTool.PayWith> pendingPayWith = null;
+        private SpellAbility pendingPayWithFor = null;
+        /** The colour a `pay_with` entry named for a source that chooses its colour, answered by chooseColor. */
+        private byte payWithColor = 0;
+        /** Test seam: what a play answer's `pay_with` says for {@code sa}. */
+        void sayPayWith(SpellAbility sa, List<AnswerTool.PayWith> pw) { pendingPayWith = pw; pendingPayWithFor = sa; }
         private void clearLast() {
             lastPrompt = null; lastReply = null; lastTier = null; lastAskMs = 0; lastFinishReason = null;
             lastPromptTokens = -1; lastCompletionTokens = -1; lastCachedTokens = -1; lastCacheWriteTokens = -1;
             lastSuccessMs = 0; lastRetryMs = 0; lastAttempts = 0; lastFirstFailedReply = null; lastDeclineLogged = false;
             lastPicks = null; contextLimited = false;
             nextAnswer = null; lastAnswer = null; answerVia = null; answerInvalid = 0; renderFailed = false; hookError = null;
+            repeatRow = null;
         }
         /** The state of this decision could not be rendered: it was not asked (askModel), and its fallback row says
          *  `render-failed` (critique O12). */
@@ -1184,6 +1221,39 @@ public final class LlmSpikeGui {
          *  offered the same unpayable craft 999 times in one window. */
         private final java.util.Set<String> failedInWindow = new java.util.HashSet<>();
         private void failedPlay(String key) { windowFailures++; failedInWindow.add(key); }
+        /** The note on a play the harness's test payment could not pay but the seat's mana might (full-play #2). */
+        static final String UNTESTED_PAY_NOTE =
+                " (the automatic payment could not pay this; it may work if you first make the mana with the mana abilities on this menu)";
+        /** The hand tag of such a card, in the same words as the menu's note. */
+        static final String UNTESTED_PAY_TAG =
+                "(the automatic payment could not pay this; it may work if you first make the mana with the mana abilities on the play menu)";
+        /** The plays the menu offers: every one that passed the test payment, then (the model seat only: a
+         *  zero-model arm picks uniformly among its options, and its canaries are pinned) each play the test payment
+         *  missed but the seat's mana might pay. Those are remembered for their note ({@link #playLabels}). */
+        List<SpellAbility> menuSpells(PlayOptions po) {
+            untestedOnMenu.clear();
+            if (observer == null || rnd != null || po.mightPay.isEmpty()) return po.spells;
+            List<SpellAbility> out = new ArrayList<>(po.spells);
+            for (SpellAbility sa : po.mightPay) { out.add(sa); untestedOnMenu.add(sa); }
+            return out;
+        }
+        private final java.util.Set<SpellAbility> untestedOnMenu =
+                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        /** The plays the test payment dropped that this window has already logged (full-play #2). */
+        private final java.util.Set<String> unpayableSeen = new java.util.HashSet<>();
+        /** Logs and counts, once per window, each play the engine allows that the test payment could not pay
+         *  though the seat's mana bound allows it (a play the seat simply cannot afford is neither: review A2). One
+         *  whose cost spends a resource before the mana is paid is logged with that reason (review A1). */
+        private void noteUnpayable(PlayOptions po) {
+            for (SpellAbility sa : po.unpayable) {
+                if (!unpayableSeen.add(failedPlayKey(sa))) continue;
+                if (!withinManaBound(sa, getPlayer())) continue;
+                String spends = spendsBeforePayment(sa);
+                p("[ROUTER] menu: unpayable by test" + (spends == null ? "" : ", not offered (" + spends
+                        + " spends before the mana is paid and a failed try does not undo it)") + ": " + saLabel(sa));
+                menuUnpayable.merge(seat, 1, Integer::sum);
+            }
+        }
         static String failedPlayKey(SpellAbility sa) {
             return sa.getHostCard().getId() + "|" + sa.getAlternativeCost() + "|" + sa.getCardStateName() + "|" + sa.getDescription();
         }
@@ -1235,6 +1305,170 @@ public final class LlmSpikeGui {
             if (before != null && !before.containsAll(now)) return "an opponent's permanent is new or turned face up";
             return null;
         }
+        // ---- The loop shortcut (`repeat: N` on a play answer; CR 732.2a, design full-play #3) ----
+        /** The line the seat's next play ask carries when a repeat ended: the play, how many of the N were done, why. */
+        static final String REPEAT_STOP_LINE = "Your repeat of %s ended after %d of %d times: %s.";
+        /** The play being repeated, by {@link #repeatPlayKey}; null: none. */
+        private String repeatKey = null;
+        /** The repeated play's mana cost as the payment would ask it when the repeat began ({@link #costNow}): a reducer
+         *  gone or a tax come ends the repeat (review C5). */
+        private String repeatCost;
+        private String repeatLabel;
+        private int repeatN, repeatDone, repeatTurn = -1;
+        private PhaseType repeatPhase;
+        private Game repeatGame;
+        /** The stack objects present when the repeat began (ids): they must stay, and nothing but the loop's own may join. */
+        private java.util.Set<Integer> repeatBase;
+        /** What the repeat's first iteration put on the stack (host id and description): later iterations may put the
+         *  same again; anything else (a trigger the first did not produce) ends the repeat. */
+        private final java.util.Set<String> repeatKinds = new java.util.HashSet<>();
+        /** The previous iteration's play happened (playChosenSpellAbility reached the stack). */
+        private boolean repeatCastOk;
+        private List<AnswerTool.PayWith> repeatPayWith;
+        private List<Integer> repeatKeep;
+        /** The questions asked inside the previous and the current iteration, in order: {hash of the question, answer}. */
+        private List<Object[]> repeatPrevAsks, repeatAsks;
+        /** The row field of the decision a repeat answered ("i/N"), consumed by evalDec; null otherwise. */
+        private String repeatRow;
+        /** The stop line for the next play ask, or null. */
+        private String repeatStopNote;
+        /** Per seat: iterations carried out without an ask, and repeats ended before their N (the game line's
+         *  repeats_a/_b and repeat_stops_a/_b). */
+        static final Map<String, Integer> repeats = new ConcurrentHashMap<>(), repeatStops = new ConcurrentHashMap<>();
+
+        /** The seat chose a play with `repeat: N`: this play is iteration 1. Never in a preview or while pricing. */
+        private void startRepeat(SpellAbility play, AnswerTool.Answer a, Player me) {
+            if (PRICING_FOR_SNAPSHOT || observer == null || rnd != null) return;
+            PhaseHandler ph = me.getGame().getPhaseHandler();
+            repeatKey = repeatPlayKey(play);
+            repeatCost = costNow(play, me);
+            repeatLabel = labelOf(play);
+            repeatN = a.repeat;
+            repeatDone = 1;
+            repeatTurn = ph.getTurn();
+            repeatPhase = ph.getPhase();
+            repeatGame = me.getGame();
+            repeatBase = stackIds(me.getGame());
+            repeatKinds.clear();
+            repeatCastOk = false;
+            repeatPayWith = a.payWith;
+            repeatKeep = a.keepUntapped;
+            repeatPrevAsks = null;
+            repeatAsks = new ArrayList<>();
+            repeatStopNote = null;
+            p("[ROUTER] repeat 1/" + repeatN + ": " + repeatLabel);
+        }
+        /** "The same play" for a repeat: {@link #failedPlayKey} for an ability of a permanent (the same object each
+         *  time), and the card's name and zone instead of its id for a card cast from elsewhere, whose copies are
+         *  different cards (review C3: three Dark Rituals in hand). */
+        static String repeatPlayKey(SpellAbility sa) {
+            Card h = sa.getHostCard();
+            if (h == null || h.isInZone(ZoneType.Battlefield)) return failedPlayKey(sa);
+            return h.getName() + "|" + h.getZone().getZoneType() + "|" + sa.getAlternativeCost() + "|" + sa.getCardStateName()
+                    + "|" + sa.getDescription();
+        }
+        /** The mana cost {@code sa} would be asked for now, after the engine's reductions and taxes, priced without a
+         *  model ask ({@code PRICING_FOR_SNAPSHOT}); "?" when it cannot be priced. */
+        static String costNow(SpellAbility sa, Player me) {
+            Cost cost = sa.getPayCosts();
+            if (cost == null) return "";
+            boolean was = PRICING_FOR_SNAPSHOT;
+            PRICING_FOR_SNAPSHOT = true;
+            try {
+                if (sa.getActivatingPlayer() == null) sa.setActivatingPlayer(me);
+                return String.valueOf(ComputerUtilMana.calculateManaCost(cost, sa, me, true, 0, false).toManaCost());
+            } catch (Exception e) {
+                Swallow.note("LlmSpikeGui.costNow", e);
+                return "?";
+            } finally {
+                PRICING_FOR_SNAPSHOT = was;
+            }
+        }
+        private static java.util.Set<Integer> stackIds(Game g) {
+            java.util.Set<Integer> out = new java.util.HashSet<>();
+            for (forge.game.spellability.SpellAbilityStackInstance si : g.getStack()) out.add(si.getId());
+            return out;
+        }
+        /** Ends the repeat; {@code why} is the stop line's reason. A repeat that did all N is not a stop. */
+        private void endRepeat(String why) {
+            if (repeatKey == null) return;
+            boolean all = repeatDone >= repeatN && why == null;
+            String reason = all ? "all of them were done" : why;
+            repeatStopNote = String.format(REPEAT_STOP_LINE, repeatLabel, repeatDone, repeatN, reason);
+            if (!all) repeatStops.merge(seat, 1, Integer::sum);
+            p("[ROUTER] repeat ends after " + repeatDone + "/" + repeatN + ": " + reason);
+            repeatKey = null;
+            repeatPrevAsks = null;
+            repeatAsks = null;
+            repeatPayWith = null;
+            repeatKeep = null;
+        }
+
+        /** At the seat's priority window during a repeat: the play to carry out again without an ask, {@code WAIT} to pass
+         *  while the loop's own objects resolve (the opponent gets priority as always), or null when the repeat ended
+         *  (the stop line is set) or does not apply here (a preview's copied game, a snapshot's pricing). */
+        private Object repeatNext(Player me, PhaseHandler phh, List<SpellAbility> spells) {
+            if (repeatKey == null || PRICING_FOR_SNAPSHOT || me.getGame() != repeatGame) return null;
+            if (!repeatCastOk) { endRepeat("the last one did not happen (it failed or was cancelled)"); return null; }
+            if (phh.getTurn() != repeatTurn || phh.getPhase() != repeatPhase) { endRepeat("the turn or step changed"); return null; }
+            java.util.Set<Integer> now = new java.util.HashSet<>();
+            boolean pending = false;
+            for (forge.game.spellability.SpellAbilityStackInstance si : me.getGame().getStack()) {
+                now.add(si.getId());
+                if (repeatBase.contains(si.getId())) continue;
+                if (si.getActivatingPlayer() != me) { endRepeat("an opponent's spell or ability went on the stack"); return null; }
+                SpellAbility sa = si.getSpellAbility();
+                // By card name, not id: a spell cast from hand is another copy each time, a trigger may come from a new token.
+                String kind = (sa == null || sa.getHostCard() == null ? "?" : sa.getHostCard().getName()) + "|" + (sa == null ? "" : sa.getDescription());
+                if (repeatDone == 1) repeatKinds.add(kind);
+                else if (!repeatKinds.contains(kind)) { endRepeat("something the first time did not produce went on the stack"); return null; }
+                pending = true;
+            }
+            if (!now.containsAll(repeatBase)) { endRepeat("what was on the stack when it began has left it"); return null; }
+            if (pending) return WAIT;
+            if (repeatDone >= repeatN) { endRepeat(null); return null; }
+            SpellAbility again = null;
+            for (SpellAbility sa : spells) if (!untestedOnMenu.contains(sa) && repeatKey.equals(repeatPlayKey(sa))) { again = sa; break; }
+            if (again == null) { endRepeat("it is no longer on the menu, or the automatic payment cannot pay it"); return null; }
+            if (!repeatCost.equals(costNow(again, me))) { endRepeat("its cost changed"); return null; }
+            // Only the sources the first iteration's payment used (repeatPayWith was cut to them when it was paid).
+            if (repeatPayWith != null)
+                for (AnswerTool.PayWith pw : repeatPayWith) {
+                    Card c = observer.currentCard(pw.handle);
+                    if (c == null || !c.isInPlay() || c.getController() != me || c.isTapped()) {
+                        endRepeat("a mana source named in its pay_with is tapped or gone"); return null;
+                    }
+                }
+            return again;
+        }
+        private static final Object WAIT = new Object();
+        private static String whatOf(AnswerTool.Spec s) { return s.what != null ? s.what : s.kind.name().toLowerCase(java.util.Locale.ROOT); }
+
+        /** A question inside a repeat's iteration, as compared with the same question in the previous iteration: the
+         *  question itself, not the state around it (CR 732.2a: the model that sent `repeat: N` proposed the same
+         *  choices each time, knowing life, the board and the log change; REPEAT_RULE tells it so). Compared: the
+         *  decision type and kind, its bounds, its option labels in order, and the text of the ask from its
+         *  "DECISION:" line on ({@link #questionOf}), numbers included ("pay 2 life?" and "pay 3 life?" differ).
+         *  Two identical option labels (same-named objects the labels do not tell apart by handle) make the question
+         *  one that is never reused: an option number could name another object than last time. */
+        static String askHash(AnswerTool.Ask a, String prompt) {
+            String q = questionOf(prompt);
+            if (a == null) return "text|" + q;
+            AnswerTool.Spec s = a.spec;
+            if (new java.util.HashSet<>(s.labels).size() < s.labels.size()
+                    || new java.util.HashSet<>(s.labels2).size() < s.labels2.size()) return "never-reused|" + System.nanoTime();
+            return s.kind + "|" + s.what + "|" + s.n + "," + s.min + "," + s.max + "," + s.m + "," + s.cancel + "," + s.pass + ","
+                    + s.decline + "|" + s.limit + "|" + String.join("\u0001", s.labels) + "|" + String.join("\u0001", s.labels2)
+                    + "|" + q;
+        }
+        /** The ask's own question: its text from the last "DECISION:" line on (what is decided and its options), without
+         *  the state block, the events since the last decision and the recent-play note above it; the whole prompt when
+         *  it has no such line. */
+        static String questionOf(String prompt) {
+            int at = prompt.lastIndexOf("\nDECISION:");
+            return at < 0 ? prompt : prompt.substring(at);
+        }
+
         static final String YIELD_HINT = "If you PASS, you may also add a line `YIELD: end-of-turn` or `YIELD: my-next-turn`: "
                 + "until then " + AnswerTool.YIELD_RULE + " ";
         /** {@link #YIELD_HINT} for the answer tool: a field of the answer, not a line. */
@@ -1903,7 +2137,8 @@ public final class LlmSpikeGui {
             if (observer == null) return buildPlayLabels(options, landPlays);
             List<String> out = new ArrayList<>();
             for (SpellAbility sa : options)
-                out.add(verbOf(sa) + " " + labelOf(sa) + (failedInWindow.contains(failedPlayKey(sa))
+                out.add(verbOf(sa) + " " + labelOf(sa) + (untestedOnMenu.contains(sa) ? UNTESTED_PAY_NOTE : "")
+                        + (failedInWindow.contains(failedPlayKey(sa))
                         ? " [this play failed a moment ago in this window: see the note above]" : ""));
             for (SpellAbility lsa : landPlays) {
                 Card lc = lsa.getHostCard();
@@ -2219,7 +2454,8 @@ public final class LlmSpikeGui {
               + "(`{2}{B}` = two generic + one black; omitted for lands). `P/T` power/toughness shows for\n"
               + "creatures only. The affordability `(tag)` is a real payment check, not a guess: `(castable)` =\n"
               + "you can pay right now; `(need 1 more B)` = short exactly that color; `(not castable now)` = a\n"
-              + "cost too complex to break down (hybrid/Phyrexian/X) or short on total mana.\n"
+              + "cost too complex to break down (hybrid/Phyrexian/X) or short on total mana; `(the automatic\n"
+              + "payment could not pay this; ...)` = on the menu, but tap the mana yourself first.\n"
               + "`board: ...`: your NONLAND permanents (lands are summarized separately). Each: `Name(P/T)` for\n"
               + "creatures, `[loyalty N]` for planeswalkers, `[T]` = tapped, `[sick]` = summoning-sick (a creature\n"
               + "that cannot attack or use {T} abilities yet), and `[+1/+1 x2]`-style counters. `(no nonland\n"
@@ -4481,7 +4717,7 @@ public final class LlmSpikeGui {
                 PhaseHandler phh = me.getGame().getPhaseHandler();
                 boolean ownMain = phh.isPlayerTurn(me) && (phh.is(PhaseType.MAIN1) || phh.is(PhaseType.MAIN2));
                 String winKey = phh.getTurn() + "|" + phh.getPhase() + "|" + safeStackTop(me.getGame());
-                if (!winKey.equals(cancelKey)) { cancelKey = winKey; cancels = 0; windowFailures = 0; cancelNote = null; failedInWindow.clear(); }
+                if (!winKey.equals(cancelKey)) { cancelKey = winKey; cancels = 0; windowFailures = 0; cancelNote = null; failedInWindow.clear(); unpayableSeen.clear(); }
                 if (observer != null && cancels + windowFailures >= WINDOW_LOOP_GUARD) {
                     p("[ROUTER] play: loop guard: " + windowFailures + " failed and " + cancels + " cancelled plays in this window -> PASS");
                     return skipWindow("loop-guard", 0);
@@ -4490,7 +4726,8 @@ public final class LlmSpikeGui {
                 // Enumerate castable spells + distinct playable lands (shared with the ai-teacher seat so
                 // both build the byte-identical option menu — see enumeratePlayOptions).
                 PlayOptions po = enumeratePlayOptions(me, ownMain, faithfulMenu(observer != null, rnd));
-                List<SpellAbility> options = po.spells;
+                noteUnpayable(po);
+                List<SpellAbility> options = menuSpells(po);
                 // Faithful: a play that failed stays on the menu, labelled, however often (item 7: a legal action is never
                 // hidden; the loop guard above ends the window). The legacy profiles keep their behaviour (removed after
                 // one failure).
@@ -4500,6 +4737,30 @@ public final class LlmSpikeGui {
                 List<SpellAbility> landPlays = po.landPlays;
                 List<Card> landCards = po.landCards;
                 boolean haveLand = !landPlays.isEmpty();
+                // The loop shortcut: the same play again without an ask while nothing differs (repeatNext); it does not count
+                // against the turn's play-decision cap, and the engine still gives the opponent priority each time.
+                Object again = repeatNext(me, phh, options);
+                if (again == WAIT) return skipWindow("repeat-wait", options.size());
+                if (again != null) {
+                    SpellAbility play = (SpellAbility) again;
+                    repeatDone++;
+                    repeatCastOk = false;
+                    repeatPrevAsks = repeatAsks;
+                    repeatAsks = new ArrayList<>();
+                    repeats.merge(seat, 1, Integer::sum);
+                    String at = repeatDone + "/" + repeatN;
+                    List<String> labels = playLabels(options, landPlays);
+                    repeatRow = at;
+                    evalDec("play", 1 + options.size() + landPlays.size(), options.indexOf(play), "auto", 0, "play(repeat " + at + ")", labels);
+                    p("[ROUTER] repeat " + at + ": " + labelOf(play));
+                    lastWasPass = false;
+                    pendingKeep = repeatKeep;
+                    pendingKeepFor = repeatKeep != null ? play : null;
+                    pendingPayWith = repeatPayWith;
+                    pendingPayWithFor = repeatPayWith != null ? play : null;
+                    chose = true;
+                    return carryOut(play);
+                }
                 if (PROPOSE_AUDIT && observer != null) auditProposals(options, landPlays, landCards, me, ownMain);
                 // Nothing to do -> pass (deterministic; never Forge's AI).
                 // A window whose only plays float mana that changes nothing is passed as an empty one (asking it would
@@ -4691,10 +4952,13 @@ public final class LlmSpikeGui {
                 // window, so it was repeated on every menu after it (#392 review).
                 final String note = cancelNote;
                 cancelNote = null;
+                final String repeatNote = rnd == null ? repeatStopNote : null;   // said once, on the next ask
+                if (rnd == null) repeatStopNote = null;
                 for (int attempt = 0; rnd == null && attempt < 2 && choice < 1; attempt++) {
                     String prompt = (attempt == 0
                             ? (propose ? proposePromptPrefix(snapshot() + notebook, phh.getPhase(), ownMain) : playPromptPrefix(snapshot(), phh.getPhase(), ownMain, menuStr))
                               + (note != null && attempt == 0 ? "NOTE: " + note + "\n" : "")
+                              + (repeatNote != null && attempt == 0 ? "NOTE: " + repeatNote + "\n" : "")
                               // On the tool lane the `yield` field's description says it: not re-sent with every play ask (P8).
                               + (observer != null && attempt == 0 && !playTool ? YIELD_HINT : "")
                               + (asks.isEmpty() ? PLAY_PROMPT_TAIL : asks + "Then end with EXACTLY: CHOICE: <number>")
@@ -4723,6 +4987,13 @@ public final class LlmSpikeGui {
                         playSpec.lines = askLines;
                     }
                     playSpec.keep = observer != null && !options.isEmpty();
+                    // A `pay_with` source is a permanent of the seat it was shown: another handle is refused with a retry.
+                    playSpec.shown = observer == null ? null : h -> {
+                        Card c = observer.currentCard(h);
+                        return c != null && c.isInPlay() && c.getController() == getPlayer();
+                    };
+                    playSpec.repeat = observer != null;    // the loop shortcut: a field, never set by a zero-model arm
+                    playSpec.concede = observer != null;   // a field, never a numbered option: the random arm cannot pick it
                     offerAnswer(b, playSpec.about("play").pass(passIdx));
                     // The preview takes menu numbers, which this arm does not show: no preview under it (run_batch refuses
                     // --lookahead with --propose-actions).
@@ -4749,6 +5020,9 @@ public final class LlmSpikeGui {
                         // play is paid, instead of a separate question.
                         pendingKeep = ta.keepUntapped;
                         pendingKeepFor = ta.keepUntapped != null && choice >= 1 && choice <= options.size() ? options.get(choice - 1) : null;
+                        // Which mana sources pay for it, said with the play: activated first by payManaCost (payWith).
+                        pendingPayWith = ta.payWith;
+                        pendingPayWithFor = ta.payWith != null && choice >= 1 && choice <= options.size() ? options.get(choice - 1) : null;
                         continue;
                     }
                     if (reply != null && askPlan && attempt == 0 && observer == null) {
@@ -4821,12 +5095,29 @@ public final class LlmSpikeGui {
                 // ACTUALLY happened, and the forced pick takes the SAME branches the normal path would
                 // (incl. ensureTargetsSet — the AI cast path does no targeting and an untargeted cast
                 // fizzles). forced < 0 or forced == the PASS slot both map to the PASS menu number.
+                // The seat concedes (design full-play #4): a pass row that says so, then the engine's concession and
+                // game-over check, as PlayerControllerHuman.concede does; the pass returns the engine to its loop, which
+                // sees the game over.
+                if (playAnswer != null && playAnswer.concede) {
+                    CONCEDED_ROW.set(",\"conceded\":true");
+                    evalDec("play", passIdx, -1, tierOf(b == smart), 0, null, playLabels);
+                    p("[ROUTER] concede: the seat conceded (turn " + turn + ")"
+                            + (playAnswer.droppedOption == null ? "" : "; the concession drops option " + playAnswer.droppedOption
+                                    + (playAnswer.droppedOption >= 1 && playAnswer.droppedOption <= playLabels.size()
+                                            ? " (" + playLabels.get(playAnswer.droppedOption - 1) + ")" : " (not an option)")));
+                    me.concede();
+                    me.getGame().getAction().checkGameOverCondition();
+                    return PASS;
+                }
                 Integer forkForced = forkForce(me, seat, "play", passIdx, playLabels);
                 if (forkForced != null) choice = forkForced.intValue() < 0 ? passIdx : forkForced.intValue() + 1;
                 // ms=0 -> evalDec substitutes lastSuccessMs (successful-attempt-only time); see decideOne.
                 // A reply with no usable CHOICE becomes a PASS; the row says so rather than reading as a real
                 // PASS (it used to be identical to one: choice -1, no fallback).
                 boolean unparsed = rnd == null && (choice < 1 || choice > passIdx);
+                // A play chosen with `repeat: N` is iteration 1 of N: its (asked) row says so.
+                if (playAnswer != null && playAnswer.repeat >= 2 && choice >= 1 && choice <= options.size() && observer != null
+                        && !PRICING_FOR_SNAPSHOT) REPEAT_ROW.set(",\"repeat\":\"1/" + playAnswer.repeat + "\"");
                 evalDec("play", passIdx, (choice >= 1 && choice < passIdx) ? choice - 1 : -1,
                         tierOf(b == smart), 0, unparsed ? "play(unparsed)->PASS" : null, playLabels);
                 if (choice == passIdx || choice < 1 || choice > passIdx) {
@@ -4861,48 +5152,13 @@ public final class LlmSpikeGui {
                 }
                 SpellAbility chosen = options.get(choice - 1);
                 chose = true;
+                // `repeat: N` (the loop shortcut): this is iteration 1; the next windows repeat it (repeatNext).
+                if (playAnswer != null && playAnswer.repeat >= 2) startRepeat(chosen, playAnswer, me);
                 if (observer != null && rnd == null) {
                     actionIntent = verbOf(chosen) + " " + labelOf(chosen) + ". What you wrote when you chose it: \"" + reasoningOf(lastReply) + "\"";
                     actionIntentTurn = turn;
                 }
-                // X, then modes, then targets: the order a player announces them (CR 601.2b-c), so a
-                // mode's targets exist when targets are asked. Modes used to be chosen in
-                // playChosenSpellAbility AFTER targeting, so a targeted mode never got one: Kozilek's
-                // Command "Couldn't add to stack, failed to target" 26 times in recorded logs.
-                chosen = withOptionalCosts(chosen);
-                announceX(chosen);
-                if (chosen.getApi() == ApiType.Charm) {
-                    if (!forge.game.ability.effects.CharmEffect.makeChoices(chosen)) {
-                        p("[ROUTER] play: no legal mode set for " + labelOf(chosen) + " -> PASS");
-                        playsNotMade++;
-                        return PASS;
-                    }
-                    modesChosenFor = chosen;
-                }
-                // AI cast path won't target for us — set legal LLM-chosen targets now. A target ask before
-                // the play is committed may be answered "cancel": the model saw the candidates and no
-                // longer wants the play (runs/loop/g06 Grindstone, g07 Wirewood Symbiote: "there's no
-                // 'don't activate' option"). The menu is asked again, up to the window's loop guard.
-                targetUnanswered = false;
-                targetCancelled = false;
-                if (!ensureTargetsSet(chosen, observer != null && rnd == null && cancels + windowFailures < WINDOW_LOOP_GUARD, true)) {
-                    for (SpellAbility s = chosen; s != null; s = s.getSubAbility()) s.resetTargets();
-                    dropModes(chosen);
-                    if (targetUnanswered) {   // no answer, not the seat's cancel: the window passes (its row is written)
-                        targetUnanswered = false;
-                        actionIntent = null;
-                        playsNotMade++;
-                        p("[ROUTER] play: " + labelOf(chosen) + " not made (its target got no answer) -> PASS");
-                        return PASS;
-                    }
-                    cancels++;
-                    cancelNote = "you chose " + verbOf(chosen) + " " + labelOf(chosen) + " and then cancelled it when asked for its target. Choose again.";
-                    actionIntent = null;
-                    p("[ROUTER] play: cancelled " + labelOf(chosen) + " -> re-ask");
-                    return chooseSpellAbilityToPlay();
-                }
-                p("[ROUTER] play: " + (observer == null || chosen.isSpell() ? "casts " : "activates ") + labelOf(chosen));
-                return Lists.newArrayList(chosen);
+                return carryOut(chosen);
             } catch (Exception e) {
                 // On the record like every other hook's failure: a pass with no row read as a model's pass (critique A2).
                 p("[ROUTER] play: error " + e + " -> PASS");
@@ -4910,6 +5166,49 @@ public final class LlmSpikeGui {
                 if (chose) playsNotMade++;
                 return PASS;
             }
+        }
+
+        /** A chosen play from the menu carried out: its optional costs, X, modes and targets asked, then handed to the
+         *  engine. Shared by the asked play and an iteration of a `repeat` (repeatNext). */
+        private List<SpellAbility> carryOut(SpellAbility chosen) {
+            // X, then modes, then targets: the order a player announces them (CR 601.2b-c), so a
+            // mode's targets exist when targets are asked. Modes used to be chosen in
+            // playChosenSpellAbility AFTER targeting, so a targeted mode never got one: Kozilek's
+            // Command "Couldn't add to stack, failed to target" 26 times in recorded logs.
+            chosen = withOptionalCosts(chosen);
+            announceX(chosen);
+            if (chosen.getApi() == ApiType.Charm) {
+                if (!forge.game.ability.effects.CharmEffect.makeChoices(chosen)) {
+                    p("[ROUTER] play: no legal mode set for " + labelOf(chosen) + " -> PASS");
+                    playsNotMade++;
+                    return null;
+                }
+                modesChosenFor = chosen;
+            }
+            // AI cast path won't target for us — set legal LLM-chosen targets now. A target ask before
+            // the play is committed may be answered "cancel": the model saw the candidates and no
+            // longer wants the play (runs/loop/g06 Grindstone, g07 Wirewood Symbiote: "there's no
+            // 'don't activate' option"). The menu is asked again, up to the window's loop guard.
+            targetUnanswered = false;
+            targetCancelled = false;
+            if (!ensureTargetsSet(chosen, observer != null && rnd == null && cancels + windowFailures < WINDOW_LOOP_GUARD, true)) {
+                for (SpellAbility s = chosen; s != null; s = s.getSubAbility()) s.resetTargets();
+                dropModes(chosen);
+                if (targetUnanswered) {   // no answer, not the seat's cancel: the window passes (its row is written)
+                    targetUnanswered = false;
+                    actionIntent = null;
+                    playsNotMade++;
+                    p("[ROUTER] play: " + labelOf(chosen) + " not made (its target got no answer) -> PASS");
+                    return null;
+                }
+                cancels++;
+                cancelNote = "you chose " + verbOf(chosen) + " " + labelOf(chosen) + " and then cancelled it when asked for its target. Choose again.";
+                actionIntent = null;
+                p("[ROUTER] play: cancelled " + labelOf(chosen) + " -> re-ask");
+                return chooseSpellAbilityToPlay();
+            }
+            p("[ROUTER] play: " + (observer == null || chosen.isSpell() ? "casts " : "activates ") + labelOf(chosen));
+            return Lists.newArrayList(chosen);
         }
 
         // ---------------- NEW: routed choice callbacks (generic router + AI fallback) ----------------
@@ -5868,6 +6167,7 @@ public final class LlmSpikeGui {
                     return true;
                 }
                 playSeen(sa, hz);
+                repeatCastOk = true;   // a repeat's iteration happened (repeatNext reads it)
                 if (hasSplices(sa))
                     game.getAction().reveal(sa.getSplicedCards(), ai, true, getPlayer().getName() + " reveals spliced cards from ");
                 return true;
@@ -5958,6 +6258,19 @@ public final class LlmSpikeGui {
             } catch (Exception e) {
                 auto("phyrexian(err:" + e.getClass().getSimpleName() + ")->engine payment" + srcOf(sa));
             }
+            // The sources the seat said pay for this play are tapped first, in its order (`pay_with`); never while pricing.
+            List<SpellAbility> payWithDone = new ArrayList<>();
+            List<AnswerTool.PayWith> payWithGiven = null, payWithEntries = new ArrayList<>();
+            if (pendingPayWithFor == sa && !PRICING_FOR_SNAPSHOT && !sa.isManaAbility()) {
+                List<AnswerTool.PayWith> pw = pendingPayWith;
+                payWithGiven = pw;
+                pendingPayWith = null; pendingPayWithFor = null;
+                try {
+                    payWith(pw, toPay, sa, effect, payWithDone, payWithEntries);
+                } catch (Exception e) {
+                    payWithDrop("error " + e.getClass().getSimpleName() + " after " + payWithDone.size() + " of " + pw.size());
+                }
+            }
             try {
                 if (!sa.isManaAbility()) prepayTapTypeManaAbilities(toPay, sa, effect, said);
             } catch (Exception e) {
@@ -5994,6 +6307,18 @@ public final class LlmSpikeGui {
                     sa.setSkip(false);
                     paid = super.payManaCost(toPay, costPartMana, sa, prompt, matrix, effect);
                 }
+                // What the seat named could not complete the payment: what its sources made goes back where it was (an
+                // undoable ability untaps its source and takes its mana from the refunded pool; one that cannot be undone,
+                // a painland's damage, leaves its mana floating), and the engine pays once more, recorded, when its test
+                // payment finds a way; otherwise the cast fails with the named sources as they were.
+                if (!paid && !payWithDone.isEmpty()) {
+                    undoPayWith(payWithDone, "the rest of " + toPay + " could not be paid");
+                    sa.setSkip(false);
+                    boolean retry = ComputerUtilMana.getManaSourcesToPayCost(neededMana(toPay, sa, effect), sa, getPlayer(), effect) != null;
+                    auto("pay_with(the payment could not be completed with the named sources)->"
+                            + (retry ? "engine payment" : "no payment: the cast fails") + srcOf(sa));
+                    if (retry) paid = super.payManaCost(toPay, costPartMana, sa, prompt, matrix, effect);
+                }
                 // The life goes last: paid first, a source that costs life (Horizon Canopy) could then be refused by the
                 // engine's payment and the cast fail with the life gone, unrefunded (pr-review of #277). The offer's test
                 // again, as a source's own life cost may have left too little; then the mana goes back to the pool.
@@ -6008,6 +6333,7 @@ public final class LlmSpikeGui {
                         new forge.game.mana.ManaRefundService(sa).refundManaPaid();
                         p("[ROUTER] mana: " + (2 * n) + " life for the Phyrexian symbols can no longer be paid at "
                                 + me.getLife() + " life -> the mana is refunded, nothing is paid");
+                        undoPayWith(payWithDone, "the life for its Phyrexian symbols could no longer be paid");
                         paid = false;
                     }
                 }
@@ -6017,6 +6343,10 @@ public final class LlmSpikeGui {
                 payingFor = wasFor;
                 for (Card c : held) forge.ai.AiCardMemory.forgetCard(getPlayer(), c, forge.ai.AiCardMemory.MemorySet.HELD_MANA_SOURCES_FOR_NEXT_SPELL);
             }
+            // A repeat's first iteration paid with its pay_with: later iterations name, and need untapped, only the
+            // sources it used (review C4); none used (the pool covered it, or they were undone) is no pay_with.
+            if (paid && payWithGiven != null && payWithGiven == repeatPayWith && repeatKey != null && repeatDone == 1)
+                repeatPayWith = payWithDone.isEmpty() ? null : new ArrayList<>(payWithEntries.subList(0, payWithDone.size()));
             try {
                 for (forge.game.mana.Mana m : sa.getPayingMana()) {
                     Card host = m.getSourceCard();
@@ -6029,6 +6359,122 @@ public final class LlmSpikeGui {
                 costDecisionFellBack("mana-tap-cost", e.getClass().getSimpleName());
             }
             return paid;
+        }
+
+        /** Undoes the sources a play's `pay_with` tapped, last first, after the payment failed ({@code why}): an
+         *  undoable ability untaps its source and takes its mana from the refunded pool; one that cannot be undone (a
+         *  painland's damage) leaves its mana floating, logged. They are counted dropped, not used. */
+        private void undoPayWith(List<SpellAbility> payWithDone, String why) {
+            if (payWithDone.isEmpty()) return;
+            for (int i = payWithDone.size() - 1; i >= 0; i--)
+                if (!payWithDone.get(i).undo()) p("[ROUTER] pay_with: " + payWithDone.get(i).getHostCard().getName()
+                        + " cannot be undone after the failed payment; its mana stays in the pool");
+            payWithDrop(payWithDone.size(), payWithDone.size() + " tapped sources: " + why);
+            payWithUsed.merge(seat, -payWithDone.size(), Integer::sum);
+            payWithDone.clear();
+        }
+
+        /** Carries out a play's `pay_with`: activates each named source's mana ability, in order, before the engine's
+         *  payment (which spends floating mana first), until the pool covers the cost; adds each activated ability to
+         *  {@code done}. An entry that names no untapped mana source of the seat, an ability the source does not have
+         *  (or two when the mana is not said), or mana the rest of the cost cannot use is dropped, logged and counted;
+         *  the engine's payment pays what is left, and a row says it did (auto). */
+        private void payWith(List<AnswerTool.PayWith> pw, forge.card.mana.ManaCost toPay, SpellAbility sa, boolean effect,
+                List<SpellAbility> done, List<AnswerTool.PayWith> doneEntries) {
+            final Player me = getPlayer();
+            int dropped = 0;
+            for (int i = 0; i < pw.size(); i++) {
+                AnswerTool.PayWith e = pw.get(i);
+                forge.game.mana.ManaCostBeingPaid left = neededMana(toPay, sa, effect);
+                // The engine's pool test gives back what it took only when the pool covers the cost; when it does not,
+                // the mana it took is put back here (review B3: a floating {W} was lost to a failed cast).
+                List<forge.game.mana.Mana> took = new ArrayList<>();
+                boolean covered = me.getManaPool().payManaCostFromPool(left, sa, true, took);
+                if (!covered) me.getManaPool().refundMana(took);
+                if (covered) {
+                    p("[ROUTER] pay_with: the cost is covered; not needed: " + pw.subList(i, pw.size()));
+                    break;
+                }
+                Card c = observer == null ? null : observer.currentCard(e.handle);
+                String why = null;
+                SpellAbility ma = null;
+                if (c == null || !c.isInPlay() || c.getController() != me) why = "names no permanent of yours";
+                else if (c.isTapped()) why = c.getName() + " is tapped";
+                else {
+                    List<SpellAbility> fits = new ArrayList<>();
+                    for (SpellAbility a : c.getManaAbilities()) {
+                        a.setActivatingPlayer(me);
+                        if (a.getManaPart() == null || !canActivateNow(a, me)) continue;
+                        if (e.mana == null || makes(madeBy(a, e.mana), e.mana)) fits.add(a);
+                    }
+                    if (fits.isEmpty()) why = c.getName() + (e.mana == null ? " has no mana ability it can activate now"
+                            : " has no mana ability that makes " + e.mana + " now");
+                    else if (fits.size() > 1 && e.mana == null) why = c.getName() + " has " + fits.size() + " mana abilities; say the mana";
+                    else ma = fits.get(0);
+                }
+                if (ma != null && !usable(ma, e.mana, left, me)) why = labelOfAbility(ma) + " makes mana " + left + " cannot use";
+                if (ma != null && why == null) {
+                    forge.game.spellability.AbilityManaPart part = ma.getManaPart();
+                    boolean chooses = part.isAnyMana() || part.isComboMana();
+                    if (chooses && (e.mana == null || e.mana.length() != 1)) why = c.getName() + " chooses its colour; say one";
+                    else {
+                        if (chooses) { part.setExpressChoice(e.mana); payWithColor = forge.card.MagicColor.fromName(e.mana.charAt(0)); }
+                        try {
+                            LlmCostDecision decision = new LlmCostDecision(me, ma, effect).forPayment(sa, new CardCollection());
+                            if (CostPayment.canPayAdditionalCosts(ma.getPayCosts(), ma, effect)
+                                    && new CostPayment(ma.getPayCosts(), ma).payComputerCosts(decision)) {
+                                getGame().getStack().addAndUnfreeze(ma);
+                                done.add(ma);
+                                doneEntries.add(e);
+                                payWithUsed.merge(seat, 1, Integer::sum);
+                                p("[ROUTER] pay_with: tapped " + labelOfAbility(ma) + " for " + labelOf(sa));
+                                continue;
+                            }
+                            why = "the cost of " + labelOfAbility(ma) + " could not be paid";
+                        } finally { payWithColor = 0; }
+                    }
+                }
+                dropped++;
+                payWithDrop(e + " " + why);
+            }
+            if (dropped > 0) auto("pay_with(" + dropped + " of " + pw.size() + " named sources dropped)->engine payment for the rest" + srcOf(sa));
+        }
+
+        private void payWithDrop(String why) { payWithDrop(1, why); }
+        private void payWithDrop(int n, String why) {
+            payWithDropped.merge(seat, n, Integer::sum);
+            p("[ROUTER] pay_with: dropped " + why);
+        }
+
+        /** The mana ability {@code ma} makes, as a `pay_with` entry names it ("C", "W", "GG"); for a source that chooses
+         *  its colour, {@code wanted} when it can make it. */
+        private static String madeBy(SpellAbility ma, String wanted) {
+            forge.game.spellability.AbilityManaPart part = ma.getManaPart();
+            if ((part.isAnyMana() || part.isComboMana()) && wanted.length() == 1 && part.canProduce(wanted, ma)) return wanted;
+            if (part.isAnyMana() || part.isComboMana() || part.isSpecialMana()) return null;
+            String made = part.getOrigProduced();
+            return made == null ? null : made.replaceAll("[{}\\s]", "").toUpperCase(java.util.Locale.ROOT);
+        }
+
+        /** Whether an ability that makes {@code made} is the one named by {@code wanted}: the same mana, or one symbol
+         *  named for an ability that makes only that symbol (Sol Ring's "CC" named "C"). */
+        private static boolean makes(String made, String wanted) {
+            return made != null && (made.equals(wanted) || (wanted.length() == 1 && made.replace(wanted, "").isEmpty()));
+        }
+
+        /** Whether the mana {@code ma} makes pays some part of {@code left} (what the pool does not already pay). */
+        private static boolean usable(SpellAbility ma, String wanted, forge.game.mana.ManaCostBeingPaid left, Player me) {
+            String made = madeBy(ma, wanted == null ? "" : wanted);
+            if (made == null) return true;   // the engine's own payment decides what an unusual source makes
+            for (char ch : made.toCharArray()) {
+                byte color = ch == 'C' ? (byte) forge.card.mana.ManaAtom.COLORLESS : forge.card.MagicColor.fromName(ch);
+                if (left.isAnyPartPayableWith(color, me.getManaPool())) return true;
+            }
+            return false;
+        }
+
+        private static String labelOfAbility(SpellAbility ma) {
+            return ma.getHostCard().getName() + " (" + flat(ma.getDescription()) + ")";
         }
 
         /** 2n life the seat may pay for Phyrexian symbols: payable, and never to 0 unless it cannot lose for it. */
@@ -7067,6 +7513,8 @@ public final class LlmSpikeGui {
         public byte chooseColor(String message, SpellAbility sa, ColorSet colors) {
             clearLast();
             int legal = colors == null ? 0 : colors.countColors();
+            // The colour a `pay_with` entry named for this source: the seat's own choice, said with the play.
+            if (payWithColor != 0 && colors != null && colors.hasAnyColor(payWithColor)) return payWithColor;
             try {
                 if (legal >= 2 && smartOk()) {
                     List<MagicColor.Color> present = new ArrayList<>();
@@ -8935,6 +9383,28 @@ public final class LlmSpikeGui {
             AnswerTool.Ask answer = nextAnswer;
             nextAnswer = null;
             lastAnswer = answer;
+            // Inside a repeat's iteration: the same question as the previous iteration's is answered as it was then; any
+            // other question ends the repeat before it and is asked (never an invented answer).
+            String repeatHash = repeatKey != null && repeatAsks != null ? askHash(answer, prompt) : null;
+            if (repeatHash != null && repeatPrevAsks != null) {
+                int k = repeatAsks.size();
+                Object[] prev = k < repeatPrevAsks.size() ? repeatPrevAsks.get(k) : null;
+                AnswerTool.Answer was = prev != null && prev[0].equals(repeatHash) ? (AnswerTool.Answer) prev[1] : null;
+                String err = null;
+                if (was != null && answer.spec.check != null) {
+                    try { err = answer.spec.check.apply(was); } catch (RuntimeException e) { err = "not legal here."; }
+                }
+                if (was != null && err == null) {
+                    answer.answer = was;
+                    answer.via = "repeat";
+                    repeatAsks.add(prev);
+                    repeatRow = repeatDone + "/" + repeatN;
+                    p("[ROUTER] repeat " + repeatRow + ": the same " + whatOf(answer.spec) + " question, answered as last time");
+                    return "";
+                }
+                endRepeat("a question inside it differed from the time before (" + (answer == null ? "a text question" : whatOf(answer.spec)) + ")");
+                repeatHash = null;
+            }
             // The decision text's own format line ("end with EXACTLY: CHOICE: <number>") becomes the tool's.
             if (answer != null) {
                 prompt = AnswerTool.rephrase(prompt, answer.spec, answer.plan);
@@ -8962,6 +9432,9 @@ public final class LlmSpikeGui {
                 if (answer != null && answer.transcript != null) chat.rememberAsk(answer.transcript);
                 else if (answer == null) chat.remember(prompt, reply);
             }
+            // Iteration 1 of a repeat (and each later one) keeps its questions and answers for the next iteration.
+            if (repeatHash != null && repeatKey != null && repeatAsks != null)
+                repeatAsks.add(new Object[]{repeatHash, answer != null && answer.answered() ? answer.answer : null});
             return reply;
         }
 
@@ -9418,6 +9891,19 @@ public final class LlmSpikeGui {
          *  final text. prompt/raw_reply are the LAST model attempt for this decision (captured in ask()),
          *  or null when no model was consulted. */
         private void evalDec(String type, int nOptions, int choice, String tier, long ms, String fallback, List<String> options) {
+            // A decision a repeat answered (the play again, or a question answered as last time): an automatic row, marked.
+            // Only the row the reuse answered carries the marker: a hook that still fell back after it (its decoding
+            // failed, an error path) keeps its own tier and fallback and gets no marker, so the scorers count it
+            // (final review, 2026-12-19).
+            if (repeatRow != null) {
+                String own = type + "(repeat " + repeatRow + ")";
+                if (!"ai".equals(tier) && (fallback == null || fallback.equals(own))) {
+                    tier = "auto";
+                    fallback = own;
+                    REPEAT_ROW.set(",\"repeat\":\"" + repeatRow + "\"");
+                }
+                repeatRow = null;
+            }
             java.util.function.BiConsumer<String, String> decTap = TEST_DECISION_TAP;
             if (decTap != null) decTap.accept(type, tier);
             if (SURFACE_REPORT != null) surfaceSeen(tier);
@@ -9704,6 +10190,13 @@ public final class LlmSpikeGui {
             final List<SpellAbility> spells;
             final List<SpellAbility> landPlays;
             final List<Card> landCards;
+            /** Plays the engine allows now (timing, restrictions, targets) that the harness's test payment could
+             *  not pay: not in {@code spells}; logged and counted by the seat ([ROUTER] menu: unpayable by test). */
+            final List<SpellAbility> unpayable = new ArrayList<>();
+            /** The {@code unpayable} plays whose mana cost is within the seat's sound mana bound
+             *  ({@link #withinManaBound}), faithful menu only: the model seat's menu offers them, with
+             *  {@link #UNTESTED_PAY_NOTE}, so the engine's real payment decides (full-play #2). */
+            final List<SpellAbility> mightPay = new ArrayList<>();
             PlayOptions(List<SpellAbility> spells, List<SpellAbility> landPlays, List<Card> landCards) {
                 this.spells = spells; this.landPlays = landPlays; this.landCards = landCards;
             }
@@ -9753,6 +10246,7 @@ public final class LlmSpikeGui {
             // A spell playable only WITH an optional cost is offered with it: retrace and jump-start cast from the
             // graveyard (SpellAbility.canPlayWithOptionalCost), an offering lowers a cost the seat cannot otherwise pay.
             // Its plain cast is not on the menu, so the cost asked after the pick (withOptionalCosts) never came up.
+            java.util.Set<SpellAbility> withOptionalOffered = new java.util.HashSet<>();
             for (SpellAbility sa : new ArrayList<>(candidates)) {
                 if (!sa.isSpell() || altCosts.contains(sa)) continue;
                 try {
@@ -9761,7 +10255,7 @@ public final class LlmSpikeGui {
                     for (OptionalCostValue v : GameActionUtil.getOptionalCostValues(sa)) {
                         SpellAbility with = withOptional(sa, Lists.newArrayList(v));
                         with.setActivatingPlayer(me);
-                        if (offerable(with, me, true)) { candidates.add(with); altCosts.add(with); }
+                        if (offerable(with, me, true)) { candidates.add(with); altCosts.add(with); withOptionalOffered.add(sa); }
                     }
                 } catch (Exception ignore) { Swallow.note("LlmSpikeGui.enumeratePlayOptions#2", ignore); /* not offered */ }
             }
@@ -9769,10 +10263,13 @@ public final class LlmSpikeGui {
             // destruction): offered once per ability of copies a player cannot tell apart, so twenty basic lands are
             // five options, not twenty; an enchanted, animated or countered copy is its own (review R6).
             java.util.Set<String> floats = new java.util.HashSet<>();
+            List<SpellAbility> unpayable = new ArrayList<>();
             for (SpellAbility sa : candidates) {
                 // Every castable entry is offered: a cap here hides spells from the seat without a log
                 // line (issue #106).
-                if (offerable(sa, me, altCosts.contains(sa))) options.add(sa);
+                int why = offerCheck(sa, me, altCosts.contains(sa));
+                if (why == OFFER) options.add(sa);
+                else if (why == UNPAYABLE_BY_TEST && !withOptionalOffered.contains(sa)) unpayable.add(sa);
                 else if (everyLand && costlyManaAbility(sa, me)) options.add(sa);
                 else if (everyLand && floatableMana(sa, me) && floats.add(visibleKey(sa.getHostCard()) + "|" + sa.getDescription())) options.add(sa);
             }
@@ -9795,7 +10292,10 @@ public final class LlmSpikeGui {
                     }
                 }
             }
-            return new PlayOptions(options, landPlays, landCards);
+            PlayOptions po = new PlayOptions(options, landPlays, landCards);
+            po.unpayable.addAll(unpayable);
+            if (everyLand) for (SpellAbility sa : unpayable) if (mightPay(sa, me)) po.mightPay.add(sa);
+            return po;
         }
 
         /** What a player sees that tells two same-named objects apart: zone, tapped, summoning sickness, P/T and
@@ -10903,9 +11403,19 @@ public final class LlmSpikeGui {
          *  a legal target when it targets. {@code alt}: an alternative cost, which is rarely mana alone
          *  (exile a card, pay life, return an Island), so it is checked as a whole cost; the normal cast
          *  keeps its historical mana check. */
-        static boolean offerable(SpellAbility sa, Player me, boolean alt) {
-            if (sa.isLandAbility() || sa.isManaAbility()) return false;
-            if (!playable(sa, me)) return false;
+        static boolean offerable(SpellAbility sa, Player me, boolean alt) { return offerCheck(sa, me, alt) == OFFER; }
+
+        /** {@link #offerCheck}'s answers: offered; not a legal play now; legal now (timing, restrictions,
+         *  targets) but the harness's test payment found no way to pay it (full-play #2: the greedy test can
+         *  miss a payment that exists, so this is logged and counted, never silent). */
+        static final int OFFER = 0, NOT_PLAYABLE = 1, UNPAYABLE_BY_TEST = 2;
+        /** Test seam: a play this matches fails the test payment (MenuTruthTest; a real false negative the real
+         *  payment then pays is not known). Null in a game. */
+        static volatile java.util.function.Predicate<SpellAbility> TEST_UNPAYABLE = null;
+
+        static int offerCheck(SpellAbility sa, Player me, boolean alt) {
+            if (sa.isLandAbility() || sa.isManaAbility()) return NOT_PLAYABLE;
+            if (!playable(sa, me)) return NOT_PLAYABLE;
             // The cost check prices the menu and the hand tags (SeatObservation.handList's castTag):
             // its adjust consults the controller on cost reductions (CostAdjustment's reduction loop),
             // and an ask inside a snapshot build re-enters renderSnapshot forever. See PRICING_FOR_SNAPSHOT.
@@ -10937,7 +11447,7 @@ public final class LlmSpikeGui {
             // Harmonize's reduction (tap a creature, the spell costs that much less) is chosen during the cast: priced
             // at full, Channeled Dragonfire's harmonize was never offered with four Mountains and a 3-power creature.
             if (!payable && sa.isHarmonize()) payable = harmonizePowers(sa, me).stream().anyMatch(n -> n > 0);
-            if (!payable) return false;
+            if (payable && TEST_UNPAYABLE != null && TEST_UNPAYABLE.test(sa)) payable = false;
             // Skip a play a part of which has no legal target: casting it fails ("Couldn't add to stack, failed to
             // target"): Animate Dead with an empty graveyard, Govern the Guildless's forecast with no creature in play
             // (its target is in a sub-ability: gauntlet kw28). Only the first part that targets is counted: counted
@@ -10948,18 +11458,182 @@ public final class LlmSpikeGui {
                 // Another player chooses these targets (Evangelize: "an opponent's choice"), from what they control: the
                 // play path asks them and undoes the play if they have none (review R2: this hid Evangelize).
                 if (part.hasParam("TargetingPlayer")) {
-                    if (targetersWithChoice(part, me).isEmpty()) return false;   // no such player has a legal target (L1)
+                    if (targetersWithChoice(part, me).isEmpty()) return NOT_PLAYABLE;   // no such player has a legal target (L1)
                     break;
                 }
                 try {
                     if (part.getActivatingPlayer() == null) part.setActivatingPlayer(me);
                     TargetRestrictions tr = part.getTargetRestrictions();
                     // Only the targets it must have: "up to one target" casts with none (Finale of Promise, RP_006).
-                    if (tr != null && targetCandidates(part, tr).size() < part.getMinTargets()) return false;
+                    if (tr != null && targetCandidates(part, tr).size() < part.getMinTargets()) return NOT_PLAYABLE;
                 } catch (Exception ignore) { Swallow.note("LlmSpikeGui.offerable#2", ignore); /* can't evaluate -> offer it, prior behavior */ }
                 break; // only the first part that targets: a later one's targets may depend on it (Searing Blaze)
             }
+            return payable ? OFFER : UNPAYABLE_BY_TEST;
+        }
+
+        /** Whether the seat's mana might pay {@code sa}'s cost though the test payment found no way: false only when
+         *  the cast is impossible this window, because a non-mana part cannot be paid (the engine's own test,
+         *  CostPayment.canPayAdditionalCosts) or the mana cost after the engine's reductions (convoke, delve and
+         *  reducers counted at their most under pricing; X at the least the menu prices) needs more mana than
+         *  {@link #manaUpperBound}. A cost that cannot be priced is offered (a legal action is never hidden). */
+        /** Whether a play the test payment missed may be offered untested: within the mana bound, and nothing in its
+         *  cost is spent before the mana is paid (review A1). */
+        static boolean mightPay(SpellAbility sa, Player me) {
+            return spendsBeforePayment(sa) == null && withinManaBound(sa, me);
+        }
+
+        /** The cost adjustment, if any, by which the engine's real payment spends a resource other than mana before a
+         *  mana source is tapped (CostAdjustment.adjust with test false): delve exiles the cards, convoke, improvise,
+         *  waterbend and TapCreaturesForMana tap permanents, assist has another player pay generic mana (adjust calls
+         *  it whatever its test flag), and a failed payment's rollback undoes none of the exiles, not every tap and not
+         *  the helper's mana. Such a play is not offered untested (review A1); null when there is none. */
+        static String spendsBeforePayment(SpellAbility sa) {
+            Card host = sa.getHostCard();
+            if (host != null && sa.isSpell()) {
+                if (host.hasKeyword(Keyword.DELVE)) return "delve";
+                if (host.hasKeyword(Keyword.CONVOKE)) return "convoke";
+                if (host.hasKeyword(Keyword.IMPROVISE)) return "improvise";
+                if (host.hasKeyword(Keyword.ASSIST)) return "assist";
+            }
+            if (sa.hasParam("TapCreaturesForMana")) return "tapping creatures for mana";
+            Cost cost = sa.getPayCosts();
+            if (cost != null && cost.getCostMana() != null && cost.getCostMana().getMaxWaterbend() != null) return "waterbend";
+            return null;
+        }
+
+        static boolean withinManaBound(SpellAbility sa, Player me) {
+            if (sa.isHarmonize()) return true;   // its reduction (a creature tapped) is chosen in the cast
+            Cost cost = sa.getPayCosts();
+            if (cost == null) return true;
+            boolean was = PRICING_FOR_SNAPSHOT;
+            PRICING_FOR_SNAPSHOT = true;
+            Integer x = sa.getXManaCostPaid();
+            try {
+                if (cost.hasXInAnyCostPart()) {
+                    forge.game.cost.CostPartMana cm = cost.getCostMana();
+                    sa.setXManaCostPaid(cm == null ? 0 : Math.max(0, cm.getXMin()));
+                }
+                if (!forge.game.cost.CostPayment.canPayAdditionalCosts(cost, sa, false)) return false;
+                int bound = manaUpperBound(me);
+                // A cost that taps or untaps its own card leaves that card's mana out (Rishadan Port's "{1}, {T}").
+                Card host = sa.getHostCard();
+                if (bound != Integer.MAX_VALUE && host != null && host.isInZone(ZoneType.Battlefield)
+                        && (cost.hasTapCost() || cost.hasSpecificCostType(forge.game.cost.CostUntap.class)))
+                    bound -= bestManaOf(host, me);
+                forge.game.mana.ManaCostBeingPaid need = ComputerUtilMana.calculateManaCost(cost, sa, me, true, 0, false);
+                if (manaNeeded(need) > bound) return false;
+                return bound == Integer.MAX_VALUE || coloursWithin(need.toManaCost(), sa, me);
+            } catch (Exception e) {
+                Swallow.note("LlmSpikeGui.withinManaBound#1", e);
+                return true;
+            } finally {
+                sa.setXManaCostPaid(x);
+                PRICING_FOR_SNAPSHOT = was;
+            }
+        }
+
+        /** Whether every coloured symbol of {@code mc} has a source of its colour ({@link #manaColoursBound}): a
+         *  hybrid symbol either half, a Phyrexian one none (life pays it); generic, X, snow and colourless symbols
+         *  need only the amount. No colour bound (true) where a creature tapped for convoke or a "spend mana as
+         *  though any type" option (a may-play: Hostage Taker) could pay a colour. */
+        static boolean coloursWithin(forge.card.mana.ManaCost mc, SpellAbility sa, Player me) {
+            Card host = sa.getHostCard();
+            if (sa.getMayPlay() != null || sa.hasParam("TapCreaturesForMana")
+                    || (host != null && host.hasKeyword(forge.game.keyword.Keyword.CONVOKE))) return true;
+            byte have = manaColoursBound(me);
+            for (forge.card.mana.ManaCostShard sh : mc) {
+                if (sh.isPhyrexian() || sh.isGeneric() || sh.isColorless()) continue;
+                boolean any = false;
+                for (byte c : forge.card.MagicColor.WUBRG) if ((have & c) != 0 && sh.isColor(c)) any = true;
+                if (!any) return false;
+            }
             return true;
+        }
+
+        /** A sound bound on the colours the seat could make now: the colours floating, and each colour a playable
+         *  mana ability on its battlefield names ({@code Produced$ R}, {@code Combo U R}; one with a mana cost though
+         *  nothing pays it yet). Every colour where a
+         *  source cannot be classified (any colour, a chosen one, a reflected one: Command Tower, Exotic Orchard,
+         *  Reflecting Pool), or where a replacement could change the mana made, or a static lets mana be spent as
+         *  another colour (Celestial Dawn, Chromatic Orrery). */
+        static byte manaColoursBound(Player me) {
+            final byte all = forge.card.MagicColor.ALL_COLORS;
+            for (Card c : me.getGame().getCardsInGame()) {
+                for (forge.game.staticability.StaticAbility st : c.getStaticAbilities())
+                    if (st.checkMode(forge.game.staticability.StaticAbilityMode.ManaConvert)) return all;
+                for (forge.game.replacement.ReplacementEffect re : c.getReplacementEffects())
+                    if (re.getMode() == forge.game.replacement.ReplacementType.ProduceMana) return all;
+            }
+            byte have = 0;
+            for (byte c : forge.card.MagicColor.WUBRG) if (me.getManaPool().getAmountOfColor(c) > 0) have |= c;
+            for (Card c : me.getCardsIn(ZoneType.Battlefield)) {
+                for (SpellAbility ma : c.getManaAbilities()) {
+                    ma.setActivatingPlayer(me);
+                    // One paid with mana (a filter land) counts even when no mana is up for it yet: over, not under.
+                    if (!ma.canPlay() && (ma.getPayCosts() == null || ma.getPayCosts().getCostMana() == null)) continue;
+                    for (SpellAbility part = ma; part != null; part = part.getSubAbility()) {
+                        if (part != ma && part.getManaPart() == null) continue;
+                        if (part.getApi() != forge.game.ability.ApiType.Mana || part.getManaPart() == null) return all;
+                        String made = part.getManaPart().getOrigProduced().trim();
+                        if (made.startsWith("Combo ")) made = made.substring(6);
+                        for (String t : made.split("\\s+")) {
+                            if (t.equals("C")) continue;
+                            byte col = t.length() == 1 ? forge.card.MagicColor.fromName(t.charAt(0)) : 0;
+                            if (col == 0) return all;
+                            have |= col;
+                        }
+                    }
+                }
+            }
+            return have;
+        }
+
+        /** What {@code getAvailableManaEstimate} counts for one source: its best playable mana ability. */
+        static int bestManaOf(Card src, Player me) {
+            int best = 0;
+            for (SpellAbility ma : src.getManaAbilities()) {
+                ma.setActivatingPlayer(me);
+                if (!ma.canPlay()) continue;
+                int costs = ma.getPayCosts().getCostMana() != null ? ma.getPayCosts().getCostMana().convertAmount() : 0;
+                int made = ma.getParamOrDefault("Produced", "").split(" ").length
+                        * forge.game.ability.AbilityUtils.calculateAmount(src, ma.getParamOrDefault("Amount", "1"), ma);
+                best = Math.max(best, made - costs);
+            }
+            return best;
+        }
+
+        /** The least mana that pays {@code need}: one per symbol, none for a Phyrexian one (life pays it). */
+        static int manaNeeded(forge.game.mana.ManaCostBeingPaid need) {
+            forge.card.mana.ManaCost mc = need.toManaCost();
+            int n = mc.getGenericCost();
+            for (forge.card.mana.ManaCostShard sh : mc) if (!sh.isPhyrexian() && !sh.isGeneric()) n++;
+            return n;
+        }
+
+        /** A sound upper bound on the mana the seat could make now: the engine's
+         *  {@code ComputerUtilMana.getAvailableManaEstimate} (each source's best ability, plus the pool), or no bound
+         *  where that estimate can undercount: a mana ability usable more than once (no tap or untap, not paid by
+         *  sacrificing or exiling its source: Ashnod's Altar), one on a card in hand (a Spirit Guide), or a pool that
+         *  could feed a source with a mana cost the estimate drops when no free source is left. */
+        static int manaUpperBound(Player me) {
+            boolean costed = false;
+            for (Card c : me.getCardsIn(java.util.Arrays.asList(ZoneType.Battlefield, ZoneType.Hand))) {
+                for (SpellAbility ma : c.getManaAbilities()) {
+                    ma.setActivatingPlayer(me);
+                    if (!ma.canPlay()) continue;
+                    if (!c.isInZone(ZoneType.Battlefield)) return Integer.MAX_VALUE;
+                    Cost pc = ma.getPayCosts();
+                    if (pc == null) continue;
+                    if (pc.getCostMana() != null) costed = true;
+                    boolean once = pc.hasTapCost() || pc.hasSpecificCostType(forge.game.cost.CostUntap.class)
+                            || pc.getCostParts().stream().anyMatch(cp -> cp.payCostFromSource()
+                                && (cp instanceof forge.game.cost.CostSacrifice || cp instanceof forge.game.cost.CostExile));
+                    if (!once) return Integer.MAX_VALUE;
+                }
+            }
+            if (costed && me.getManaPool().totalMana() > 0) return Integer.MAX_VALUE;
+            return ComputerUtilMana.getAvailableManaEstimate(me, true);
         }
 
         /** The engine's harmonize step: the power chosen, the creature-tap cost it adds and the reduction it gives
@@ -11007,7 +11681,7 @@ public final class LlmSpikeGui {
          *  the {@link #affordability} tag. */
         static String castTag(Player pl, Card c, int[] tally) {
             String base = affordability(pl, c, tally);
-            boolean normal = false, alt = false;
+            boolean normal = false, alt = false, untested = false;
             String optionalName = null;
             try {
                 for (SpellAbility sa : ComputerUtilAbility.getSpellAbilities(new CardCollection(c), pl)) {
@@ -11015,10 +11689,20 @@ public final class LlmSpikeGui {
                     if (sa.getActivatingPlayer() == null) sa.setActivatingPlayer(pl);
                     // An alternative cost the engine lists as its own spell (Endurance's evoke): the menu offers
                     // it with the same check (enumeratePlayOptions), so the tag must count it too.
-                    if (sa.getAlternativeCost() != null) { if (offerable(sa, pl, false)) alt = true; continue; }
-                    if (offerable(sa, pl, false)) { normal = true; break; }
-                    for (SpellAbility a : GameActionUtil.getAlternativeCosts(sa, pl, false))
-                        if (offerable(a, pl, true)) alt = true;
+                    if (sa.getAlternativeCost() != null) {
+                        int w = offerCheck(sa, pl, false);
+                        if (w == OFFER) alt = true;
+                        else if (w == UNPAYABLE_BY_TEST && mightPay(sa, pl)) untested = true;
+                        continue;
+                    }
+                    int w = offerCheck(sa, pl, false);
+                    if (w == OFFER) { normal = true; break; }
+                    boolean missed = w == UNPAYABLE_BY_TEST && mightPay(sa, pl);
+                    for (SpellAbility a : GameActionUtil.getAlternativeCosts(sa, pl, false)) {
+                        int wa = offerCheck(a, pl, true);
+                        if (wa == OFFER) alt = true;
+                        else if (wa == UNPAYABLE_BY_TEST && mightPay(a, pl)) untested = true;
+                    }
                     // The menu also offers the cast with an optional cost that makes it playable (an offering):
                     // the tag says which, or the hand reads "need 3 more mana" beside a castable option.
                     for (OptionalCostValue v : GameActionUtil.getOptionalCostValues(sa)) {
@@ -11026,11 +11710,15 @@ public final class LlmSpikeGui {
                         with.setActivatingPlayer(pl);
                         if (optionalName == null && offerable(with, pl, true)) optionalName = v.getType().getName();
                     }
+                    // The menu offers the plain cast the test payment missed unless an optional cost already makes
+                    // it playable (enumeratePlayOptions' withOptionalOffered).
+                    if (missed && optionalName == null) untested = true;
                 }
             } catch (Exception e) { return base; }
             if (normal) return "(castable)";
             if (alt) return "(castable by an alternative cost)";
             if (optionalName != null) return "(castable only with " + optionalName + ")";
+            if (untested) return UNTESTED_PAY_TAG;
             return "(castable)".equals(base) ? "(payable, not castable now)" : base;
         }
 
@@ -12392,6 +13080,10 @@ public final class LlmSpikeGui {
     static final ThreadLocal<String> DECLARED_ROW = new ThreadLocal<>();
     /** The `lost_reason` field of the next row whose tool answer was lost (AnswerTool.Ask#lostReason). */
     static final ThreadLocal<String> LOST_ROW = new ThreadLocal<>();
+    /** The `conceded` field of the play row whose answer conceded the game (design full-play #4). */
+    static final ThreadLocal<String> CONCEDED_ROW = new ThreadLocal<>();
+    /** The `repeat` field ("i/N") of a decision row a repeat answered without an ask (design full-play #3). */
+    static final ThreadLocal<String> REPEAT_ROW = new ThreadLocal<>();
 
     /** `,"declared":[...]`: the attackers {@code me} declared ("name#id"), or the blocks its creatures make
      *  ("blocker#id->attacker#id"), read from the game's combat. Engine ids are for the record only, never a prompt. */
@@ -12464,6 +13156,10 @@ public final class LlmSpikeGui {
             if (declared != null) sb.append(declared);
             String lost = LOST_ROW.get();
             if (lost != null) sb.append(lost);
+            String conceded = CONCEDED_ROW.get();
+            if (conceded != null) sb.append(conceded);
+            String repeat = REPEAT_ROW.get();
+            if (repeat != null) sb.append(repeat);
             sb.append(cacheFields(cachedTokens, cacheWriteTokens));
             sb.append('}');
             // The write, the index increment, and the hook dispatch must be one atomic unit
@@ -12487,7 +13183,7 @@ public final class LlmSpikeGui {
             EvalLog.rowLost("decision row " + type, e);
         } finally {
             // This row's fields, written or lost, never reach the next row on this thread (critique A39).
-            PROPOSAL_ROW.remove(); DECLARED_ROW.remove(); LOST_ROW.remove();
+            PROPOSAL_ROW.remove(); DECLARED_ROW.remove(); LOST_ROW.remove(); CONCEDED_ROW.remove(); REPEAT_ROW.remove();
         }
     }
 
@@ -12939,17 +13635,22 @@ public final class LlmSpikeGui {
                     // with max_tokens cut to the room left; the prompt, the reasoning and everything the seat reads
                     // are unchanged. A prompt past the window itself is not sent again.
                     int room = roomLeft(contextRefusalBody);
+                    boolean reducedSent = false;
                     if (room > 0 && room < maxTokens && !askStopped()) {
                         System.out.println("[OPENROUTER " + label + "] [CONTEXT-LIMIT->RETRY] max_tokens " + maxTokens
                                 + " -> " + room + ", the room the window leaves");
                         lastContextLimit = ",\"context_limit\":\"max-tokens-reduced\",\"max_tokens_sent\":" + room;
                         maxTokens = room;
+                        int sentBefore = lastSendCount;
                         r = send(messages, toolsJson, allowCalls, maxTokens, reasoningEffort, temperature, deadline);
+                        reducedSent = lastSendCount > sentBefore;
                     }
                     if (r == null && contextRefusalBody != null) {
+                        // Still a context-limit loss when the deadline ran out before the reduced send: the cause
+                        // is the first refusal, and the identical request is never sent again.
                         contextLimitFailure = true;
-                        lastContextLimit = ",\"context_limit\":\"" + (lastContextLimit != null ? "refused-after-max-tokens-reduced"
-                                : room == 0 ? "prompt-exceeds-window" : room < 0 ? "window-not-stated" : "refused-within-room") + "\"";
+                        lastContextLimit = ",\"context_limit\":\""
+                                + contextLimitLoss(lastContextLimit != null, reducedSent, room) + "\"";
                         return null;
                     }
                 }
@@ -13236,9 +13937,13 @@ public final class LlmSpikeGui {
                 java.util.regex.Pattern.compile("(?i)\\((\\d+) in the messages(?:, (?<fn>\\d+) in the functions)?"),
                 java.util.regex.Pattern.compile("(?i)requested about (\\d+) tokens.*?(?<out>\\d+) in the output")};
 
-        /** The completion tokens the window leaves beside the prompt, read from the refusal's own numbers, less
-         *  CONTEXT_SAFETY_MARGIN; 0 when that is under CONTEXT_MIN_ROOM (the prompt alone does not fit), -1 when the
-         *  refusal does not state the window and the prompt in a wording of PROMPT_SIZE. */
+        /** The row value of a context refusal the seat lost: why no answer came after the first refusal. A reduced
+         *  send cut off by the call's deadline never went out, so it is not a second refusal. */
+        static String contextLimitLoss(boolean reducedTried, boolean reducedSent, int room) {
+            if (reducedTried) return reducedSent ? "refused-after-max-tokens-reduced" : "deadline-before-max-tokens-reduced";
+            return room == 0 ? "prompt-exceeds-window" : room < 0 ? "window-not-stated" : "refused-within-room";
+        }
+
         /** The named group's number, 0 when the pattern has no such group or it did not match. */
         private static long named(java.util.regex.Matcher m, String name) {
             if (!m.pattern().pattern().contains("(?<" + name + ">")) return 0;
@@ -13246,6 +13951,9 @@ public final class LlmSpikeGui {
             return g == null ? 0 : Long.parseLong(g);
         }
 
+        /** The completion tokens the window leaves beside the prompt, read from the refusal's own numbers, less
+         *  CONTEXT_SAFETY_MARGIN; 0 when that is under CONTEXT_MIN_ROOM (the prompt alone does not fit), -1 when the
+         *  refusal does not state the window and the prompt in a wording of PROMPT_SIZE. */
         static int roomLeft(String body) {
             if (body == null) return -1;
             java.util.regex.Matcher w = WINDOW.matcher(body);
@@ -13863,9 +14571,10 @@ public final class LlmSpikeGui {
         String smartBSpec = System.getenv().getOrDefault("SMART_MODEL_B", smartDef);
         String fastASpec  = System.getenv().getOrDefault("FAST_MODEL_A", fastDef);
         String fastBSpec  = System.getenv().getOrDefault("FAST_MODEL_B", fastDef);
-        String nativeSeats = NativeTools.seats(PlayerControllerLLM.MEMORY_TOOLS, System.getenv().getOrDefault("CONTROLLER_A", "llm"), smartASpec, fastASpec, System.getenv().getOrDefault("CONTROLLER_B", "llm"), smartBSpec, fastBSpec);
-        String answerSeats = AnswerTool.seats(System.getenv().getOrDefault("CONTROLLER_A", "llm"), smartASpec, fastASpec,
-                System.getenv().getOrDefault("CONTROLLER_B", "llm"), smartBSpec, fastBSpec);
+        // Every model seat in play, a pod's C and D too: the controller turns both tools on per bridge (the global
+        // flags and the backend), never per seat, so the stamps name each seat that has them.
+        String nativeSeats = NativeTools.seats(PlayerControllerLLM.MEMORY_TOOLS, System.getenv());
+        String answerSeats = AnswerTool.seats(System.getenv());
         boolean anyOpenRouter = smartASpec.startsWith("openrouter:") || smartBSpec.startsWith("openrouter:")
                 || fastASpec.startsWith("openrouter:") || fastBSpec.startsWith("openrouter:");
         // A jev: seat (DecisionsBridge) talks to the same base, at its Decisions endpoint; it sends no provider sort.
@@ -13890,6 +14599,8 @@ public final class LlmSpikeGui {
                 + ",\"fast_b\":\"" + jsonEscape(System.getenv().getOrDefault("FAST_MODEL_B", fastDef)) + "\""
                 + ",\"winner\":\"" + winner + "\",\"turns\":" + turns
                 + ",\"win_condition\":\"" + jsonEscape(winCond) + "\""
+                // Which deck identity's player conceded (additive; design full-play #4).
+                + concededFields(game, nameA, nameB)
                 + ",\"duration_ms\":" + durMs
                 // The heuristic arms were deleted on 2026-12-17: their fields stay, as JSONL is additive-only.
                 + ",\"mulligan_heuristic\":0"
@@ -13924,6 +14635,16 @@ public final class LlmSpikeGui {
                 + ",\"circuit_breaker_trips_b\":" + circuitBreakerTrips(nameB)
                 + ",\"context_limit_decisions_a\":" + contextLimits.getOrDefault(nameA, 0)
                 + ",\"context_limit_decisions_b\":" + contextLimits.getOrDefault(nameB, 0)
+                + ",\"menu_unpayable_a\":" + menuUnpayable(nameA) + ",\"menu_unpayable_b\":" + menuUnpayable(nameB)
+                // A play's `pay_with` entries carried out and dropped (design full-play #1), 0 when none.
+                + ",\"pay_with_used_a\":" + payWithUsed.getOrDefault(nameA, 0) + ",\"pay_with_used_b\":" + payWithUsed.getOrDefault(nameB, 0)
+                + ",\"pay_with_dropped_a\":" + payWithDropped.getOrDefault(nameA, 0)
+                + ",\"pay_with_dropped_b\":" + payWithDropped.getOrDefault(nameB, 0)
+                // The loop shortcut (design full-play #3): iterations carried out without an ask, and repeats ended early.
+                + ",\"repeats_a\":" + PlayerControllerLLM.repeats.getOrDefault(nameA, 0)
+                + ",\"repeats_b\":" + PlayerControllerLLM.repeats.getOrDefault(nameB, 0)
+                + ",\"repeat_stops_a\":" + PlayerControllerLLM.repeatStops.getOrDefault(nameA, 0)
+                + ",\"repeat_stops_b\":" + PlayerControllerLLM.repeatStops.getOrDefault(nameB, 0)
                 // A row of this log failed to write (issue #427): the log may be cut, so every scorer refuses the game.
                 + ",\"eval_log_write_failed\":" + EvalLog.writeFailed()
                 // Exceptions the harness caught and reported nowhere else (Swallow; research_notes/plan/CENSUS.md).

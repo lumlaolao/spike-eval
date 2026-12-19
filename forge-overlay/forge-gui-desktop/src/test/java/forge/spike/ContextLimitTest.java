@@ -35,7 +35,7 @@ public class ContextLimitTest {
     private HttpServer server;
     private String base;
     private final List<Integer> shrinkSent = new CopyOnWriteArrayList<>(), fullSent = new CopyOnWriteArrayList<>(),
-            cutSent = new CopyOnWriteArrayList<>();
+            cutSent = new CopyOnWriteArrayList<>(), cutUsableSent = new CopyOnWriteArrayList<>();
 
     @BeforeClass
     public void start() throws Exception {
@@ -54,6 +54,13 @@ public class ContextLimitTest {
             cutSent.add(mt);
             if (18000 + mt > 40000) respond(ex, 400, refusal(18000, mt));
             else respond(ex, 200, "{\"choices\":[{\"message\":{\"content\":\"\"},\"finish_reason\":\"length\"}]}");
+        });
+        // As /cut, but the reduced reply cut by its max_tokens still carries a usable answer.
+        server.createContext("/cutusable/chat/completions", ex -> {
+            int mt = maxTokens(ex);
+            cutUsableSent.add(mt);
+            if (18000 + mt > 40000) respond(ex, 400, refusal(18000, mt));
+            else respond(ex, 200, "{\"choices\":[{\"message\":{\"content\":\"CHOICE: 1\"},\"finish_reason\":\"length\"}]}");
         });
         // The prompt alone is past the window: nothing the bridge may cut makes it fit.
         server.createContext("/full/chat/completions", ex -> {
@@ -116,6 +123,30 @@ public class ContextLimitTest {
         Assert.assertEquals(cutSent, List.of(32000, 21488), "no truncation retry above the room the window leaves");
         Assert.assertTrue(b.lastFailureWasContextLimit(), "the empty reduced reply is a context-limit loss");
         Assert.assertFalse(b.lastFailureWasTransport(), "a context-limit loss is not a dead bridge");
+        String limit = String.valueOf(b.getLastContextLimit());
+        Assert.assertTrue(limit.contains("\"context_limit\":\"no-answer-after-max-tokens-reduced\""), limit);
+    }
+
+    @Test
+    public void aReducedReplyCutByItsMaxTokensWithAUsableAnswerIsKept() {
+        cutUsableSent.clear();
+        LlmSpikeGui.OpenRouterBridge b = bridge("cutusable");
+        Assert.assertEquals(b.ask("what is the play?"), "CHOICE: 1");
+        Assert.assertEquals(cutUsableSent, List.of(32000, 21488), "exactly two requests: no truncation retry");
+        Assert.assertFalse(b.lastFailureWasContextLimit(), "a usable answer is not a context-limit loss");
+    }
+
+    /** Review: a reduced send the call's deadline stopped before it went out was recorded as a second refusal.
+     *  Read from the decision itself: a loopback reply that lands exactly at the deadline is a timing race. */
+    @Test
+    public void aReducedSendTheDeadlineStoppedIsNotASecondRefusal() {
+        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.contextLimitLoss(true, false, 21488),
+                "deadline-before-max-tokens-reduced");
+        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.contextLimitLoss(true, true, 21488),
+                "refused-after-max-tokens-reduced");
+        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.contextLimitLoss(false, false, 0), "prompt-exceeds-window");
+        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.contextLimitLoss(false, false, -1), "window-not-stated");
+        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.contextLimitLoss(false, false, 21488), "refused-within-room");
     }
 
     @Test

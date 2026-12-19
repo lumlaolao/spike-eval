@@ -439,7 +439,21 @@ def game_condition(game):
             continue
         v = game.get(name, default)
         cond[name] = default if v is None else v
+    cd = pod_models(game)
+    if cd:
+        cond["models_cd"] = cd
     return cond
+
+
+def pod_models(game):
+    """A pod line's model seats C and D ({seat: [smart, fast, served_smart, served_fast]} from `players`, then
+    reasoning_effort and temperature as seats A and B carry them, each only when the line has it), {} when it has
+    none: two pods whose seat C plays another model, or the same at another effort, are two experiments; a line with
+    no model seat C or D, or written before the per-seat effort, keeps the condition (and id) it always had."""
+    return {str(p.get("seat")).lower(): [p.get(k) for k in ("smart", "fast", "served_smart", "served_fast")]
+            + [p[k] for k in ("reasoning_effort", "temperature") if k in p]
+            for p in game.get("players") or [] if isinstance(p, dict)
+            and str(p.get("seat")).upper() in ("C", "D") and p.get("controller") == "llm"}
 
 
 def experiment_id(condition):
@@ -534,13 +548,13 @@ def experiment_labels(experiments):
     if len(experiments) <= 1:
         return {e["id"]: "(single condition)" for e in experiments}
     differing = []
-    for f in CONDITION_FIELDS:
-        vals = {_canon(e["condition"][f]) for e in experiments}
+    for f in CONDITION_FIELDS + ("models_cd",):
+        vals = {_canon(e["condition"].get(f, "none")) for e in experiments}
         if len(vals) > 1:
             differing.append(f)
     labels = {}
     for e in experiments:
-        labels[e["id"]] = " ".join("%s=%s" % (f, e["condition"][f]) for f in differing)
+        labels[e["id"]] = " ".join("%s=%s" % (f, e["condition"].get(f, "none")) for f in differing)
     return labels
 
 # The ai tier only counts fallbacks INSIDE overridden methods; several decision
@@ -870,7 +884,7 @@ def summarize_arms(games, crashed=(), log_dir=None):
     `crashed`: files with no game line whose condition is this one (callers pass them only for a directory that holds
     one experiment). Those charged_crashes keeps are started games that score 0 in the strict score of the arms that
     played here, once per identity as a played game is (docs/eval/SCORING.md, "Started games")."""
-    arms = defaultdict(lambda: {"wins": 0, "games": 0, "started": 0, "draws": 0, "crashed": 0})
+    arms = defaultdict(lambda: {"wins": 0, "games": 0, "started": 0, "draws": 0, "crashed": 0, "conceded": 0})
     pairs = set()
     for g in games:
         if unscorable(g):
@@ -883,6 +897,9 @@ def summarize_arms(games, crashed=(), log_dir=None):
         # erase the loss.
         arms[la]["started"] += 1
         arms[lb]["started"] += 1
+        # A concession is scored by `winner` like any loss; the count says how often the arm conceded.
+        arms[la]["conceded"] += 1 if g.get("conceded_a") else 0
+        arms[lb]["conceded"] += 1 if g.get("conceded_b") else 0
         if w == "draw":
             arms[la]["draws"] += 1
             arms[lb]["draws"] += 1
@@ -906,6 +923,7 @@ def summarize_arms(games, crashed=(), log_dir=None):
                       "win_rate": d["wins"] / d["games"] if d["games"] else None,
                       "wilson95": [lo, hi],
                       "started": d["started"], "draws": d["draws"], "crashed": d["crashed"],
+                      "conceded": d["conceded"],
                       # Strict score: wins + half the draws over every started game (an unfinished
                       # game scores 0). Equal to win_rate when every game finished decisively.
                       "strict_score": (d["wins"] + 0.5 * d["draws"]) / d["started"] if d["started"] else None}
@@ -1180,11 +1198,14 @@ def summarize_fallback_gate(games, decisions, max_rate, max_harness_rate=DEFAULT
                 if name is not None:
                     llm_names.add(name)
 
-    denom = numer = harness = chose = 0
+    denom = numer = harness = chose = repeats = 0
     acting_turns, harness_turns = set(), set()
     for d in decisions:
         seat = d.get("seat")
         if seat not in llm_names:
+            continue
+        if repeated(d):         # the seat's own `repeat` carried out: neither a fallback nor a fresh choice
+            repeats += 1
             continue
         denom += 1
         tier = d.get("tier")
@@ -1214,6 +1235,7 @@ def summarize_fallback_gate(games, decisions, max_rate, max_harness_rate=DEFAULT
         "llm_identities": sorted(llm_names),
         "n_llm_decisions": denom,
         "n_fallback": numer,
+        "n_repeat_rows": repeats,
         "fallback_rate": rate,
         "failed": failed,
         "max_harness_decided_rate": max_harness_rate,
@@ -1223,6 +1245,19 @@ def summarize_fallback_gate(games, decisions, max_rate, max_harness_rate=DEFAULT
         "harness_decided_in_acting_turns": lost_acting,
         "harness_failed": hfailed,
     }
+
+
+def repeated(d):
+    """A row a seat's `repeat: N` carried out (design full-play #3; review C1): an iteration's play or a sub-ask
+    answered as the seat answered it in the previous iteration. Tier auto with a fallback such as
+    "play(repeat 2/5)", but the seat's own choice: never a fallback (match_review.py reads it the same way).
+    Only the repeat's own fallback text counts: a row in a repeat whose hook still fell back (for example
+    "target(unparsed)->first") keeps that fallback and is one (final review, 2026-12-19)."""
+    return d.get("tier") == "auto" and bool(d.get("repeat")) and bool(REPEAT_FALLBACK.search(d.get("fallback") or ""))
+
+
+# The fallback text the harness writes on a row a repeat answered: "<type>(repeat i/N)" (LlmSpikeGui.evalDec).
+REPEAT_FALLBACK = re.compile(r"\(repeat \d+/\d+\)$")
 
 
 def passed(d):
@@ -1761,6 +1796,8 @@ def print_fallback_gate(s):
                  fmt_pct(fg["max_harness_decided_rate"])))
         for t in fg["harness_decided_in_acting_turns"]:
             print("  harness-decided in a turn the seat acted: %s" % t)
+    if fg.get("n_repeat_rows"):
+        print("repeat rows (the seat's own `repeat` carried out; in neither count): %d" % fg["n_repeat_rows"])
     print("gate: %s" % ("FAILED" if fg["failed"] or fg.get("harness_failed") else "passed"))
 
 

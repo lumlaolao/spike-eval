@@ -551,6 +551,34 @@ def test_the_standards_name_every_hard_invariant():
     check("STANDARDS names every hard invariant", all("`%s=0`" % n in text for n in names), str(names))
 
 
+def test_a_repeat_is_not_listed_as_a_fallback():
+    """Review C1: rows a `repeat` carried out (tier auto, `repeat` set) are the seat's own answer: not under
+    fallback_by_kind, counted apart; a real auto fallback still is listed."""
+    with tempfile.TemporaryDirectory() as d:
+        dpath = Path(d)
+        rows = [game_line(seed=1, swap=False),
+                dec(seat="model-a", dtype="play", tier="smart", n_options=3, choice=1)]
+        for i in range(2, 21):
+            r = dec(seat="model-a", dtype="play", tier="auto", n_options=3, choice=1, latency=0, prompt=None,
+                    raw_reply=None, fallback="play(repeat %d/20)" % i)
+            r["repeat"] = "%d/20" % i
+            rows.append(r)
+        rows.append(dec(seat="model-a", dtype="play", tier="auto", n_options=3, choice=0, latency=0, prompt=None,
+                        raw_reply=None, fallback="cli-timeout"))
+        # Final review: a hook that fell back inside a repeat keeps its fallback; the marker does not hide it.
+        r = dec(seat="model-a", dtype="target", tier="auto", n_options=3, choice=0, latency=0, prompt=None,
+                raw_reply=None, fallback="target(unparsed)->first")
+        r["repeat"] = "3/20"
+        rows.append(r)
+        write_lines(dpath / "game-1-1000.jsonl", rows)
+        write_text(dpath / "game-1-0.log", "")
+        c = da.build_report([dpath])["combined"]
+        check("no repeat fallback", not any("repeat" in k for k in c["fallback_by_kind"]), str(c["fallback_by_kind"]))
+        check("the real fallback is listed", sum(v["count"] for v in c["fallback_by_kind"].values()) == 2,
+              str(c["fallback_by_kind"]))
+        check("repeat rows counted apart", c.get("repeat_rows") == 19, str(c.get("repeat_rows")))
+
+
 def main():
     test_the_standards_name_every_hard_invariant()
     test_decisions_lost_to_a_dead_bridge_fail_the_invariants()
@@ -560,6 +588,7 @@ def main():
     test_parse_log_text()
     test_normalize_fallback_strips_the_payload()
     test_clean_game_no_defects()
+    test_a_repeat_is_not_listed_as_a_fallback()
     test_silent_drop_detected()
     test_ai_tier_forced_pick_and_missing_mulligan()
     test_has_choice_tag_accepts_non_digit_reply_shapes()

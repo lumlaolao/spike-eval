@@ -121,3 +121,8 @@ that OS, reproduced, with the same note a re-pin needs.
 
 The final run of each PR is in that PR's `## Evidence`. Runs recorded here before 2026-12-18 are in
 [history/ACCEPTANCE-RUNS.md](history/ACCEPTANCE-RUNS.md).
+
+- 2026-12-19, feat/seat-restrictions (board `makes:` note, observation-faithful-v51, answer-tool-v28), working
+  tree on 5a318282: full tier FAIL, javatests 1418/1419: `theLegacyFaithfulStateAndGuideKeepTheirBytes` pinned
+  v4-faithful's context_sha 865535b6645d, now 9124f2054104 (the observation version is in the profile's
+  preimage). Re-pinned with a dated note; canaries floor A/108/1828 and random A/55/365 unchanged.

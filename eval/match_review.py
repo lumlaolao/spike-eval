@@ -37,6 +37,12 @@ from collections import Counter
 from jsonl_rows import read_rows
 import proposal_audit
 import tool_audit
+
+
+def repeated(r):
+    """aggregate.repeated (one reading of a repeat's row); imported late: aggregate imports this module."""
+    import aggregate
+    return aggregate.repeated(r)
 from defect_analyzer import SUBSET_TYPES
 
 FORCED = re.compile(r"forced|only-legal|\(forced\)", re.I)
@@ -164,6 +170,10 @@ def review(path):
                         r.get("type"), r.get("attempts"), looked, max(retries, 0), r.get("retry_ms"), r.get("finish_reason")))
             elif tier == "ai":
                 add("LOST", r, "%s decided by the FORGE AI: %s" % (r.get("type"), r.get("fallback")))
+            elif tier == "auto" and repeated(r):
+                # The seat's own `repeat: N` (the loop shortcut, design full-play #3): the play again, or a question
+                # answered as the seat answered it in the previous iteration. Its answer, not one the harness took.
+                out["counts"]["decisions answered by the seat's repeat"] += 1
             elif tier == "auto":
                 kind = classify_auto(r)
                 out["counts"]["forced picks" if kind == "forced" else "other automatic"] += kind in ("forced", "other")
@@ -178,6 +188,9 @@ def review(path):
                     r.get("phase"), r.get("reason"), r.get("castable") or 0))
             elif str(r.get("reason") or "").startswith("yield:"):
                 out["counts"]["windows the seat yielded"] += 1      # a pass the model asked for
+            elif r.get("reason") == "repeat-wait":
+                # The seat's repeat passes while its own iteration's objects resolve (the opponent gets priority).
+                out["counts"]["windows a repeat waited for its own objects to resolve"] += 1
             elif r.get("reason") == "last-sig":
                 # The same turn, phase, stack, board and menu the seat just passed on (its key covers all
                 # of them): the seat's own answer repeated, not a guess (runs/loop/g09 T6: Rift Bolt's
@@ -278,6 +291,17 @@ def render(r):
         "   model decisions %d | forced picks %d | tool requests %d | TAKEN %d  LOST %d  SKIP %d  TOOL %d  SLOW %d" % (
             c["model decisions"], c["forced picks"], c["tool requests"], c["TAKEN"], c["LOST"], c["SKIP"], c["TOOL"],
             c["SLOW"]) + ("  LEAK %d" % c["LEAK"] if c["LEAK"] else "") + ("  REPORT %d" % c["REPORT"] if c["REPORT"] else "")]
+    for seat in ("a", "b"):                 # the seat may concede (design full-play #4): one line when it did
+        if g.get("conceded_" + seat):
+            lines.append("   seat %s CONCEDED (a loss for it, a win for the other seat)" % seat.upper())
+    reps = [g.get("repeats_" + s) for s in ("a", "b")]
+    if any(reps) or c["decisions answered by the seat's repeat"]:   # the loop shortcut (design full-play #3)
+        lines.append("   repeats: %d iterations without an ask (A %s, B %s), %d stopped early (A %s, B %s); %d rows answered "
+                     "by a repeat, %d windows waited" % (
+                         sum(x or 0 for x in reps), reps[0] or 0, reps[1] or 0,
+                         sum(g.get("repeat_stops_" + s) or 0 for s in ("a", "b")), g.get("repeat_stops_a") or 0,
+                         g.get("repeat_stops_b") or 0, c["decisions answered by the seat's repeat"],
+                         c["windows a repeat waited for its own objects to resolve"]))
     grouped = Counter()
     first = {}
     for kind, line, turn, text in r["findings"]:

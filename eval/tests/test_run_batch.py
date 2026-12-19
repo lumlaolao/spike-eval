@@ -158,6 +158,23 @@ class TestGameBuild(unittest.TestCase):
                 run_batch.GameBuild(Path(tmp) / "none", forge)
             self.assertIn("no compiled harness", str(e.exception))
 
+    def test_a_forge_home_other_than_the_checkout_the_build_was_compiled_against_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build, forge, _ = self.make(tmp)
+            other = Path(tmp) / "other-forge"
+            (other / "forge-gui-desktop").mkdir(parents=True)
+            link = Path(tmp) / "forge-link"
+            link.symlink_to(forge)
+            with mock.patch("puzzle_baselines.checkout_overlay_sha", return_value=self.SHA):
+                run_batch.GameBuild(build, other)                   # a build from before forge-home.txt: no check
+                (build / "forge-home.txt").write_text("%s\n%s\n" % (forge.resolve(), "f" * 40))
+                run_batch.GameBuild(build, forge)
+                run_batch.GameBuild(build, link)                    # the same checkout by another name
+                with self.assertRaises(SystemExit) as e:
+                    run_batch.GameBuild(build, other)
+            self.assertIn("REFUSING", str(e.exception))
+            self.assertIn(str(forge.resolve()), str(e.exception))
+
     def test_a_game_runs_from_the_build_with_the_launchers_flags_and_the_build_is_stamped(self):
         with tempfile.TemporaryDirectory() as tmp:
             build, forge, jdk = self.make(tmp)
@@ -180,10 +197,45 @@ class TestGameBuild(unittest.TestCase):
                 # The provenance stamp is the build's hash, and the installed overlay is not checked for drift.
                 a = make_args(game_build=gb, forge_home=str(forge), name_a=None, name_b=None, seeds=[7100],
                               cap_minutes=15.0, checkpoint=None)
-                with mock.patch.object(run_batch, "_spike_drift", side_effect=AssertionError("drift checked")), \
+                with mock.patch.object(run_batch, "_spike_drift", return_value=[]) as drift, \
                         mock.patch.object(run_batch, "log"):
                     run_batch.finalize_provenance_and_cap(a, False)
                 self.assertEqual(a.forced_env["OVERLAY_SHA"], self.SHA)
+                drift.assert_called_once_with(a.forge_home, java=False)
+
+    def test_card_scripts_in_the_checkout_are_checked_for_drift_from_a_build_too(self):
+        """A build's classes come from the worktree, but the card scripts an engine patch makes are read from the
+        checkout's res/: a stale one refuses a cited run and warns in an exploratory one, as the drift check does."""
+        card = "forge-gui/res/cardsfolder/d/disciple_of_perdition.txt"
+        java = "forge-game/src/main/java/forge/game/player/Player.java"
+        with tempfile.TemporaryDirectory() as home:
+            Path(home, card).parent.mkdir(parents=True)
+            Path(home, card).write_text("stale\n")
+            srcs = {card: b"new\n", java: b"also stale\n"}
+            with mock.patch.object(run_batch.benchmark_version, "checkout_sources", return_value=srcs):
+                self.assertEqual(run_batch._spike_drift(home, java=False), [card])
+                self.assertEqual(sorted(run_batch._spike_drift(home)), sorted([card, java]))
+        with tempfile.TemporaryDirectory() as tmp:
+            build, forge, _ = self.make(tmp)
+            with mock.patch("puzzle_baselines.checkout_overlay_sha", return_value=self.SHA):
+                gb = run_batch.GameBuild(build, forge)
+            a = make_args(game_build=gb, forge_home=str(forge), name_a=None, name_b=None, seeds=[7100],
+                          cap_minutes=15.0, checkpoint=None)
+            with mock.patch.object(run_batch, "_spike_drift", return_value=[card]), \
+                    mock.patch.object(run_batch, "log") as log:
+                run_batch.finalize_provenance_and_cap(a, False)
+                self.assertIn(card, " ".join(str(c) for c in log.call_args_list))
+                err = io.StringIO()
+                with redirect_stderr(err), self.assertRaises(SystemExit):
+                    run_batch.finalize_provenance_and_cap(a, True)
+            self.assertIn(card, err.getvalue())
+            # The build-mode refusal says what drifted and the exact command: the card scripts are read from the
+            # checkout at run time while the compiled classes come from the build.
+            msg = " ".join(err.getvalue().split())
+            self.assertIn("card script(s) differ", msg)
+            self.assertIn("read from the Forge checkout at run time", msg)
+            self.assertIn("the compiled classes come from the build", msg)
+            self.assertIn("FORGE_HOME=%s bash install.sh" % forge, msg)
 
     def test_a_game_that_did_not_load_the_build_or_whose_build_changed_is_set_aside(self):
         engine = "[0.2s][info][class,load] forge.game.Game source: file:%s/forge-game/target/classes/"
@@ -226,6 +278,43 @@ class TestGameBuild(unittest.TestCase):
         self.assertEqual(src["spike_elsewhere"], ["forge.spike.SeatObservation"])
         self.assertTrue(src["spike_gui"])
         self.assertEqual(run_batch.class_sources(log.split("\n")[1], b, f)["checkout"], 0)
+
+    def test_the_launch_path_is_a_condition_and_build_json_is_written_only_after_the_resume_check(self):
+        """One directory holds games launched one way: a manifest from before the field ran from the checkout, a
+        resume from a build into it is refused, and the refused run leaves no build.json behind."""
+        old = run_batch.batch_condition(make_args(), cited=False)
+        self.assertEqual(old["launch"], "checkout")
+        built = run_batch.batch_condition(make_args(game_build=object()), cited=False)
+        self.assertEqual(built["launch"], "build")
+        del old["launch"]                                           # a manifest from before the field
+        with tempfile.TemporaryDirectory() as d:
+            run_batch.write_manifest(d, old, seeds=[7100], pairs=True, jobs=1)
+            self.assertIsNone(run_batch.check_resume_condition(d, run_batch.batch_condition(make_args(), False),
+                                                               cited=False))
+            self.assertIn("launch", run_batch.check_resume_condition(d, built, cited=False))
+        # Isolated builds came before the field: a directory holding build.json under a manifest without `launch`
+        # was a build-mode run, so a build resume is accepted there and a checkout resume refused.
+        with tempfile.TemporaryDirectory() as d:
+            run_batch.write_manifest(d, old, seeds=[7100], pairs=True, jobs=1)
+            (Path(d) / "build.json").write_text("{}\n")
+            self.assertIsNone(run_batch.check_resume_condition(d, built, cited=False))
+            self.assertIn("launch", run_batch.check_resume_condition(d, run_batch.batch_condition(make_args(), False),
+                                                                     cited=False))
+        with tempfile.TemporaryDirectory() as tmp:
+            build, forge, _ = self.make(tmp)
+            out = Path(tmp) / "out"
+            out.mkdir()
+            argv = ["--seeds", "7100", "--exploratory", "--controller-a", "random", "--controller-b", "ai",
+                    "--forge-home", str(forge), "--out", str(out), "--build", str(build), "--budget-usd", "0"]
+            other = run_batch.batch_condition(make_args(), cited=False)
+            run_batch.write_manifest(out, other, seeds=[7100], pairs=True, jobs=1)
+            err = io.StringIO()
+            with mock.patch("puzzle_baselines.checkout_overlay_sha", return_value=self.SHA), \
+                    mock.patch.object(run_batch, "_spike_drift", return_value=[]), \
+                    mock.patch.object(run_batch, "log"), redirect_stderr(err), self.assertRaises(SystemExit):
+                run_batch.main(argv)
+            self.assertIn("different condition", err.getvalue())
+            self.assertFalse((out / "build.json").exists())
 
     def test_build_and_from_checkout_are_one_or_the_other(self):
         err = io.StringIO()

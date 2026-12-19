@@ -954,9 +954,11 @@ class TokenSearchTest(unittest.TestCase):
 
 
 def searched_once():
-    """Within it, each gen3 family's exhaustive search runs once per board and plan: drawing a board, `research` and
-    `written_from_record` each ran the same search over the same board (tokens: 0.4 s a board). The searches are pure
-    functions of their inputs, so a repeat returns the first result; everything the tests compare is still computed."""
+    """Within it, each gen3 family's exhaustive search runs once per board and plan: `research` and
+    `written_from_record` each ran the same search over the same committed board (tokens: 0.4 s a board). Used by
+    check_gen3_family only: a drawn board is checked by searching it again, which a memo would answer with the draw's
+    own result, so the board would be compared with itself (an impure search that returns another value on its second
+    run over a board is red without the memo and green with it)."""
     cache = {}
 
     def once(search):
@@ -973,12 +975,7 @@ def searched_once():
 def check_drawn_board(test, family, seed, tries):
     """The first board the family draws from the seed holds the bar: its goal (poison for infect, life otherwise) is
     the exhaustive maximum in the steps it states with nothing left unused, 13 to 15 steps, and the best plain plan
-    falls 1 to 3 short. An infect board's goal is a win."""
-    with searched_once():
-        check_drawn_board_searched(test, family, seed, tries)
-
-
-def check_drawn_board_searched(test, family, seed, tries):
+    falls 1 to 3 short. An infect board's goal is a win. Every search here runs again (no searched_once)."""
     b = next(iter(pg.iter_boards(family, 1, seed, tries=tries)))
     text = b["text"]("x")
     rec = pg.board_record(text)

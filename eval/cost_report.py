@@ -248,10 +248,32 @@ def price_of(prices, spec):
 def identities_of(g, seat):
     """The deck identities ('a', 'b') a row's seat (player name) may belong to. The game row names them
     deck_a/deck_b, a batch manifest name_a/name_b. Both, when both identities carry that name (an
-    exploratory batch may give them one); only 'a' for a row with no seat or one matching neither."""
+    exploratory batch may give them one); only 'a' for a row with no seat or one matching neither.
+    A pod's seat C or D ('c', 'd') when the name is neither A's nor B's and that seat names its models
+    (the line's players[] entry, or a manifest's seats_cd)."""
     a = seat is not None and seat in (g.get("deck_a"), g.get("name_a"))
     b = seat is not None and seat in (g.get("deck_b"), g.get("name_b"))
+    if not (a or b) and seat is not None:
+        for ident, entry in pod_seats(g).items():
+            if entry.get("name") == seat and ("smart" in entry or "fast" in entry):
+                return (ident,)
     return ("a", "b") if a and b else ("b",) if b else ("a",)
+
+
+def pod_seats(g):
+    """A pod's seats C and D by id ({'c': entry}): the game line's players[] entries, else a manifest's seats_cd;
+    {} for a two-seat row."""
+    seats = {str(p.get("seat", "")).lower(): p for p in g.get("players") or [] if isinstance(p, dict)}
+    seats = {i: p for i, p in seats.items() if i in ("c", "d")}
+    return seats or {i: p for i, p in (g.get("seats_cd") or {}).items() if isinstance(p, dict)}
+
+
+def tier_spec(g, ident, tier):
+    """The spec seat `ident` ('a' to 'd') names for `tier`: smart_a / fast_b on the row, a pod seat's own entry."""
+    key = "smart" if tier == "smart" else "fast"
+    if ident in ("a", "b"):
+        return g.get("%s_%s" % (key, ident))
+    return (pod_seats(g).get(ident) or {}).get(key)
 
 
 def report_dir(run_dir, prices):
@@ -281,7 +303,7 @@ def report_dir(run_dir, prices):
             out["completion_tokens"] += pout
             # Priced by the calling seat's own spec: under seat A's, a model-B-vs-ai batch reads as $0 and
             # --budget-usd never stops it. A name both seats share is priced at the dearer spec (an upper bound).
-            specs = [g.get("%s_%s" % ("smart" if tier == "smart" else "fast", i)) for i in identities_of(g, seat)]
+            specs = [tier_spec(g, i, tier) for i in identities_of(g, seat)]
             cli = [s for s in specs if is_cli(s)]
             priced = {s: p for s, p in ((s, price_of(prices, s)) for s in specs) if p is not None}
             out["unpriced"].update(model_id(s) for s in specs if s not in priced and model_id(s))
@@ -349,9 +371,14 @@ def is_pass(d):
 def call_price(g, seat, tier, prices):
     """The price a model round of `seat` at `tier` is billed at (the dearer spec when both identities share the name;
     report_dir's rule), and whether that seat is a claude-cli: seat (priced by its rows' cost_usd)."""
-    specs = [g.get("%s_%s" % ("smart" if tier == "smart" else "fast", i)) for i in identities_of(g, seat)]
+    specs = call_specs(g, seat, tier)
     priced = [p for p in (price_of(prices, s) for s in specs) if p]
     return (max(priced, key=lambda p: p["prompt"] + p["completion"]) if priced else None), any(is_cli(s) for s in specs)
+
+
+def call_specs(g, seat, tier):
+    """The model specs a round of `seat` at `tier` may be billed under (report_dir's rule)."""
+    return [tier_spec(g, i, tier) for i in identities_of(g, seat)]
 
 
 def _tok(r, k):
@@ -396,7 +423,7 @@ def decision_split(run_dir, prices, stall_s=STALL_S):
     out = {"dir": run_dir, "games": 0, "unscorable": 0, "turns": 0, "model_decisions": 0, "plan_only_decisions": 0,
            "plan_only_rounds": 0, "play_decisions": 0, "play_passes": 0, "play_yields": 0, "windows_yield_skipped": 0,
            "stalls": 0, "stall_s": stall_s, "stall_wait_s": 0.0, "retried_decisions": 0, "retry_s": 0.0,
-           "bridge_down_decisions": 0, "unreadable": 0}
+           "bridge_down_decisions": 0, "unreadable": 0, "unpriced": set(), "models": set(), "checked": set()}
     for path in sorted(glob.glob(os.path.join(run_dir, "*.jsonl"))):
         read, unreadable = read_rows(path)
         rows = [r for _, r in read]
@@ -432,6 +459,15 @@ def decision_split(run_dir, prices, stall_s=STALL_S):
                 out["plan_only_rounds"] += kinds.count("plan-only")
             for c, kind in zip(calls, kinds):
                 p, cli = call_price(g, c.get("seat"), c.get("tier"), prices)
+                # Which prices the dollars rest on, and which models had none (report_dir's markers).
+                specs = [s for s in call_specs(g, c.get("seat"), c.get("tier")) if s]
+                out["unpriced"].update(model_id(s) for s in specs if price_of(prices, s) is None and model_id(s))
+                if cli:
+                    out["models"].update(s for s in specs if is_cli(s))
+                    out["checked"].add("CLI-reported")
+                elif p:
+                    out["models"].update(model_id(s) for s in specs if price_of(prices, s) is p)
+                    out["checked"].add(p.get("checked", "?"))
                 pin, pout = _tok(c, "prompt_tokens"), _tok(c, "completion_tokens")
                 cached, written = _tok(c, "cached_tokens"), _tok(c, "cache_write_tokens")
                 usd = max(0.0, c.get("cost_usd") or 0.0) if cli else usd_of(p, pin, pout, cached, written) if p else 0.0
@@ -473,6 +509,8 @@ def fmt_split(r):
     lines = ["%s: %d games (%d unscorable), %d turns, %d model decisions, %d model calls (%s per turn), %.0f s in calls"
              % (r["dir"].rstrip("/"), r["games"], r["unscorable"], r["turns"], r["model_decisions"], r["calls"],
                 "%.1f" % (r["calls"] / float(r["turns"])) if r["turns"] else "n/a", r["wall_s"])]
+    if r.get("unpriced"):
+        lines[0] += "  [NOT PRICED: %s -- add to eval/pricing/prices.json]" % ", ".join(sorted(r["unpriced"]))
     head = "    %-20s %5s %6s %10s %7s %9s %11s %9s %8s %7s"
     row = "    %-20s %5s %6d %10d %7s %9d %11s %9.4f %8.0f %7d"
     for title, table, key in (("by decision type", r["by_type"], "decisions"), ("by round kind", r["by_round"], None)):
@@ -560,7 +598,17 @@ def main(argv=None):
     prices = load_prices()
     if a.by_decision:
         splits = [decision_split(d, prices, a.stall_seconds) for d in a.dirs]
-        print(json.dumps(splits, indent=1) if a.json else "\n\n".join(fmt_split(s) for s in splits))
+        if a.json:
+            print(json.dumps([dict(r, unpriced=sorted(r["unpriced"]), models=sorted(r["models"]),
+                                   checked=sorted(r["checked"]),
+                                   stale=[m for m, _, _ in stale_prices(prices, r["models"])])
+                              for r in splits], indent=1))
+            return 0
+        print("\n\n".join(fmt_split(s) for s in splits))
+        print("prices checked %s" % (", ".join(sorted(set(c for r in splits for c in r["checked"]))) or "n/a"))
+        warn = stale_warning(stale_prices(prices, [m for r in splits for m in r["models"]]))
+        if warn:
+            print(warn)
         return 0
     rows = [report_dir(d, prices) for d in a.dirs]
     if a.json:

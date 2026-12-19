@@ -52,6 +52,20 @@ final class MultiSeat {
         return n;
     }
 
+    /** "X/smart,X/fast" for every model seat in play whose tier's spec passes {@code uses}, in seat order, each seat's
+     *  controller and models read as extraSeats and the game line's {@code players} read them (the tool stamps). */
+    static String seatTiers(Map<String, String> env, java.util.function.Predicate<String> uses) {
+        List<String> out = new ArrayList<>();
+        int n = MultiSeat.players(env);
+        for (int i = 0; i < n; i++) {
+            String id = MultiSeat.IDS[i];
+            if (!"llm".equals(env.getOrDefault("CONTROLLER_" + id, i < 2 ? "llm" : "ai"))) continue;
+            if (uses.test(env.getOrDefault("SMART_MODEL_" + id, env.getOrDefault("SMART_MODEL", "none")))) out.add(id + "/smart");
+            if (uses.test(env.getOrDefault("FAST_MODEL_" + id, env.getOrDefault("FAST_MODEL", "none")))) out.add(id + "/fast");
+        }
+        return String.join(",", out);
+    }
+
     /** GAME_FORMAT=commander: the engine's Commander game (the command zone, 40 life, commander damage and tax). */
     static boolean commander(Map<String, String> env) {
         return "commander".equals(LlmSpikeGui.PlayerControllerLLM.gameFormat(env.get("GAME_FORMAT")));
@@ -221,7 +235,10 @@ final class MultiSeat {
     /** The game line's {@code n_players} and {@code players}: per seat its id, name, controller, deck file, place (1 for
      *  the winner, then by the reverse order of losses; null for a seat still in a game that ended without a winner),
      *  the turn it left and why ({@code won}, the engine's loss reason, or {@code draw}, {@code capped}, {@code error}
-     *  for a seat still playing), and its decisions lost to a dead model bridge. */
+     *  for a seat still playing), and its decisions lost to a dead model bridge.
+     *  Each seat also names its models as the two-player line does per seat (smart, fast, served_smart, served_fast,
+     *  reasoning_effort, temperature; "none" and "n/a" for a seat that is not a model seat), which cost_report prices
+     *  a seat C or D by. */
     static String gameLineFields(Game game, Map<String, String> env, String winnerName, boolean capped, String error) {
         int n = players(env);
         Map<String, Player> byId = new LinkedHashMap<>();
@@ -250,18 +267,34 @@ final class MultiSeat {
                 reason = p.getOutcome() == null || p.getOutcome().lossState == null ? "lost" : String.valueOf(p.getOutcome().lossState);
             } else reason = error != null ? "error" : capped ? "capped" : "draw";
             String deck = env.get("DECK_" + id);
+            String ctl = env.getOrDefault("CONTROLLER_" + id, i < 2 ? "llm" : "ai");
+            // The seat's models as extraSeats builds them; a seat that is not a model seat names none.
+            boolean model = "llm".equals(ctl);
+            String smart = model ? env.getOrDefault("SMART_MODEL_" + id, env.getOrDefault("SMART_MODEL", "none")) : "none";
+            String fast = model ? env.getOrDefault("FAST_MODEL_" + id, env.getOrDefault("FAST_MODEL", "none")) : "none";
             b.append(i == 0 ? "" : ",").append("{\"seat\":\"").append(id).append("\"")
                     .append(",\"name\":\"").append(LlmSpikeGui.jsonEscape(name)).append("\"")
-                    .append(",\"controller\":\"").append(LlmSpikeGui.jsonEscape(env.getOrDefault("CONTROLLER_" + id, i < 2 ? "llm" : "ai"))).append("\"")
+                    .append(",\"controller\":\"").append(LlmSpikeGui.jsonEscape(ctl)).append("\"")
                     .append(",\"deck\":\"").append(LlmSpikeGui.jsonEscape(deck == null ? "" : new File(deck).getName())).append("\"")
                     .append(",\"place\":").append(place)
                     .append(",\"eliminated_turn\":").append(turn)
                     .append(",\"reason\":\"").append(LlmSpikeGui.jsonEscape(reason)).append("\"")
                     .append(",\"bridge_down_decisions\":").append(LlmSpikeGui.bridgeDownDecisions(name))
                     .append(",\"context_limit_decisions\":").append(LlmSpikeGui.contextLimits.getOrDefault(name, 0))
+                    .append(field("smart", smart))
+                    .append(field("fast", fast))
+                    .append(field("served_smart", LlmSpikeGui.servedModels.getOrDefault(name + "/smart", "unknown")))
+                    .append(field("served_fast", LlmSpikeGui.servedModels.getOrDefault(name + "/fast", "unknown")))
+                    .append(field("reasoning_effort", LlmSpikeGui.resolvedReasoningEffort(model ? smart : null)))
+                    .append(field("temperature", LlmSpikeGui.resolvedTemperature(model ? smart : null)))
                     .append("}");
         }
         return b.append("]").toString();
+    }
+
+    /** {@code ,"key":"value"}, the value escaped. */
+    private static String field(String key, String value) {
+        return ",\"" + key + "\":\"" + LlmSpikeGui.jsonEscape(value) + "\"";
     }
 
     /** The winner a placed game records: the winning seat's id ("invalid" for a name no seat has), "draw" when none won. */

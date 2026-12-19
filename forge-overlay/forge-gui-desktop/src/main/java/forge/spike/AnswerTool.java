@@ -82,8 +82,19 @@ final class AnswerTool {
      *  `option` decision and "true"/"false" text for `keep` are read as meant (each cost a try); `steps` is declared
      *  only under PLAN_EXECUTE (an arm deleted on 2026-12-17: `steps` is never declared).
      *  v24 (2026-12-17, review R14): the yield's rule says what wakes it, as the play loop now does: anything on the
-     *  stack (the seat's own too), attackers declared against the seat, an opponent's new or turned-up permanent. */
-    static final String VERSION = "answer-tool-v24";
+     *  stack (the seat's own too), attackers declared against the seat, an opponent's new or turned-up permanent.
+     *  v25 (2026-12-19, design full-play #4): the play ask has a `concede` field (boolean, absent means false); true
+     *  concedes the game. A field, not a numbered option: the random arm's uniform pick never takes it.
+     *  v26 (2026-12-19, design full-play #1): the play ask has a `pay_with` field: the mana sources that pay for the
+     *  play, in order, each by handle and, for a source with more than one mana ability, the mana it makes.
+     *  v27 (2026-12-19, design full-play #3): the play ask has a `repeat` field (an integer N from 2 to MAX_REPEAT):
+     *  the loop shortcut (CR 732.2a), the same play N times in a row, asked again as soon as anything differs.
+     *  v28 (2026-12-19, full-play #3): `pay_with`'s description says the board's `makes:` note lists each source's mana.
+     *  v29 (2026-12-19, review B2): `pay_with`'s description says a source's own cost or damage is paid even if the
+     *  play then fails (a painland's damage, a Treasure's sacrifice: not undone with the failed cast).
+     *  v30 (2026-12-19, CR 732.2a): `repeat`'s description says a question asked before with the same options is
+     *  answered the same way each time though life and the board changed, and that a changed cost stops it. */
+    static final String VERSION = "answer-tool-v30";
     static final String NAME = "answer";
     static final String SET_PLAN = "set_plan";
     /** Model rounds one answer ask may take: the lookup rounds, the answer, one correction, one reminder. */
@@ -217,6 +228,12 @@ final class AnswerTool {
         return m.startsWith("openai/") ? "required" : "auto";
     }
 
+    /** The seats form of the game line: which tiers of which model seats in play (A to D, MultiSeat.players) answer
+     *  through the tool, read from {@code env} as the seats are built (CONTROLLER_X: llm on A and B, ai on C and D,
+     *  when unset; SMART_MODEL_X / FAST_MODEL_X, else SMART_MODEL / FAST_MODEL, else none). Two seats read exactly as
+     *  {@link #seats(String, String, String, String, String, String)}. */
+    static String seats(java.util.Map<String, String> env) { return MultiSeat.seatTiers(env, AnswerTool::usedBy); }
+
     /** Which tiers of which model-driven seats answer through the tool, e.g. "A/smart,B/fast". */
     static String seats(String controllerA, String smartA, String fastA, String controllerB, String smartB, String fastB) {
         List<String> out = new ArrayList<>();
@@ -227,6 +244,19 @@ final class AnswerTool {
 
     /** What a yield skips, said in one place (critique P16: three wordings; C4: an attack does not wake a yielded seat,
      *  and "anything they cast or activate always asks you" read as "anything they do"). */
+    /** The `concede` field's description, one sentence for the shared and the per-decision schema. */
+    static final String CONCEDE_RULE = "Optional, on a play decision only: true concedes the game, which ends it at once "
+            + "as a loss for you, so use it only when you judge the game lost.";
+    /** The most iterations one `repeat` may ask for: ten times the faithful turn's play-decision cap (500), so a loop
+     *  that never terminates still stops (design full-play #3). A larger value is clamped to it. */
+    static final int MAX_REPEAT = 5000;
+    /** The `repeat` field's description (the loop shortcut, CR 732.2a), for the shared and the per-decision schema. */
+    static final String REPEAT_RULE = "Optional, on a play decision only: an integer N from 2 to " + MAX_REPEAT + " makes the "
+            + "play you choose N times in a row, counting this one. Each time, a question asked before with the same "
+            + "options is answered the same way without asking you, even though life totals and the board will have "
+            + "changed, so choose N with that in mind. The repeat stops and you are asked again as soon as an opponent "
+            + "responds, a question or its options differ, the play's cost changes, or the play fails or is no longer "
+            + "available.";
     static final String YIELD_RULE = "you are not asked in quiet windows: any spell or ability on the stack, yours or "
             + "another player's, still asks you, and so do attackers declared against you and an opponent's permanent "
             + "that is new or turned face up since you were last asked; your own main phase asks again once the stack is "
@@ -292,8 +322,15 @@ final class AnswerTool {
         final int m;          // attackers (BLOCKS)
         int cancel = -1;      // MANY: the 1-based option that cancels and must be picked alone
         boolean yield, profile, lines, plan;
-        /** A play decision: `keep_untapped` (the mana sources to leave untapped when the chosen play is paid). */
+        /** The play ask: `concede` (a field, never a numbered option, so the random arm's uniform pick cannot take it). */
+        boolean concede;
+        /** The play ask: `repeat` (the loop shortcut, design full-play #3). */
+        boolean repeat;
+        /** A play decision: `keep_untapped` (the mana sources to leave untapped when the chosen play is paid) and
+         *  `pay_with` (the mana sources that pay for it). */
         boolean keep;
+        /** The play ask: whether a handle names a permanent the seat was shown (a `pay_with` source); null accepts any. */
+        java.util.function.IntPredicate shown;
         /** Site-level legality the schema cannot express (a block a blocker cannot make, a card name
          *  that does not exist): an error message, or null when legal. */
         Function<Answer, String> check;
@@ -378,12 +415,21 @@ final class AnswerTool {
         Integer number;            // NUMBER
         String card;               // CARD
         String yieldUntil, profile, lines;
+        /** `concede: true` on the play ask: the seat concedes the game ({@link #option} is then the pass). */
+        boolean concede;
+        /** The option sent with {@code concede: true}, which the concession drops (logged by the seat; review A3). */
+        Integer droppedOption;
+        /** `repeat: N` on the play ask: carry the chosen play out N times in a row (clamped to MAX_REPEAT); 0 when
+         *  absent or 1 (no repeat). */
+        int repeat;
         /** Optional one-sentence explanation, for the game record (a model whose reasoning is encrypted
          *  otherwise leaves no trace of why it chose). */
         String why;
         /** `keep_untapped`: handles of mana sources to leave untapped when the chosen play is paid; null
          *  when not given or empty (the seat is asked when there is a choice). */
         List<Integer> keepUntapped;
+        /** `pay_with`: the mana sources to tap for the chosen play, in order; null when not given or empty. */
+        List<PayWith> payWith;
         /** ACTION: the proposed play, as given (before the site's check matches it to an option). */
         Proposal action;
         /** ATTACK_PROPOSAL: {attacker handle, defender as given or null}; BLOCK_PROPOSAL: {blocker handle, attacker
@@ -563,6 +609,8 @@ final class AnswerTool {
         e.add("none"); e.add("end-of-turn"); e.add("my-next-turn");
         y.add("enum", e);
         props.add("yield", y);
+        props.add("concede", obj("type", "boolean", "description", CONCEDE_RULE));
+        props.add("repeat", obj("type", "integer", "description", REPEAT_RULE));
         props.add("profile", obj("type", "string", "description", "Optional, when the decision asks for it: your read of the "
                 + "OPPONENT in one short line (their deck and plan, and the cards to respect)."));
         props.add("lines", obj("type", "string", "description", "Optional, when the decision asks for it: how cards in YOUR OWN "
@@ -573,6 +621,24 @@ final class AnswerTool {
                 + "matters.");
         keep.add("items", obj("type", "string"));
         props.add("keep_untapped", keep);
+        JsonObject pay = obj("type", "array", "description", "Optional, on a play decision whose choice has a mana cost: "
+                + "the mana sources to tap for it, in order, by handle, with the mana the ability you use makes when the "
+                + "source has more than one, as your board's `makes:` note lists it (for example [{\"source\": \"@12\", "
+                + "\"mana\": \"C\"}]). Omit it, or leave it "
+                + "empty, and the sources are chosen for you. A source's own cost or damage is paid even if the play "
+                + "then fails.");
+        JsonObject payItemProps = new JsonObject();
+        payItemProps.add("source", obj("type", "string"));
+        payItemProps.add("mana", obj("type", "string"));
+        JsonObject payItem = new JsonObject();
+        payItem.addProperty("type", "object");
+        payItem.add("properties", payItemProps);
+        JsonArray payReq = new JsonArray();
+        payReq.add("source");
+        payItem.add("required", payReq);
+        payItem.addProperty("additionalProperties", false);
+        pay.add("items", payItem);
+        props.add("pay_with", pay);
         props.add("why", obj("type", "string", "description", "Optional: one sentence on why you chose this, kept in the "
                 + "game record for the people reviewing it. It does not change the answer."));
         JsonObject params = new JsonObject();
@@ -708,6 +774,8 @@ final class AnswerTool {
             y.add("enum", e);
             props.add("yield", y);
         }
+        if (s.concede) props.add("concede", obj("type", "boolean", "description", CONCEDE_RULE));
+        if (s.repeat) props.add("repeat", obj("type", "integer", "description", REPEAT_RULE));
         if (s.profile) props.add("profile", text("Your read of the OPPONENT in one short line: their deck and plan, and the cards to respect.", 300));
         if (s.lines) props.add("lines", text("The interactions among YOUR OWN deck's cards you mean to use, in one or two short lines.", 500));
         JsonObject params = new JsonObject();
@@ -844,6 +912,18 @@ final class AnswerTool {
         JsonObject a = NativeTools.arguments(argumentsJson);
         if (a == null) return Result.bad("the arguments are not a JSON object.");
         String field = fieldOf(s.kind);
+        // A concession is the whole answer: the pass, whatever option (if any) came with it. false or absent is none.
+        if (s.concede && !absent(a, "concede") && a.get("concede").isJsonPrimitive()
+                && ("true".equalsIgnoreCase(a.get("concede").getAsString().trim()))) {
+            Answer out = new Answer();
+            out.concede = true;
+            out.option = s.n;
+            if (!absent(a, "option") && a.get("option").isJsonPrimitive()) {
+                try { out.droppedOption = a.get("option").getAsInt(); } catch (RuntimeException e) { /* not a number: none */ }
+            }
+            out.why = str(a, "why");
+            return Result.ok(out);
+        }
         // Slips of form are read as meant, not refused (critique T2: each cost one of the decision's two tries): one
         // number sent as `options: [3]` to an `option` decision, and "true" / "false" as text for `keep`.
         if ("option".equals(field) && absent(a, "option") && !absent(a, "options") && a.get("options").isJsonArray()
@@ -963,6 +1043,16 @@ final class AnswerTool {
                 out.yieldUntil = y;
             }
         }
+        if (s.repeat && !absent(a, "repeat")) {
+            JsonElement r = a.get("repeat");
+            java.math.BigDecimal v = null;
+            try { if (r.isJsonPrimitive()) v = new java.math.BigDecimal(r.getAsString().trim()); } catch (RuntimeException e) { v = null; }
+            if (v == null || v.signum() <= 0 || v.stripTrailingZeros().scale() > 0)
+                return Result.bad("`repeat` is a whole number of times, from 2 to " + MAX_REPEAT + " (1 or absent: no repeat).");
+            // A larger N is clamped, not refused: the seat asked for "many", and the cap still ends the loop.
+            int n = v.compareTo(java.math.BigDecimal.valueOf(MAX_REPEAT)) > 0 ? MAX_REPEAT : v.intValue();
+            out.repeat = n >= 2 ? n : 0;
+        }
         if (s.profile) out.profile = str(a, "profile");
         if (s.lines) out.lines = str(a, "lines");
         if (s.keep && !absent(a, "keep_untapped")) {
@@ -975,6 +1065,12 @@ final class AnswerTool {
             }
             // An empty list is what a model that fills every field sends: not said, so the seat is asked when it matters.
             out.keepUntapped = hs.isEmpty() ? null : hs;
+        }
+        if (s.keep && !absent(a, "pay_with")) {
+            List<PayWith> pw = new ArrayList<>();
+            String err = payWith(s, a.get("pay_with"), pw);
+            if (err != null) return Result.bad(err);
+            out.payWith = pw.isEmpty() ? null : pw;
         }
         out.why = str(a, "why");
         // Another decision kind's field beside the right one is ignored, and so is a field the schema does not name
@@ -1111,14 +1207,58 @@ final class AnswerTool {
             }
             default: break;
         }
+        if (a.concede) b.append("\nCONCEDE");
         if (a.yieldUntil != null) b.append("\nYIELD: ").append(a.yieldUntil);
+        if (a.repeat >= 2) b.append("\nREPEAT: ").append(a.repeat);
         if (a.profile != null) b.append("\nPROFILE: ").append(a.profile);
         if (a.lines != null) b.append("\nLINES: ").append(a.lines);
         if (a.keepUntapped != null) {
             b.append("\nKEEP UNTAPPED: ");
             for (int i = 0; i < a.keepUntapped.size(); i++) b.append(i == 0 ? "@" : ", @").append(a.keepUntapped.get(i));
         }
+        if (a.payWith != null) {
+            b.append("\nPAY WITH: ");
+            for (int i = 0; i < a.payWith.size(); i++) b.append(i == 0 ? "" : ", ").append(a.payWith.get(i));
+        }
         return b.toString();
+    }
+
+    /** One `pay_with` entry: a source's handle, and the mana its ability makes ("C", "W", "GG"), or null when not said. */
+    static final class PayWith {
+        final int handle;
+        final String mana;
+        PayWith(int handle, String mana) { this.handle = handle; this.mana = mana; }
+        @Override public String toString() { return "@" + handle + (mana == null ? "" : ":" + mana); }
+        @Override public boolean equals(Object o) {
+            return o instanceof PayWith && ((PayWith) o).handle == handle && java.util.Objects.equals(((PayWith) o).mana, mana);
+        }
+        @Override public int hashCode() { return handle * 31 + java.util.Objects.hashCode(mana); }
+    }
+
+    static final String PAY_WITH_FORM = "`pay_with` is a list such as [{\"source\": \"@12\", \"mana\": \"C\"}].";
+
+    /** Reads `pay_with`: an error, or null with {@code out} filled (an empty list is not said). */
+    private static String payWith(Spec s, JsonElement v, List<PayWith> out) {
+        if (!v.isJsonArray()) return PAY_WITH_FORM;
+        java.util.regex.Pattern handle = java.util.regex.Pattern.compile("@?(\\d+)");
+        for (JsonElement e : v.getAsJsonArray()) {
+            JsonElement src = e.isJsonObject() ? e.getAsJsonObject().get("source") : e;
+            JsonElement mana = e.isJsonObject() ? e.getAsJsonObject().get("mana") : null;
+            java.util.regex.Matcher m = src != null && src.isJsonPrimitive() ? handle.matcher(src.getAsString()) : null;
+            if (m == null || !m.find()) return PAY_WITH_FORM;
+            int h = Integer.parseInt(m.group(1));
+            if (s.shown != null && !s.shown.test(h))
+                return "`pay_with` names @" + h + ", which is not one of your permanents on the battlefield.";
+            String made = null;
+            if (mana != null && !mana.isJsonNull()) {
+                if (!mana.isJsonPrimitive()) return PAY_WITH_FORM;
+                made = mana.getAsString().replaceAll("[{}\\s]", "").toUpperCase(java.util.Locale.ROOT);
+                if (made.isEmpty()) made = null;
+                else if (!made.matches("[WUBRGC]+")) return "the `mana` of a `pay_with` entry is the mana the ability makes, such as \"C\" or \"W\".";
+            }
+            out.add(new PayWith(h, made));
+        }
+        return null;
     }
 
     private static String label(List<String> labels, int oneBased) {

@@ -403,6 +403,48 @@ def test_fallback_gate():
         check("vacuous gate never fails", fg["failed"] is False, str(fg))
 
 
+def test_a_repeat_does_not_trip_the_fallback_gate():
+    """Review C1: the rows a `repeat: 20` carried out (tier auto, `repeat` set) are the seat's own choice, not
+    fallbacks: they are counted apart and the gate passes; a real auto fallback beside them still trips it."""
+    def lines(extra_fallbacks):
+        g = game_line(1, False, "A")
+        g["deck_a"], g["deck_b"] = "Identity-A", "Identity-B"
+        out = [g, {"t": "decision", "seat": "Identity-A", "tier": "smart", "type": "play", "latency_ms": 100,
+                   "fallback": None, "repeat": "1/20"}]
+        for i in range(2, 21):
+            out.append({"t": "decision", "seat": "Identity-A", "tier": "auto", "type": "play", "latency_ms": 1,
+                        "fallback": "play(repeat %d/20)" % i, "repeat": "%d/20" % i})
+        for _ in range(9):
+            out.append({"t": "decision", "seat": "Identity-A", "tier": "smart", "type": "play",
+                        "latency_ms": 100, "fallback": None})
+        for _ in range(extra_fallbacks):
+            out.append({"t": "decision", "seat": "Identity-A", "tier": "auto", "type": "play",
+                        "latency_ms": 1, "fallback": "cli-timeout"})
+        return out
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-1-1000.jsonl", lines(0))
+        fg = aggregate.build_summary(Path(d), 200, 1, max_fallback_rate=0.10)["fallback_gate"]
+        check("a repeat is not a fallback", fg["failed"] is False and fg["n_fallback"] == 0, str(fg))
+        check("its rows are counted apart", fg.get("n_repeat_rows") == 19, str(fg))
+        check("they are not harness-decided", fg["n_harness_decided"] == 0, str(fg))
+    with tempfile.TemporaryDirectory() as d:
+        # Final review: a row inside a repeat whose hook fell back anyway keeps its own fallback; the `repeat` field
+        # beside it does not hide it (aggregate.repeated reads the repeat's own "(repeat i/N)" fallback only).
+        rows = lines(0)
+        for _ in range(4):
+            rows.append({"t": "decision", "seat": "Identity-A", "tier": "auto", "type": "target", "latency_ms": 1,
+                         "fallback": "target(unparsed)->first", "repeat": "3/20"})
+        write_jsonl(d, "game-1-1000.jsonl", rows)
+        fg = aggregate.build_summary(Path(d), 200, 1, max_fallback_rate=0.10)["fallback_gate"]
+        check("a fallback beside a repeat marker trips the gate", fg["failed"] is True and fg["n_fallback"] == 4,
+              str(fg))
+        check("only the genuine repeat rows are counted apart", fg.get("n_repeat_rows") == 19, str(fg))
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-1-1000.jsonl", lines(2))
+        fg = aggregate.build_summary(Path(d), 200, 1, max_fallback_rate=0.10)["fallback_gate"]
+        check("a real fallback still trips the gate", fg["failed"] is True and fg["n_fallback"] == 2, str(fg))
+
+
 def test_mixed_provenance():
     """Two games with differing engine_sha must trip the mixed-provenance flag
     and name engine_sha as a differing field."""
@@ -603,6 +645,17 @@ def test_strict_score_counts_every_started_game():
     a = arms[aggregate.arm_label(games[0], "a")]
     check("decisive-only win rate is 1/2", approx(a["win_rate"], 0.5), str(a))
     check("strict score is (1 + 0.5) / 4", approx(a["strict_score"], 0.375), str(a))
+
+
+def test_a_concession_is_a_loss_for_the_conceder_and_counted():
+    """The seat may concede (design full-play #4): the winner field already scores it; the arm counts concessions."""
+    games = [{"winner": "B", "controller_a": "llm", "controller_b": "ai", "conceded_a": True, "conceded_b": False},
+             {"winner": "A", "controller_a": "llm", "controller_b": "ai"}]
+    arms = aggregate.summarize_arms(games)
+    a, b = arms[aggregate.arm_label(games[0], "a")], arms[aggregate.arm_label(games[0], "b")]
+    check("the conceded game is A's loss", (a["wins"], a["games"]) == (1, 2), str(a))
+    check("and B's win", (b["wins"], b["games"]) == (1, 2), str(b))
+    check("A conceded once, B never", (a["conceded"], b["conceded"]) == (1, 0), "%s %s" % (a, b))
 
 
 def test_a_file_with_no_game_line_scores_zero_in_the_strict_score():
@@ -1087,6 +1140,36 @@ def test_one_experiment_is_labelled_single_condition():
           aggregate.CONDITION_FIELDS[0] + "=y" in labels["e2"] and labels["e1"] != labels["e2"], str(labels))
 
 
+
+def test_a_pod_whose_seat_c_plays_another_model_is_another_experiment():
+    def pod(model):
+        return {"t": "game", "n_players": 3, "players": [
+            {"seat": "A", "controller": "ai"}, {"seat": "B", "controller": "ai"},
+            {"seat": "C", "controller": "llm", "smart": model, "fast": model}]}
+    one, two = aggregate.game_condition(pod("m1")), aggregate.game_condition(pod("m2"))
+    check("a pod's model seat C is in its condition", one != two and one["models_cd"]["c"][0] == "m1")
+    zero = {"t": "game", "n_players": 3, "players": [{"seat": "C", "controller": "ai", "smart": "none"}]}
+    check("a pod with no model seat C or D keeps its condition", "models_cd" not in aggregate.game_condition(zero))
+    labels = aggregate.experiment_labels([{"id": "e1", "condition": one}, {"id": "e2", "condition": two}])
+    check("the two pods are labelled by seat C's models", "models_cd=" in labels["e1"], str(labels))
+
+
+def test_a_pod_whose_seat_c_plays_at_another_effort_is_another_experiment():
+    # MultiSeat writes each seat's reasoning_effort and temperature; seats A and B carry them as condition fields.
+    def pod(**seat_c):
+        return {"t": "game", "n_players": 3, "players": [
+            {"seat": "A", "controller": "ai"}, {"seat": "B", "controller": "ai"},
+            dict({"seat": "C", "controller": "llm", "smart": "m1", "fast": "m1"}, **seat_c)]}
+    ids = [aggregate.experiment_id(aggregate.game_condition(pod(reasoning_effort=e, temperature="n/a")))
+           for e in ("low", "high")]
+    check("two efforts on seat C are two experiments", ids[0] != ids[1], str(ids))
+    hot = aggregate.experiment_id(aggregate.game_condition(pod(reasoning_effort="low", temperature="0.7")))
+    check("two temperatures on seat C are two experiments", hot != ids[0])
+    # Pinned: the id a pod line written before the per-seat fields had (commit 3252378d).
+    old = aggregate.experiment_id(aggregate.game_condition(pod()))
+    check("a pod line without the fields keeps its id", old == "a7af97febdee", old)
+
+
 def main():
     test_wilson()
     test_p90()
@@ -1099,6 +1182,7 @@ def main():
     test_harness_decided_gate()
     test_harness_decided_share_is_of_the_decisions_that_chose()
     test_strict_score_counts_every_started_game()
+    test_a_concession_is_a_loss_for_the_conceder_and_counted()
     test_a_file_with_no_game_line_scores_zero_in_the_strict_score()
     test_a_crash_beside_its_replay_is_not_a_second_game()
     test_a_crash_of_a_mixed_directory_is_charged_to_no_experiment()
@@ -1125,12 +1209,15 @@ def main():
     test_model_identity_vacuous_without_llm_arm()
     test_mixed_checkpoint_is_mixed_provenance()
     test_a_fallback_rate_exactly_at_the_ceiling_passes()
+    test_a_repeat_does_not_trip_the_fallback_gate()
     test_the_command_exits_2_on_the_fallback_gate_and_0_below_it()
     test_the_command_exits_4_on_the_harness_decided_gate()
     test_the_command_exits_6_when_a_sanity_arm_is_missing()
     test_a_fallback_on_a_smart_or_fast_tier_counts_toward_the_gate()
     test_a_rerun_is_the_same_outcome_only_when_winner_and_turns_both_match()
     test_one_experiment_is_labelled_single_condition()
+    test_a_pod_whose_seat_c_plays_another_model_is_another_experiment()
+    test_a_pod_whose_seat_c_plays_at_another_effort_is_another_experiment()
     print()
     if FAILURES:
         print("FAILED: %d check(s): %s" % (len(FAILURES), ", ".join(FAILURES)))

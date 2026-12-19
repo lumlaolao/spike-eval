@@ -1,0 +1,313 @@
+"""eval/launcher.py: the local page that picks a format, decks, seats and models and opens the game in Forge.
+
+plan() is tested as a pure function on a scratch repository and a scratch Forge checkout. The server tests bind
+127.0.0.1 on a free port with an injected process starter and model fetcher: no window, JVM, model or network."""
+import http.client
+import json
+import os
+import sys
+import tempfile
+import threading
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # eval/
+import evalpath  # noqa: E402,F401  (every eval script folder on sys.path)
+import launcher  # noqa: E402
+
+FAKE_KEY = "sk-or-v1-thisisnotarealkey0123456789"
+
+
+def write(path, text):
+    with open(path, "w") as f:
+        f.write(text)
+
+
+def scratch(tmp, built=True):
+    """A repository with three decks and the real panels file, and a Forge checkout with two precons."""
+    repo = os.path.join(tmp, "repo")
+    os.makedirs(os.path.join(repo, "eval", "decks"))
+    os.makedirs(os.path.join(repo, "eval", "suites"))
+    for name in ("burn", "ur-delver", "hook-clash"):
+        write(os.path.join(repo, "eval", "decks", name + ".txt"), "4 Mountain\n")
+    with open(str(evalpath.EVAL / "suites" / "panels-v1.json")) as src:
+        write(os.path.join(repo, "eval", "suites", "panels-v1.json"), src.read())
+    write(os.path.join(repo, "play-vs-llm.sh"), "deck=burn; vs=x; model=openrouter:acme/house-model; games=1\n")
+    forge = os.path.join(tmp, "forge")
+    pre = os.path.join(forge, "forge-gui", "res", "quest", "commanderprecons")
+    os.makedirs(pre)
+    for f in ("Abzan Armor [TDC] [2025].dck", "Breed Lethality [C16] [2016].dck"):
+        write(os.path.join(pre, f), "[metadata]\n")
+    if built:
+        write(os.path.join(forge, "run-llm-spike.sh"), "#!/bin/sh\n")
+    cp = os.path.join(tmp, "forge_cp.txt")
+    write(cp, "/x.jar")
+    return repo, forge, {"HOME": tmp, "FORGE_CP_FILE": cp, "OPENROUTER_API_KEY": FAKE_KEY}
+
+
+def seat(kind, deck="burn", model=""):
+    return {"kind": kind, "deck": deck, "model": model}
+
+
+class PlanTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo, self.forge, self.env = scratch(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def plan(self, **choices):
+        return launcher.plan(choices, self.repo, self.forge, dict(self.env))
+
+    def test_a_person_against_one_model_goes_through_play_vs_llm(self):
+        p = self.plan(format="constructed", players=2, games=2, consent_openrouter=True,
+                      seats=[seat("human", "burn"), seat("llm", "ur-delver", "openrouter:acme/m1")])
+        self.assertEqual(p["problems"], [])
+        self.assertEqual(p["argv"], ["bash", os.path.join(self.repo, "play-vs-llm.sh"), "--deck", "burn",
+                                     "--vs", "ur-delver", "--model", "openrouter:acme/m1", "--games", "2"])
+        self.assertEqual(p["cwd"], self.repo)
+        self.assertEqual(p["env"]["FORGE_HOME"], self.forge)
+
+    def test_a_commander_pod_of_four_with_a_model_in_seat_c_uses_the_forge_window_launcher(self):
+        a, b = "Abzan Armor [TDC] [2025].dck", "Breed Lethality [C16] [2016].dck"
+        p = self.plan(format="commander", players=4, consent_openrouter=True,
+                      seats=[seat("ai", a), seat("ai", b), seat("llm", a, "openrouter:acme/m1"), seat("random", b)])
+        self.assertEqual(p["problems"], [])
+        self.assertEqual(p["argv"], [os.path.join(self.forge, "run-llm-spike.sh")])
+        self.assertEqual(p["cwd"], self.forge)
+        e = p["env"]
+        self.assertEqual((e["PLAYERS"], e["GAME_FORMAT"]), ("4", "commander"))
+        self.assertEqual([e["CONTROLLER_" + s] for s in "ABCD"], ["ai", "ai", "llm", "random"])
+        self.assertEqual((e["SMART_MODEL_C"], e["FAST_MODEL_C"]), ("openrouter:acme/m1", "openrouter:acme/m1"))
+        self.assertTrue(e["DECK_C"].endswith(os.path.join("commanderprecons", a)), e["DECK_C"])
+        self.assertNotIn("SMART_MODEL_A", e)
+        self.assertEqual(e["CONTEXT_PROFILE"], "v4-faithful")   # the panels' pilot condition
+        self.assertIn("PLAN_A", p["unset"])                     # run_batch's run-defining keys are stripped
+
+    def test_a_model_seat_without_a_model_is_a_problem(self):
+        p = self.plan(format="constructed", players=2, seats=[seat("human"), seat("llm", model="  ")])
+        self.assertTrue(any("Seat B plays a model but names none" in x for x in p["problems"]), p["problems"])
+
+    def test_openrouter_without_the_tick_is_a_problem_and_the_consent_is_not_set(self):
+        p = self.plan(format="constructed", players=2, seats=[seat("human"), seat("llm", model="openrouter:acme/m1")])
+        self.assertTrue(any("openrouter.ai" in x and "Send this game's state to openrouter.ai for this launch" in x
+                            for x in p["problems"]), p["problems"])
+        self.assertNotIn("OPENROUTER_ALLOW_EGRESS", p["env"])
+        ticked = self.plan(format="constructed", players=2, consent_openrouter=True,
+                           seats=[seat("human"), seat("llm", model="openrouter:acme/m1")])
+        self.assertEqual(ticked["env"].get("OPENROUTER_ALLOW_EGRESS"), "1")
+        again = self.plan(format="constructed", players=2, seats=[seat("human"), seat("llm", model="openrouter:acme/m1")])
+        self.assertNotIn("OPENROUTER_ALLOW_EGRESS", again["env"], "the tick is never remembered")
+
+    def test_claude_cli_needs_its_own_tick(self):
+        p = self.plan(format="constructed", players=2, seats=[seat("ai"), seat("llm", model="claude-cli:opus")])
+        self.assertTrue(any("CLAUDE_CLI_SEAT" in x for x in p["problems"]), p["problems"])
+        self.assertNotIn("CLAUDE_CLI_SEAT", p["env"])
+        p = self.plan(format="constructed", players=2, consent_claude_cli=True,
+                      seats=[seat("ai"), seat("llm", model="claude-cli:opus")])
+        self.assertEqual(p["problems"], [])
+        self.assertEqual(p["env"]["CLAUDE_CLI_SEAT"], "1")
+
+    def test_only_the_json_boolean_true_is_a_tick(self):
+        for bad in ("false", "true", 1, ["x"]):
+            p = self.plan(format="constructed", players=2, consent_openrouter=bad,
+                          seats=[seat("human"), seat("llm", model="openrouter:acme/m1")])
+            self.assertNotIn("OPENROUTER_ALLOW_EGRESS", p["env"], bad)
+            p = self.plan(format="constructed", players=2, consent_claude_cli=bad,
+                          seats=[seat("ai"), seat("llm", model="claude-cli:opus")])
+            self.assertNotIn("CLAUDE_CLI_SEAT", p["env"], bad)
+            p = self.plan(format="constructed", players=2, consent_openrouter=True, why=bad, commentary=bad,
+                          seats=[seat("human"), seat("llm", model="openrouter:acme/m1")])
+            self.assertFalse({"--why", "--commentary"} & set(p["argv"]), (bad, p["argv"]))
+        p = self.plan(format="constructed", players=2, consent_openrouter=True, why=True,
+                      seats=[seat("human"), seat("llm", model="openrouter:acme/m1")])
+        self.assertEqual(p["env"].get("OPENROUTER_ALLOW_EGRESS"), "1")
+        self.assertIn("--why", p["argv"])
+        p = self.plan(format="constructed", players=2, consent_claude_cli=True,
+                      seats=[seat("ai"), seat("llm", model="claude-cli:opus")])
+        self.assertEqual(p["env"].get("CLAUDE_CLI_SEAT"), "1")
+
+    def test_a_model_id_must_match_the_strict_pattern(self):
+        for bad in ("openrouter:acme/m1\nEVIL=1", "openrouter:acme/m 1", "openrouter:-acme/m1", "openrouter:",
+                    "claude-cli:", "jev:a b", "claude-cli:op\tus", "openrouter:acme/m'1", 'openrouter:acme/m"1',
+                    "openrouter:acme/m;rm", "openrouter:acme/$(x)", "openrouter:acme/m|x", "openrouter:~-acme/m",
+                    "openrouter:~~acme/m", "openrouter:acme/~m", "openrouter:@acme/m", "openrouter:+acme/m"):
+            p = self.plan(format="constructed", players=2, consent_openrouter=True, consent_claude_cli=True,
+                          seats=[seat("ai"), seat("llm", model=bad)])
+            self.assertTrue(any("is not a model the harness can reach" in x for x in p["problems"]),
+                            (bad, p["problems"]))
+        # OpenRouter alias ids begin with "~", and "@" and "+" occur inside ids (final review, 2026-12-19).
+        for good in ("openrouter:~acme/m1", "~acme/m1", "openrouter:acme/m1@2026-01", "openrouter:acme/m+1"):
+            p = self.plan(format="constructed", players=2, consent_openrouter=True,
+                          seats=[seat("ai"), seat("llm", model=good)])
+            self.assertEqual(p["problems"], [], good)
+        with open(str(evalpath.EVAL / "pricing" / "prices.json")) as f:
+            ids = list(json.load(f)["models"])
+        self.assertTrue(ids)
+        for mid in ids:
+            for spec in (mid, "openrouter:" + mid, "openrouter:" + mid + ":free"):
+                p = self.plan(format="constructed", players=2, consent_openrouter=True,
+                              seats=[seat("ai"), seat("llm", model=spec)])
+                self.assertEqual(p["problems"], [], spec)
+
+    def test_deck_names_are_confined(self):
+        pre = "Abzan Armor [TDC] [2025].dck"
+        for fmt, players, good in (("constructed", 2, "burn"), ("commander", 2, pre)):
+            for bad in ("../../etc/hostname", "/etc/hostname", "../decks/burn"):
+                p = self.plan(format=fmt, players=players, seats=[seat("ai", good), seat("ai", bad)])
+                self.assertTrue(any("Seat B" in x for x in p["problems"]), (fmt, bad, p["problems"]))
+            p = self.plan(format=fmt, players=players, seats=[seat("ai", good), seat("ai", good)])
+            self.assertEqual(p["problems"], [], fmt)
+        elsewhere = os.path.join(self.tmp.name, "mine.txt")
+        write(elsewhere, "4 Mountain\n")
+        p = self.plan(format="constructed", players=2, seats=[seat("ai"), seat("ai", elsewhere)])
+        self.assertEqual(p["problems"], [])
+        self.assertEqual(p["env"]["DECK_B"], elsewhere)
+        p = self.plan(format="commander", players=2, seats=[seat("ai", pre), seat("ai", elsewhere)])
+        self.assertTrue(any("Seat B" in x for x in p["problems"]), p["problems"])
+
+    def test_human_in_seat_c_is_a_problem(self):
+        a = "Abzan Armor [TDC] [2025].dck"
+        p = self.plan(format="commander", players=3, seats=[seat("ai", a), seat("ai", a), seat("human", a)])
+        self.assertTrue(any("Seat C" in x and "only at seat A or B" in x for x in p["problems"]), p["problems"])
+
+    def test_commander_needs_a_precon_per_seat_and_constructed_is_two_seats(self):
+        p = self.plan(format="commander", players=2, seats=[seat("ai", ""), seat("ai", "nope.dck")])
+        self.assertEqual(sum("precon" in x for x in p["problems"]), 2, p["problems"])
+        p = self.plan(format="constructed", players=3, seats=[seat("ai"), seat("ai"), seat("ai")])
+        self.assertTrue(any("two-player" in x for x in p["problems"]), p["problems"])
+
+    def test_a_missing_or_unbuilt_forge_names_setup_sh(self):
+        choices = dict(format="constructed", players=2, seats=[seat("ai"), seat("random")])
+        p = launcher.plan(choices, self.repo, os.path.join(self.tmp.name, "nowhere"), dict(self.env))
+        self.assertTrue(any("setup.sh" in x for x in p["problems"]), p["problems"])
+        os.remove(os.path.join(self.forge, "run-llm-spike.sh"))
+        p = launcher.plan(choices, self.repo, self.forge, dict(self.env))
+        self.assertTrue(any("setup.sh" in x and "not built" in x for x in p["problems"]), p["problems"])
+
+    def test_no_key_or_token_appears_in_any_plan(self):
+        for consent in (False, True):
+            for seats in ([seat("human"), seat("llm", model="openrouter:acme/m1")],
+                          [seat("ai"), seat("llm", model="openrouter:acme/m1")]):
+                p = self.plan(format="constructed", players=2, consent_openrouter=consent, seats=seats)
+                text = json.dumps(p)
+                self.assertNotIn(FAKE_KEY, text)
+                self.assertNotIn("OPENROUTER_API_KEY=", text)
+
+    def test_the_default_model_is_read_from_play_vs_llm(self):
+        self.assertEqual(launcher.default_model(self.repo), "openrouter:acme/house-model")
+
+
+class ServerTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo, self.forge, env = scratch(self.tmp.name)
+        self.started = []
+        self.fetches = []
+
+        def offline():
+            self.fetches.append(1)
+            raise OSError("no network in this test")
+
+        self.app = launcher.Launcher(self.repo, self.forge, env, starter=lambda plan, env: self.started.append(plan)
+                                     or {"pid": 4242, "log": "x.log"}, fetch_models=offline)
+        self.server = launcher.make_server(self.app, 0)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.tmp.cleanup()
+
+    def call(self, method, path, body=None, token=True, host=None, origin=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        headers = {"Host": host or "127.0.0.1:%d" % self.port, "Content-Type": "application/json"}
+        if token:
+            headers["X-Launcher-Token"] = self.app.token
+        if origin:
+            headers["Origin"] = origin
+        c.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
+        r = c.getresponse()
+        data = r.read().decode("utf-8")
+        c.close()
+        return r.status, data
+
+    def test_options_lists_the_decks_of_the_repository(self):
+        status, data = self.call("GET", "/api/options")
+        self.assertEqual(status, 200, data)
+        opts = json.loads(data)
+        names = [d["value"] for d in opts["decks"]["constructed"]]
+        self.assertEqual(sorted(names), ["burn", "hook-clash", "ur-delver"])
+        self.assertIn({"value": "ur-delver", "label": "UR Delver"}, opts["decks"]["constructed"])
+        self.assertEqual(len(opts["decks"]["commander"]), 2)
+        self.assertEqual(opts["default_model"], "openrouter:acme/house-model")
+        self.assertEqual(opts["suggested_models"][0]["id"], "openrouter:acme/house-model")
+
+    def test_the_page_carries_the_token(self):
+        status, data = self.call("GET", "/")
+        self.assertEqual(status, 200)
+        self.assertIn(self.app.token, data)
+
+    def test_a_post_without_the_token_or_from_another_host_or_site_is_refused(self):
+        body = {"format": "constructed", "players": 2, "seats": [seat("ai"), seat("random")]}
+        self.assertEqual(self.call("POST", "/api/plan", body, token=False)[0], 403)
+        self.assertEqual(self.call("POST", "/api/launch", body, host="evil.example:%d" % self.port)[0], 403)
+        self.assertEqual(self.call("POST", "/api/launch", body, origin="https://evil.example")[0], 403)
+        self.assertEqual(self.call("GET", "/api/options", host="evil.example")[0], 403)
+        self.assertEqual(self.started, [])
+        self.assertEqual(self.call("POST", "/api/plan", body, origin="http://127.0.0.1:%d" % self.port)[0], 200)
+
+    def test_launch_with_problems_starts_nothing(self):
+        body = {"format": "constructed", "players": 2, "seats": [seat("human"), seat("human")]}
+        status, data = self.call("POST", "/api/launch", body)
+        self.assertEqual(status, 409, data)
+        self.assertTrue(json.loads(data)["problems"])
+        self.assertEqual(self.started, [])
+
+    def test_launch_on_a_clean_plan_starts_exactly_once(self):
+        body = {"format": "constructed", "players": 2, "seats": [seat("ai"), seat("random", "ur-delver")]}
+        status, data = self.call("POST", "/api/launch", body)
+        self.assertEqual(status, 200, data)
+        self.assertEqual(len(self.started), 1)
+        self.assertEqual(json.loads(data)["pid"], 4242)
+
+    def test_models_offline_is_an_empty_list_and_a_reason(self):
+        status, data = self.call("GET", "/api/models?q=luna")
+        self.assertEqual(status, 200)
+        out = json.loads(data)
+        self.assertEqual(out["models"], [])
+        self.assertIn("type", out["reason"])
+
+    def test_models_are_fetched_once_and_filtered(self):
+        listing = {"data": [{"id": "acme/m1", "name": "Acme One", "context_length": 1000,
+                             "pricing": {"prompt": "0.000001", "completion": "0.000002"}},
+                            {"id": "other/m2", "name": "Other Two"}]}
+        calls = []
+        self.app.fetch_models = lambda: calls.append(1) or listing
+        out = json.loads(self.call("GET", "/api/models?q=acme")[1])
+        self.assertEqual([m["id"] for m in out["models"]], ["openrouter:acme/m1"])
+        out = json.loads(self.call("GET", "/api/models?q=")[1])
+        self.assertEqual(len(out["models"]), 2)
+        self.assertEqual(len(calls), 1)
+
+
+class LaunchEnvTest(unittest.TestCase):
+    def test_the_child_environment_strips_and_adds_the_key_only_for_an_openrouter_seat(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, forge, env = scratch(tmp)
+            env["PLAN_A"] = "x"
+            env["CTX_FOO"] = "1"
+            p = launcher.plan({"format": "constructed", "players": 2, "consent_openrouter": True,
+                               "seats": [seat("ai"), seat("llm", model="openrouter:acme/m1")]}, repo, forge, env)
+            child = launcher.child_env(p, repo, env)
+            self.assertNotIn("PLAN_A", child)
+            self.assertNotIn("CTX_FOO", child)
+            self.assertEqual(child["OPENROUTER_API_KEY"], FAKE_KEY)
+            p = launcher.plan({"format": "constructed", "players": 2,
+                               "seats": [seat("ai"), seat("random")]}, repo, forge, env)
+            self.assertNotIn("OPENROUTER_API_KEY", launcher.child_env(p, repo, env))
+
+
+if __name__ == "__main__":
+    unittest.main()
