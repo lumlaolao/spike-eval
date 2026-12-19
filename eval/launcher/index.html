@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Play Magic in Forge: launcher</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fafafa; --fg: #1d1d1f; --muted: #5f6368; --card: #fff; --line: #d6d6d9;
+          --bad: #b3261e; --badbg: #fdecea; --ok: #1e6b35; --accent: #0b57d0; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161618; --fg: #e8e8ea; --muted: #a0a0a8; --card: #212124; --line: #3a3a40;
+            --bad: #ffb4ab; --badbg: #3b1a17; --ok: #8fd19e; --accent: #8ab4f8; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 1.4em; margin: 0 0 4px; }
+  .muted { color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 12px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: end; }
+  label.f { display: flex; flex-direction: column; gap: 3px; font-weight: 600; font-size: .92em; }
+  label.f span.h { font-weight: 400; color: var(--muted); font-size: .9em; }
+  select, input[type=text], input[type=search], input[type=number] { font: inherit; padding: 5px 7px; color: var(--fg);
+         background: var(--bg); border: 1px solid var(--line); border-radius: 5px; min-width: 0; }
+  input.wide { width: min(420px, 82vw); }
+  .seats { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .seat h3 { margin: 0 0 8px; font-size: 1.05em; }
+  .seat label.f { margin-bottom: 8px; }
+  .seat input, .seat select { width: 100%; }
+  .tick { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
+  .tick input { margin-top: 4px; }
+  ul.problems { margin: 6px 0; padding-left: 20px; color: var(--bad); }
+  .problems-box { background: var(--badbg); border-color: var(--bad); }
+  .ok { color: var(--ok); font-weight: 600; }
+  ul.notes { margin: 6px 0; padding-left: 20px; color: var(--muted); }
+  pre { white-space: pre-wrap; word-break: break-all; font: 12.5px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas,
+        monospace; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 8px; }
+  button { font: inherit; font-weight: 700; padding: 8px 26px; border-radius: 6px; border: 0; cursor: pointer;
+           background: var(--accent); color: var(--bg); }
+  .reason { font-size: .85em; color: var(--muted); font-weight: 400; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Play Magic in Forge</h1>
+  <p class="muted">Pick a format, the seats, their decks and models; the game opens in Forge's own window.
+    <strong>A game started here is play, never a benchmark score.</strong></p>
+
+  <section class="card">
+    <div class="row">
+      <label class="f">Format <select id="format"></select></label>
+      <label class="f">Seats <select id="players"><option>2</option><option>3</option><option>4</option></select>
+        <span class="h">constructed is two-player; commander takes 2 to 4</span></label>
+      <label class="f">Games <input id="games" type="number" min="1" value="1" style="width:6em"></label>
+    </div>
+  </section>
+
+  <section class="seats" id="seats"></section>
+
+  <section class="card">
+    <div class="tick"><input type="checkbox" id="consent_openrouter">
+      <label for="consent_openrouter"><strong id="tick-or">Send this game's state to openrouter.ai for this launch</strong><br>
+      <span class="muted">An openrouter: model sees the game through openrouter.ai. Ticking sets
+        OPENROUTER_ALLOW_EGRESS=1 for this one launch; nothing is saved, and the box starts unticked every time.</span></label></div>
+    <div class="tick"><input type="checkbox" id="consent_claude_cli">
+      <label for="consent_claude_cli"><strong id="tick-cc">Run Claude Code on my subscription for this launch</strong><br>
+      <span class="muted">Needed only for a claude-cli: model (local development). Sets CLAUDE_CLI_SEAT=1 for this launch.</span></label></div>
+    <div class="tick"><input type="checkbox" id="commentary">
+      <label for="commentary">Print each model decision as it happens <span class="muted">(only for a person against one
+        model; it shows the model's hand)</span></label></div>
+    <div class="tick"><input type="checkbox" id="why">
+      <label for="why">... and the model's reasons <span class="muted">(same condition)</span></label></div>
+  </section>
+
+  <section class="card" id="status-box">
+    <strong>Before you play</strong>
+    <div id="status" class="muted">Checking...</div>
+    <ul class="problems" id="problems"></ul>
+    <ul class="notes" id="notes"></ul>
+    <details><summary>Show the command</summary>
+      <p class="muted">The exact command and environment this launch runs (no key: the launch reads it from
+        secrets.env). You can run it by hand in a terminal.</p>
+      <pre id="command"></pre></details>
+  </section>
+
+  <p><button id="play" type="button">Play</button> <span id="result"></span></p>
+  <p class="muted" id="forge"></p>
+</main>
+
+<datalist id="models-list"></datalist>
+<datalist id="decks-constructed"></datalist>
+<datalist id="decks-commander"></datalist>
+
+<script>
+"use strict";
+const TOKEN = "__LAUNCHER_TOKEN__";
+const LETTERS = "ABCD";
+let OPT = null;
+let suggested = [];
+const $ = (id) => document.getElementById(id);
+
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "text") e.textContent = v; else e.setAttribute(k, v);
+  }
+  for (const k of kids) e.append(k);
+  return e;
+}
+
+async function api(path, body) {
+  const init = body === undefined ? {} : {method: "POST", body: JSON.stringify(body),
+    headers: {"Content-Type": "application/json", "X-Launcher-Token": TOKEN}};
+  const r = await fetch(path, init);
+  let data = {};
+  try { data = await r.json(); } catch (e) { data = {error: "the launcher sent no JSON (" + r.status + ")"}; }
+  return {status: r.status, data};
+}
+
+function fillList(id, items) {
+  const dl = $(id);
+  dl.replaceChildren(...items.map((d) => el("option", {value: d.value, label: d.label})));
+}
+
+function defaults(fmt) {
+  const decks = OPT.decks[fmt] || [];
+  const pick = (name, i) => (decks.find((d) => d.value === name) || decks[i % Math.max(decks.length, 1)] || {value: ""}).value;
+  if (fmt === "constructed") return [{kind: "human", deck: pick("burn", 0)}, {kind: "llm", deck: pick("mardu-energy", 1)},
+    {kind: "ai", deck: pick("", 2)}, {kind: "ai", deck: pick("", 3)}];
+  return [0, 1, 2, 3].map((i) => ({kind: i === 1 ? "llm" : "ai", deck: pick("", i)}));
+}
+
+function seatCard(i, d) {
+  const L = LETTERS[i];
+  const kind = el("select", {id: "kind-" + L});
+  for (const k of OPT.kinds) kind.append(el("option", {value: k.value, text: k.value + ": " + k.label}));
+  kind.value = d.kind;
+  const deck = el("input", {id: "deck-" + L, type: "search", list: "decks-" + $("format").value, value: d.deck,
+    placeholder: "type to search the decks", autocomplete: "off"});
+  const model = el("input", {id: "model-" + L, type: "search", list: "models-list", value: OPT.default_model,
+    placeholder: "openrouter:<vendor>/<model>", autocomplete: "off"});
+  const reason = el("span", {class: "reason", id: "reason-" + L});
+  const modelBox = el("label", {class: "f", id: "modelbox-" + L}, "Model", model, reason);
+  const card = el("div", {class: "card seat"}, el("h3", {text: "Seat " + L}),
+    el("label", {class: "f"}, "Who plays it", kind),
+    el("label", {class: "f"}, "Deck", deck), modelBox);
+  const showModel = () => { modelBox.style.display = kind.value === "llm" ? "" : "none"; };
+  kind.addEventListener("change", () => { showModel(); replan(); });
+  deck.addEventListener("input", replan);
+  model.addEventListener("input", () => { searchModels(model.value, L); replan(); });
+  model.addEventListener("focus", () => searchModels(model.value, L));
+  showModel();
+  return card;
+}
+
+function renderSeats() {
+  const fmt = $("format").value, n = +$("players").value;
+  const old = [...Array(4).keys()].map((i) => {
+    const k = $("kind-" + LETTERS[i]);
+    return k ? {kind: k.value, deck: $("deck-" + LETTERS[i]).value, model: $("model-" + LETTERS[i]).value,
+      fmt: $("deck-" + LETTERS[i]).getAttribute("list")} : null;
+  });
+  const dflt = defaults(fmt);
+  const box = $("seats");
+  box.replaceChildren();
+  for (let i = 0; i < n; i++) {
+    const o = old[i];
+    const d = o ? {kind: o.kind, deck: o.fmt === "decks-" + fmt ? o.deck : dflt[i].deck} : dflt[i];
+    box.append(seatCard(i, d));
+    if (o) $("model-" + LETTERS[i]).value = o.model;
+  }
+}
+
+function choices() {
+  const n = +$("players").value;
+  const seats = [];
+  for (let i = 0; i < n; i++) {
+    const L = LETTERS[i];
+    seats.push({kind: $("kind-" + L).value, deck: $("deck-" + L).value, model: $("model-" + L).value});
+  }
+  return {format: $("format").value, players: n, games: $("games").value, seats,
+    consent_openrouter: $("consent_openrouter").checked, consent_claude_cli: $("consent_claude_cli").checked,
+    commentary: $("commentary").checked, why: $("why").checked};
+}
+
+function show(plan) {
+  const probs = plan.problems || (plan.error ? [plan.error] : []);
+  $("problems").replaceChildren(...probs.map((p) => el("li", {text: p})));
+  $("notes").replaceChildren(...(plan.notes || []).map((p) => el("li", {text: p})));
+  $("status-box").classList.toggle("problems-box", probs.length > 0);
+  $("status").className = probs.length ? "" : "ok";
+  $("status").textContent = probs.length ? "This launch cannot start yet, because:" : "Ready to play.";
+  $("command").textContent = plan.command || "";
+}
+
+let planSeq = 0, planTimer = null;
+function replan() {
+  clearTimeout(planTimer);
+  planTimer = setTimeout(async () => {
+    const seq = ++planSeq;
+    const r = await api("/api/plan", choices());
+    if (seq === planSeq) show(r.data);
+  }, 150);
+}
+
+let modelTimer = null;
+function searchModels(q, L) {
+  clearTimeout(modelTimer);
+  modelTimer = setTimeout(async () => {
+    const term = q.replace(/^openrouter:/, "");
+    const r = await api("/api/models?q=" + encodeURIComponent(term));
+    const found = (r.data.models || []).map((m) => ({value: m.id, label: m.name +
+      (m.usd_per_m_in != null ? " ($" + m.usd_per_m_in + " / $" + m.usd_per_m_out + " per M tokens)" : "")}));
+    const local = suggested.filter((s) => s.value.toLowerCase().includes(term.toLowerCase()));
+    const seen = new Set(local.map((s) => s.value));
+    fillList("models-list", local.concat(found.filter((f) => !seen.has(f.value))));
+    $("reason-" + L).textContent = r.data.reason || "";
+  }, 250);
+}
+
+async function init() {
+  const r = await api("/api/options");
+  if (r.status !== 200) { show({problems: [r.data.error || "the launcher refused the page"]}); return; }
+  OPT = r.data;
+  for (const f of OPT.formats) $("format").append(el("option", {value: f.value, text: f.label}));
+  fillList("decks-constructed", OPT.decks.constructed);
+  fillList("decks-commander", OPT.decks.commander);
+  suggested = OPT.suggested_models.map((m) => ({value: m.id, label: m.label}));
+  fillList("models-list", suggested);
+  $("tick-or").textContent = OPT.ticks.openrouter;
+  $("tick-cc").textContent = OPT.ticks.claude_cli;
+  $("forge").textContent = "Forge checkout: " + OPT.forge_home + " (from " + OPT.forge_from + ").";
+  $("format").addEventListener("change", () => {
+    if ($("format").value === "constructed") $("players").value = "2";
+    renderSeats(); replan();
+  });
+  $("players").addEventListener("change", () => { renderSeats(); replan(); });
+  for (const id of ["games", "consent_openrouter", "consent_claude_cli", "commentary", "why"]) {
+    $(id).addEventListener("input", replan);
+    $(id).addEventListener("change", replan);
+  }
+  $("play").addEventListener("click", async () => {
+    $("result").textContent = "Starting...";
+    const out = await api("/api/launch", choices());
+    show(out.data);
+    $("result").textContent = out.data.started ? "Started (process " + out.data.pid + "); its output: " + out.data.log
+      : "Not started: see the list above.";
+    $("consent_openrouter").checked = false;   // a consent is for one launch
+    $("consent_claude_cli").checked = false;
+    replan();
+  });
+  renderSeats();
+  replan();
+}
+init();
+</script>
+</body>
+</html>
