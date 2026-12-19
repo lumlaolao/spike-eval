@@ -423,6 +423,32 @@ class DecisionSplitTest(unittest.TestCase):
                 self.assertEqual(json.loads(out.getvalue())[0]["by_type"]["play"]["calls"], 3)
 
 
+    def test_the_split_marks_an_unpriced_model_and_prints_the_price_date_and_staleness(self):
+        """--by-decision priced a model missing from prices.json at $0 with no marker, and printed no price date nor
+        stale warning; it says both now, as the default report does."""
+        with tempfile.TemporaryDirectory() as d:
+            write(d, "game-1-1.jsonl", SPLIT_ROWS)
+            r = cr.decision_split(d, {})
+            self.assertEqual(sorted(r["unpriced"]), ["x/y"])
+            self.assertIn("NOT PRICED: x/y", cr.fmt_split(r))
+            self.assertEqual((sorted(cr.decision_split(d, P)["checked"]), cr.decision_split(d, P)["unpriced"]),
+                             (["t"], set()))
+            for prices, want, absent in ((P, ["prices checked t", "price older than"], "NOT PRICED"),
+                                         ({}, ["NOT PRICED: x/y", "prices checked n/a"], "price older than")):
+                with unittest.mock.patch.object(cr, "load_prices", return_value=prices):
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        cr.main(["--by-decision", d])
+                    for w in want:
+                        self.assertIn(w, out.getvalue())
+                    self.assertNotIn(absent, out.getvalue())
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        cr.main(["--by-decision", "--json", d])
+                    j = json.loads(out.getvalue())[0]
+                    self.assertEqual(j["unpriced"], [] if prices else ["x/y"])
+                    self.assertEqual(j["stale"], ["x/y"] if prices else [])
+
     def test_a_cut_log_reports_its_unreadable_rows(self):
         def printed(cut, *flags):
             with tempfile.TemporaryDirectory() as d:
