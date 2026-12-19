@@ -78,7 +78,6 @@ class RefusalTest(unittest.TestCase):
             "is exploratory": four(exploratory=False),
             "--pairs": four(pairs=True),
             "needs --deck-d": four(deck_d=None),
-            "zero-model seats": four(controller_c="llm"),
             "seats no D": four(players=3),
         }
         for why, args in cases.items():
@@ -88,6 +87,30 @@ class RefusalTest(unittest.TestCase):
         # A two-seat Commander game is placed too, so exploratory as well.
         self.assertIn("is exploratory", run_batch.multiplayer_refusal(
             make_args(players=None, format="commander", exploratory=False)))
+
+    def test_a_model_seat_c_or_d_is_checked_as_seats_a_and_b_are(self):
+        luna = "openrouter:deepseek/deepseek-v4.1-flash"
+        model_c = four(controller_c="llm", smart_c=luna, fast_c=luna)
+        self.assertIsNone(run_batch.multiplayer_refusal(model_c))
+        self.assertEqual(run_batch.unpinned_llm_tiers(model_c), [])
+        self.assertEqual(run_batch.unpinned_llm_tiers(four(controller_c="llm", fast_c=luna)), ["--smart-c"])
+        self.assertIn(luna, run_batch.effective_llm_models(model_c))
+        self.assertIn(luna, run_batch.paid_api_specs(model_c))
+        self.assertTrue(run_batch.paid_identity(model_c, "c"))
+        self.assertEqual(run_batch.unpriced_api_specs(four(controller_d="llm", smart_d="openrouter:nobody/none",
+                                                           fast_d=luna)), ["openrouter:nobody/none"])
+        # A seat past --players is not in the game: its flags are refused, never checked as a model seat.
+        self.assertEqual(run_batch.unpinned_llm_tiers(four(players=3, controller_d="llm")), [])
+        self.assertIsNone(run_batch.reasoning_effort_refusal(four(reasoning_effort="high", controller_c="llm",
+                                                                  smart_c=luna, fast_c=luna)))
+        self.assertEqual(run_batch.derive_cap_minutes(model_c), 210.0)
+        env = run_batch.build_env(four(controller_d="llm", smart_d=luna, fast_d="openrouter:acme/fast"), 1, False,
+                                  "/tmp/out")
+        self.assertEqual((env["CONTROLLER_D"], env["SMART_MODEL_D"], env["FAST_MODEL_D"]),
+                         ("llm", luna, "openrouter:acme/fast"))
+        ns = run_batch.build_parser().parse_args(["--seeds", "1", "--players", "3", "--controller-c", "llm",
+                                                  "--smart-c", "x", "--fast-c", "y"])
+        self.assertEqual((ns.controller_c, ns.smart_c, ns.fast_c), ("llm", "x", "y"))
 
     def test_a_profile_on_seat_c_needs_a_forge_ai_seat(self):
         self.assertIsNone(run_batch.ai_profile_refusal(four(ai_profile_c="Default")))
@@ -159,6 +182,18 @@ class CapAndResumeTest(unittest.TestCase):
         self.assertIsNone(run_batch.check_resume_condition(out, now, cited=False), "the same format resumes")
         cmdr = run_batch.batch_condition(make_args(format="commander"), cited=False)
         self.assertIn("game_format", run_batch.check_resume_condition(out, cmdr, cited=False))
+
+    def test_a_manifest_whose_seats_name_no_models_still_resumes(self):
+        out = Path(tempfile.mkdtemp())
+        old = run_batch.batch_condition(four(), cited=False)
+        for seat in old["seats_cd"].values():
+            del seat["smart"], seat["fast"]
+        run_batch.write_manifest(out, old, seeds=[1], pairs=False, jobs=1)
+        now = run_batch.batch_condition(four(), cited=False)
+        self.assertIsNone(run_batch.check_resume_condition(out, now, cited=False))
+        luna = "openrouter:deepseek/deepseek-v4.1-flash"
+        model_c = run_batch.batch_condition(four(controller_c="llm", smart_c=luna, fast_c=luna), cited=False)
+        self.assertIn("seats_cd", run_batch.check_resume_condition(out, model_c, cited=False))
 
 
 if __name__ == "__main__":

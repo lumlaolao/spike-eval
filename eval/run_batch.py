@@ -553,6 +553,21 @@ def players(args):
     return getattr(args, "players", None) or 2
 
 
+def seat_ids(args):
+    """The seats in play: a and b, then c and d up to --players (a seat past it is refused by multiplayer_refusal)."""
+    return ("a", "b") + EXTRA_SEATS[:max(0, players(args) - 2)]
+
+
+def controller_of(args, ident):
+    """A seat's controller as the JVM reads it: an unset controller is llm on seats A and B, ai on C and D."""
+    return getattr(args, "controller_" + ident, None) or ("ai" if ident in EXTRA_SEATS else "llm")
+
+
+def llm_seats(args):
+    """The model seats in play, in seat order: every check that guards a model seat loops over these."""
+    return [i for i in seat_ids(args) if controller_of(args, i) == "llm"]
+
+
 def is_commander(args):
     return (getattr(args, "format", None) or "").strip().lower() == "commander"
 
@@ -616,8 +631,9 @@ def commander_deck(spec, forge_home):
 
 def multiplayer_refusal(args):
     """Why this batch's seats or format cannot launch, or None. More than two seats and Commander are exploratory
-    (placement scoring is not built: docs/harness/ARCHITECTURE.md), every seat names a deck, seats C and D are
-    zero-model seats, and two-seat --pairs is no rotation."""
+    (placement scoring is not built: docs/harness/ARCHITECTURE.md), every seat names a deck, and two-seat --pairs is
+    no rotation. A model seat C or D is checked as seats A and B are (llm_seats: pinned tiers, prices, budget,
+    egress, reasoning effort, the Claude-CLI opt-in)."""
     n = players(args)
     if not 2 <= n <= 4:
         return "--players must be 2, 3 or 4 (got %d)" % n
@@ -636,10 +652,6 @@ def multiplayer_refusal(args):
     for ident in EXTRA_SEATS[:n - 2]:
         if not getattr(args, "deck_" + ident, None):
             return "--players %d needs --deck-%s" % (n, ident)
-        if (getattr(args, "controller_" + ident, None) or "ai") == "llm":
-            return ("seat %s is a model seat: seats C and D are zero-model seats here (ai, ai-log, random, floor), since "
-                    "the batch's model checks (pinned tiers, prices, budget, egress) cover seats A and B; put the model "
-                    "seat in A or B" % ident.upper())
     return None
 
 
@@ -1050,7 +1062,8 @@ def lane_refusals(args):
     no_lookup = "cannot call a lookup, so the games would record a condition the seat never had"
     no_text = "answers only through the `answer` call, so every decision would be lost"
     no_chat = "is asked each decision in a fresh process, so the games would record a conversation the seat never had"
-    lanes = sorted({cost_report.lane_of(m) for m in (args.smart_a, args.fast_a, args.smart_b, args.fast_b)} - {None})
+    lanes = sorted({cost_report.lane_of(getattr(args, "%s_%s" % (t, i), None))
+                    for i in seat_ids(args) for t in ("smart", "fast")} - {None})
     out = []
     for lane in lanes:
         # A jev: seat with --lookahead is the "Jev + previews" lane (DecisionsBridge.PREVIEWS): the bridge previews
@@ -1318,7 +1331,8 @@ def condition_diff_norm(m, k):
     if k == "players":
         return m.get(k) or 2          # a manifest from before the field seated two
     if k == "seats_cd":
-        return m.get(k) or {}
+        # A manifest from before a seat C or D could be a model recorded no models there: none.
+        return {i: dict({"smart": None, "fast": None}, **seat) for i, seat in (m.get(k) or {}).items()}
     if k == "launch":
         return m.get(k) or "checkout"  # a manifest from before the isolated build ran every game from the checkout
     return m.get(k)
@@ -1715,8 +1729,8 @@ def reasoning_effort_refusal(args):
     effort = getattr(args, "reasoning_effort", None)
     if effort is None:
         return None
-    smart = [m for m, c in ((args.smart_a, args.controller_a), (args.smart_b, args.controller_b))
-             if m and (c or "llm") == "llm" and m.startswith("openrouter:")]
+    smart = [m for m in (getattr(args, "smart_" + i, None) for i in llm_seats(args))
+             if m and m.startswith("openrouter:")]
     if not smart:
         return "--reasoning-effort %s needs an llm seat whose smart model is openrouter: (no other lane sends it)" % effort
     for spec in smart:
@@ -1729,15 +1743,9 @@ def reasoning_effort_refusal(args):
 
 def effective_llm_models(args):
     """The model specs the llm seats name (an unset tier is refused: unpinned_llm_tiers; the JVM has no default
-    model). Empty list -> no llm seat."""
-    ca = args.controller_a or "llm"   # Java defaults an unset controller to llm
-    cb = args.controller_b or "llm"
-    models = []
-    if ca == "llm":
-        models += [m for m in (args.smart_a, args.fast_a) if m]
-    if cb == "llm":
-        models += [m for m in (args.smart_b, args.fast_b) if m]
-    return models
+    model). Empty list -> no llm seat. Every seat in play (llm_seats: A and B default to llm, C and D to ai)."""
+    return [m for i in llm_seats(args) for m in (getattr(args, "smart_" + i, None), getattr(args, "fast_" + i, None))
+            if m]
 
 
 def cli_specs(args):
@@ -1749,12 +1757,8 @@ def unpinned_llm_tiers(args):
     """Flags an llm seat leaves unset (issue #234). A seat with no controller is an llm seat. An unset tier used
     to fall through to the in-JVM default model (Opus), which no stamp flagged: a Luna mirror launched with only seat A
     pinned played Luna against Opus 5.5. The JVM now refuses such a seat too."""
-    missing = []
-    for ident in ("a", "b"):
-        if (getattr(args, "controller_" + ident, None) or "llm") != "llm":
-            continue
-        missing += ["--%s-%s" % (tier, ident) for tier in ("smart", "fast") if not getattr(args, "%s_%s" % (tier, ident))]
-    return missing
+    return ["--%s-%s" % (tier, ident) for ident in llm_seats(args) for tier in ("smart", "fast")
+            if not getattr(args, "%s_%s" % (tier, ident), None)]
 
 
 def warn_parallel_jobs(args):
@@ -1827,8 +1831,7 @@ def derive_cap_minutes(args):
     Part D, by the per-decision figures of 32 Luna games)."""
     models = effective_llm_models(args)
     if placed(args):
-        seats = [i for i in ("a", "b") if (getattr(args, "controller_" + i, None) or "llm") == "llm"]
-        return 30.0 if not models else 120.0 + 90.0 * len(seats)
+        return 30.0 if not models else 120.0 + 90.0 * len(llm_seats(args))
     if not models:
         return 15.0
     if any("opus" in m for m in models):
@@ -1948,16 +1951,16 @@ def build_parser():
                     help="CONTROLLER_B")
     ap.add_argument("--players", type=int, default=None,
                     help="seats at the table, 2 (default) to 4: seats C and D take --deck-c/-d, --name-c/-d, "
-                         "--controller-c/-d (default ai; zero-model seats only), --ai-profile-c/-d. Exploratory only.")
+                         "--controller-c/-d (default ai), --smart-c/-d, --fast-c/-d, --ai-profile-c/-d. Exploratory only.")
     for ident in EXTRA_SEATS:
         ap.add_argument("--deck-" + ident, help="DECK_%s path (with --format commander, a .dck or a precon's name)"
                         % ident.upper())
         ap.add_argument("--name-" + ident, help="DECK_%s_NAME (default: the deck file's name)" % ident.upper())
         ap.add_argument("--controller-" + ident, choices=["random", "floor", "ai", "ai-log", "llm"],
-                        help="CONTROLLER_%s (default ai; llm is refused: the model seat is A or B)"
-                        % ident.upper())
-        ap.add_argument("--smart-" + ident, help=argparse.SUPPRESS)
-        ap.add_argument("--fast-" + ident, help=argparse.SUPPRESS)
+                        help="CONTROLLER_%s (default ai; llm needs --smart-%s and --fast-%s)"
+                        % (ident.upper(), ident, ident))
+        ap.add_argument("--smart-" + ident, help="SMART_MODEL_%s (a model seat %s)" % (ident.upper(), ident.upper()))
+        ap.add_argument("--fast-" + ident, help="FAST_MODEL_%s (a model seat %s)" % (ident.upper(), ident.upper()))
     ap.add_argument("--plan-a", help="PLAN_A (forbidden in cited mode)")
     ap.add_argument("--plan-b", help="PLAN_B (forbidden in cited mode)")
     ap.add_argument("--checkpoint",
@@ -2383,9 +2386,9 @@ def _spec_can_spend(prices, spec):
 
 
 def paid_identity(a, ident):
-    """True when identity `ident` ('a' or 'b') is a model seat that can spend (_spec_can_spend). A PvP block's
+    """True when seat `ident` ('a' to 'd') is a model seat that can spend (_spec_can_spend). A PvP block's
     sanity arms still spend on B, so they keep the budget."""
-    if (getattr(a, "controller_" + ident, None) or "llm") != "llm":
+    if controller_of(a, ident) != "llm":
         return False
     prices = cost_report.load_prices()
     return any(_spec_can_spend(prices, getattr(a, "%s_%s" % (tier, ident), None)) for tier in ("smart", "fast"))
@@ -2396,7 +2399,7 @@ def block_budget(args):
     control, a floor or random block, the loopback fake model): such games are never stopped by the budget, as a free
     sanity arm's are not, and they do not re-read a panel's spend before every game."""
     budget = getattr(args, "budget_usd", None)
-    if budget is not None and not (paid_identity(args, "a") or paid_identity(args, "b")):
+    if budget is not None and not any(paid_identity(args, i) for i in seat_ids(args)):
         log("[budget] no paid seat in this block: the budget is not checked here")
         return None
     return budget
@@ -2414,7 +2417,7 @@ def stale_price_line(a, prices=None, today=None):
 def unpriced_api_specs(a):
     """The openrouter:/jev: specs of this block's model seats that have no price row: refused in every mode."""
     prices = cost_report.load_prices()
-    return sorted({spec for ident in ("a", "b") if (getattr(a, "controller_" + ident, None) or "llm") == "llm"
+    return sorted({spec for ident in llm_seats(a)
                    for tier in ("smart", "fast") for spec in [getattr(a, "%s_%s" % (tier, ident), None)]
                    if cost_report.model_id(spec) and cost_report.price_of(prices, spec) is None})
 
@@ -2424,7 +2427,7 @@ def paid_api_specs(a):
     needs --budget-usd. The loopback fake model is priced at $0; a claude-cli: seat is not an API spec (the
     operator's own subscription, a development lane)."""
     prices = cost_report.load_prices()
-    return sorted({spec for ident in ("a", "b") if (getattr(a, "controller_" + ident, None) or "llm") == "llm"
+    return sorted({spec for ident in llm_seats(a)
                    for tier in ("smart", "fast") for spec in [getattr(a, "%s_%s" % (tier, ident), None)]
                    if cost_report.model_id(spec) and _spec_can_spend(prices, spec)})
 
