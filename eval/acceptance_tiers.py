@@ -20,7 +20,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 
 ALL_STAGES = ("preflight classpath compile javatests surfaces pytests canary commander gaming faketool faithful "
-              "lookahead nativetool nativerefuse answertool cacheorder turnchat rules lines scoring jev").split()
+              "lookahead nativetool nativerefuse answertool cacheorder turnchat rules lines scoring jev gauntlet").split()
 # The check tier: the build, the fast tests, both pinned zero-model canaries and the scored default path played once.
 CHECK_STAGES = "preflight classpath compile javatests pytests canary answertool nativetool lookahead".split()
 
@@ -44,6 +44,8 @@ SWEEP_SMOKE_OF = 20   # the check tier sweeps every 20th card (shard 0/20): abou
 # (globs, stages, Java classes, Python files, why). "full" as a stage means every stage and test.
 SPIKE = "forge-overlay/forge-gui-desktop/src/*/java/forge/spike/"
 PATH_RULES = [
+    (["eval/keyword_gauntlet.sh", "eval/gauntlet_scan.py", "eval/gauntlet/*"], ["gauntlet"], [], [],
+     "the keyword gauntlet"),
     ([SPIKE + "MultiSeat*.java"], ["commander"], [], [], "the four-seat Commander game"),
     ([SPIKE + "Jev*.java", SPIKE + "Decisions*.java", SPIKE + "Hybrid*.java", "eval/jev_*.py"], ["jev"],
      ["DecisionsBridgeTest", "DecisionsV4Test", "JevProbeTest"], [],

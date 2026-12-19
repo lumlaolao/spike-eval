@@ -83,5 +83,9 @@ game() { # $1 deck A tag, $2 deck B tag
 }
 export -f game
 n=$(ls "$REPO"/eval/gauntlet/kw*.txt | wc -l)
-for i in $(seq 0 $((n - 1))); do printf "kw%02d kw%02d\n" "$i" $(( (i + 1) % n )); done | xargs -P "$PAR" -n 2 bash -c 'game "$0" "$1"'
+# GAUNTLET_STRIDE=N plays only the decks whose number is a multiple of N (each still against the next deck): the
+# acceptance stage plays a fixed third (N=3: kw00, kw03, ..., kw27), the whole gauntlet stays this command's default.
+STRIDE="${GAUNTLET_STRIDE:-1}"
+case "$STRIDE" in ''|*[!0-9]*|0) echo "GAUNTLET_STRIDE='$STRIDE' must be a number >= 1"; exit 2;; esac
+for i in $(seq 0 $((n - 1))); do [ $((i % STRIDE)) = 0 ] && printf "kw%02d kw%02d\n" "$i" $(( (i + 1) % n )); done | xargs -P "$PAR" -n 2 bash -c 'game "$0" "$1"'
 python3 "$REPO/eval/gauntlet_scan.py" "$OUT"
