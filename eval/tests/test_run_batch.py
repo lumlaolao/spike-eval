@@ -185,6 +185,72 @@ class TestMatch(unittest.TestCase):
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("--match bo3", p.stderr)
 
+    def test_a_deck_whose_sideboard_marker_is_followed_by_nothing_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            empty = Path(d) / "empty-side.txt"
+            empty.write_text("20 Mountain\n40 Lightning Bolt\n\nSideboard\n")
+            why = run_batch.match_refusal(make_args(match="bo3", deck_a=str(empty)))
+            self.assertIn("no sideboard", why or "")
+            self.assertIn("empty-side.txt", why or "")
+
+    def test_resume_sets_an_incomplete_match_aside_and_plays_it_again_through_the_block(self):
+        # End to end through run_block with the JVM stubbed (run_one), as TestUnfinishedSetAside._block does.
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "forge").mkdir()
+            (tmp / "forge" / "run-llm-headless.sh").write_text("#!/bin/sh\n")
+            out = tmp / "out"
+            out.mkdir()
+            argv = ["--seeds", "7100", "--exploratory", "--controller-a", "random", "--controller-b", "ai",
+                    "--match", "bo3", "--forge-home", str(tmp / "forge"), "--out", str(out), "--from-checkout"]
+            args = run_batch.build_parser().parse_args(argv)
+            args.one_tier = not args.two_tier          # as run_block sets it before reading the directory
+            expect = run_batch.resume_expectation(args)
+
+            def fit(rec):
+                # The line as this block records it: each field its expectation names takes an allowed value.
+                for f, allowed in expect.items():
+                    if not run_batch.game_line_matches({f: rec[f]} if f in rec else {}, {f: allowed}):
+                        if run_batch.ABSENT in allowed:
+                            rec.pop(f, None)
+                        else:
+                            rec[f] = next(v for v in allowed if v is not run_batch.ABSENT)
+                return rec
+
+            def match_file(name, winners, line):
+                rows = [fit(g) for g in match_games(7100, False, winners)]
+                write_game(out, name, *(rows + ([fit(match_line(7100, False, winners))] if line else [])))
+
+            # A cut match: two game lines under a match line that says three (L1), and its log.
+            match_file("game-7100-500.jsonl", ("A", "B", "A"), True)
+            with open(out / "game-7100-500.jsonl") as f:
+                kept = [r for r in f.read().splitlines() if '"game_no": 3' not in r]
+            (out / "game-7100-500.jsonl").write_text("\n".join(kept) + "\n")
+            (out / "game-7100-0.log").write_text("boot\n[EVAL] jsonl game-7100-500.jsonl\n")
+            self.assertEqual(run_batch.combo_status(out, 7100, False, expect), "incomplete")
+            old = time.time() - run_batch.LIVE_WRITE_S - 60
+            for p in out.iterdir():
+                os.utime(p, (old, old))
+            played = []
+
+            def play(a, seed, swap, out_dir):
+                played.append((seed, swap))
+                match_file("game-7100-900.jsonl", ("A", "A"), True)
+                return seed, swap, "ok", 0
+
+            def finalize(a, cited):
+                a.forced_env = make_args().forced_env
+            with mock.patch.object(run_batch, "finalize_provenance_and_cap", side_effect=finalize), \
+                    mock.patch.object(run_batch, "run_one", side_effect=play), \
+                    mock.patch.object(run_batch, "log") as logged:
+                code, _ = run_batch.run_block(args)
+            text = "\n".join(str(c.args[0]) for c in logged.call_args_list if c.args)
+            self.assertEqual((code, played), (0, [(7100, False)]), text[-1500:])
+            self.assertIn("[resume] seed=7100 swap=0", text, text[-1200:])
+            self.assertTrue((out / "crashed" / "incomplete-swap0-game-7100-500.jsonl").is_file())
+            self.assertFalse((out / "game-7100-500.jsonl").exists())
+            self.assertEqual(run_batch.combo_status(out, 7100, False, expect), "ok")
+
     def test_the_run_reports_an_interrupted_match(self):
         on = make_args(match="bo3")
         with tempfile.TemporaryDirectory() as d, mock.patch.object(run_batch, "log"), \

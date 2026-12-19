@@ -2430,8 +2430,8 @@ def run_block(args):
     for seed, swap in todo:
         moved = set_aside_incomplete_match(out_dir, seed, swap, resume_expectation(args))
         if moved:
-            log("[resume] seed=%d swap=%d: an interrupted match (game lines, no match line); set aside %s and "
-                "playing the match again" % (seed, swap, ", ".join(moved)))
+            log("[resume] seed=%d swap=%d: an interrupted match (game lines and no match line, or one counting other "
+                "games); set aside %s and playing the match again" % (seed, swap, ", ".join(moved)))
         reason = dead_reason(out_dir, seed, swap, resume_expectation(args))
         moved = set_aside_dead_bridge(out_dir, seed, swap, resume_expectation(args))
         if moved:
