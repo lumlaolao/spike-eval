@@ -108,6 +108,57 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(p["problems"], [])
         self.assertEqual(p["env"]["CLAUDE_CLI_SEAT"], "1")
 
+    def test_only_the_json_boolean_true_is_a_tick(self):
+        for bad in ("false", "true", 1, ["x"]):
+            p = self.plan(format="constructed", players=2, consent_openrouter=bad,
+                          seats=[seat("human"), seat("llm", model="openrouter:acme/m1")])
+            self.assertNotIn("OPENROUTER_ALLOW_EGRESS", p["env"], bad)
+            p = self.plan(format="constructed", players=2, consent_claude_cli=bad,
+                          seats=[seat("ai"), seat("llm", model="claude-cli:opus")])
+            self.assertNotIn("CLAUDE_CLI_SEAT", p["env"], bad)
+            p = self.plan(format="constructed", players=2, consent_openrouter=True, why=bad, commentary=bad,
+                          seats=[seat("human"), seat("llm", model="openrouter:acme/m1")])
+            self.assertFalse({"--why", "--commentary"} & set(p["argv"]), (bad, p["argv"]))
+        p = self.plan(format="constructed", players=2, consent_openrouter=True, why=True,
+                      seats=[seat("human"), seat("llm", model="openrouter:acme/m1")])
+        self.assertEqual(p["env"].get("OPENROUTER_ALLOW_EGRESS"), "1")
+        self.assertIn("--why", p["argv"])
+        p = self.plan(format="constructed", players=2, consent_claude_cli=True,
+                      seats=[seat("ai"), seat("llm", model="claude-cli:opus")])
+        self.assertEqual(p["env"].get("CLAUDE_CLI_SEAT"), "1")
+
+    def test_a_model_id_must_match_the_strict_pattern(self):
+        for bad in ("openrouter:acme/m1\nEVIL=1", "openrouter:acme/m 1", "openrouter:-acme/m1", "openrouter:",
+                    "claude-cli:", "jev:a b", "claude-cli:op\tus"):
+            p = self.plan(format="constructed", players=2, consent_openrouter=True, consent_claude_cli=True,
+                          seats=[seat("ai"), seat("llm", model=bad)])
+            self.assertTrue(any("is not a model the harness can reach" in x for x in p["problems"]),
+                            (bad, p["problems"]))
+        with open(str(evalpath.EVAL / "pricing" / "prices.json")) as f:
+            ids = list(json.load(f)["models"])
+        self.assertTrue(ids)
+        for mid in ids:
+            for spec in (mid, "openrouter:" + mid, "openrouter:" + mid + ":free"):
+                p = self.plan(format="constructed", players=2, consent_openrouter=True,
+                              seats=[seat("ai"), seat("llm", model=spec)])
+                self.assertEqual(p["problems"], [], spec)
+
+    def test_deck_names_are_confined(self):
+        pre = "Abzan Armor [TDC] [2025].dck"
+        for fmt, players, good in (("constructed", 2, "burn"), ("commander", 2, pre)):
+            for bad in ("../../etc/hostname", "/etc/hostname", "../decks/burn"):
+                p = self.plan(format=fmt, players=players, seats=[seat("ai", good), seat("ai", bad)])
+                self.assertTrue(any("Seat B" in x for x in p["problems"]), (fmt, bad, p["problems"]))
+            p = self.plan(format=fmt, players=players, seats=[seat("ai", good), seat("ai", good)])
+            self.assertEqual(p["problems"], [], fmt)
+        elsewhere = os.path.join(self.tmp.name, "mine.txt")
+        write(elsewhere, "4 Mountain\n")
+        p = self.plan(format="constructed", players=2, seats=[seat("ai"), seat("ai", elsewhere)])
+        self.assertEqual(p["problems"], [])
+        self.assertEqual(p["env"]["DECK_B"], elsewhere)
+        p = self.plan(format="commander", players=2, seats=[seat("ai", pre), seat("ai", elsewhere)])
+        self.assertTrue(any("Seat B" in x for x in p["problems"]), p["problems"])
+
     def test_human_in_seat_c_is_a_problem(self):
         a = "Abzan Armor [TDC] [2025].dck"
         p = self.plan(format="commander", players=3, seats=[seat("ai", a), seat("ai", a), seat("human", a)])

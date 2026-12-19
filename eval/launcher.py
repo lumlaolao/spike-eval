@@ -50,6 +50,9 @@ KINDS = {
 }
 OPENROUTER_PREFIXES = ("openrouter:", "jev:")     # models reached through openrouter.ai
 MODEL_PREFIXES = OPENROUTER_PREFIXES + ("claude-cli:",)
+# A whole model id: a known prefix, then letters, digits and . _ / : - only, never starting with a dash (no
+# whitespace or newline can ride into the child's environment or argv).
+MODEL_ID = re.compile(r"(?:%s)[A-Za-z0-9._/:][A-Za-z0-9._/:-]*\Z" % "|".join(map(re.escape, MODEL_PREFIXES)))
 PRECON_DIR = ("forge-gui", "res", "quest", "commanderprecons")
 COLORS = set("wubrg")
 TICK_OPENROUTER = "Send this game's state to openrouter.ai for this launch"
@@ -143,6 +146,16 @@ def _condition():
     return {k.upper(): ("1" if v else "0") if isinstance(v, bool) else str(v) for k, v in fields.items()}
 
 
+def _bare(name):
+    """A plain file name: no path separator and no '..', so it cannot leave its deck directory."""
+    return not any(c in name for c in ("/", "\\", os.sep)) and ".." not in name
+
+
+def _ticked(choices, key):
+    """A tick is the JSON boolean true only: the string "false", a 1 or a list is not a consent."""
+    return choices.get(key) is True
+
+
 def plan(choices, repo, forge_home, env):
     """What a launch would run: {"route", "argv", "env", "unset", "cwd", "command", "problems", "notes"}.
 
@@ -191,11 +204,11 @@ def plan(choices, repo, forge_home, env):
             if not model:
                 problems.append("Seat %s plays a model but names none: type a model id, e.g. %s."
                                 % (letter, model_default or "openrouter:<vendor>/<model>"))
-            elif not model.startswith(MODEL_PREFIXES):
-                if re.match(r"^[\w.-]+/[\w.:-]+$", model):
+            else:
+                if not model.startswith(MODEL_PREFIXES) and MODEL_ID.match("openrouter:" + model) and "/" in model:
                     notes.append("Seat %s: %s read as the OpenRouter model openrouter:%s." % (letter, model, model))
                     model = "openrouter:" + model
-                else:
+                if not MODEL_ID.match(model):
                     problems.append("Seat %s: '%s' is not a model the harness can reach; use "
                                     "openrouter:<vendor>/<model> (any OpenRouter id) or claude-cli:<name>."
                                     % (letter, model))
@@ -204,19 +217,17 @@ def plan(choices, repo, forge_home, env):
             pre = os.path.join(forge_home or "", *PRECON_DIR)
             if not deck:
                 problems.append("Seat %s needs a Commander precon: pick one of Forge's precons." % letter)
-            elif os.path.isfile(os.path.join(pre, deck)):
+            elif _bare(deck) and os.path.isfile(os.path.join(pre, deck)):
                 path = os.path.join(pre, deck)
-            elif os.path.isabs(deck) and os.path.isfile(deck):
-                path = deck
             else:
                 problems.append("Seat %s: no Commander precon '%s' in %s." % (letter, deck, pre))
         elif fmt == "constructed":
             if not deck:
                 problems.append("Seat %s has no deck: pick one of eval/decks." % letter)
-            elif os.path.isfile(os.path.join(repo, "eval", "decks", deck + ".txt")):
+            elif _bare(deck) and os.path.isfile(os.path.join(repo, "eval", "decks", deck + ".txt")):
                 path = os.path.join(repo, "eval", "decks", deck + ".txt")
-            elif os.path.isabs(deck) and os.path.isfile(deck):
-                path = deck
+            elif os.path.isabs(deck) and deck.endswith((".txt", ".dck")) and os.path.isfile(deck):
+                path = deck   # a decklist kept elsewhere, as play-vs-llm.sh takes a path (absolute here)
             else:
                 problems.append("Seat %s: no deck '%s' in eval/decks." % (letter, deck))
         seats.append({"seat": letter, "kind": kind, "deck": deck, "path": path, "model": model})
@@ -229,7 +240,7 @@ def plan(choices, repo, forge_home, env):
     out_env = {}
     remote = [s["seat"] for s in models if s["model"].startswith(OPENROUTER_PREFIXES)]
     if remote:
-        if choices.get("consent_openrouter"):
+        if _ticked(choices, "consent_openrouter"):
             out_env["OPENROUTER_ALLOW_EGRESS"] = "1"
             notes.append("OPENROUTER_ALLOW_EGRESS=1 is set for this launch only (your tick); nothing is saved.")
         elif env.get("OPENROUTER_ALLOW_EGRESS") == "1":
@@ -249,7 +260,7 @@ def plan(choices, repo, forge_home, env):
                             "shows the line); the launch reads it there and the page never shows it.")
     local = [s["seat"] for s in models if s["model"].startswith("claude-cli:")]
     if local:
-        if choices.get("consent_claude_cli"):
+        if _ticked(choices, "consent_claude_cli"):
             out_env["CLAUDE_CLI_SEAT"] = "1"
             notes.append("CLAUDE_CLI_SEAT=1 is set for this launch only (your tick); nothing is saved.")
         elif env.get("CLAUDE_CLI_SEAT") != "1":
@@ -274,18 +285,18 @@ def plan(choices, repo, forge_home, env):
             notes.append("play-vs-llm.sh seats the person at A; your deck and the model's stay as you picked them.")
         argv = ["bash", os.path.join(repo, "play-vs-llm.sh"), "--deck", person["deck"], "--vs", bot["deck"],
                 "--model", bot["model"], "--games", str(games)]
-        if choices.get("why"):
+        if _ticked(choices, "why"):
             argv.append("--why")
-        elif choices.get("commentary"):
+        elif _ticked(choices, "commentary"):
             argv.append("--commentary")
         out_env["FORGE_HOME"] = forge
-        if not choices.get("consent_openrouter"):
+        if not _ticked(choices, "consent_openrouter"):
             out_env.pop("OPENROUTER_ALLOW_EGRESS", None)   # the script reads secrets.env's consent itself
         result = {"route": "play-vs-llm", "argv": argv, "env": out_env, "unset": [], "cwd": repo}
         notes.append("You play on Forge's match screen; the model plays under the benchmark's pilot condition. "
                      "Its decisions are kept under runs/human/.")
     else:
-        if choices.get("commentary") or choices.get("why"):
+        if _ticked(choices, "commentary") or _ticked(choices, "why"):
             notes.append("Commentary is printed only for a person against one model (play-vs-llm.sh); this game "
                          "has none, but its transcripts are kept under runs/launcher/.")
         cond = _condition()
