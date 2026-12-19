@@ -542,6 +542,12 @@ puzzle a coin flip solves earns almost nothing. Every aggregate is printed with:
 - its floors (the same number for the random, pass and first arms);
 - a 95% bootstrap CI over puzzles, and beside each solved count (and pass@1 at k=1) a Wilson interval: the
   bootstrap reports 0 of 21 solved as [0, 0], a certainty it does not have (Wilson: 0 to 3.2);
+- beside each of those, a family-clustered interval (`ci95_family`; `n_families` and a per-family table in the
+  report): the generated hard suites are instances of a few template families (the id before its trailing hash:
+  `hard-splice2-ca4d8b8d7a21` is `hard-splice2`; hard-gen-v1 has 116 puzzles in 6 families), so the bootstrap
+  resamples whole families. The text prints it, and a warning under 10 families, only where some family has more
+  than one puzzle; with one puzzle per family it equals the puzzle interval by construction. The paired line
+  carries it too;
 - per tier, the solved count beside the count each trivial arm would be expected to solve;
 - where the AI baseline exists, a normalized score (random = 0, Forge AI = 1).
 
