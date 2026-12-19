@@ -468,42 +468,42 @@ public class ClaudeCliBridgeTest {
     @Test
     public void theBareCliLaneIsRetiredAndAMisspelledLaneIsRefused() {
         for (String spec : new String[] {"opus", "claude-opus-5-5", "haiku"}) {
-            Assert.assertTrue(LlmSpikeGui.LLMBridgeFactory.isBare(spec), spec);
+            Assert.assertTrue(LLMBridgeFactory.isBare(spec), spec);
             for (boolean optedIn : new boolean[] {false, true}) {
                 try {
-                    LlmSpikeGui.LLMBridgeFactory.requireCliOptIn(spec, "llm", optedIn, "Seat/smart");
+                    LLMBridgeFactory.requireCliOptIn(spec, "llm", optedIn, "Seat/smart");
                     Assert.fail("a model seat on the retired " + spec + " was built");
                 } catch (IllegalArgumentException e) {
                     assertRetired(e);
                 }
             }
             try {
-                LlmSpikeGui.LLMBridgeFactory.create("Seat/smart", spec, "p");
+                LLMBridgeFactory.create("Seat/smart", spec, "p");
                 Assert.fail("the factory built the retired " + spec);
             } catch (IllegalArgumentException e) {
                 assertRetired(e);
             }
-            for (String mode : new String[] {"floor", "random", "pass"}) LlmSpikeGui.LLMBridgeFactory.requireCliOptIn(spec, mode, false, "S");
-            Assert.assertNull(LlmSpikeGui.LLMBridgeFactory.placeholder("S/smart", spec).ask("x"), "a placeholder answers nothing");
+            for (String mode : new String[] {"floor", "random", "pass"}) LLMBridgeFactory.requireCliOptIn(spec, mode, false, "S");
+            Assert.assertNull(LLMBridgeFactory.placeholder("S/smart", spec).ask("x"), "a placeholder answers nothing");
         }
         try {
-            LlmSpikeGui.LLMBridgeFactory.requireCliOptIn("claude-cli:claude-opus-5-5", "llm", false, "Seat/smart");
+            LLMBridgeFactory.requireCliOptIn("claude-cli:claude-opus-5-5", "llm", false, "Seat/smart");
             Assert.fail("a claude-cli: model seat was built without " + ClaudeCliBridge.OPT_IN);
         } catch (IllegalStateException e) {
             Assert.assertTrue(e.getMessage().contains(ClaudeCliBridge.OPT_IN + "=1") && e.getMessage().contains("local development"),
                     e.getMessage());
         }
-        LlmSpikeGui.LLMBridgeFactory.requireCliOptIn("claude-cli:claude-opus-5-5", "llm", true, "Seat/smart");
+        LLMBridgeFactory.requireCliOptIn("claude-cli:claude-opus-5-5", "llm", true, "Seat/smart");
         for (String spec : new String[] {"openrouter:openai/gpt-6-luna", "jev:typesafe/jev-1.14", "greedy:", "script:x.txt",
                 "replay:game-1-1.jsonl", "claude-cli:opus"}) {
-            Assert.assertFalse(LlmSpikeGui.LLMBridgeFactory.isBare(spec), spec);
+            Assert.assertFalse(LLMBridgeFactory.isBare(spec), spec);
         }
-        Assert.assertEquals(new java.util.TreeSet<>(Arrays.asList(LlmSpikeGui.LLMBridgeFactory.ROUTED_PREFIXES)),
+        Assert.assertEquals(new java.util.TreeSet<>(Arrays.asList(LLMBridgeFactory.ROUTED_PREFIXES)),
                 new java.util.TreeSet<>(List.of("openrouter:", DecisionsBridge.PREFIX, ClaudeCliBridge.PREFIX, ScriptBridge.PREFIX,
                         GreedyBridge.PREFIX, ReplayBridge.PREFIX)));
         for (String typo : new String[] {"Claude-CLI:opus", "cli:opus", "claude_cli:opus", "openrouter:x/claude-cli:y"}) {
             try {
-                LlmSpikeGui.LLMBridgeFactory.create("Seat/smart", typo, "p");
+                LLMBridgeFactory.create("Seat/smart", typo, "p");
                 Assert.fail("built a bridge for " + typo);
             } catch (IllegalArgumentException e) {
                 Assert.assertTrue(e.getMessage().contains(ClaudeCliBridge.PREFIX), e.getMessage());
@@ -560,7 +560,7 @@ public class ClaudeCliBridgeTest {
         for (String mode : new String[] {"random", "floor"}) {
             LlmSpikeGui.PlayerControllerLLM arm = new LlmSpikeGui.PlayerControllerLLM(g, me, lp, "Seat", "",
                     "openrouter:fake/harness-model", "haiku", mode);
-            Assert.assertFalse(arm.smartBridge() instanceof LlmSpikeGui.OpenRouterBridge, mode + ": " + arm.smartBridge());
+            Assert.assertFalse(arm.smartBridge() instanceof OpenRouterBridge, mode + ": " + arm.smartBridge());
             Assert.assertEquals(arm.smartBridge().getModel(), "openrouter:fake/harness-model");
             String log = LineFindingProbeTest.logOf(() -> Assert.assertNull(arm.smartBridge().ask("x")));
             Assert.assertTrue(log.contains("[PLACEHOLDER-ASKED]"), "a placeholder that is asked must say so: " + log);
@@ -648,13 +648,13 @@ public class ClaudeCliBridgeTest {
     public void theFactoryRoutesTheSpecAndRefusesLookupsLookaheadTextAnswersAndChat() {
         Assert.assertEquals(ClaudeCliBridge.VERSION, "claude-cli-bridge-v2", "move this pin WITH ClaudeCliBridge.VERSION");
         try {
-            LlmSpikeGui.LLMBridgeFactory.claudeCli("Seat/smart", "claude-cli:claude-opus-5-5", "p", false, false, false, true, false);
+            LLMBridgeFactory.claudeCli("Seat/smart", "claude-cli:claude-opus-5-5", "p", false, false, false, true, false);
             Assert.fail("a claude-cli: seat was built without its opt-in");
         } catch (IllegalStateException e) {
             Assert.assertTrue(e.getMessage().contains(ClaudeCliBridge.OPT_IN + "=1") && e.getMessage().contains("local development")
                     && e.getMessage().contains("benchmark"), e.getMessage());
         }
-        LLMBridge b = LlmSpikeGui.LLMBridgeFactory.claudeCli("Seat/smart", "claude-cli:claude-opus-5-5", "p", true, false, false, true,
+        LLMBridge b = LLMBridgeFactory.claudeCli("Seat/smart", "claude-cli:claude-opus-5-5", "p", true, false, false, true,
                 false);
         Assert.assertTrue(b instanceof ClaudeCliBridge, String.valueOf(b));
         Assert.assertEquals(b.getModel(), "claude-opus-5-5");
@@ -667,7 +667,7 @@ public class ClaudeCliBridgeTest {
         for (int i = 0; i < flags.length; i++) {
             boolean[] f = flags[i];
             try {
-                LlmSpikeGui.LLMBridgeFactory.claudeCli("Seat/smart", "claude-cli:claude-opus-5-5", "p", true, f[0], f[1], f[2], f[3]);
+                LLMBridgeFactory.claudeCli("Seat/smart", "claude-cli:claude-opus-5-5", "p", true, f[0], f[1], f[2], f[3]);
                 Assert.fail("accepted " + Arrays.toString(f));
             } catch (IllegalStateException e) {
                 Assert.assertTrue(e.getMessage().contains(named[i]) && e.getMessage().contains("claude-cli:"), e.getMessage());

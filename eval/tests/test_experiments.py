@@ -469,7 +469,8 @@ class GameLineStampCoverageTest(unittest.TestCase):
     # game line's (standards of #353: the scan read three hand-picked files of twelve). A new reader must be placed.
     SCANNED = ("LlmSpikeGui.java", "ClaudeCliBridge.java", "AnswerTool.java", "ChatSessionBridge.java",
                "NativeTools.java", "HttpDeadline.java", "DemoFeed.java", "Transcript.java", "DecisionsBridge.java",
-               "JevAsk.java", "JevSearch.java")
+               "JevAsk.java", "JevSearch.java", "ContextProfile.java", "LLMBridgeFactory.java", "ModelCfg.java",
+               "OpenRouterBridge.java", "WindowRecorder.java")
     NOT_GAME_LINE = {
         "LlmSpikeHeadless.java": "the launcher: picks a game, a puzzle or a fork; GAME_CAP_MS is stamped by the game, "
                                  "MATCH by the game line's `match` field (MATCH_CAP_MS as its match_cap_ms)",

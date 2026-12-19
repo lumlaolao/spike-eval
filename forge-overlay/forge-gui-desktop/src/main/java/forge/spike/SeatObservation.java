@@ -44,7 +44,6 @@ import forge.game.zone.ZoneType;
 import forge.game.zone.ZoneView;
 import forge.item.PaperCard;
 
-import forge.spike.LlmSpikeGui.ContextProfile;
 
 /**
  * One seat's window onto the game, built from what that seat may legally see.

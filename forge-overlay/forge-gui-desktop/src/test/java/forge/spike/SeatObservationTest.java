@@ -38,7 +38,6 @@ import forge.item.IPaperCard;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 
-import forge.spike.LlmSpikeGui.ContextProfile;
 import forge.spike.LlmSpikeGui.PlayerControllerLLM;
 
 /**

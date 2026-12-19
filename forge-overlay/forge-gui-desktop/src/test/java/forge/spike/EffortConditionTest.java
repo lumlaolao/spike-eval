@@ -11,22 +11,22 @@ public class EffortConditionTest {
     public void anEffortTheGameModelDoesNotListIsRefused() {
         // OpenRouter's listing of 2026-12-19: max, xhigh, high, medium, low, none. "minimal" is in the vocabulary
         // (EFFORTS) and not in the game model's list.
-        String why = LlmSpikeGui.OpenRouterBridge.effortRefusal("openai/gpt-6-luna", "minimal");
+        String why = OpenRouterBridge.effortRefusal("openai/gpt-6-luna", "minimal");
         Assert.assertNotNull(why, "the game model does not list minimal");
         Assert.assertTrue(why.contains("[high, low, max, medium, none, xhigh]"), why);
         for (String ok : new String[] {"low", "medium", "high", "xhigh", "max", "none"})
-            Assert.assertNull(LlmSpikeGui.OpenRouterBridge.effortRefusal("openai/gpt-6-luna", ok), ok);
+            Assert.assertNull(OpenRouterBridge.effortRefusal("openai/gpt-6-luna", ok), ok);
     }
 
     @Test
     public void aValueOutsideOpenRoutersVocabularyIsRefusedForAnyModel() {
-        Assert.assertNotNull(LlmSpikeGui.OpenRouterBridge.effortRefusal("deepseek/deepseek-v4-flash", "extreme"));
-        Assert.assertNull(LlmSpikeGui.OpenRouterBridge.effortRefusal("deepseek/deepseek-v4-flash", "medium"));
+        Assert.assertNotNull(OpenRouterBridge.effortRefusal("deepseek/deepseek-v4-flash", "extreme"));
+        Assert.assertNull(OpenRouterBridge.effortRefusal("deepseek/deepseek-v4-flash", "medium"));
     }
 
     @Test
     public void unsetSendsNoneAndIsNeverRefused() {
-        Assert.assertNull(LlmSpikeGui.OpenRouterBridge.effortRefusal("openai/gpt-6-luna", null));
+        Assert.assertNull(OpenRouterBridge.effortRefusal("openai/gpt-6-luna", null));
     }
 
     /** The constructor path: a child JVM with SMART_REASONING_EFFORT=minimal builds the game model's smart bridge (a
@@ -48,7 +48,7 @@ public class EffortConditionTest {
     public static final class Probe {
         public static void main(String[] args) {
             try {
-                new LlmSpikeGui.OpenRouterBridge("Seat/smart", "openai/gpt-6-luna", null, "http://127.0.0.1:9", 5000);
+                new OpenRouterBridge("Seat/smart", "openai/gpt-6-luna", null, "http://127.0.0.1:9", 5000);
                 System.out.println("MADE");
             } catch (IllegalArgumentException e) {
                 System.out.println("REFUSED " + e.getMessage());

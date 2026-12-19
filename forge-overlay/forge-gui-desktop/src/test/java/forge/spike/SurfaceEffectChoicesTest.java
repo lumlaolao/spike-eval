@@ -59,7 +59,7 @@ public class SurfaceEffectChoicesTest {
 
     @BeforeMethod
     public void faithful() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         asked.clear();
         sourceName = null; sourceText = null;
         LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = asked::add;

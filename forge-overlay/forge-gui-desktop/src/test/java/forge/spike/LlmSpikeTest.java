@@ -394,9 +394,9 @@ public class LlmSpikeTest {
      *  endpoint unless OPENROUTER_PROVIDER_SORT says otherwise, and each row names the provider. */
     @Test
     public void openRouterRoutesByLatencyAndRecordsTheProvider() {
-        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.providerSort(null), "latency");
-        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.providerSort(" Throughput "), "throughput");
-        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.providerSort("default"), "", "default sends no preference");
+        Assert.assertEquals(OpenRouterBridge.providerSort(null), "latency");
+        Assert.assertEquals(OpenRouterBridge.providerSort(" Throughput "), "throughput");
+        Assert.assertEquals(OpenRouterBridge.providerSort("default"), "", "default sends no preference");
         String body = "{\"id\":\"gen-1\",\"provider\":\"Azure\",\"model\":\"openai/gpt-6-luna\","
                 + "\"choices\":[{\"message\":{\"content\":\"\\\"provider\\\":\\\"Fake\\\"\"}}]}";
         Assert.assertEquals(LlmSpikeGui.extractServedProvider(body), "Azure");
@@ -1112,15 +1112,15 @@ public class LlmSpikeTest {
 
     @Test
     public void modelCfg_everyRowGetsOneBudgetSoAnEvalComparesModelsUnderOneInfra() {
-        LlmSpikeGui.ModelCfg deepseek = LlmSpikeGui.ModelCfg.forModel("deepseek/deepseek-v4-pro");
-        LlmSpikeGui.ModelCfg[] rows = {
-            LlmSpikeGui.ModelCfg.forModel("openai/gpt-5"),
+        ModelCfg deepseek = ModelCfg.forModel("deepseek/deepseek-v4-pro");
+        ModelCfg[] rows = {
+            ModelCfg.forModel("openai/gpt-5"),
             deepseek,
-            LlmSpikeGui.ModelCfg.forModel("moonshot/kimi-k2"),
-            LlmSpikeGui.ModelCfg.forModel("anthropic/claude-opus-4.8"),
-            LlmSpikeGui.ModelCfg.forModel("some/other-model"),
+            ModelCfg.forModel("moonshot/kimi-k2"),
+            ModelCfg.forModel("anthropic/claude-opus-4.8"),
+            ModelCfg.forModel("some/other-model"),
         };
-        for (LlmSpikeGui.ModelCfg c : rows) {
+        for (ModelCfg c : rows) {
             Assert.assertEquals(c.maxTokens, deepseek.maxTokens, "smart cap differs by model");
             Assert.assertEquals(c.timeoutMs, deepseek.timeoutMs, "smart timeout differs by model");
             Assert.assertNull(c.reasoningEffort, "the smart tier must not be steered per model");
@@ -1134,14 +1134,14 @@ public class LlmSpikeTest {
         // The exception is a MODEL CAPABILITY, not harness steering: a model whose reasoning is mandatory
         // (OpenRouter reasoning.mandatory=true) cannot be sent reasoning:{enabled:false}, so send() replaces
         // the disable sentinel with its lowest effort; one that can turn reasoning off keeps the sentinel.
-        LlmSpikeGui.ModelCfg grok = LlmSpikeGui.ModelCfg.forModel("x-ai/grok-4.7");
+        ModelCfg grok = ModelCfg.forModel("x-ai/grok-4.7");
         Assert.assertEquals(grok.fastReasoningEffort, "none", "grok takes the uniform row");
         Assert.assertEquals(grok.maxTokens, deepseek.maxTokens, "grok still shares the budget");
-        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.reasoningFloor("x-ai/grok-4.7"), "low");
-        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.reasoningFloor("X-AI/Grok-4.7"), "low", "case-blind");
-        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.reasoningFloor("x-ai/grok-build-0.1"), "",
+        Assert.assertEquals(OpenRouterBridge.reasoningFloor("x-ai/grok-4.7"), "low");
+        Assert.assertEquals(OpenRouterBridge.reasoningFloor("X-AI/Grok-4.7"), "low", "case-blind");
+        Assert.assertEquals(OpenRouterBridge.reasoningFloor("x-ai/grok-build-0.1"), "",
                 "mandatory and lists no efforts: send no reasoning field");
-        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.reasoningFloor("x-ai/grok-4.3"), "none",
+        Assert.assertEquals(OpenRouterBridge.reasoningFloor("x-ai/grok-4.3"), "none",
                 "grok-4.3 can turn reasoning off");
         Assert.assertTrue(deepseek.maxTokens >= 16000,
                 "the smart cap covers reasoning AND the answer now. 8000 (2x the cross-run p99, 3811 of "
@@ -2323,7 +2323,7 @@ public class LlmSpikeTest {
         for (forge.game.spellability.SpellAbility s : ponder.getSpellAbilities()) if (s.isSpell()) sa = s;
         sa.setActivatingPlayer(me);
         FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 2,3,1");
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         try {
             LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
                     new LobbyPlayerAi("order-test", null), "order-test", "", bridge, bridge, "llm");
@@ -2353,7 +2353,7 @@ public class LlmSpikeTest {
         for (forge.game.spellability.SpellAbility s : flow.getSpellAbilities()) if (s.isSpell()) sa = s;
         sa.setActivatingPlayer(me);
         FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 2,1");
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         try {
             LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
                     new LobbyPlayerAi("order-test", null), "order-test", "", bridge, bridge, "llm");
@@ -2381,7 +2381,7 @@ public class LlmSpikeTest {
         for (forge.game.spellability.SpellAbility s : fate.getSpellAbilities()) if (s.isSpell()) sa = s;
         sa.setActivatingPlayer(me);
         FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 2,3,1");
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         try {
             LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
                     new LobbyPlayerAi("order-test", null), "order-test", "", bridge, bridge, "llm");
@@ -2425,7 +2425,7 @@ public class LlmSpikeTest {
             forge.game.spellability.SpellAbility sa = forge.game.ability.AbilityFactory.getAbility((String) c[0], host);
             sa.setActivatingPlayer(me);
             FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 2,1");
-            LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+            LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
             try {
                 LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
                         new LobbyPlayerAi("order-test", null), "order-test", "", bridge, bridge, "llm");
@@ -2454,7 +2454,7 @@ public class LlmSpikeTest {
             for (String n : new String[] {"Griselbrand", "Thoughtseize"})
                 faces.add(FModel.getMagicDb().getCommonCards().getCard(n).getRules().getMainPart());
             FixedReplyBridge bridge = new FixedReplyBridge("CHOICE: 1");
-            LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = faithful ? LlmSpikeGui.ContextProfile.V4_FAITHFUL : LlmSpikeGui.ContextProfile.V1_COMPAT;
+            LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = faithful ? ContextProfile.V4_FAITHFUL : ContextProfile.V1_COMPAT;
             try {
                 LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
                         new LobbyPlayerAi("name-test", null), "name-test", "", bridge, bridge, "llm");
@@ -2482,7 +2482,7 @@ public class LlmSpikeTest {
         for (forge.game.spellability.SpellAbility s : ponder.getSpellAbilities()) if (s.isSpell()) sa = s;
         sa.setActivatingPlayer(me);
         SeqBridge bridge = new SeqBridge("PICKS: 3,2,1", "CHOICE: 2");
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         try {
             LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
                     new LobbyPlayerAi("order-test", null), "order-test", "", bridge, bridge, "llm");

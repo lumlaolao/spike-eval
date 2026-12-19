@@ -91,7 +91,7 @@ public class GoldenChecksTest {
 
     @BeforeMethod
     public void faithful() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         asked.clear();
         sourceName = null; sourceText = null;
         LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = asked::add;
@@ -693,7 +693,7 @@ public class GoldenChecksTest {
 
     /** The STACK line the seat's faithful state shows now. */
     static String stackLineFor(Game g, Player viewer) {
-        String r = new SeatObservation(g, viewer).render("seat", LlmSpikeGui.ContextProfile.V4_FAITHFUL, "", null, 0);
+        String r = new SeatObservation(g, viewer).render("seat", ContextProfile.V4_FAITHFUL, "", null, 0);
         int at = r.indexOf("STACK (engine, top first): ");
         return r.substring(at, r.indexOf('\n', at));
     }
@@ -2500,10 +2500,10 @@ public class GoldenChecksTest {
         model.on("You have priority", choice("PASS"));
         LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
         ctrl.chooseSpellAbilityToPlay();
-        String wasQ = LlmSpikeGui.OpenRouterBridge.quantizationsEnv;
-        LlmSpikeGui.OpenRouterBridge.quantizationsEnv = "{\"fake\":[\"fp8\"]}";
+        String wasQ = OpenRouterBridge.quantizationsEnv;
+        OpenRouterBridge.quantizationsEnv = "{\"fake\":[\"fp8\"]}";
         java.util.Map<String, Object> b;
-        try { b = ctrl.budget(); } finally { LlmSpikeGui.OpenRouterBridge.quantizationsEnv = wasQ; }
+        try { b = ctrl.budget(); } finally { OpenRouterBridge.quantizationsEnv = wasQ; }
         // pr-review of #327: the row names the filter it ran under, so puzzle_score never pools two filters.
         Assert.assertEquals(b.get("openrouter_quantizations"), "{\"fake\":[\"fp8\"]}", String.valueOf(b));
         Assert.assertFalse(b.containsKey("openrouter_max_price"), "no ceiling was set: " + b);

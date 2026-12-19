@@ -25,7 +25,7 @@ public class MultiOpponentTest {
     public void model() { new LineFindingProbeTest().initializeModel(); }
 
     private static String state(Game g, Player viewer) {
-        return new SeatObservation(g, viewer).render("Seat", LlmSpikeGui.ContextProfile.V4_FAITHFUL, "", null, 0);
+        return new SeatObservation(g, viewer).render("Seat", ContextProfile.V4_FAITHFUL, "", null, 0);
     }
 
     @Test
@@ -101,7 +101,7 @@ public class MultiOpponentTest {
 
     @Test
     public void anOpponentsCardIsLabelledWithItsOwner() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         try { labels(); } finally { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
     }
 

@@ -805,7 +805,7 @@ public final class LlmSpikePuzzle {
                 // its retry loop, where each further attempt gets a FULL fresh timeout. Budgeting
                 // for one timeout meant a game capped on attempt 2 or 3 was killed with the ask
                 // still in flight -- the silent drop this grace exists to prevent.
-                worker.join(LlmSpikeGui.ModelCfg.maxDecisionMs() + 10_000L);
+                worker.join(ModelCfg.maxDecisionMs() + 10_000L);
             }
             long durMs = System.currentTimeMillis() - t0;
             // The static AiCache holds the game it was filled for: cleared after every rollout so a search keeps one.

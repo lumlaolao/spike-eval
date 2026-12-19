@@ -9,7 +9,6 @@ import org.testng.annotations.Test;
 import forge.game.GameLogEntryType;
 import forge.spike.GameHistory.Ev;
 import forge.spike.GameHistory.Rendered;
-import forge.spike.LlmSpikeGui.ContextProfile;
 
 /**
  * Drives the history renderer on synthetic logs — no Game, no JVM game loop.

@@ -84,7 +84,7 @@ public class RulesProbeLabelExport {
 
     /** The propose seat's statics, as ProposeActionsTest sets them. */
     static void arm() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         AnswerTool.PROPOSE_FOR_TEST = true;
     }
 

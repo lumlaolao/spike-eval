@@ -405,7 +405,7 @@ public class LineFindingProbeTest {
     @Test
     public void aSplicedCastThatFailsToPayLeavesThePlainCastOfferedAndSaysSo() {
         // The note is new seat text, so it is the faithful profile's only (a legacy prompt stays byte-identical).
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         try { splicedCastThatFailsToPay(); } finally { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
     }
 
@@ -619,7 +619,7 @@ public class LineFindingProbeTest {
             Card lions = card("Savannah Lions", me, ZoneType.Battlefield);
             Recorder smart = new Recorder(accept ? "CHOICE: 1" : "CHOICE: 2"), fast = new Recorder("CHOICE: 2");
             String log;
-            LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+            LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
             try {
                 seat(g, smart, fast);
                 log = logOf(() -> sacrificeForReal(g, lions));
@@ -688,7 +688,7 @@ public class LineFindingProbeTest {
         card("Lightning Bolt", me, ZoneType.Hand);
         Recorder smart = new Recorder("LINES: Aaa + Bbb -> x | Ccc + Ddd -> y PROFILE: p\nPLAN: bolt LINES: stray\nCHOICE: 1");
         Recorder fast = new Recorder("CHOICE: 1");
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         try {
             LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, smart, fast);
             String log = logOf(() -> { ctrl.chooseSpellAbilityToPlay(); ctrl.chooseSpellAbilityToPlay(); });
@@ -712,7 +712,7 @@ public class LineFindingProbeTest {
             card("Mountain", me, ZoneType.Battlefield);
             card("Lightning Bolt", me, ZoneType.Hand);
             Recorder smart = new Recorder("PLAN: bolt\nCHOICE: 1"), fast = new Recorder("CHOICE: 1");
-            LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = faithful ? LlmSpikeGui.ContextProfile.V4_FAITHFUL : null;
+            LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = faithful ? ContextProfile.V4_FAITHFUL : null;
             try {
                 LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, smart, fast);
                 for (int i = 0; i < 5; i++) ctrl.chooseSpellAbilityToPlay();

@@ -293,7 +293,7 @@ public class KeywordSurfaceSweepTest {
             }
         };
         // The faithful profile is the model seat's, which offers the cancel.
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         LlmSpikeGui.PlayerControllerLLM ctrl;
         int notMade;
         String out;
@@ -326,7 +326,7 @@ public class KeywordSurfaceSweepTest {
         PrintStream was = System.out;
         ByteArrayOutputStream log = new ByteArrayOutputStream();
         List<String> asked = java.util.Collections.synchronizedList(new ArrayList<>());
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = asked::add;
         try {
             Game g = board(m);

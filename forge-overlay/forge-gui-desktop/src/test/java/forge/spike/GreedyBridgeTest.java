@@ -228,6 +228,6 @@ public class GreedyBridgeTest {
 
     @Test
     public void theFactoryBuildsIt() {
-        Assert.assertTrue(LlmSpikeGui.LLMBridgeFactory.create("Solver/smart", "greedy:", "") instanceof GreedyBridge);
+        Assert.assertTrue(LLMBridgeFactory.create("Solver/smart", "greedy:", "") instanceof GreedyBridge);
     }
 }

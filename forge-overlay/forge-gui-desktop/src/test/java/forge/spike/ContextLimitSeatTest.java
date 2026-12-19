@@ -61,7 +61,7 @@ public class ContextLimitSeatTest {
         sent.clear();
         Game g = LineFindingProbeTest.bareGame(PhaseType.MAIN1);
         LineFindingProbeTest.card("Mountain", g.getPlayers().get(0), ZoneType.Hand);
-        LLMBridge model = new LlmSpikeGui.OpenRouterBridge("Seat/smart", "deepseek/deepseek-v4-flash", null,
+        LLMBridge model = new OpenRouterBridge("Seat/smart", "deepseek/deepseek-v4-flash", null,
                 base + "/p" + prompt, 5000);
         LlmSpikeGui.PlayerControllerLLM seat = new LlmSpikeGui.PlayerControllerLLM(g, g.getPlayers().get(0),
                 new forge.ai.LobbyPlayerAi("Seat", null), "Seat", "", model, model, "llm");
@@ -75,7 +75,7 @@ public class ContextLimitSeatTest {
 
     @Test
     public void roomStatedIsSentOnceMoreWithTheRoomLessTheMargin() {
-        decisionLostToTheWindow(18000, List.of(32000, 40000 - 18000 - LlmSpikeGui.OpenRouterBridge.CONTEXT_SAFETY_MARGIN));
+        decisionLostToTheWindow(18000, List.of(32000, 40000 - 18000 - OpenRouterBridge.CONTEXT_SAFETY_MARGIN));
     }
 
     @Test
@@ -88,7 +88,7 @@ public class ContextLimitSeatTest {
     public void theCircuitBreakerNamesTheContextLimitWhenItIsTheStreak() {
         Game g = LineFindingProbeTest.bareGame(PhaseType.MAIN1);
         LineFindingProbeTest.card("Mountain", g.getPlayers().get(0), ZoneType.Hand);
-        LLMBridge model = new LlmSpikeGui.OpenRouterBridge("Seat/smart", "deepseek/deepseek-v4-flash", null, base + "/p45000", 5000);
+        LLMBridge model = new OpenRouterBridge("Seat/smart", "deepseek/deepseek-v4-flash", null, base + "/p45000", 5000);
         LlmSpikeGui.PlayerControllerLLM seat = new LlmSpikeGui.PlayerControllerLLM(g, g.getPlayers().get(0),
                 new forge.ai.LobbyPlayerAi("Seat", null), "Seat", "", model, model, "llm");
         String log = LineFindingProbeTest.logOf(() -> {

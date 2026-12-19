@@ -82,11 +82,15 @@ PATH_RULES = [
       "scripts/pr_format.py", "scripts/pr_merge.sh", "install.sh", "engine-patches/*", "FORGE_COMMIT",
       "forge-overlay/run-llm-*.sh"],
      ["full"], [], [], "the gate, the build, a game launcher or the engine pin"),
-    # LlmSpikeGui.java holds PlayerControllerLLM: every decision hook, the prompts and the menu builder. No rule can
-    # say which stage a change to it needs, so it runs them all (and the slow-group methods, which only full runs).
-    # docs/harness/VERSIONS.md is generated from the stamps: it changes when one moves, and the merge gate, which
-    # sees the PR's paths and no diff, then asks for the full tier as STAMP_LINE does here.
-    ([SPIKE + "LlmSpikeGui.java", "docs/harness/VERSIONS.md"], ["full"], [], [],
+    # PlayerControllerLLM.java holds every decision hook, the prompts and the menu builder; LlmSpikeGui.java the
+    # game line and the launch; the others were split out of LlmSpikeGui.java and reach every seat or the window it
+    # reads (the bridge interface and factory, the model config, the context profile, the recorder). No rule can
+    # say which stage a change to them needs, so they run them all (and the slow-group methods, which only full runs).
+    # OpenRouterBridge.java is the transport rule's. docs/harness/VERSIONS.md is generated from the stamps: it changes
+    # when one moves, and the merge gate, which sees the PR's paths and no diff, then asks for the full tier as
+    # STAMP_LINE does here.
+    ([SPIKE + "LlmSpikeGui.java", SPIKE + "LLMBridge.java", SPIKE + "LLMBridgeFactory.java", SPIKE + "ModelCfg.java",
+      SPIKE + "ContextProfile.java", SPIKE + "WindowRecorder.java", "docs/harness/VERSIONS.md"], ["full"], [], [],
      "the seat's controller, or a version stamp"),
 ]
 # A moved version stamp or harness epoch (docs/harness/VERSIONS.md) needs the full tier.

@@ -588,17 +588,17 @@ public class NativeToolsTest {
 
     @Test
     public void aRefusalOfToolsIsRecognisedAndOtherErrorsAreNot() {
-        Assert.assertTrue(LlmSpikeGui.OpenRouterBridge.refusesTools(404, "{\"error\":{\"message\":\"No endpoints found that support tool use.\"}}"));
-        Assert.assertTrue(LlmSpikeGui.OpenRouterBridge.refusesTools(400, "tool_choice is not supported by this model"));
-        Assert.assertTrue(LlmSpikeGui.OpenRouterBridge.refusesTools(400, "This model does not support function calling."));
+        Assert.assertTrue(OpenRouterBridge.refusesTools(404, "{\"error\":{\"message\":\"No endpoints found that support tool use.\"}}"));
+        Assert.assertTrue(OpenRouterBridge.refusesTools(400, "tool_choice is not supported by this model"));
+        Assert.assertTrue(OpenRouterBridge.refusesTools(400, "This model does not support function calling."));
         // A 400 that only mentions tools is not a refusal of them.
-        Assert.assertFalse(LlmSpikeGui.OpenRouterBridge.refusesTools(400,
+        Assert.assertFalse(OpenRouterBridge.refusesTools(400,
                 "maximum context length is 64000 tokens (61000 of text input, 4000 of tool input)"));
-        Assert.assertFalse(LlmSpikeGui.OpenRouterBridge.refusesTools(400, "messages[3]: tool message has no tool_call_id"));
-        Assert.assertFalse(LlmSpikeGui.OpenRouterBridge.refusesTools(429, "rate limited; tools"));
-        Assert.assertFalse(LlmSpikeGui.OpenRouterBridge.refusesTools(500, "tool backend down"));
-        Assert.assertFalse(LlmSpikeGui.OpenRouterBridge.refusesTools(400, "max_tokens too large"));
-        Assert.assertFalse(LlmSpikeGui.OpenRouterBridge.refusesTools(401, "invalid key for tool use"));
+        Assert.assertFalse(OpenRouterBridge.refusesTools(400, "messages[3]: tool message has no tool_call_id"));
+        Assert.assertFalse(OpenRouterBridge.refusesTools(429, "rate limited; tools"));
+        Assert.assertFalse(OpenRouterBridge.refusesTools(500, "tool backend down"));
+        Assert.assertFalse(OpenRouterBridge.refusesTools(400, "max_tokens too large"));
+        Assert.assertFalse(OpenRouterBridge.refusesTools(401, "invalid key for tool use"));
     }
 
     // ---- the bridge, over real HTTP on loopback -----------------------------------------------
@@ -611,7 +611,7 @@ public class NativeToolsTest {
             responses.add(toolCallResponse("call_9", "inspect", "{\"target\":\"@41\"}"));
             responses.add(textResponse("CHOICE: 2"));
         }
-        LlmSpikeGui.OpenRouterBridge bridge = new LlmSpikeGui.OpenRouterBridge("Seat/smart", "fake/model", "PREAMBLE", base, 5000);
+        OpenRouterBridge bridge = new OpenRouterBridge("Seat/smart", "fake/model", "PREAMBLE", base, 5000);
         Assert.assertTrue(bridge.supportsNativeTools());
         String tools = NativeTools.definitions(true, false, false).toString();
         JsonArray messages = new JsonArray();
@@ -647,7 +647,7 @@ public class NativeToolsTest {
         // An answer ask to an OpenAI model forces a call; the same ask to another model stays "auto".
         synchronized (requests) { requests.clear(); responses.add(textResponse("x")); responses.add(textResponse("x")); }
         String answerTools = new AnswerTool.Ask(AnswerTool.Spec.one(2), false).definitions().toString();
-        new LlmSpikeGui.OpenRouterBridge("Seat/smart", "openai/gpt-6-luna", "P", base, 5000).chat(messages.toString(), answerTools, true);
+        new OpenRouterBridge("Seat/smart", "openai/gpt-6-luna", "P", base, 5000).chat(messages.toString(), answerTools, true);
         bridge.chat(messages.toString(), answerTools, true);
         if (System.getenv("ANSWER_TOOL_CHOICE") == null) {
             Assert.assertEquals(requests.get(0).get("tool_choice").getAsString(), "required");
@@ -671,13 +671,13 @@ public class NativeToolsTest {
             responses.add(cachedUsage.toString());
             responses.add(textResponse("CHOICE: 1"));
         }
-        LlmSpikeGui.OpenRouterBridge claude = new LlmSpikeGui.OpenRouterBridge("Seat/smart", "anthropic/claude-haiku-5.5", "PREAMBLE", base, 5000);
+        OpenRouterBridge claude = new OpenRouterBridge("Seat/smart", "anthropic/claude-haiku-5.5", "PREAMBLE", base, 5000);
         Assert.assertEquals(claude.ask("DECISION"), "CHOICE: 1");
         Assert.assertEquals(requests.get(0).getAsJsonObject("cache_control").get("type").getAsString(), "ephemeral");
         Assert.assertEquals(claude.getLastCachedTokens(), 9000);
         Assert.assertEquals(claude.getLastCacheWriteTokens(), 120);
 
-        LlmSpikeGui.OpenRouterBridge other = new LlmSpikeGui.OpenRouterBridge("Seat/smart", "deepseek/deepseek-v4.1-flash", "PREAMBLE", base, 5000);
+        OpenRouterBridge other = new OpenRouterBridge("Seat/smart", "deepseek/deepseek-v4.1-flash", "PREAMBLE", base, 5000);
         Assert.assertEquals(other.ask("DECISION"), "CHOICE: 1");
         Assert.assertFalse(requests.get(1).has("cache_control"));
         Assert.assertEquals(other.getLastCachedTokens(), -1, "unreported is -1, not 0");
@@ -692,7 +692,7 @@ public class NativeToolsTest {
             responses.clear();
             responses.add(textResponse("CHOICE: 1"));
         }
-        LlmSpikeGui.OpenRouterBridge bridge = new LlmSpikeGui.OpenRouterBridge("Seat/smart", "fake/model", "PREAMBLE", base, 5000);
+        OpenRouterBridge bridge = new OpenRouterBridge("Seat/smart", "fake/model", "PREAMBLE", base, 5000);
         Assert.assertEquals(bridge.ask("DECISION \"quoted\"\nline two"), "CHOICE: 1");
         JsonObject r = requests.get(0);
         Assert.assertFalse(r.has("tools"));
@@ -719,7 +719,7 @@ public class NativeToolsTest {
         refusing.start();
         try {
             String url = "http://127.0.0.1:" + refusing.getAddress().getPort() + "/v1";
-            LlmSpikeGui.OpenRouterBridge bridge = new LlmSpikeGui.OpenRouterBridge("Refused/smart", "fake/no-tools", "PREAMBLE", url, 5000);
+            OpenRouterBridge bridge = new OpenRouterBridge("Refused/smart", "fake/no-tools", "PREAMBLE", url, 5000);
             Assert.assertTrue(bridge.supportsNativeTools());
             Assert.assertNull(bridge.chat("[{\"role\":\"user\",\"content\":\"DECISION\"}]", NativeTools.definitions(true, false, false).toString(), true));
             Assert.assertFalse(bridge.supportsNativeTools(), "one refusal is enough: the same request cannot succeed");

@@ -269,7 +269,7 @@ class CostReportTest(unittest.TestCase):
         def read(name):
             with open(os.path.join(spike, name), encoding="utf-8") as f:
                 return f.read()
-        arr = re.search(r"static final String\[\] ROUTED_PREFIXES = \{([^}]*)\}", read("LlmSpikeGui.java"))
+        arr = re.search(r"static final String\[\] ROUTED_PREFIXES = \{([^}]*)\}", read("LLMBridgeFactory.java"))
         self.assertIsNotNone(arr, "LLMBridgeFactory.ROUTED_PREFIXES not found")
         java = set()
         for item in (x.strip() for x in arr.group(1).split(",")):

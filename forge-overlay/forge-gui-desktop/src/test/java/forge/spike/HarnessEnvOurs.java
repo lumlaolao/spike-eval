@@ -35,10 +35,10 @@ public final class HarnessEnvOurs {
     private HarnessEnvOurs() { }
 
     static LLMBridge bridge(ModelEndpoint m) {
-        return new LlmSpikeGui.OpenRouterBridge("Seat/smart", m.model, "", m.baseUrl, 60_000);
+        return new OpenRouterBridge("Seat/smart", m.model, "", m.baseUrl, 60_000);
     }
 
-    private static void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL; }
+    private static void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
 
     public static final class Ours implements SeatFactory {
         @Override public PlayerController create(Game g, Player p, LobbyPlayer lp, ModelEndpoint m) {

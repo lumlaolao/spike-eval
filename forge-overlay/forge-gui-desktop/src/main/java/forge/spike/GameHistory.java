@@ -10,7 +10,6 @@ import forge.game.Game;
 import forge.game.GameLogEntry;
 import forge.game.GameLogEntryType;
 
-import forge.spike.LlmSpikeGui.ContextProfile;
 
 /**
  * Renders the game's past into the model's prompt.

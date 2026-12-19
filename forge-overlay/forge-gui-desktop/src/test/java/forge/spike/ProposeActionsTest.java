@@ -42,7 +42,7 @@ public class ProposeActionsTest {
 
     @BeforeMethod
     public void on() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         AnswerTool.PROPOSE_FOR_TEST = true;
     }
 

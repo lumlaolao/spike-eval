@@ -459,7 +459,7 @@ public class DecisionsBridgeTest {
         // MEMORY_TOOLS=1, which a jev: seat refuses: that refusal must not hide a missing consent).
         for (boolean memoryTools : new boolean[] {false, true}) {
             try {
-                LlmSpikeGui.LLMBridgeFactory.decisions("Seat/smart", DecisionsBridge.PREFIX + "typesafe/jev-1.14", "p",
+                LLMBridgeFactory.decisions("Seat/smart", DecisionsBridge.PREFIX + "typesafe/jev-1.14", "p",
                         "https://openrouter.ai/api/v1", "sk-or-x", null, memoryTools, false, true);
                 Assert.fail("the factory built a jev: seat without consent");
             } catch (IllegalStateException e) {
@@ -471,12 +471,12 @@ public class DecisionsBridgeTest {
     /** The factory makes a jev: spec a DecisionsBridge (checked on a loopback base, where nothing needs consent). */
     @Test
     public void theFactoryRoutesAJevSpecToTheDecisionsBridge() {
-        LLMBridge b = LlmSpikeGui.LLMBridgeFactory.decisions("Seat/smart", DecisionsBridge.PREFIX + "typesafe/jev-1.14", "p",
+        LLMBridge b = LLMBridgeFactory.decisions("Seat/smart", DecisionsBridge.PREFIX + "typesafe/jev-1.14", "p",
                 base, null, null, false, false, true);
         Assert.assertTrue(b instanceof DecisionsBridge, String.valueOf(b));
         Assert.assertEquals(b.getModel(), "typesafe/jev-1.14");
         try {
-            LlmSpikeGui.LLMBridgeFactory.decisions("Seat/smart", DecisionsBridge.PREFIX + "typesafe/jev-1.14", "p", base,
+            LLMBridgeFactory.decisions("Seat/smart", DecisionsBridge.PREFIX + "typesafe/jev-1.14", "p", base,
                     null, null, true, false, true);
             Assert.fail("a jev: seat was built with MEMORY_TOOLS on");
         } catch (IllegalStateException e) {
@@ -489,7 +489,7 @@ public class DecisionsBridgeTest {
     @Test
     public void aJevSeatWithoutTheAnswerToolIsRefused() {
         try {
-            LlmSpikeGui.LLMBridgeFactory.decisions("Seat/smart", DecisionsBridge.PREFIX + "typesafe/jev-1.14", "p", base,
+            LLMBridgeFactory.decisions("Seat/smart", DecisionsBridge.PREFIX + "typesafe/jev-1.14", "p", base,
                     null, null, false, false, false);
             Assert.fail("a jev: seat was built with the answer tool off");
         } catch (IllegalStateException e) {
@@ -557,13 +557,13 @@ public class DecisionsBridgeTest {
      *  tool every decision would be a text ask it cannot take. */
     @Test
     public void aJevSeatRefusesLookupsLookaheadAndTextAnswers() {
-        LlmSpikeGui.LLMBridgeFactory.refuseAnswerOnly(DecisionsBridge.PREFIX, false, false, true, "Seat/smart");
+        LLMBridgeFactory.refuseAnswerOnly(DecisionsBridge.PREFIX, false, false, true, "Seat/smart");
         String[] named = {"MEMORY_TOOLS", "LOOKAHEAD", "ANSWER_TOOL"};
         boolean[][] flags = {{true, false, true}, {false, true, true}, {false, false, false}};
         for (int i = 0; i < flags.length; i++) {
             boolean[] f = flags[i];
             try {
-                LlmSpikeGui.LLMBridgeFactory.refuseAnswerOnly(DecisionsBridge.PREFIX, f[0], f[1], f[2], "Seat/smart");
+                LLMBridgeFactory.refuseAnswerOnly(DecisionsBridge.PREFIX, f[0], f[1], f[2], "Seat/smart");
                 Assert.fail("accepted " + Arrays.toString(f));
             } catch (IllegalStateException e) {
                 Assert.assertTrue(e.getMessage().contains(named[i]), e.getMessage());

@@ -99,8 +99,8 @@ final class DecisionsBridge implements LLMBridge {
      *  logged). docs/harness/MODEL-LIMITS.md. */
     static final int MAX_LISTED = 40;
     /** The call deadline: OPENROUTER_TIMEOUT_MS when an operator pins one, else two minutes. */
-    private static final long TIMEOUT_MS = LlmSpikeGui.OpenRouterBridge.TIMEOUT_MS_ENV != null
-            ? LlmSpikeGui.OpenRouterBridge.TIMEOUT_MS_ENV : 120000L;
+    private static final long TIMEOUT_MS = OpenRouterBridge.TIMEOUT_MS_ENV != null
+            ? OpenRouterBridge.TIMEOUT_MS_ENV : 120000L;
 
     private final String label, model, endpoint, apiKey;
     private volatile String preamble;
@@ -128,7 +128,7 @@ final class DecisionsBridge implements LLMBridge {
 
     /** Every input passed in, so the egress refusal is reachable whatever the shell carries. */
     DecisionsBridge(String label, String model, String preamble, String baseUrl, long timeoutMs, String apiKey, String consent) {
-        LlmSpikeGui.LLMBridgeFactory.requireOpenRouterAccess(baseUrl, consent, apiKey, label);
+        LLMBridgeFactory.requireOpenRouterAccess(baseUrl, consent, apiKey, label);
         this.label = label;
         this.model = model;
         this.preamble = preamble;
@@ -165,7 +165,7 @@ final class DecisionsBridge implements LLMBridge {
     /** The Decisions endpoint beside the chat one: `<base without /v1>/alpha/decisions` (OpenRouter serves chat at
      *  /api/v1 and decisions at /api/alpha/decisions). Unset is the real openrouter.ai, as for OpenRouterBridge. */
     static String endpoint(String baseUrl) {
-        String b = baseUrl == null || baseUrl.trim().isEmpty() ? LlmSpikeGui.OpenRouterBridge.DEFAULT_BASE_URL : baseUrl.trim();
+        String b = baseUrl == null || baseUrl.trim().isEmpty() ? OpenRouterBridge.DEFAULT_BASE_URL : baseUrl.trim();
         while (b.endsWith("/")) b = b.substring(0, b.length() - 1);
         if (b.endsWith("/v1")) b = b.substring(0, b.length() - 3);
         return b + "/alpha/decisions";
@@ -856,7 +856,7 @@ final class DecisionsBridge implements LLMBridge {
             HttpRequest.Builder rb = HttpRequest.newBuilder().uri(URI.create(endpoint))
                     .header("Content-Type", "application/json");
             // Never a key to loopback (OpenRouterBridge's rule, LoopbackKeyTest).
-            String auth = LlmSpikeGui.OpenRouterBridge.authorizationHeader(apiKey, endpoint);
+            String auth = OpenRouterBridge.authorizationHeader(apiKey, endpoint);
             if (auth != null) rb.header("Authorization", auth);
             HttpRequest req = rb.POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                     .timeout(HttpDeadline.requestTimeout(timeoutMs)).build();

@@ -52,7 +52,7 @@ public class ReplayBridgeTest {
     /** The recorded attempts are faithful-profile games (CONTEXT_PROFILE=v4-faithful): the labels the replay matches
      *  are that profile's. */
     @BeforeMethod
-    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL; }
+    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
 
     @AfterMethod(alwaysRun = true)
     public void clearStatics() {
@@ -460,7 +460,7 @@ public class ReplayBridgeTest {
             Assert.assertTrue(expected.getMessage().contains("seed 3"), expected.getMessage());
         }
         LlmSpikeGui.SEED_USED = 2L;
-        LLMBridge b = LlmSpikeGui.LLMBridgeFactory.create("Solver/smart", ReplayBridge.PREFIX + dir.getPath(), "");
+        LLMBridge b = LLMBridgeFactory.create("Solver/smart", ReplayBridge.PREFIX + dir.getPath(), "");
         Assert.assertTrue(b instanceof ReplayBridge, String.valueOf(b));
         Assert.assertTrue(b.supportsNativeTools());
     }

@@ -54,7 +54,7 @@ public class SurfaceCombatSurfacesTest {
 
     @BeforeMethod
     public void faithful() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         asked.clear();
         LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = asked::add;
         // This class owns its types the way the effects family does (the gate below): taps land

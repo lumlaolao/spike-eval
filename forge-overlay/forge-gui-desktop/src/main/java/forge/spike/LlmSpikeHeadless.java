@@ -174,7 +174,7 @@ public final class LlmSpikeHeadless {
                     LlmSpikeGui.markCapped(game);
                     game.setGameOver(GameEndReason.Draw);
             // Grace must outlast the slowest configured model's own per-request HTTP timeout
-            // (LlmSpikeGui.ModelCfg.maxConfiguredTimeoutMs(), e.g. 150s for kimi's smart tier), not
+            // (ModelCfg.maxConfiguredTimeoutMs(), e.g. 150s for kimi's smart tier), not
             // a flat guess: the router logs "[ROUTER] ... -> asking ..." BEFORE the blocking call, so
             // if the cap fires mid-call and this join returns too soon, System.exit() below kills the
             // JVM before the reply lands and the decision's jsonl row (written after the reply, in
@@ -188,7 +188,7 @@ public final class LlmSpikeHeadless {
             // its retry loop, where each further attempt gets a FULL fresh timeout. Budgeting
             // for one timeout meant a game capped on attempt 2 or 3 was killed with the ask
             // still in flight -- the silent drop this grace exists to prevent.
-                    worker.join(LlmSpikeGui.ModelCfg.maxDecisionMs() + 10_000L);
+                    worker.join(ModelCfg.maxDecisionMs() + 10_000L);
                 }
                 long durMs = System.currentTimeMillis() - t0;
 
