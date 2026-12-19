@@ -1710,17 +1710,21 @@ fi
 if has_stage gauntlet; then
   GB="${ACC_BUILD:-$OUT}"
   if [ ! -f "$GB/classes/forge/spike/LlmSpikeGui.class" ]; then fail gauntlet "no compiled classes"; else
-    dir="$OUT/gauntlet"; rm -rf "$dir"
+    dir="$OUT/gauntlet"; rm -rf "$dir"; GSTRIDE=3
     # A fixed third of the decks (GAUNTLET_STRIDE=3): the whole gauntlet added 245 s to a 300 s full run on 4 cores.
     # Every third deck spreads over the keyword alphabet and holds both decks with untested tries (kw06, kw12).
     say "gauntlet: the keyword gauntlet (first policy, every third deck) on build $GB"
     ( cd "$REPO" && env -u OPENROUTER_ALLOW_EGRESS -u OPENROUTER_API_KEY -u GAUNTLET_POLICY -u GAUNTLET_SEED \
-        -u GAUNTLET_TOOLS FORGE_HOME="$FORGE" GAUNTLET_BUILD="$GB" GAUNTLET_STRIDE=3 bash eval/keyword_gauntlet.sh "$dir" ) \
+        -u GAUNTLET_TOOLS FORGE_HOME="$FORGE" GAUNTLET_BUILD="$GB" GAUNTLET_STRIDE=$GSTRIDE bash eval/keyword_gauntlet.sh "$dir" ) \
         >"$OUT/gauntlet.log" 2>&1; GRC=$?
     SUMLINE="$(grep -E '^[0-9]+ games, ' "$OUT/gauntlet.log" | tail -1)"
+    # The games the stride implies (kw00, kw03, ...: ceil(decks / stride), 10 of 29), counted from the deck list so a deck
+    # added or removed moves it: a run that played fewer (a game never started) scanned fewer and failed nothing.
+    GDECKS=$(ls "$REPO"/eval/gauntlet/kw*.txt 2>/dev/null | wc -l); GWANT=$(( (GDECKS + GSTRIDE - 1) / GSTRIDE ))
+    GGOT="${SUMLINE%% games,*}"
     # The scan prints its summary line last; a run that never reached it (no build, no checkout) failed.
-    if [ "$GRC" = 0 ] && [ -n "$SUMLINE" ]; then pass gauntlet "$SUMLINE"
-    else fail gauntlet "exit $GRC: ${SUMLINE:-no scan summary} (see $OUT/gauntlet.log)"; fi
+    if [ "$GRC" = 0 ] && [ -n "$SUMLINE" ] && [ "$GGOT" = "$GWANT" ]; then pass gauntlet "$SUMLINE"
+    else fail gauntlet "exit $GRC, ${GGOT:-no} of $GWANT games: ${SUMLINE:-no scan summary} (see $OUT/gauntlet.log)"; fi
   fi
 fi
 

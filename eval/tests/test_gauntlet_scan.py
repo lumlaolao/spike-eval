@@ -65,15 +65,24 @@ class GauntletScanTest(unittest.TestCase):
             self.assertEqual(gs.scan(run_dir({"kw00": (ok, "0", "B")})), 0)
         self.assertIn("1 swallowed at an (expected) site", out.getvalue())
 
-    def test_an_untested_failure_is_counted_apart_up_to_the_ceiling(self):
-        line = "[kw00] [ROUTER] play: untested play could not be paid: Goblin Wardriver @3 -> nothing was played\n"
+    def test_an_untested_failure_is_counted_apart_and_fails_only_when_repeated_in_one_state(self):
+        def line(state, card="Goblin Wardriver @3"):
+            return ("[kw00] [ROUTER] play: untested play could not be paid: %s -> nothing was played (state %s)\n"
+                    % (card, state))
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            self.assertEqual(gs.scan(run_dir({"kw00": (line * 2 + CLEAN, "0", "B")})), 0)
+            self.assertEqual(gs.scan(run_dir({"kw00": (line("0000000a") + line("0000000b") + CLEAN, "0", "B")})), 0)
         self.assertIn("2 untested tries failed", out.getvalue())
-        over = line * (gs.UNTESTED_FAIL_CEILING + 1) + CLEAN
-        self.assertEqual(scan(run_dir({"kw00": (line * gs.UNTESTED_FAIL_CEILING + CLEAN, "0", "B")})), 0)
-        self.assertEqual(scan(run_dir({"kw00": (over, "0", "B")})), 1)
+        # One play failing twice in one mana state is the suppression rule broken: a stuck window fails at 2, not 41.
+        self.assertEqual(scan(run_dir({"kw00": (line("0000000a") + line("0000000a", "Goblin Wardriver @9") + CLEAN,
+                                                 "0", "B")})), 1)
+        # The same state in two games is two games, not a repeat.
+        self.assertEqual(scan(run_dir({"kw00": (line("0000000a") + CLEAN, "0", "B"),
+                                       "kw01": (line("0000000a") + CLEAN, "0", "B")})), 0)
+        # Distinct states up to the backstop pass; past it the game fails.
+        many = "".join(line("%08x" % i) for i in range(gs.UNTESTED_FAIL_CEILING))
+        self.assertEqual(scan(run_dir({"kw00": (many + CLEAN, "0", "B")})), 0)
+        self.assertEqual(scan(run_dir({"kw00": (many + line("ffffffff") + CLEAN, "0", "B")})), 1)
 
     def test_an_empty_run_fails(self):
         self.assertEqual(scan(tempfile.mkdtemp()), 1)

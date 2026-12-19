@@ -498,11 +498,103 @@ public class MenuTruthTest {
         Assert.assertEquals(me.getManaPool().totalMana(), 1, "floating mana changed");
         String menuLog = LineFindingProbeTest.logOf(() -> Assert.assertFalse(named(modelMenu(ctrl, me), "Merfolk Looter"),
                 "offered again in the same mana state"));
-        Assert.assertTrue(menuLog.contains("untested play failed in this mana state; not offered until it changes"), menuLog);
+        Assert.assertTrue(menuLog.contains("untested play failed in this mana state; off the menu until the seat's mana changes"), menuLog);
         Assert.assertNotEquals(PlayerControllerLLM.castTag(me, looter, PlayerControllerLLM.untappedManaTally(me)),
                 PlayerControllerLLM.UNTESTED_PAY_TAG);
         me.getManaPool().addManaNoEvent(new forge.game.mana.Mana(forge.card.MagicColor.COLORLESS, p1, null, me));
         Assert.assertTrue(named(modelMenu(ctrl, me), "Merfolk Looter"), "not offered after the pool changed");
+    }
+
+    /** Review item 1: the way back after a failed untested try is real. On the Mystic Gate board the Looter fails
+     *  (the greedy payment) and is suppressed; the seat is told so in {@link PlayerControllerLLM#UNTESTED_FAILED_NOTE}
+     *  and is still asked (the window is not passed as float-only), with both mana abilities on the menu. It taps the
+     *  Plains for {W} (the Looter returns), feeds the Gate for {U}{U}, and the cast then succeeds. */
+    @Test
+    public void afterAFailedUntestedTryTheSeatMakesTheManaAndCasts() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Mystic Gate", me, ZoneType.Battlefield);
+        Card looter = card("Merfolk Looter", me, ZoneType.Hand);
+        String[] steps = {"Merfolk Looter", "Plains", "{U}{U}", "Merfolk Looter"};   // "{U}{U}": the filter, not {T}: add {C}
+        int[] at = {0};
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99")
+                .on("You have priority", p -> GoldenChecksTest.choiceWith(steps[Math.min(at[0]++, steps.length - 1)]).apply(p))
+                .on("Choose a color", GoldenChecksTest.choice("blue"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "passed");
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertTrue(looter.isInZone(ZoneType.Hand), "paid by the greedy payment");
+        Assert.assertTrue(java.util.regex.Pattern.compile("untested play could not be paid: .* -> nothing was played \\(state [0-9a-f]{8}\\)")
+                .matcher(log).find(), log);
+        for (int step = 1; step < steps.length; step++) {
+            List<forge.game.spellability.SpellAbility> next = ctrl.chooseSpellAbilityToPlay();
+            String asked = decision(model.prompts.get(model.prompts.size() - 1));
+            Assert.assertNotNull(next, "step " + step + " (" + steps[step] + ") passed without the way back: " + asked);
+            if (step == 1) {
+                String prompt = model.prompts.get(model.prompts.size() - 1);
+                Assert.assertTrue(prompt.contains(PlayerControllerLLM.UNTESTED_FAILED_NOTE), prompt);
+                Assert.assertFalse(prompt.contains("It stays on the menu"), prompt);
+                Assert.assertFalse(offers(asked, "Merfolk Looter"), "offered again in the same mana state: " + asked);
+                Assert.assertTrue(offers(asked, "Plains") && offers(asked, "Mystic Gate"), "a mana ability is missing: " + asked);
+            }
+            if (step == 2) Assert.assertTrue(offers(asked, "Merfolk Looter"), "not back once {W} floats: " + asked);
+            GoldenChecksTest.playMade(ctrl, next.get(0), steps[step]);
+        }
+        Assert.assertTrue(looter.isInZone(ZoneType.Stack), "not cast: " + looter.getZone());
+    }
+
+    /** Review item 2: two Forests with Utopia Sprawl on one make three mana, but the engine's estimate counts two (it
+     *  never counts a "whenever a land is tapped for mana" trigger). A three-mana spell the test payment misses must
+     *  still be offered: the bound gives no bound when such a trigger (or a mana-added trigger, or a mana
+     *  replacement) is on the battlefield. */
+    @Test
+    public void aTapsForManaTriggerLiftsTheBound() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card f = card("Forest", me, ZoneType.Battlefield);
+        card("Forest", me, ZoneType.Battlefield);
+        Card sprawl = card("Utopia Sprawl", me, ZoneType.Battlefield);
+        sprawl.setChosenColors(List.of("green"));
+        sprawl.attachToEntity(f, null);
+        Card c = card("Centaur Courser", me, ZoneType.Hand);
+        PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == c;
+        try {
+            Assert.assertTrue(named(modelMenu(seat(g, new GoldenChecksTest.Script("CHOICE: 99")), me), "Centaur Courser"),
+                    "a payable three-mana spell was hidden");
+        } finally {
+            PlayerControllerLLM.TEST_UNPAYABLE = null;
+        }
+    }
+
+    /** Review item 3: a may-play permission skipped the colour bound whatever it allowed, so Grave Servitude
+     *  ({1}{B}, its flash a MayPlay static) was offered untested with no black source. Only a permission that lets
+     *  mana of any type or colour be spent skips it. In the upkeep only the flash permission can cast it. */
+    @Test
+    public void aMayPlayThatSpendsNoOtherColourKeepsTheColourBound() {
+        Assert.assertFalse(menuWithSeam(new String[] {"Plains", "Plains", "Plains", "Grizzly Bears"}, "Grave Servitude", PhaseType.UPKEEP), "no black source");
+        Assert.assertTrue(menuWithSeam(new String[] {"Swamp", "Plains", "Grizzly Bears"}, "Grave Servitude", PhaseType.UPKEEP), "a black source");
+    }
+
+    /** Review item 4: the suppression key names the zone the card is cast from, so a failed copy in hand does not
+     *  hold back a same-named copy castable from exile under another permission. */
+    @Test
+    public void theSuppressionKeyNamesTheZone() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Island", me, ZoneType.Battlefield);
+        Card inHand = card("Merfolk Looter", me, ZoneType.Hand), inExile = card("Merfolk Looter", me, ZoneType.Exile);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 99"));
+        Assert.assertNotEquals(ctrl.untestedKey(inExile.getFirstSpellAbility()), ctrl.untestedKey(inHand.getFirstSpellAbility()));
+        Card second = card("Merfolk Looter", me, ZoneType.Hand);
+        Assert.assertEquals(ctrl.untestedKey(second.getFirstSpellAbility()), ctrl.untestedKey(inHand.getFirstSpellAbility()),
+                "copies in one zone fail alike");
+    }
+
+    /** Whether a numbered option of the decision text names {@code needle}. */
+    private static boolean offers(String decision, String needle) {
+        return java.util.regex.Pattern.compile("(?m)^\\s*\\d+\\) [^\\n]*" + java.util.regex.Pattern.quote(needle)).matcher(decision).find();
     }
 
     /** A play the menu offered as payable whose payment then fails keeps the defect's line (the menu promised it). */
@@ -540,11 +632,14 @@ public class MenuTruthTest {
     }
 
     /** Whether the model seat's menu offers {@code inHand} when the test payment is made to miss it. */
-    private static boolean menuWithSeam(String[] lands, String inHand) {
-        Game g = bareGame(PhaseType.MAIN1);
+    private static boolean menuWithSeam(String[] lands, String inHand) { return menuWithSeam(lands, inHand, PhaseType.MAIN1); }
+
+    private static boolean menuWithSeam(String[] lands, String inHand, PhaseType phase) {
+        Game g = bareGame(phase);
         Player me = g.getPlayers().get(0);
         for (String l : lands) card(l, me, ZoneType.Battlefield);
         Card c = card(inHand, me, ZoneType.Hand);
+        g.getAction().checkStaticAbilities();   // a keyword's MayPlay static (MayFlashSac) applies only after it
         PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == c;
         try {
             return named(modelMenu(seat(g, new GoldenChecksTest.Script("CHOICE: 99")), me), inHand);

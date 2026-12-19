@@ -224,6 +224,11 @@ class PlayerControllerLLM extends PlayerControllerAi {
     /** The note on a play the harness's test payment could not pay but the seat's mana might (full-play #2). */
     static final String UNTESTED_PAY_NOTE =
             " (the automatic payment could not pay this; it may work if you first make the mana with the mana abilities on this menu)";
+    /** What the seat is told after such a play's real payment failed: it is suppressed ({@link #untestedKey}) until
+     *  the seat's mana state changes, and the mana abilities stay on the menu (review of 2026-12-19, item 1). */
+    static final String UNTESTED_FAILED_NOTE = " It is off the menu until your mana changes. To cast it, first make"
+            + " the mana yourself with a mana ability on this menu (it returns once that mana is floating), or name the"
+            + " sources with pay_with when it is offered again.";
     /** The hand tag of such a card, in the same words as the menu's note. */
     static final String UNTESTED_PAY_TAG =
             "(the automatic payment could not pay this; it may work if you first make the mana with the mana abilities on the play menu)";
@@ -232,12 +237,15 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  missed but the seat's mana might pay. Those are remembered for their note ({@link #playLabels}). */
     List<SpellAbility> menuSpells(PlayOptions po) {
         untestedOnMenu.clear();
+        untestedHeld = false;
         if (observer == null || rnd != null || po.mightPay.isEmpty()) return po.spells;
         List<SpellAbility> out = new ArrayList<>(po.spells);
         for (SpellAbility sa : po.mightPay) {
             if (untestedSuppressed(sa)) {
                 if (untestedSuppressLogged.add(untestedKey(sa)))
-                    p("[ROUTER] menu: untested play failed in this mana state; not offered until it changes: " + saLabel(sa));
+                    p("[ROUTER] menu: untested play failed in this mana state; off the menu until the seat's mana"
+                            + " changes (a mana ability on the menu, or pay_with when it returns): " + saLabel(sa));
+                untestedHeld = true;
                 continue;
             }
             out.add(sa);
@@ -250,12 +258,22 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  state changes (the seat floated mana, a source untapped or arrived), the "identical spot already passed"
      *  principle. The gauntlet's seat tried one 30 times a window, 1,740 failures in 29 games. */
     private final java.util.Set<String> untestedFailed = new java.util.HashSet<>();
+    /** Whether the last {@link #menuSpells} held back a failed untested play: floating mana then changes something
+     *  (the play returns), so a window of floats only is asked, not passed (review of 2026-12-19, item 1: on the
+     *  Mystic Gate board the seat was never asked again, so the way back the note names did not exist). */
+    private boolean untestedHeld = false;
     private final java.util.Set<String> untestedSuppressLogged = new java.util.HashSet<>();
     /** Not {@link #failedPlayKey}: a failed cast's rollback gives the card a new id, and may leave a keyword the cast
      *  added on it ("(Sacrifice at the next cleanup step)", random gauntlet kw27: Grave Servitude tried 28 times), so
-     *  the card's name, alternative cost, face and effect name the play (copies of a card fail alike). */
+     *  the card's name, alternative cost, face and effect name the play (copies of a card fail alike), with the zone
+     *  it is cast from and the may-play permission's source, if any (a copy in hand that failed does not hold back
+     *  one castable from exile under another permission: review of 2026-12-19, item 4). */
     String untestedKey(SpellAbility sa) {
-        return sa.getHostCard().getName() + "|" + sa.getAlternativeCost() + "|" + sa.getCardStateName() + "|" + sa.getApi()
+        Card host = sa.getHostCard();
+        forge.game.staticability.StaticAbility mp = sa.getMayPlay();
+        return host.getName() + "|" + sa.getAlternativeCost() + "|" + sa.getCardStateName() + "|" + sa.getApi()
+                + "|" + (host.getZone() == null ? null : host.getZone().getZoneType())
+                + "|" + (mp == null || mp.getHostCard() == null ? "" : mp.getHostCard().getName())   // no id: a card's own may-play (MayFlashSac) gets a new one on rollback
                 + "#" + manaStateSig(getPlayer());
     }
     boolean untestedSuppressed(SpellAbility sa) {
@@ -3810,7 +3828,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // A window whose only plays float mana that changes nothing is passed as an empty one (asking it would
             // make every window a model call). Floating that does change the game (a creature tapped, a trigger, a
             // pool that keeps or burns) is a legal play like any other and is asked: see floatChangesNothing.
-            boolean onlyFloat = !options.isEmpty() && options.stream().allMatch(o -> floatChangesNothing(o, me));
+            boolean onlyFloat = !untestedHeld && !options.isEmpty() && options.stream().allMatch(o -> floatChangesNothing(o, me));
             if ((options.isEmpty() || onlyFloat) && !haveLand) return skipWindow("nothing-usable", 0);
             if (!ownMain && (options.isEmpty() || onlyFloat)) return skipWindow("nothing-usable", 0);
 
@@ -5231,7 +5249,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
         } else {
             // An untested try may fail (the menu said so); a tested play that fails is a harness defect.
             if (untested != null) {
-                p("[ROUTER] play: untested play could not be paid: " + labelOf(sa) + " -> nothing was played");
+                // The key's short hash (the play and the mana state): the gauntlet scan fails a game that logs one
+                // twice, the suppression rule broken (review of 2026-12-19, item 5).
+                p("[ROUTER] play: untested play could not be paid: " + labelOf(sa) + " -> nothing was played (state "
+                        + String.format("%08x", untested.hashCode()) + ")");
                 untestedFailed.add(untested);
             } else p("[ROUTER] play: FAILED to pay for " + labelOf(sa) + " -> nothing was played");
             failedPlay(chosenKey);
@@ -5244,6 +5265,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                         + (spliced ? " with " + names(sa.getSplicedCards(), false, 10) + " spliced onto it" : "")
                         + " and its cost could not be paid, so nothing was played." + (spliced
                         ? " The spell with no splice, or with a set you can pay for, is still on the menu."
+                        : untested != null ? UNTESTED_FAILED_NOTE
                         : " It stays on the menu, marked; the engine refused its payment, so it fails again unless what"
                         + " pays for it changes.");
             }
@@ -10678,10 +10700,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  it) and an X none (the menu prices X at its least). {@code dropGeneric}: a reduction chosen in the cast
      *  (harmonize) may pay every generic symbol. Sound: says no only when no assignment exists. No colour bound
      *  (true) where a creature tapped for convoke or a "spend mana as though any type" option (a may-play: Hostage
-     *  Taker) could pay a colour. {@code exclude}: a source the cost itself taps. */
+     *  Taker; {@link #mayPlaySpendsAnyMana}) could pay a colour. {@code exclude}: a source the cost itself taps. */
     static boolean coloursWithin(forge.card.mana.ManaCost mc, SpellAbility sa, Player me, Card exclude, boolean dropGeneric) {
         Card host = sa.getHostCard();
-        if (sa.getMayPlay() != null || sa.hasParam("TapCreaturesForMana")
+        if (mayPlaySpendsAnyMana(sa) || sa.hasParam("TapCreaturesForMana")
                 || (host != null && host.hasKeyword(forge.game.keyword.Keyword.CONVOKE))) return true;
         List<int[]> units = manaUnits(me, exclude);
         if (units == null) return true;
@@ -10698,6 +10720,18 @@ class PlayerControllerLLM extends PlayerControllerAi {
             needs.add(need);
         }
         return assignable(units, needs, or2);
+    }
+
+    /** Whether {@code sa}'s may-play permission lets mana of any type or colour pay it (MayPlayIgnoreType,
+     *  MayPlayIgnoreColor, the snow-source variant: CardPlayOption). Any other may-play (a flash grant such as
+     *  MayFlashSac, a cast from exile or the graveyard) spends mana as usual, so the colour bound applies (review
+     *  of 2026-12-19, item 3: Grave Servitude was offered with no black source). */
+    static boolean mayPlaySpendsAnyMana(SpellAbility sa) {
+        forge.game.card.CardPlayOption o = sa.getMayPlayOption();
+        if (o != null) return o.isIgnoreManaCostType() || o.isIgnoreManaCostColor() || o.isIgnoreSnowSourceManaCostColor();
+        forge.game.staticability.StaticAbility st = sa.getMayPlay();
+        return st != null && (st.hasParam("MayPlayIgnoreType") || st.hasParam("MayPlayIgnoreColor")
+                || st.hasParam("MayPlaySnowIgnoreColor"));
     }
 
     /** Whether one unit each can be found for {@code needs} (colour masks; {@link #ANY_UNIT} for any unit) and for
@@ -10824,8 +10858,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  {@code ComputerUtilMana.getAvailableManaEstimate} (each source's best ability, plus the pool), or no bound
      *  where that estimate can undercount: a mana ability usable more than once (no tap or untap, not paid by
      *  sacrificing or exiling its source: Ashnod's Altar), one on a card in hand (a Spirit Guide), or a pool that
-     *  could feed a source with a mana cost the estimate drops when no free source is left. */
+     *  could feed a source with a mana cost the estimate drops when no free source is left, or a card that adds mana
+     *  beyond a source's own ability ({@link #extraManaOnTheTable}). */
     static int manaUpperBound(Player me) {
+        if (extraManaOnTheTable(me.getGame())) return Integer.MAX_VALUE;
         boolean costed = false;
         for (Card c : me.getCardsIn(java.util.Arrays.asList(ZoneType.Battlefield, ZoneType.Hand))) {
             for (SpellAbility ma : c.getManaAbilities()) {
@@ -10843,6 +10879,23 @@ class PlayerControllerLLM extends PlayerControllerAi {
         }
         if (costed && me.getManaPool().totalMana() > 0) return Integer.MAX_VALUE;
         return ComputerUtilMana.getAvailableManaEstimate(me, true);
+    }
+
+    /** Whether a card on the battlefield or in a command zone adds mana the engine's estimate and {@link #manaUnits}
+     *  never count: a "whenever a land is tapped for mana" or "whenever you add mana" trigger (Utopia Sprawl, Wild
+     *  Growth, Mana Flare, Caged Sun) or a replacement of produced mana (Nyxbloom Ancient). Two Forests and Utopia
+     *  Sprawl make three mana where the estimate says two, so a payable cast was hidden (review of 2026-12-19,
+     *  item 2). Any controller's counts: Mana Flare and Heartbeat of Spring give every player mana. */
+    static boolean extraManaOnTheTable(forge.game.Game game) {
+        for (Card c : game.getCardsIn(java.util.EnumSet.of(ZoneType.Battlefield, ZoneType.Command))) {
+            for (forge.game.trigger.Trigger t : c.getTriggers()) {
+                forge.game.trigger.TriggerType m = t.getMode();
+                if (m == forge.game.trigger.TriggerType.TapsForMana || m == forge.game.trigger.TriggerType.ManaAdded) return true;
+            }
+            for (forge.game.replacement.ReplacementEffect r : c.getReplacementEffects())
+                if (r.getMode() == forge.game.replacement.ReplacementType.ProduceMana) return true;
+        }
+        return false;
     }
 
     /** The engine's harmonize step: the power chosen, the creature-tap cost it adds and the reduction it gives
