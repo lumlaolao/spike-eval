@@ -78,6 +78,9 @@
 #              floor seat; every request reached the stub whole (state and typed questions, no key), every
 #              asked decision came back as an `answer` call, the bridge version is stamped on both rows, and
 #              every decision the bridge did not ask is counted with its reason
+#   gauntlet   the keyword gauntlet (eval/keyword_gauntlet.sh, default `first` policy) on this run's own build,
+#              a fixed third of its decks (kw00, kw03, ..., kw27: 10 fake-model games); passes when eval/gauntlet_scan.py finds no defect (the
+#              full tier only: the acceptance games had missed the untested plays' 1,740 failed tries)
 #
 # SCRIPTING RULES (a broken gate reports PASS, which is worse than no gate): absolute paths; no `declare -A`
 # (macOS bash 3.2); never `grep -c X f || echo 0`; assert the build under test is the build that ran.
@@ -99,7 +102,7 @@ JAVA="$JAVA_HOME/bin/java"; JAVAC="$JAVA_HOME/bin/javac"
 export JAVA_HOME JAVA
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 OUT="${OUT:-$REPO/runs/harness-acceptance/$STAMP}"
-ALL_STAGES="preflight classpath compile javatests surfaces pytests canary commander gaming faketool faithful lookahead nativetool nativerefuse answertool cacheorder turnchat rules lines scoring jev"
+ALL_STAGES="preflight classpath compile javatests surfaces pytests canary commander gaming faketool faithful lookahead nativetool nativerefuse answertool cacheorder turnchat rules lines scoring jev gauntlet"
 # The tier (eval/acceptance_tiers.py; docs/harness/ACCEPTANCE.md, "Tiers"): TIER=check, the default, runs the build,
 # the fast tests, both canaries and the scored default path, plus what the changed paths need (against ACC_BASE, default
 # origin/main); TIER=full runs every stage and test. An explicit STAGES runs those stages with every test (TIER=custom).
@@ -122,7 +125,7 @@ STAGES="${STAGES:-$ALL_STAGES}"
 EXPECTED="$REPO/eval/harness_acceptance.expected"
 # The harness epoch every played stage's game line must carry: one pin, moved WITH LlmSpikeGui.HARNESS_EPOCH (the
 # stages read it from the environment).
-export HARNESS_EPOCH_PIN="harness-epoch-109"
+export HARNESS_EPOCH_PIN="harness-epoch-110"
 OVERLAY="$REPO/forge-overlay/forge-gui-desktop/src"
 LEDGER="$REPO/docs/harness/controller-ownership.tsv"
 DECK_A_FILE="$REPO/eval/decks/grixis-reanimator.txt"
@@ -388,7 +391,7 @@ if [ -z "${ACC_CHILD:-}" ] && [ "$ACCEPTANCE_JOBS" -gt 1 ]; then
   # Without a build the units are not started: each stage then runs below, in this process, and fails on it.
   POOL_UNITS=""
   [ -f "$CLASSES/forge/spike/LlmSpikeGui.class" ] && [ -f "$CP_FILE" ] && \
-    POOL_UNITS="javatests+surfaces commander gaming scoring canary faketool nativerefuse rules faithful lines jev nativetool lookahead answertool cacheorder turnchat"
+    POOL_UNITS="javatests+surfaces gauntlet commander gaming scoring canary faketool nativerefuse rules faithful lines jev nativetool lookahead answertool cacheorder turnchat"
   POOL_SIZE="${ACCEPTANCE_POOL:-$ACCEPTANCE_JOBS}"
   case "$POOL_SIZE" in ''|*[!0-9]*|0) fail parallel "ACCEPTANCE_POOL='$POOL_SIZE' must be a number >= 1"; POOL_SIZE=1;; esac
   JOBS="$EARLY_JOBS"; RUNNING="$EARLY_PIDS"
@@ -1700,6 +1703,28 @@ EOF
         case "$VERDICT" in PASS*) pass jev "${VERDICT#PASS }";; *) fail jev "${VERDICT#FAIL }";; esac
       fi
     fi
+  fi
+fi
+
+# ---------------------------------------------------------------- gauntlet
+if has_stage gauntlet; then
+  GB="${ACC_BUILD:-$OUT}"
+  if [ ! -f "$GB/classes/forge/spike/LlmSpikeGui.class" ]; then fail gauntlet "no compiled classes"; else
+    dir="$OUT/gauntlet"; rm -rf "$dir"; GSTRIDE=3
+    # A fixed third of the decks (GAUNTLET_STRIDE=3): the whole gauntlet added 245 s to a 300 s full run on 4 cores.
+    # Every third deck spreads over the keyword alphabet and holds both decks with untested tries (kw06, kw12).
+    say "gauntlet: the keyword gauntlet (first policy, every third deck) on build $GB"
+    ( cd "$REPO" && env -u OPENROUTER_ALLOW_EGRESS -u OPENROUTER_API_KEY -u GAUNTLET_POLICY -u GAUNTLET_SEED \
+        -u GAUNTLET_TOOLS FORGE_HOME="$FORGE" GAUNTLET_BUILD="$GB" GAUNTLET_STRIDE=$GSTRIDE bash eval/keyword_gauntlet.sh "$dir" ) \
+        >"$OUT/gauntlet.log" 2>&1; GRC=$?
+    SUMLINE="$(grep -E '^[0-9]+ games, ' "$OUT/gauntlet.log" | tail -1)"
+    # The games the stride implies (kw00, kw03, ...: ceil(decks / stride), 10 of 29), counted from the deck list so a deck
+    # added or removed moves it: a run that played fewer (a game never started) scanned fewer and failed nothing.
+    GDECKS=$(ls "$REPO"/eval/gauntlet/kw*.txt 2>/dev/null | wc -l); GWANT=$(( (GDECKS + GSTRIDE - 1) / GSTRIDE ))
+    GGOT="${SUMLINE%% games,*}"
+    # The scan prints its summary line last; a run that never reached it (no build, no checkout) failed.
+    if [ "$GRC" = 0 ] && [ -n "$SUMLINE" ] && [ "$GGOT" = "$GWANT" ]; then pass gauntlet "$SUMLINE"
+    else fail gauntlet "exit $GRC, ${GGOT:-no} of $GWANT games: ${SUMLINE:-no scan summary} (see $OUT/gauntlet.log)"; fi
   fi
 fi
 

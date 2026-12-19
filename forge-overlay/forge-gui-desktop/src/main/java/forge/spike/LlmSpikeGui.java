@@ -394,8 +394,13 @@ public final class LlmSpikeGui {
      *  Also (2026-12-19, full-play #3): the board says what each own mana source's abilities make (answer-tool-v28).
      *  Also (2026-12-19, full-play #5): best-of-three is opt-in (MATCH=bo3): a sideboard ask before games 2 and 3 and
      *  a short match memory (answer-tool-v31); a single game is unchanged.
+     *  110 (2026-12-19): an untested play needs a mana unit per symbol (an assignment, not a colour present), and
+     *  one whose real payment failed is not offered again until the seat's mana state changes (keyword gauntlet:
+     *  1,740 failed tries in 29 games before). Also (review of 2026-12-19): after such a failure the seat is told
+     *  it is off the menu until its mana changes and how to make the mana (UNTESTED_FAILED_NOTE), and a window of
+     *  mana abilities only is asked, not passed, while a failed untested play is held back.
      */
-    static final String HARNESS_EPOCH = "harness-epoch-109";
+    static final String HARNESS_EPOCH = "harness-epoch-110";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */
@@ -550,6 +555,9 @@ public final class LlmSpikeGui {
      *  priority window (the game line's {@code menu_unpayable_a/_b}; full-play #2). */
     static final Map<String, Integer> menuUnpayable = new ConcurrentHashMap<>();
     static int menuUnpayable(String seat) { return menuUnpayable.getOrDefault(seat, 0); }
+    /** Per seat: untested plays (the test payment missed them) the seat chose, and those whose real payment then
+     *  succeeded: the game line's {@code untested_tried_a/_b} and {@code untested_paid_a/_b}. */
+    static final Map<String, Integer> untestedTried = new ConcurrentHashMap<>(), untestedPaid = new ConcurrentHashMap<>();
     /** Per seat: `pay_with` entries carried out (a named mana ability activated before the engine's payment) and
      *  dropped (logged `[ROUTER] pay_with:`), the game line's {@code pay_with_used_a/_b} and
      *  {@code pay_with_dropped_a/_b} (design full-play #1). */
@@ -1520,6 +1528,8 @@ public final class LlmSpikeGui {
                 + ",\"context_limit_decisions_a\":" + contextLimits.getOrDefault(nameA, 0)
                 + ",\"context_limit_decisions_b\":" + contextLimits.getOrDefault(nameB, 0)
                 + ",\"menu_unpayable_a\":" + menuUnpayable(nameA) + ",\"menu_unpayable_b\":" + menuUnpayable(nameB)
+                + ",\"untested_tried_a\":" + untestedTried.getOrDefault(nameA, 0) + ",\"untested_tried_b\":" + untestedTried.getOrDefault(nameB, 0)
+                + ",\"untested_paid_a\":" + untestedPaid.getOrDefault(nameA, 0) + ",\"untested_paid_b\":" + untestedPaid.getOrDefault(nameB, 0)
                 // A play's `pay_with` entries carried out and dropped (design full-play #1), 0 when none.
                 + ",\"pay_with_used_a\":" + payWithUsed.getOrDefault(nameA, 0) + ",\"pay_with_used_b\":" + payWithUsed.getOrDefault(nameB, 0)
                 + ",\"pay_with_dropped_a\":" + payWithDropped.getOrDefault(nameA, 0)

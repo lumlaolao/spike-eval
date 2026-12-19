@@ -27,7 +27,7 @@ BODY = """## What
 
 ## Evidence
 
-- acceptance @ abc123456: OUT=/tmp/acc-native-1 22/22 stages PASS, 278 Java, 141 Python
+- acceptance @ abc123456: OUT=/tmp/acc-native-1 23/23 stages PASS, 278 Java, 141 Python
 
 ## Provenance
 
@@ -118,7 +118,7 @@ class PrFormatTest(unittest.TestCase):
 
     def test_record_acceptance_refuses_a_subset(self):
         # Refused before it touches GitHub: a subset or a partial pass is never written as the gate's line.
-        for passed, total in (("4", "4"), ("21", "22")):
+        for passed, total in (("4", "4"), ("22", "23")):
             with self.assertRaises(SystemExit) as cm:
                 pf.main(["record-acceptance", "1", "abc1234", "/tmp/x", passed, total])
             self.assertIn("not a full pass", str(cm.exception.code))
@@ -207,7 +207,7 @@ class PrFormatTest(unittest.TestCase):
             summary = Path(d) / "summary.txt"
             summary.write_text("\n".join(full) + "\n")
             self.assertEqual(pf.summary_problems(d, str(len(full)), str(len(full))), [])
-            self.assertTrue(pf.summary_problems(d, "23", "23"))                    # typed counts that are not the run's
+            self.assertTrue(pf.summary_problems(d, "24", "24"))                    # typed counts that are not the run's
             summary.write_text("\n".join(full[:-3] + ["FAIL lines: x"]) + "\n")
             p = pf.summary_problems(d, str(len(full)), str(len(full)))
             self.assertTrue(any("FAIL" in x for x in p) and any("no PASS line" in x for x in p), p)
@@ -224,7 +224,7 @@ class PrFormatTest(unittest.TestCase):
             pf.all_stages.cache_clear()
 
     def test_code_changes_need_an_acceptance_run_in_evidence(self):
-        line = "- acceptance @ abc123456: OUT=/tmp/acc-native-1 22/22 stages PASS, 278 Java, 141 Python"
+        line = "- acceptance @ abc123456: OUT=/tmp/acc-native-1 23/23 stages PASS, 278 Java, 141 Python"
 
         def gate(evidence, files, head="abc123456789"):
             return pf.pr_problems("docs: x", BODY.replace(line, evidence), head, files, gate=True)
@@ -232,18 +232,21 @@ class PrFormatTest(unittest.TestCase):
         self.assertTrue(any("has no line" in p for p in gate("- no acceptance run was made", ["forge-overlay/a.java"])))
         # An engine patch is compiled into every game like the overlay is.
         self.assertTrue(any("has no line" in p for p in gate("- tried it", ["engine-patches/forge-ai/a.java.patch"])))
-        self.assertTrue(any("full pass" in p for p in gate(line.replace("22/22", "21/22"), ["eval/x.py"])))
+        self.assertTrue(any("full pass" in p for p in gate(line.replace("23/23", "22/23"), ["eval/x.py"])))
         # A subset run is not the full suite, however green (PR #357 recorded "4/4 stages PASS" for four stages).
-        self.assertTrue(any("full pass" in p for p in gate(line.replace("22/22", "4/4"), ["eval/x.py"])))
+        self.assertTrue(any("full pass" in p for p in gate(line.replace("23/23", "4/4"), ["eval/x.py"])))
         # pr-review of #358: N lines is a run that skipped a stage (canary writes two), so the bar is N + 1.
         self.assertEqual(pf.full_stage_count(), len(pf.all_stages()) + 1)
-        self.assertTrue(any("full pass" in p for p in gate(line.replace("22/22", "20/20"), ["eval/x.py"])))
+        # docs/STANDARDS.md states the count ("N today"): it says what the gate requires.
+        standards = (Path(__file__).resolve().parents[2] / "docs" / "STANDARDS.md").read_text()
+        self.assertEqual(re.findall(r"two for canary, (\d+) today", standards), [str(pf.full_stage_count())])
+        self.assertTrue(any("full pass" in p for p in gate(line.replace("23/23", "20/20"), ["eval/x.py"])))
         self.assertTrue(any("full pass" in p for p in gate(line.replace("abc123456", "fff000111"), ["scripts/pr_merge.sh"])))
         self.assertEqual(gate(line, ["install.sh"]), [])
         # The check tier (eval/acceptance_tiers.py): its pass is enough for a change no path rule sends to full, and
         # never for one that is (the gate itself, an engine patch).
         n = pf.stage_lines(pf.tiers().CHECK_STAGES)
-        check = line.replace("22/22 stages PASS", "%d/%d stages PASS, tier check" % (n, n))
+        check = line.replace("23/23 stages PASS", "%d/%d stages PASS, tier check" % (n, n))
         self.assertEqual(gate(check, ["eval/x.py"]), [])
         self.assertTrue(any("full pass" in p for p in gate(check, ["eval/harness_acceptance.sh"])))
         self.assertTrue(any("full pass" in p for p in gate(check.replace("%d/%d" % (n, n), "4/4"), ["eval/x.py"])))
@@ -299,10 +302,10 @@ class PrFormatTest(unittest.TestCase):
             self.assertTrue(any("`## %s` still holds a skeleton placeholder" % section in p for p in problems),
                             (section, problems))
         # Only the acceptance line left unfilled on a docs-only PR (the gate's acceptance check is skipped).
-        evidence_only = BODY.replace("- acceptance @ abc123456: OUT=/tmp/acc-native-1 22/22 stages PASS",
+        evidence_only = BODY.replace("- acceptance @ abc123456: OUT=/tmp/acc-native-1 23/23 stages PASS",
                                      "- acceptance @ abc123456: OUT=/tmp/<name> <N>/<N> stages PASS")
         self.assertTrue(any("`## Evidence` still holds" in p for p in pf.pr_problems("docs: x", evidence_only)))
-        java_left = BODY.replace("22/22 stages PASS", "22/22 stages PASS, <J> Java")
+        java_left = BODY.replace("23/23 stages PASS", "23/23 stages PASS, <J> Java")
         self.assertTrue(any("`## Evidence` still holds" in p for p in pf.pr_problems("docs: x", java_left)))
         # Prose, HTML and autolinks with angle brackets are not placeholders.
         for line in ("The <details> block stays; `List<String>` is fine.", "<details>", "</details>",
