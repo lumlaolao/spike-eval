@@ -779,5 +779,61 @@ class TwinPairingTest(unittest.TestCase):
         self.assertIn("no active open twin puzzles", err.getvalue())
 
 
+def _row(pid, ok):
+    """One per-puzzle row as per_puzzle builds it, at k=1."""
+    c = 1 if ok else 0
+    return {"id": pid, "tier": 1, "tier_v2": None, "category": None, "k": 1, "solves": c, "pass@1": float(c),
+            "pass^2": None, "pass^k": float(c), "pass@k": float(c), "solved": bool(c), "random_rate": 0.0,
+            "pass_rate": 0.0, "first_rate": 0.0, "ai_rate": None, "margin": float(c), "notes": []}
+
+
+def _rep(rows):
+    return {"suite": "s", "suite_version": 1, "suite_sha256": "0" * 64, "split": "open", "solver": "x",
+            "pilot": False, "aggregate": ps.aggregate(rows, 1, n_boot=400, seed=0)}
+
+
+class FamilyIntervalTest(unittest.TestCase):
+    """A generated suite's puzzles are instances of template families, not independent draws: the score carries
+    an interval that resamples families beside the one that resamples puzzles."""
+
+    def test_family_of(self):
+        self.assertEqual(ps.family_of("hard-splice2-ca4d8b8d7a21"), "hard-splice2")
+        self.assertEqual(ps.family_of("hard-drain-0123456789abcdef"), "hard-drain")
+        self.assertEqual(ps.family_of("rules-first-strike"), "rules-first-strike", "no hash: its own family")
+        self.assertEqual(ps.family_of("p-abc"), "p-abc", "fewer than 8 hex chars is not a hash")
+        self.assertEqual(ps.family_of("PS_GRN1"), "PS_GRN1")
+
+    def two_families(self):
+        return ([_row("hard-a-%012x" % i, True) for i in range(20)]
+                + [_row("hard-b-%012x" % i, False) for i in range(20)])
+
+    def test_two_families_widen(self):
+        a = ps.aggregate(self.two_families(), 1, n_boot=400, seed=0)
+        self.assertEqual(a["n_families"], 2)
+        lo, hi = a["pass@1"]["ci95"]
+        self.assertTrue(0.3 <= lo and hi <= 0.7, (lo, hi))
+        self.assertEqual(a["pass@1"]["ci95_family"], [0.0, 1.0])
+        self.assertEqual(a["headline"]["ci95_family"], [0.0, 1.0])
+        self.assertEqual(a["solved"]["all"]["ci95_family"], [0, 40])
+        self.assertEqual([(f["family"], f["puzzles"], f["solved"]) for f in a["families"]],
+                         [("hard-a", 20, 20), ("hard-b", 20, 0)])
+
+    def test_singletons_match(self):
+        rows = [_row("p%d" % i, i % 3 == 0) for i in range(30)]
+        a = ps.aggregate(rows, 1, n_boot=400, seed=0)
+        self.assertEqual(a["n_families"], 30)
+        for b in (a["headline"], a["pass@1"], a["pass^k"], a["solved"]["all"]):
+            self.assertEqual(b["ci95_family"], b["ci95"])
+
+    def test_render(self):
+        text = ps.render(_rep(self.two_families()))
+        self.assertIn("family-clustered 95% CI", text)
+        self.assertIn("2 families", text)
+        self.assertIn("fewer than 10 families", text)
+        self.assertIn("hard-a", text)
+        plain = ps.render(_rep([_row("p%d" % i, i % 3 == 0) for i in range(30)]))
+        self.assertNotIn("famil", plain)
+
+
 if __name__ == "__main__":
     unittest.main()

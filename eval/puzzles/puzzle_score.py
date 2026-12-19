@@ -47,6 +47,7 @@ import argparse
 import json
 import math
 import random
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -382,6 +383,43 @@ def bootstrap_ci(rows, stat, n_boot=2000, seed=0):
     return [lo, hi]
 
 
+_HASH_TAIL = re.compile(r"-[0-9a-f]{8,}$")
+
+
+def family_of(puzzle_id):
+    """The template family of a puzzle: its id with a trailing -<8 or more hex chars> removed
+    (hard-splice2-ca4d8b8d7a21 is hard-splice2). An id without such a tail is its own family."""
+    return _HASH_TAIL.sub("", puzzle_id)
+
+
+def family_ci(rows, stat, n_boot=2000, seed=0):
+    """bootstrap_ci with FAMILIES resampled instead of puzzles: each draw takes a family whole. A generated suite's
+    puzzles are instances of a few templates, not independent draws, so the puzzle interval is too narrow there.
+    Families keep the rows' first-appearance order and draw from the same seeded stream, so when every puzzle is its
+    own family the result equals bootstrap_ci's exactly."""
+    if not rows:
+        return None
+    groups = defaultdict(list)
+    for r in rows:
+        groups[family_of(r["id"])].append(r)
+    fams = list(groups.values())
+    rng = random.Random(seed)
+    n = len(fams)
+    vals = sorted(stat([r for _ in range(n) for r in fams[rng.randrange(n)]]) for _ in range(n_boot))
+    lo = vals[int(0.025 * (n_boot - 1))]
+    hi = vals[int(math.ceil(0.975 * (n_boot - 1)))]
+    return [lo, hi]
+
+
+def families(rows):
+    """Per family, in first-appearance order: its puzzles, how many are solved, and its mean pass@1."""
+    groups = defaultdict(list)
+    for r in rows:
+        groups[family_of(r["id"])].append(r)
+    return [{"family": f, "puzzles": len(rs), "solved": sum(1 for r in rs if r["solved"]),
+             "pass@1": _mean([r["pass@1"] for r in rs])} for f, rs in groups.items()]
+
+
 def aggregate(rows, k, n_boot=2000, seed=0):
     def stat_of(key):
         return lambda rs: _mean([r[key] for r in rs])
@@ -389,16 +427,19 @@ def aggregate(rows, k, n_boot=2000, seed=0):
     def floor_margin(arm):
         return _mean([r[arm + "_rate"] - r["random_rate"] for r in rows])
 
-    out = {"n_puzzles": len(rows), "k": k}
+    fam = families(rows)
+    out = {"n_puzzles": len(rows), "k": k, "n_families": len(fam), "families": fam}
     out["headline"] = {
         "name": "mean(pass@1 - random_rate)",
         "value": stat_of("margin")(rows),
         "ci95": bootstrap_ci(rows, stat_of("margin"), n_boot, seed),
+        "ci95_family": family_ci(rows, stat_of("margin"), n_boot, seed),
         "ci95_clustered": clustered_ci([r["margin"] for r in rows]),
         "floors": {"random": 0.0, "pass": floor_margin("pass"), "first": floor_margin("first")},
     }
     out["pass@1"] = {
         "value": stat_of("pass@1")(rows), "ci95": bootstrap_ci(rows, stat_of("pass@1"), n_boot, seed),
+        "ci95_family": family_ci(rows, stat_of("pass@1"), n_boot, seed),
         "ci95_clustered": clustered_ci([r["pass@1"] for r in rows]),
         # The smallest pass@1 difference between two independent solvers this many puzzles detects at 80% power and
         # alpha 0.05 (Miller 2024: 2.8 standard errors of the difference); a paired comparison does better.
@@ -412,6 +453,7 @@ def aggregate(rows, k, n_boot=2000, seed=0):
             j = 2 if key == "pass^2" else k
             out[key] = {
                 "value": stat_of(key)(rows), "ci95": bootstrap_ci(rows, stat_of(key), n_boot, seed),
+                "ci95_family": family_ci(rows, stat_of(key), n_boot, seed),
                 # Under independent attempts pass^j would be pass@1^j; the shortfall is a finding.
                 "if_independent": _mean([r["pass@1"] ** j for r in rows]),
                 "floors": {arm: _mean([r[arm + "_rate"] ** j for r in rows]) for arm in ("random", "pass", "first")},
@@ -419,6 +461,7 @@ def aggregate(rows, k, n_boot=2000, seed=0):
     if k > 1:
         out["pass@k"] = {
             "value": stat_of("pass@k")(rows), "ci95": bootstrap_ci(rows, stat_of("pass@k"), n_boot, seed),
+        "ci95_family": family_ci(rows, stat_of("pass@k"), n_boot, seed),
             # One 0/1 per puzzle, so the count interval applies at any k.
             "ci95_wilson": list(wilson_ci(sum(int(r["pass@k"]) for r in rows), len(rows))) if rows else None,
             # A trivial arm gets k tries too.
@@ -453,6 +496,7 @@ def _solved_block(sub, k, n_boot, seed):
     return {
         "solved": count(sub), "of": len(sub),
         "ci95": bootstrap_ci(sub, count, n_boot, seed),
+        "ci95_family": family_ci(sub, count, n_boot, seed),
         "ci95_wilson": [len(sub) * x for x in wilson_ci(count(sub), len(sub))],
         # Expected count a trivial policy would 'solve' (c >= k/2) given its per-attempt rate.
         "floors": {arm: sum(p_solved_by_policy(r[arm + "_rate"], k) for r in sub)
@@ -583,6 +627,10 @@ def paired(rep_a, rep_b, base=None, n_boot=10000, seed=7, metric="pass@1"):
     return {"metric": metric, "k": ks, "cross_k": cross_k, "k_floors": k_floors, "n_puzzles": len(ids),
             "mean": _mean(diffs), "ci95": bootstrap_ci(diffs, _mean, n_boot, seed),
             "ci95_clustered": clustered_ci(diffs), "solvers": [r.get("solver") for r in reps],
+            # Template families resampled whole (family_ci): the generated suites' puzzles are not independent.
+            "ci95_family": family_ci([{"id": p, "d": d} for p, d in zip(ids, diffs)],
+                                     lambda rs: _mean([r["d"] for r in rs]), n_boot, seed),
+            "n_families": len({family_of(p) for p in ids}),
             "difference_of_differences": bool(base),
             # A difference across interfaces is a measurement of the change, and is labelled as one.
             "epochs": epochs, "cross_epoch": len(set(epochs)) > 1,
@@ -675,9 +723,12 @@ def render_paired(c, n_boot, seed):
         name = "B pass@%d - A pass@%d" % (ks[1], ks[0])
     else:
         name = "(B - A) - (D - C)" if c["difference_of_differences"] else "B - A"
-    return ("  paired %-30s %s  95%% CI %s  clustered %s  (%d puzzles, ids sorted, %d resamples, seed %d)%s%s%s"
+    nf = c.get("n_families")
+    fam = ("  family-clustered %s (%d families)" % (_ci(c.get("ci95_family")), nf)
+           if nf is not None and nf < c["n_puzzles"] else "")
+    return ("  paired %-30s %s  95%% CI %s  clustered %s  (%d puzzles, ids sorted, %d resamples, seed %d)%s%s%s%s"
             % (name, signed(c["mean"]), _ci(c["ci95"]),
-               _ci(c["ci95_clustered"]), c["n_puzzles"], n_boot, seed,
+               _ci(c["ci95_clustered"]), c["n_puzzles"], n_boot, seed, fam,
                "  CROSS-K %s (any of each run's own k: an oracle verifier)%s" % (" vs ".join(map(str, ks)), floors)
                if c.get("cross_k") else "",
                "  CROSS-EPOCH %s" % " vs ".join(e or "unstamped" for e in c["epochs"]) if c["cross_epoch"] else "",
@@ -727,6 +778,18 @@ def render(rep):
         lines.append("  pass@1 clustered 95%% CI %s; smallest difference two runs of this size detect: %s"
                      % (_ci(a["pass@1"]["ci95_clustered"]),
                         "not estimable (no spread)" if a["pass@1"]["mde80"] is None else _fmt(a["pass@1"]["mde80"])))
+    nf = a.get("n_families")
+    if nf is not None and nf < a["n_puzzles"]:
+        lines.append("  family-clustered 95%% CI (%d families of %d puzzles, families resampled whole): headline %s, %s"
+                     % (nf, a["n_puzzles"], _ci(h.get("ci95_family")), ", ".join(
+                         "%s %s" % (key, _ci(a[key].get("ci95_family")))
+                         for key in ("pass@1", "pass^2", "pass^k", "pass@k") if key in a))
+                     + ", solved %s" % _ci(a["solved"]["all"].get("ci95_family")))
+        if nf < 10:
+            lines.append("  warning: fewer than 10 families; an interval from so few clusters is itself rough")
+        lines.append("    %-28s %7s %7s %7s" % ("family", "puzzles", "solved", "pass@1"))
+        lines += ["    %-28s %7d %7d %7s" % (f["family"], f["puzzles"], f["solved"], _fmt(f["pass@1"]))
+                  for f in a.get("families", [])]
     if "normalized" in a:
         lines.append("  normalized (random=0, Forge AI=1)      %s   (Forge AI rate %s)"
                      % (_fmt(a["normalized"]["value"]), _fmt(a["normalized"]["forge_ai_rate"])))
