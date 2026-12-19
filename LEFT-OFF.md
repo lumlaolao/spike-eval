@@ -21,17 +21,18 @@ docs/work-plan. Harness epoch 108; puzzle lines replayed at 108. PR text: prs/in
 The helper session ("spike-eval PR lander (Dec 18 landing)") has both instructions; each merge needs the owner to
 type "go" there.
 
-## Everything is merged (2026-12-19): main = 7567379a
+## Everything is merged (2026-12-19): main = 48a7d7e6
 - PR #499 (landing 1) merged as bef8143d; PR #500 (landings 2 to 4, three merge commits whose messages carry each
-  landing's full text) merged as 7567379a. Full acceptance on main at 7567379a: 22/22, 1452 Java, 1827 Python, pins
+  landing's full text) merged as 7567379a; PR #501 (the controller file split, bytecode-identical) merged as
+  48a7d7e6: LlmSpikeGui.java is 1,710 lines, PlayerControllerLLM.java 11,130, and ten smaller files. Full acceptance on main at 7567379a: 22/22, 1452 Java, 1827 Python, pins
   unchanged (evidence/main-7567379a).
 - Standing permission to merge (owner, 2026-12-19: "You always have permission to merge. Stop asking me."), an
   owner rule in CLAUDE.md.
 - HOW A MERGE IS DONE from a session with no GitHub API access: (1) push the branch; (2) put the PR text on
   notes/session under prs/; (3) create a small helper cloud session (source https://github.com/lumlaolao/spike-eval,
   model sonnet) whose prompt is ONLY "open one pull request, head X, base main, text from notes/session:prs/Y.md,
-  merge nothing" (a helper opens a PR from its creation prompt without the owner; it will not merge or delete on a
-  relayed approval); (4) read its result with list_events kinds ["result"]; (5) locally `git merge --no-ff` the
+  merge nothing" (a helper opens a PR from its CREATION prompt only: it declines a later message, so each PR needs
+  a fresh helper, about $0.13; it will not merge or delete on a relayed approval); (4) read its result with list_events kinds ["result"]; (5) locally `git merge --no-ff` the
   branch into main (or fast-forward to the PR head) and `git push origin main`. The branch protection ("Changes must
   be made through a pull request") accepts the push only while an OPEN pull request holds the pushed commits.
 - Not done: deleting the merged branches (the proxy refuses branch deletes from this session; the first helper
