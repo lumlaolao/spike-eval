@@ -1504,18 +1504,24 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   `controller`, `deck` (the file's name), `place` (1 the winner, then the reverse order of losses; null for a seat
   still playing when the game ended without a winner), `eliminated_turn` (the turn in progress at the first game event
   after the loss: the engine records the order of losses, not their turns), `reason` (`won`, the engine's
-  `GameLossReason`, or `draw` / `capped` / `error`) and `bridge_down_decisions`. `winner` is the winning seat's id. A
+  `GameLossReason`, or `draw` / `capped` / `error`), `bridge_down_decisions` and the seat's models as the two-player
+  line has them per seat (`smart`, `fast`, `served_smart`, `served_fast`, `reasoning_effort`, `temperature`; `none`
+  and `n/a` for a seat that is not a model seat). `cost_report.py` prices a seat C or D's calls by its own entry (or
+  the manifest's `seats_cd`), and `aggregate.py` keys a model seat C or D's models into the condition (`models_cd`,
+  absent when there is none, so a zero-model pod keeps its experiment id). `winner` is the winning seat's id. A
   two-seat Constructed game is built and recorded as before, its line without these fields.
 - `aggregate.py` splits on `n_players` (default 2) beside `game_format`, so a game of more seats never pools with a
   two-seat one; `run_batch.py` records `game_format`, `players` and seats C and D (`seats_cd`, with each deck's sha) in
   the manifest and refuses to resume a directory under another (a manifest from before the field is read by its game
   lines' `game_format`).
-- `run_batch.py --players N --deck-c/-d --name-c/-d --controller-c/-d --ai-profile-c/-d`, and `--format commander`, are
-  exploratory only: placement scoring is not built (the study's stage 5), and a panel is two-seat Constructed. Seats C
-  and D are zero-model seats there (ai, ai-log, random, floor): the batch's model checks (pinned tiers, prices, budget,
-  egress) cover seats A and B, so the model seat is A or B. `--pairs` is refused: a game of more seats is rotated, not
-  swapped. The derived cap is 30 minutes with no model seat and 120 + 90 a model seat (four Forge AI seats played 56-77
-  turns in 37-84 s; the study estimates 70-100 minutes for one model seat among three AI).
+- `run_batch.py --players N --deck-c/-d --name-c/-d --controller-c/-d --smart-c/-d --fast-c/-d --ai-profile-c/-d`, and
+  `--format commander`, are exploratory only: placement scoring is not built (the study's stage 5), and a panel is
+  two-seat Constructed. A seat C or D may be a model seat (`--controller-c llm --smart-c --fast-c`): every model check
+  of the batch (pinned tiers, prices, the budget's paid-seat test, egress, reasoning effort, the Claude-CLI opt-in)
+  loops over the model seats in play (`run_batch.llm_seats`), so four model seats cost about four games. `--pairs` is
+  refused: a game of more seats is rotated, not swapped. The derived cap is 30 minutes with no model seat and 120 + 90 a
+  model seat (four Forge AI seats played 56-77 turns in 37-84 s; the study estimates 70-100 minutes for one model seat
+  among three AI).
 - What the seat reads with more than one opponent (harness-epoch-103, `multi_opponent_version` multi-opponent-v1, v2 and v3 since epoch 106, on
   the game line; `MultiSeat.many`, a game of more than two players): the state already had an `OPP [name]` block per opponent; FACTS gives the clocks
   and instant-speed mana against each opponent by name; an opponent's object is labelled with its owner (`[Battlefield,
