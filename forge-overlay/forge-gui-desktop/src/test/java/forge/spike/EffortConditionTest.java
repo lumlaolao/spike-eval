@@ -9,10 +9,12 @@ public class EffortConditionTest {
 
     @Test
     public void anEffortTheGameModelDoesNotListIsRefused() {
-        String why = LlmSpikeGui.OpenRouterBridge.effortRefusal("openai/gpt-6-luna", "medium");
-        Assert.assertNotNull(why, "the game model lists max/high/low");
-        Assert.assertTrue(why.contains("[high, low, max, none]"), why);
-        for (String ok : new String[] {"low", "high", "max", "none"})
+        // OpenRouter's listing of 2026-12-19: max, xhigh, high, medium, low, none. "minimal" is in the vocabulary
+        // (EFFORTS) and not in the game model's list.
+        String why = LlmSpikeGui.OpenRouterBridge.effortRefusal("openai/gpt-6-luna", "minimal");
+        Assert.assertNotNull(why, "the game model does not list minimal");
+        Assert.assertTrue(why.contains("[high, low, max, medium, none, xhigh]"), why);
+        for (String ok : new String[] {"low", "medium", "high", "xhigh", "max", "none"})
             Assert.assertNull(LlmSpikeGui.OpenRouterBridge.effortRefusal("openai/gpt-6-luna", ok), ok);
     }
 

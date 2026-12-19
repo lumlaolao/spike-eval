@@ -96,7 +96,7 @@ DEFAULT_CONTEXT_PROFILE = "v4-faithful"
 # "none" (reasoning off), and the models whose endpoints list fewer: mirrors OpenRouterBridge.EFFORTS / MODEL_EFFORTS
 # (test_run_batch reads the Java), so a value the endpoint refuses stops the batch before its first game.
 EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
-MODEL_EFFORTS = {"openai/gpt-6-luna": ("none", "low", "high", "max")}
+MODEL_EFFORTS = {"openai/gpt-6-luna": ("none", "low", "medium", "high", "xhigh", "max")}   # listing of 2026-12-19
 NO_EFFORT = "provider-default"
 CONDITION_ENV_KEYS = ("CONTEXT_PROFILE", "MEMORY_TOOLS", "RULES_TOOL", "NATIVE_TOOLS", "LOOKAHEAD", "ONE_TIER", "NO_COACHING",
                       "ANSWER_TOOL", "ANSWER_TOOL_STRICT", "ANSWER_SCHEMA", "ANSWER_TOOL_CHOICE",

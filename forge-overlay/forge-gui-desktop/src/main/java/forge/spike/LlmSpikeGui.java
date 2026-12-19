@@ -13225,11 +13225,13 @@ public final class LlmSpikeGui {
 
         /** The reasoning efforts OpenRouter's request schema names, and "none" (our sentinel: reasoning off). */
         static final java.util.Set<String> EFFORTS = java.util.Set.of("none", "minimal", "low", "medium", "high", "xhigh", "max");
-        /** Models whose endpoints list only some efforts (OpenRouter /api/v1/models `supported_efforts`): the game model
-         *  lists max/high/low (ModelCfg's table comment) and can turn reasoning off. Mirrored by
+        /** Models whose endpoints list only some efforts. The game model's entry in OpenRouter's /api/v1/models, read
+         *  on 2026-12-19: `reasoning.supported_efforts` max, xhigh, high, medium, low, none (no "minimal"), default
+         *  effort medium, reasoning on by default and not mandatory. ModelCfg's table comment of 2026-10-15 ("max/high/
+         *  low") describes an older listing; this table refused the valid "medium" and "xhigh" until then. Mirrored by
          *  eval/run_batch.py MODEL_EFFORTS, which refuses the same values before a batch starts (test_run_batch). */
         static final Map<String, java.util.Set<String>> MODEL_EFFORTS = Map.of(
-                "openai/gpt-6-luna", java.util.Set.of("none", "low", "high", "max"));
+                "openai/gpt-6-luna", java.util.Set.of("none", "low", "medium", "high", "xhigh", "max"));
 
         /** Why {@code effort} cannot be sent to {@code model}, or null when it can (null effort: none is sent). Checked
          *  when the smart bridge is made, so a value the endpoint would refuse stops the run before its first call. */

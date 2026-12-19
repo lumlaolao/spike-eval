@@ -563,10 +563,10 @@ class TestReasoningEffort(unittest.TestCase):
     def test_a_value_the_model_does_not_list_is_refused_before_anything_runs(self):
         p = subprocess.run([sys.executable, str(RUN_BATCH), "--seeds", "7100", "--exploratory", "--budget-usd", "1",
                             "--deck", "/tmp/deck.txt", "--controller-b", "ai", "--smart-a", self.LUNA,
-                            "--fast-a", self.LUNA, "--reasoning-effort", "medium", "--forge-home", "/nonexistent"],
+                            "--fast-a", self.LUNA, "--reasoning-effort", "minimal", "--forge-home", "/nonexistent"],
                            capture_output=True, text=True)
         self.assertEqual(p.returncode, 1, p.stderr)
-        self.assertIn("--reasoning-effort medium is not an effort openai/gpt-6-luna accepts", p.stderr)
+        self.assertIn("--reasoning-effort minimal is not an effort openai/gpt-6-luna accepts", p.stderr)
         self.assertIsNone(run_batch.reasoning_effort_refusal(
             make_args(smart_a=self.LUNA, fast_a=self.LUNA, controller_b="ai", reasoning_effort="high")))
 
