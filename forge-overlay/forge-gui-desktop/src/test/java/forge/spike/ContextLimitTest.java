@@ -34,7 +34,8 @@ public class ContextLimitTest {
     private static final Pattern MAX_TOKENS = Pattern.compile("\"max_tokens\":(\\d+)");
     private HttpServer server;
     private String base;
-    private final List<Integer> shrinkSent = new CopyOnWriteArrayList<>(), fullSent = new CopyOnWriteArrayList<>();
+    private final List<Integer> shrinkSent = new CopyOnWriteArrayList<>(), fullSent = new CopyOnWriteArrayList<>(),
+            cutSent = new CopyOnWriteArrayList<>();
 
     @BeforeClass
     public void start() throws Exception {
@@ -46,6 +47,13 @@ public class ContextLimitTest {
             shrinkSent.add(mt);
             if (18000 + mt > 40000) respond(ex, 400, refusal(18000, mt));
             else respond(ex, 200, "{\"choices\":[{\"message\":{\"content\":\"CHOICE: 1\"},\"finish_reason\":\"stop\"}]}");
+        });
+        // As /shrink, but the reduced request's reply is cut by its max_tokens before any answer came out.
+        server.createContext("/cut/chat/completions", ex -> {
+            int mt = maxTokens(ex);
+            cutSent.add(mt);
+            if (18000 + mt > 40000) respond(ex, 400, refusal(18000, mt));
+            else respond(ex, 200, "{\"choices\":[{\"message\":{\"content\":\"\"},\"finish_reason\":\"length\"}]}");
         });
         // The prompt alone is past the window: nothing the bridge may cut makes it fit.
         server.createContext("/full/chat/completions", ex -> {
@@ -98,6 +106,18 @@ public class ContextLimitTest {
                 && b.getLastContextLimit().contains("\"max_tokens_sent\":21488"), b.getLastContextLimit());
     }
 
+    /** Review of the context-limit branch: a reduced resend cut by its own max_tokens was retried at twice the room
+     *  (certain to be refused), then kept empty with no cause set, and the decision was lost as a bridge-down. */
+    @Test
+    public void aReducedResendCutBeforeItsAnswerIsAContextLimitLossNotRetriedAboveTheRoom() {
+        cutSent.clear();
+        LlmSpikeGui.OpenRouterBridge b = bridge("cut");
+        Assert.assertNull(b.ask("what is the play?"));
+        Assert.assertEquals(cutSent, List.of(32000, 21488), "no truncation retry above the room the window leaves");
+        Assert.assertTrue(b.lastFailureWasContextLimit(), "the empty reduced reply is a context-limit loss");
+        Assert.assertFalse(b.lastFailureWasTransport(), "a context-limit loss is not a dead bridge");
+    }
+
     @Test
     public void aPromptPastTheWindowIsItsOwnCauseNotAnOutageAndIsNeverSentAgain() {
         fullSent.clear();
@@ -127,6 +147,11 @@ public class ContextLimitTest {
             + "requested 130000 tokens (100000 in the messages, 30000 in the completion). Please reduce the length of the "
             + "messages or completion.\",\"type\":\"invalid_request_error\",\"code\":\"context_length_exceeded\"}}";
 
+    /** OpenAI's direct wording on a request with tools: the functions are counted apart from the messages. */
+    static final String OPENAI_TOOLS = "{\"error\":{\"message\":\"This model's maximum context length is 128000 tokens. "
+            + "However, you requested 131000 tokens (100000 in the messages, 1000 in the functions, 30000 in the completion)."
+            + "\",\"code\":\"context_length_exceeded\"}}";
+
     @Test
     public void theRoomLeftIsReadFromEachWordingOnRecordLessTheMargin() {
         int margin = LlmSpikeGui.OpenRouterBridge.CONTEXT_SAFETY_MARGIN;
@@ -134,6 +159,8 @@ public class ContextLimitTest {
         Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.CONTEXT_MIN_ROOM, 256);
         Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.roomLeft(RECORDED), 262144 - 30497 - margin, "prompt contains at least");
         Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.roomLeft(OPENAI), 128000 - 100000 - margin, "N in the messages");
+        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.roomLeft(OPENAI_TOOLS), 128000 - 100000 - 1000 - margin,
+                "the functions' tokens are part of the prompt too");
         Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.roomLeft(refusal(18000, 32000)), 40000 - 18000 - margin, "requested about");
         // Under the minimum room after the margin: the prompt alone does not fit.
         Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.roomLeft(refusal(40000 - margin - 255, 32000)), 0);
