@@ -10710,7 +10710,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  ({@link #manaConversion}) widens what each unit can pay.  {@code exclude}: a source the cost itself taps. */
     static boolean coloursWithin(forge.card.mana.ManaCost mc, SpellAbility sa, Player me, Card exclude) {
         Card host = sa.getHostCard();
-        if (mayPlaySpendsAnyMana(sa) || sa.hasParam("TapCreaturesForMana")
+        // A conversion the engine reads off the ability itself or off the static that granted it (Grell
+        // Philosopher, Scheming Fence: PlaySpellAbility, ComputerUtilMana) is not priced: no colour bound.
+        if (mayPlaySpendsAnyMana(sa) || sa.hasParam("TapCreaturesForMana") || sa.hasParam("ManaConversion")
+                || (sa.getGrantorStatic() != null && sa.getGrantorStatic().hasParam("ManaConversion"))
                 || (host != null && host.hasKeyword(forge.game.keyword.Keyword.CONVOKE))) return true;
         List<int[]> units = manaUnits(me, exclude);
         if (units == null) return true;
@@ -10958,17 +10961,31 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return false;
     }
 
-    /** Whether a trigger's ability, or any ability in its sub-ability chain, puts mana in a pool (Mana or
-     *  ManaReflected: the only effects that do). True when the ability is missing or cannot be resolved. */
+    /** Whether a trigger's ability, or any ability it can reach, puts mana in a pool (Mana or ManaReflected: the
+     *  only effects that do). Reach is the sub-ability chain and every additional ability (a RepeatEach's
+     *  RepeatSubAbility, a Branch's True/FalseSubAbility, Choices: AbilityFactory.additionalAbilityKeys), since
+     *  Sasaya's Essence adds its mana from a RepeatSubAbility (review of 2026-12-19). True when the ability is
+     *  missing or cannot be resolved. */
     static boolean addsMana(forge.game.trigger.Trigger t) {
         try {
-            for (SpellAbility a = t.ensureAbility(); a != null; a = a.getSubAbility())
-                if (a.getApi() == forge.game.ability.ApiType.Mana || a.getApi() == forge.game.ability.ApiType.ManaReflected) return true;
-            return t.ensureAbility() == null;
+            SpellAbility root = t.ensureAbility();
+            return root == null || reachesMana(root, new java.util.IdentityHashMap<>());
         } catch (RuntimeException e) {
             Swallow.note("PlayerControllerLLM.extraManaOnTheTable#1", e);
             return true;
         }
+    }
+
+    private static boolean reachesMana(SpellAbility a, java.util.Map<SpellAbility, Boolean> seen) {
+        for (; a != null; a = a.getSubAbility()) {
+            if (seen.put(a, Boolean.TRUE) != null) return false;
+            if (a.getApi() == forge.game.ability.ApiType.Mana || a.getApi() == forge.game.ability.ApiType.ManaReflected) return true;
+            for (SpellAbility more : a.getAdditionalAbilities().values())
+                if (reachesMana(more, seen)) return true;
+            for (List<forge.game.spellability.AbilitySub> list : a.getAdditionalAbilityLists().values())
+                for (SpellAbility more : list) if (reachesMana(more, seen)) return true;
+        }
+        return false;
     }
 
     /** The engine's harmonize step: the power chosen, the creature-tap cost it adds and the reduction it gives

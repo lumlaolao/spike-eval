@@ -595,6 +595,23 @@ public class MenuTruthTest {
         Assert.assertTrue(PlayerControllerLLM.extraManaOnTheTable(g), "Utopia Sprawl adds mana");
     }
 
+    /** Review of 2026-12-19: Sasaya's Essence adds its mana from a RepeatEach's RepeatSubAbility, not from the
+     *  trigger's sub-ability chain, so a walk of that chain alone said it adds none and kept a bound that
+     *  counts three Forests as three mana where they make nine: a payable cast would be hidden. */
+    @Test
+    public void aTriggerThatAddsManaThroughAnAdditionalAbilityLiftsTheBound() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card sasaya = card("Sasaya, Orochi Ascendant", me, ZoneType.Battlefield);
+        int seen = 0;
+        for (forge.game.trigger.Trigger t : sasaya.getState(forge.card.CardStateName.Flipped).getTriggers()) {
+            if (t.getMode() != forge.game.trigger.TriggerType.TapsForMana) continue;
+            seen++;
+            Assert.assertTrue(PlayerControllerLLM.addsMana(t), "Sasaya's Essence adds mana for each land tapped");
+        }
+        Assert.assertEquals(seen, 1, "the flipped face has the tapped-for-mana trigger");
+    }
+
     /** Keyword gauntlet kw12: a harmonize cast's generic part was left out of the bound, so Glacial Dragonhunt
      *  (harmonize {4}{U}{R}) was offered untested every turn beside an Island and a Mountain with no creature to
      *  tap, and its payment failed. The reduction is at most the largest power among creatures that can tap. */
