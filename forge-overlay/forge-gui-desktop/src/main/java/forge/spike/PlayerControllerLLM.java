@@ -5249,7 +5249,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
         } else {
             // An untested try may fail (the menu said so); a tested play that fails is a harness defect.
             if (untested != null) {
-                p("[ROUTER] play: untested play could not be paid: " + labelOf(sa) + " -> nothing was played");
+                // The key's short hash (the play and the mana state): the gauntlet scan fails a game that logs one
+                // twice, the suppression rule broken (review of 2026-12-19, item 5).
+                p("[ROUTER] play: untested play could not be paid: " + labelOf(sa) + " -> nothing was played (state "
+                        + String.format("%08x", untested.hashCode()) + ")");
                 untestedFailed.add(untested);
             } else p("[ROUTER] play: FAILED to pay for " + labelOf(sa) + " -> nothing was played");
             failedPlay(chosenKey);

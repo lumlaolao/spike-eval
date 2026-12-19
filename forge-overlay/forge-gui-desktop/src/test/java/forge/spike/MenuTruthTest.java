@@ -526,7 +526,8 @@ public class MenuTruthTest {
         Assert.assertNotNull(r, "passed");
         String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
         Assert.assertTrue(looter.isInZone(ZoneType.Hand), "paid by the greedy payment");
-        Assert.assertTrue(log.contains("untested play could not be paid"), log);
+        Assert.assertTrue(java.util.regex.Pattern.compile("untested play could not be paid: .* -> nothing was played \\(state [0-9a-f]{8}\\)")
+                .matcher(log).find(), log);
         for (int step = 1; step < steps.length; step++) {
             List<forge.game.spellability.SpellAbility> next = ctrl.chooseSpellAbilityToPlay();
             String asked = decision(model.prompts.get(model.prompts.size() - 1));

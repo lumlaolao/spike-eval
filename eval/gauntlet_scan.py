@@ -56,13 +56,16 @@ def opponent_only(log):
 
 # An untested play (the harness's test payment missed it, the menu says so) whose real payment fails is not a defect:
 # counted apart. The harness does not offer it again in the same mana state, so a game repeats it only when the state
-# changed; the scan cannot see mana state, so a ceiling per game stands in for that rule. Before the rule (main
-# 48a7d7e6) one game had 420 and the default-policy gauntlet 1,740 (random policy 75); after it, measured on the
-# default and random policies (2026-12-19, harness-epoch-110): at most 8 in a game (default, 10 in all) and 21
-# (random seed s20261219: Grave Servitude, re-offered after each land drop changed the state; 24 in all). The ceiling
-# keeps about twice that headroom and stays a tenth of the old worst game.
-UNTESTED_FAIL = re.compile(r"\[ROUTER\] play: untested play could not be paid: ")
-UNTESTED_FAIL_CEILING = 40
+# changed. The line ends with "(state <hash>)", the short hash of the play and the seat's mana state (untestedKey):
+# the same hash twice in one game is that rule broken, and fails the game exactly (review of 2026-12-19, item 5: a
+# ceiling alone let one stuck window of 30 identical failures pass). Before the rule (main 48a7d7e6) one game had
+# 420 and the default-policy gauntlet 1,740 (random policy 75); after it, measured on the default and random
+# policies (2026-12-19, harness-epoch-110): at most 8 in a game (default, 10 in all) and 21 (random seed s20261219:
+# Grave Servitude, re-offered after each land drop changed the state; 24 in all). The per-game ceiling is only a
+# backstop (a log with no hash, or a state that changes on every try), ten times the worst measured game.
+UNTESTED_FAIL = re.compile(r"\[ROUTER\] play: untested play could not be paid: [^\n]*?(?:\(state ([0-9a-f]+)\))?$",
+                           re.M)
+UNTESTED_FAIL_CEILING = 200
 
 BAD = re.compile(r"FALLBACK->AI|\(unparsed|TEXT-PARSE|TEXT-FORMAT-LEAK|PLACEHOLDER-ASKED|Couldn't add to stack"
                  r"|failed to target|FAILED to pay|Exception|Error\b|threw|AI looped")
@@ -112,8 +115,13 @@ def scan(root):
             findings["%s: unscorable game, %d decisions lost" % (tag, aggregate.lost_decisions(game, d))] += 1
         if tally and not re.search(r"\bai=0\b", tally[-1]):
             findings["%s: Forge AI decided for the seat (%s)" % (tag, tally[-1])] += 1
-        untested = len(UNTESTED_FAIL.findall(log))
+        states = UNTESTED_FAIL.findall(log)
+        untested = len(states)
         untested_failed += untested
+        repeated = sorted(h for h, n in collections.Counter(h for h in states if h).items() if n > 1)
+        if repeated:
+            findings["%s: an untested play failed again in the same mana state (state %s): the suppression rule broken"
+                     % (tag, ", ".join(repeated[:5]))] += 1
         if untested > UNTESTED_FAIL_CEILING:
             findings["%s: %d untested tries failed, over the ceiling of %d a game (an untested play re-offered in an "
                      "unchanged mana state?)" % (tag, untested, UNTESTED_FAIL_CEILING)] += 1

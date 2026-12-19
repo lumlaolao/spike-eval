@@ -323,7 +323,8 @@ only plays are mana abilities is asked, not passed as float-only (`untestedHeld`
 Mystic Gate board was never asked again, so the way back did not exist (`MenuTruthTest`
 `afterAFailedUntestedTryTheSeatMakesTheManaAndCasts`: Plains, then the Gate's filter, then the cast succeeds). The game line counts the untested plays
 chosen and paid (`untested_tried_a/_b`, `untested_paid_a/_b`); the keyword gauntlet's scan counts the failures apart
-and fails a game over `UNTESTED_FAIL_CEILING`. The harness's own payment is the same greedy routine, so a filter-land line (Plains feeding
+and fails a game that logs one play's failure twice in one mana state (the line ends `(state <hash>)`, the hash of
+`untestedKey`), with `UNTESTED_FAIL_CEILING` a backstop. The harness's own payment is the same greedy routine, so a filter-land line (Plains feeding
 Mystic Gate for Merfolk Looter, `MenuTruthTest`) fails when tried: the seat's way through is to float the mana
 first, which the faithful menu offers. A play beyond the bound is impossible and stays off. The zero-model arms
 never see these plays (`menuSpells`: the random arm picks uniformly, and its canary is pinned).
