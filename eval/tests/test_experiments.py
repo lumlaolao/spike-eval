@@ -346,7 +346,9 @@ class GroupingTest(unittest.TestCase):
                    # Decisions lost to the model's context window (defect D2): an outcome, not a condition.
                    "context_limit_decisions_a", "context_limit_decisions_b",
                    # Plays the harness's test payment could not pay (full-play #2): a measurement, not a condition.
-                   "menu_unpayable_a", "menu_unpayable_b"}
+                   "menu_unpayable_a", "menu_unpayable_b",
+                   # A play's `pay_with` entries carried out and dropped (full-play #1): a measurement, not a condition.
+                   "pay_with_used_a", "pay_with_used_b", "pay_with_dropped_a", "pay_with_dropped_b"}
         known = set(aggregate.CONDITION_FIELDS) | set(aggregate.NON_BEHAVIORAL_PROVENANCE) | outcome
         self.assertEqual([k for k in keys if k not in known], [],
                          "add the new game-line key to aggregate.PROVENANCE_FIELDS (or, if it is an "

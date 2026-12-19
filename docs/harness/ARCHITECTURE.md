@@ -635,7 +635,7 @@ was text that only grows, written again on every decision because the first byte
 
 **`AnswerTool`: one fixed `answer` function for every decision.** All its fields are optional:
 - the answer fields: `option`, `options`, `blocks`, `amounts`, `keep`, `number`, `card`;
-- the play extras: `yield`, `concede`, `profile`, `lines`, `keep_untapped` (`steps` went with `PLAN_EXECUTE`,
+- the play extras: `yield`, `concede`, `profile`, `lines`, `keep_untapped`, `pay_with` (`steps` went with `PLAN_EXECUTE`,
   2026-12-17);
 - `why`, one sentence for the record.
 
@@ -2013,4 +2013,20 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   untapped when it matters (`keep_untapped`, or the mana-sources ask). The planner can be more hopeful than the
   real payment: when the engine cannot pay around the kept sources, the hold is released and the cost paid again,
   recorded as an auto row (harness-epoch-45). A cancelled modal spell drops its modes, so the next cast asks again.
+  **`pay_with`** (answer-tool-v26, harness-epoch-109; design full-play #1): the play answer may also name the
+  sources that pay, in order, each `{"source": "@12", "mana": "C"}`, the mana saying which ability of a source with
+  more than one (a painland's {C} or its damaging colour; one colour of a source that chooses). A handle that is not a
+  permanent of the seat is refused with a retry. `payManaCost` activates the named abilities first (`payWith`), the
+  way `prepayTapTypeManaAbilities` does; the engine spends the floating mana first and pays the rest as before, so
+  named sources are never also kept. It stops once the pool covers the cost (the rest logged as not needed). An entry
+  naming no untapped mana source, an ability the source lacks, or mana the rest of the cost cannot use is logged
+  (`[ROUTER] pay_with: dropped`), counted (`pay_with_dropped_a/_b`; carried out: `pay_with_used_a/_b`) and leaves
+  that part to the engine, with an `auto(pay_with...)` row. A payment that still fails undoes the named activations
+  (an undoable ability untaps its source and takes its mana back) and pays again automatically only when the
+  engine's test payment finds a way. Never while pricing (`PRICING_FOR_SNAPSHOT`), in a test payment or in the
+  lookahead's copy; the zero-model arms never send it. `holdManaSources` still skips its question when every
+  candidate shares a name (`kinds.size() < 2`), which treats a summoning-sick Llanowar Elves and an untapped one
+  that could attack alike; that is unchanged (changing it moves the random pin), and `pay_with` lets the seat pick
+  one by handle. The board line of a permanent does not list what each of its mana abilities makes; INSPECT shows
+  the oracle text, and the mana-sources ask lists each source's abilities.
 - **The Claude CLI text lane** answered in text, because it had no function calling; it is retired (2026-10-25).

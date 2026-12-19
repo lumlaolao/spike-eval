@@ -84,8 +84,10 @@ final class AnswerTool {
      *  v24 (2026-12-17, review R14): the yield's rule says what wakes it, as the play loop now does: anything on the
      *  stack (the seat's own too), attackers declared against the seat, an opponent's new or turned-up permanent.
      *  v25 (2026-12-19, design full-play #4): the play ask has a `concede` field (boolean, absent means false); true
-     *  concedes the game. A field, not a numbered option: the random arm's uniform pick never takes it. */
-    static final String VERSION = "answer-tool-v25";
+     *  concedes the game. A field, not a numbered option: the random arm's uniform pick never takes it.
+     *  v26 (2026-12-19, design full-play #1): the play ask has a `pay_with` field: the mana sources that pay for the
+     *  play, in order, each by handle and, for a source with more than one mana ability, the mana it makes. */
+    static final String VERSION = "answer-tool-v26";
     static final String NAME = "answer";
     static final String SET_PLAN = "set_plan";
     /** Model rounds one answer ask may take: the lookup rounds, the answer, one correction, one reminder. */
@@ -299,8 +301,11 @@ final class AnswerTool {
         boolean yield, profile, lines, plan;
         /** The play ask: `concede` (a field, never a numbered option, so the random arm's uniform pick cannot take it). */
         boolean concede;
-        /** A play decision: `keep_untapped` (the mana sources to leave untapped when the chosen play is paid). */
+        /** A play decision: `keep_untapped` (the mana sources to leave untapped when the chosen play is paid) and
+         *  `pay_with` (the mana sources that pay for it). */
         boolean keep;
+        /** The play ask: whether a handle names a permanent the seat was shown (a `pay_with` source); null accepts any. */
+        java.util.function.IntPredicate shown;
         /** Site-level legality the schema cannot express (a block a blocker cannot make, a card name
          *  that does not exist): an error message, or null when legal. */
         Function<Answer, String> check;
@@ -393,6 +398,8 @@ final class AnswerTool {
         /** `keep_untapped`: handles of mana sources to leave untapped when the chosen play is paid; null
          *  when not given or empty (the seat is asked when there is a choice). */
         List<Integer> keepUntapped;
+        /** `pay_with`: the mana sources to tap for the chosen play, in order; null when not given or empty. */
+        List<PayWith> payWith;
         /** ACTION: the proposed play, as given (before the site's check matches it to an option). */
         Proposal action;
         /** ATTACK_PROPOSAL: {attacker handle, defender as given or null}; BLOCK_PROPOSAL: {blocker handle, attacker
@@ -583,6 +590,22 @@ final class AnswerTool {
                 + "matters.");
         keep.add("items", obj("type", "string"));
         props.add("keep_untapped", keep);
+        JsonObject pay = obj("type", "array", "description", "Optional, on a play decision whose choice has a mana cost: "
+                + "the mana sources to tap for it, in order, by handle, with the mana the ability you use makes when the "
+                + "source has more than one (for example [{\"source\": \"@12\", \"mana\": \"C\"}]). Omit it, or leave it "
+                + "empty, and the sources are chosen for you.");
+        JsonObject payItemProps = new JsonObject();
+        payItemProps.add("source", obj("type", "string"));
+        payItemProps.add("mana", obj("type", "string"));
+        JsonObject payItem = new JsonObject();
+        payItem.addProperty("type", "object");
+        payItem.add("properties", payItemProps);
+        JsonArray payReq = new JsonArray();
+        payReq.add("source");
+        payItem.add("required", payReq);
+        payItem.addProperty("additionalProperties", false);
+        pay.add("items", payItem);
+        props.add("pay_with", pay);
         props.add("why", obj("type", "string", "description", "Optional: one sentence on why you chose this, kept in the "
                 + "game record for the people reviewing it. It does not change the answer."));
         JsonObject params = new JsonObject();
@@ -996,6 +1019,12 @@ final class AnswerTool {
             // An empty list is what a model that fills every field sends: not said, so the seat is asked when it matters.
             out.keepUntapped = hs.isEmpty() ? null : hs;
         }
+        if (s.keep && !absent(a, "pay_with")) {
+            List<PayWith> pw = new ArrayList<>();
+            String err = payWith(s, a.get("pay_with"), pw);
+            if (err != null) return Result.bad(err);
+            out.payWith = pw.isEmpty() ? null : pw;
+        }
         out.why = str(a, "why");
         // Another decision kind's field beside the right one is ignored, and so is a field the schema does not name
         // (`reason`, say): it was refused and cost a try (critique T2).
@@ -1139,7 +1168,49 @@ final class AnswerTool {
             b.append("\nKEEP UNTAPPED: ");
             for (int i = 0; i < a.keepUntapped.size(); i++) b.append(i == 0 ? "@" : ", @").append(a.keepUntapped.get(i));
         }
+        if (a.payWith != null) {
+            b.append("\nPAY WITH: ");
+            for (int i = 0; i < a.payWith.size(); i++) b.append(i == 0 ? "" : ", ").append(a.payWith.get(i));
+        }
         return b.toString();
+    }
+
+    /** One `pay_with` entry: a source's handle, and the mana its ability makes ("C", "W", "GG"), or null when not said. */
+    static final class PayWith {
+        final int handle;
+        final String mana;
+        PayWith(int handle, String mana) { this.handle = handle; this.mana = mana; }
+        @Override public String toString() { return "@" + handle + (mana == null ? "" : ":" + mana); }
+        @Override public boolean equals(Object o) {
+            return o instanceof PayWith && ((PayWith) o).handle == handle && java.util.Objects.equals(((PayWith) o).mana, mana);
+        }
+        @Override public int hashCode() { return handle * 31 + java.util.Objects.hashCode(mana); }
+    }
+
+    static final String PAY_WITH_FORM = "`pay_with` is a list such as [{\"source\": \"@12\", \"mana\": \"C\"}].";
+
+    /** Reads `pay_with`: an error, or null with {@code out} filled (an empty list is not said). */
+    private static String payWith(Spec s, JsonElement v, List<PayWith> out) {
+        if (!v.isJsonArray()) return PAY_WITH_FORM;
+        java.util.regex.Pattern handle = java.util.regex.Pattern.compile("@?(\\d+)");
+        for (JsonElement e : v.getAsJsonArray()) {
+            JsonElement src = e.isJsonObject() ? e.getAsJsonObject().get("source") : e;
+            JsonElement mana = e.isJsonObject() ? e.getAsJsonObject().get("mana") : null;
+            java.util.regex.Matcher m = src != null && src.isJsonPrimitive() ? handle.matcher(src.getAsString()) : null;
+            if (m == null || !m.find()) return PAY_WITH_FORM;
+            int h = Integer.parseInt(m.group(1));
+            if (s.shown != null && !s.shown.test(h))
+                return "`pay_with` names @" + h + ", which is not one of your permanents on the battlefield.";
+            String made = null;
+            if (mana != null && !mana.isJsonNull()) {
+                if (!mana.isJsonPrimitive()) return PAY_WITH_FORM;
+                made = mana.getAsString().replaceAll("[{}\\s]", "").toUpperCase(java.util.Locale.ROOT);
+                if (made.isEmpty()) made = null;
+                else if (!made.matches("[WUBRGC]+")) return "the `mana` of a `pay_with` entry is the mana the ability makes, such as \"C\" or \"W\".";
+            }
+            out.add(new PayWith(h, made));
+        }
+        return null;
     }
 
     private static String label(List<String> labels, int oneBased) {

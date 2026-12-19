@@ -87,6 +87,25 @@
               "type": "string"
             }
           },
+          "pay_with": {
+            "type": "array",
+            "description": "Optional, on a play decision whose choice has a mana cost: the mana sources to tap for it, in order, by handle, with the mana the ability you use makes when the source has more than one (for example [{\"source\": \"@12\", \"mana\": \"C\"}]). Omit it, or leave it empty, and the sources are chosen for you.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string"
+                },
+                "mana": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "source"
+              ],
+              "additionalProperties": false
+            }
+          },
           "why": {
             "type": "string",
             "description": "Optional: one sentence on why you chose this, kept in the game record for the people reviewing it. It does not change the answer."

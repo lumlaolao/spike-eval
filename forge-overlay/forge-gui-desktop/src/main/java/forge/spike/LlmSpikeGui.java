@@ -519,6 +519,7 @@ public final class LlmSpikeGui {
      *  a play the test payment cannot pay but the seat's mana bound allows is on the model seat's menu with
      *  UNTESTED_PAY_NOTE, and its hand tag says so (UNTESTED_PAY_TAG) instead of "(not castable now)"; the
      *  bound is colour-aware (a colour no source can make keeps the play off), and both say to float mana first.
+     *  Also (2026-12-19, full-play #1): a play's `pay_with` names the mana sources that pay for it (answer-tool-v26).
      */
     static final String HARNESS_EPOCH = "harness-epoch-109";
 
@@ -752,6 +753,10 @@ public final class LlmSpikeGui {
      *  priority window (the game line's {@code menu_unpayable_a/_b}; full-play #2). */
     static final Map<String, Integer> menuUnpayable = new ConcurrentHashMap<>();
     static int menuUnpayable(String seat) { return menuUnpayable.getOrDefault(seat, 0); }
+    /** Per seat: `pay_with` entries carried out (a named mana ability activated before the engine's payment) and
+     *  dropped (logged `[ROUTER] pay_with:`), the game line's {@code pay_with_used_a/_b} and
+     *  {@code pay_with_dropped_a/_b} (design full-play #1). */
+    static final Map<String, Integer> payWithUsed = new ConcurrentHashMap<>(), payWithDropped = new ConcurrentHashMap<>();
 
     /** PZL axis: which seat is the puzzle SOLVER, or null outside puzzle mode.
      *
@@ -1165,6 +1170,13 @@ public final class LlmSpikeGui {
         /** A play answer's `keep_untapped` (handles), for the payment of the play it chose; null when not given. */
         private List<Integer> pendingKeep = null;
         private SpellAbility pendingKeepFor = null;
+        /** A play answer's `pay_with`, for the payment of the play it chose; null when not given. */
+        private List<AnswerTool.PayWith> pendingPayWith = null;
+        private SpellAbility pendingPayWithFor = null;
+        /** The colour a `pay_with` entry named for a source that chooses its colour, answered by chooseColor. */
+        private byte payWithColor = 0;
+        /** Test seam: what a play answer's `pay_with` says for {@code sa}. */
+        void sayPayWith(SpellAbility sa, List<AnswerTool.PayWith> pw) { pendingPayWith = pw; pendingPayWithFor = sa; }
         private void clearLast() {
             lastPrompt = null; lastReply = null; lastTier = null; lastAskMs = 0; lastFinishReason = null;
             lastPromptTokens = -1; lastCompletionTokens = -1; lastCachedTokens = -1; lastCacheWriteTokens = -1;
@@ -4776,6 +4788,11 @@ public final class LlmSpikeGui {
                         playSpec.lines = askLines;
                     }
                     playSpec.keep = observer != null && !options.isEmpty();
+                    // A `pay_with` source is a permanent of the seat it was shown: another handle is refused with a retry.
+                    playSpec.shown = observer == null ? null : h -> {
+                        Card c = observer.currentCard(h);
+                        return c != null && c.isInPlay() && c.getController() == getPlayer();
+                    };
                     playSpec.concede = observer != null;   // a field, never a numbered option: the random arm cannot pick it
                     offerAnswer(b, playSpec.about("play").pass(passIdx));
                     // The preview takes menu numbers, which this arm does not show: no preview under it (run_batch refuses
@@ -4803,6 +4820,9 @@ public final class LlmSpikeGui {
                         // play is paid, instead of a separate question.
                         pendingKeep = ta.keepUntapped;
                         pendingKeepFor = ta.keepUntapped != null && choice >= 1 && choice <= options.size() ? options.get(choice - 1) : null;
+                        // Which mana sources pay for it, said with the play: activated first by payManaCost (payWith).
+                        pendingPayWith = ta.payWith;
+                        pendingPayWithFor = ta.payWith != null && choice >= 1 && choice <= options.size() ? options.get(choice - 1) : null;
                         continue;
                     }
                     if (reply != null && askPlan && attempt == 0 && observer == null) {
@@ -6023,6 +6043,17 @@ public final class LlmSpikeGui {
             } catch (Exception e) {
                 auto("phyrexian(err:" + e.getClass().getSimpleName() + ")->engine payment" + srcOf(sa));
             }
+            // The sources the seat said pay for this play are tapped first, in its order (`pay_with`); never while pricing.
+            List<SpellAbility> payWithDone = new ArrayList<>();
+            if (pendingPayWithFor == sa && !PRICING_FOR_SNAPSHOT && !sa.isManaAbility()) {
+                List<AnswerTool.PayWith> pw = pendingPayWith;
+                pendingPayWith = null; pendingPayWithFor = null;
+                try {
+                    payWith(pw, toPay, sa, effect, payWithDone);
+                } catch (Exception e) {
+                    payWithDrop("error " + e.getClass().getSimpleName() + " after " + payWithDone.size() + " of " + pw.size());
+                }
+            }
             try {
                 if (!sa.isManaAbility()) prepayTapTypeManaAbilities(toPay, sa, effect, said);
             } catch (Exception e) {
@@ -6059,6 +6090,23 @@ public final class LlmSpikeGui {
                     sa.setSkip(false);
                     paid = super.payManaCost(toPay, costPartMana, sa, prompt, matrix, effect);
                 }
+                // What the seat named could not complete the payment: what its sources made goes back where it was (an
+                // undoable ability untaps its source and takes its mana from the refunded pool; one that cannot be undone,
+                // a painland's damage, leaves its mana floating), and the engine pays once more, recorded, when its test
+                // payment finds a way; otherwise the cast fails with the named sources as they were.
+                if (!paid && !payWithDone.isEmpty()) {
+                    for (int i = payWithDone.size() - 1; i >= 0; i--)
+                        if (!payWithDone.get(i).undo()) p("[ROUTER] pay_with: " + payWithDone.get(i).getHostCard().getName()
+                                + " cannot be undone after the failed payment; its mana stays in the pool");
+                    payWithDrop(payWithDone.size(), payWithDone.size() + " tapped sources: the rest of " + toPay + " could not be paid");
+                    payWithUsed.merge(seat, -payWithDone.size(), Integer::sum);
+                    payWithDone.clear();
+                    sa.setSkip(false);
+                    boolean retry = ComputerUtilMana.getManaSourcesToPayCost(neededMana(toPay, sa, effect), sa, getPlayer(), effect) != null;
+                    auto("pay_with(the payment could not be completed with the named sources)->"
+                            + (retry ? "engine payment" : "no payment: the cast fails") + srcOf(sa));
+                    if (retry) paid = super.payManaCost(toPay, costPartMana, sa, prompt, matrix, effect);
+                }
                 // The life goes last: paid first, a source that costs life (Horizon Canopy) could then be refused by the
                 // engine's payment and the cast fail with the life gone, unrefunded (pr-review of #277). The offer's test
                 // again, as a source's own life cost may have left too little; then the mana goes back to the pool.
@@ -6094,6 +6142,103 @@ public final class LlmSpikeGui {
                 costDecisionFellBack("mana-tap-cost", e.getClass().getSimpleName());
             }
             return paid;
+        }
+
+        /** Carries out a play's `pay_with`: activates each named source's mana ability, in order, before the engine's
+         *  payment (which spends floating mana first), until the pool covers the cost; adds each activated ability to
+         *  {@code done}. An entry that names no untapped mana source of the seat, an ability the source does not have
+         *  (or two when the mana is not said), or mana the rest of the cost cannot use is dropped, logged and counted;
+         *  the engine's payment pays what is left, and a row says it did (auto). */
+        private void payWith(List<AnswerTool.PayWith> pw, forge.card.mana.ManaCost toPay, SpellAbility sa, boolean effect,
+                List<SpellAbility> done) {
+            final Player me = getPlayer();
+            int dropped = 0;
+            for (int i = 0; i < pw.size(); i++) {
+                AnswerTool.PayWith e = pw.get(i);
+                forge.game.mana.ManaCostBeingPaid left = neededMana(toPay, sa, effect);
+                if (me.getManaPool().payManaCostFromPool(left, sa, true, new ArrayList<>())) {
+                    p("[ROUTER] pay_with: the cost is covered; not needed: " + pw.subList(i, pw.size()));
+                    break;
+                }
+                Card c = observer == null ? null : observer.currentCard(e.handle);
+                String why = null;
+                SpellAbility ma = null;
+                if (c == null || !c.isInPlay() || c.getController() != me) why = "names no permanent of yours";
+                else if (c.isTapped()) why = c.getName() + " is tapped";
+                else {
+                    List<SpellAbility> fits = new ArrayList<>();
+                    for (SpellAbility a : c.getManaAbilities()) {
+                        a.setActivatingPlayer(me);
+                        if (a.getManaPart() == null || !canActivateNow(a, me)) continue;
+                        if (e.mana == null || makes(madeBy(a, e.mana), e.mana)) fits.add(a);
+                    }
+                    if (fits.isEmpty()) why = c.getName() + (e.mana == null ? " has no mana ability it can activate now"
+                            : " has no mana ability that makes " + e.mana + " now");
+                    else if (fits.size() > 1 && e.mana == null) why = c.getName() + " has " + fits.size() + " mana abilities; say the mana";
+                    else ma = fits.get(0);
+                }
+                if (ma != null && !usable(ma, e.mana, left, me)) why = labelOfAbility(ma) + " makes mana " + left + " cannot use";
+                if (ma != null && why == null) {
+                    forge.game.spellability.AbilityManaPart part = ma.getManaPart();
+                    boolean chooses = part.isAnyMana() || part.isComboMana();
+                    if (chooses && (e.mana == null || e.mana.length() != 1)) why = c.getName() + " chooses its colour; say one";
+                    else {
+                        if (chooses) { part.setExpressChoice(e.mana); payWithColor = forge.card.MagicColor.fromName(e.mana.charAt(0)); }
+                        try {
+                            LlmCostDecision decision = new LlmCostDecision(me, ma, effect).forPayment(sa, new CardCollection());
+                            if (CostPayment.canPayAdditionalCosts(ma.getPayCosts(), ma, effect)
+                                    && new CostPayment(ma.getPayCosts(), ma).payComputerCosts(decision)) {
+                                getGame().getStack().addAndUnfreeze(ma);
+                                done.add(ma);
+                                payWithUsed.merge(seat, 1, Integer::sum);
+                                p("[ROUTER] pay_with: tapped " + labelOfAbility(ma) + " for " + labelOf(sa));
+                                continue;
+                            }
+                            why = "the cost of " + labelOfAbility(ma) + " could not be paid";
+                        } finally { payWithColor = 0; }
+                    }
+                }
+                dropped++;
+                payWithDrop(e + " " + why);
+            }
+            if (dropped > 0) auto("pay_with(" + dropped + " of " + pw.size() + " named sources dropped)->engine payment for the rest" + srcOf(sa));
+        }
+
+        private void payWithDrop(String why) { payWithDrop(1, why); }
+        private void payWithDrop(int n, String why) {
+            payWithDropped.merge(seat, n, Integer::sum);
+            p("[ROUTER] pay_with: dropped " + why);
+        }
+
+        /** The mana ability {@code ma} makes, as a `pay_with` entry names it ("C", "W", "GG"); for a source that chooses
+         *  its colour, {@code wanted} when it can make it. */
+        private static String madeBy(SpellAbility ma, String wanted) {
+            forge.game.spellability.AbilityManaPart part = ma.getManaPart();
+            if ((part.isAnyMana() || part.isComboMana()) && wanted.length() == 1 && part.canProduce(wanted, ma)) return wanted;
+            if (part.isAnyMana() || part.isComboMana() || part.isSpecialMana()) return null;
+            String made = part.getOrigProduced();
+            return made == null ? null : made.replaceAll("[{}\\s]", "").toUpperCase(java.util.Locale.ROOT);
+        }
+
+        /** Whether an ability that makes {@code made} is the one named by {@code wanted}: the same mana, or one symbol
+         *  named for an ability that makes only that symbol (Sol Ring's "CC" named "C"). */
+        private static boolean makes(String made, String wanted) {
+            return made != null && (made.equals(wanted) || (wanted.length() == 1 && made.replace(wanted, "").isEmpty()));
+        }
+
+        /** Whether the mana {@code ma} makes pays some part of {@code left} (what the pool does not already pay). */
+        private static boolean usable(SpellAbility ma, String wanted, forge.game.mana.ManaCostBeingPaid left, Player me) {
+            String made = madeBy(ma, wanted == null ? "" : wanted);
+            if (made == null) return true;   // the engine's own payment decides what an unusual source makes
+            for (char ch : made.toCharArray()) {
+                byte color = ch == 'C' ? (byte) forge.card.mana.ManaAtom.COLORLESS : forge.card.MagicColor.fromName(ch);
+                if (left.isAnyPartPayableWith(color, me.getManaPool())) return true;
+            }
+            return false;
+        }
+
+        private static String labelOfAbility(SpellAbility ma) {
+            return ma.getHostCard().getName() + " (" + flat(ma.getDescription()) + ")";
         }
 
         /** 2n life the seat may pay for Phyrexian symbols: payable, and never to 0 unless it cannot lose for it. */
@@ -7132,6 +7277,8 @@ public final class LlmSpikeGui {
         public byte chooseColor(String message, SpellAbility sa, ColorSet colors) {
             clearLast();
             int legal = colors == null ? 0 : colors.countColors();
+            // The colour a `pay_with` entry named for this source: the seat's own choice, said with the play.
+            if (payWithColor != 0 && colors != null && colors.hasAnyColor(payWithColor)) return payWithColor;
             try {
                 if (legal >= 2 && smartOk()) {
                     List<MagicColor.Color> present = new ArrayList<>();
@@ -14185,6 +14332,10 @@ public final class LlmSpikeGui {
                 + ",\"context_limit_decisions_a\":" + contextLimits.getOrDefault(nameA, 0)
                 + ",\"context_limit_decisions_b\":" + contextLimits.getOrDefault(nameB, 0)
                 + ",\"menu_unpayable_a\":" + menuUnpayable(nameA) + ",\"menu_unpayable_b\":" + menuUnpayable(nameB)
+                // A play's `pay_with` entries carried out and dropped (design full-play #1), 0 when none.
+                + ",\"pay_with_used_a\":" + payWithUsed.getOrDefault(nameA, 0) + ",\"pay_with_used_b\":" + payWithUsed.getOrDefault(nameB, 0)
+                + ",\"pay_with_dropped_a\":" + payWithDropped.getOrDefault(nameA, 0)
+                + ",\"pay_with_dropped_b\":" + payWithDropped.getOrDefault(nameB, 0)
                 // A row of this log failed to write (issue #427): the log may be cut, so every scorer refuses the game.
                 + ",\"eval_log_write_failed\":" + EvalLog.writeFailed()
                 // Exceptions the harness caught and reported nowhere else (Swallow; research_notes/plan/CENSUS.md).

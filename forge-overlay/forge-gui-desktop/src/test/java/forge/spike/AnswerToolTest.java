@@ -439,6 +439,32 @@ public class AnswerToolTest {
         Assert.assertNull(AnswerTool.validate(AnswerTool.Spec.one(3), "{\"option\":1,\"keep_untapped\":[\"@12\"]}").answer.keepUntapped);
     }
 
+    /** A play can say which mana sources pay for it, in order, and with which mana ability (design full-play #1): on the
+     *  play ask only, a handle the seat was not shown is rejected with a retry, and an empty list is not said. */
+    @Test
+    public void aPlaySaysWhichManaSourcesPayForIt() {
+        AnswerTool.Spec play = AnswerTool.Spec.one(3);
+        play.keep = true;
+        play.shown = h -> h == 12 || h == 16;
+        AnswerTool.Answer a = AnswerTool.validate(play,
+                "{\"option\":1,\"pay_with\":[{\"source\":\"Adarkar Wastes @12\",\"mana\":\"{C}\"},{\"source\":\"@16\"}]}").answer;
+        Assert.assertEquals(a.payWith, List.of(new AnswerTool.PayWith(12, "C"), new AnswerTool.PayWith(16, null)));
+        Assert.assertTrue(AnswerTool.render(play, a).endsWith("PAY WITH: @12:C, @16"), AnswerTool.render(play, a));
+        Assert.assertNull(AnswerTool.validate(play, "{\"option\":1,\"pay_with\":[]}").answer.payWith);
+        Assert.assertNull(AnswerTool.validate(play, "{\"option\":1}").answer.payWith);
+        // Malformed, as a bad keep_untapped is: an error and a retry.
+        Assert.assertNotNull(AnswerTool.validate(play, "{\"option\":1,\"pay_with\":\"@12\"}").error);
+        Assert.assertNotNull(AnswerTool.validate(play, "{\"option\":1,\"pay_with\":[{\"mana\":\"C\"}]}").error);
+        Assert.assertNotNull(AnswerTool.validate(play, "{\"option\":1,\"pay_with\":[{\"source\":\"@12\",\"mana\":\"blue\"}]}").error);
+        // A handle the seat was not shown is rejected, and the error names it.
+        AnswerTool.Result bad = AnswerTool.validate(play, "{\"option\":1,\"pay_with\":[{\"source\":\"@99\"}]}");
+        Assert.assertTrue(bad.error != null && bad.error.contains("@99"), String.valueOf(bad.error));
+        // Not a play: the field is ignored, as keep_untapped is.
+        Assert.assertNull(AnswerTool.validate(AnswerTool.Spec.one(3), "{\"option\":1,\"pay_with\":[{\"source\":\"@99\"}]}").answer.payWith);
+        // Declared in the schema, items naming a source and its mana.
+        Assert.assertTrue(AnswerTool.fixedDefinition().toString().contains("\"pay_with\""), "pay_with is not declared");
+    }
+
     /** The seat may concede (design full-play #4): a `concede` field on the play ask only, not a numbered option, so
      *  the random arm's uniform pick never takes it. Absent or false is no concession; true is a pass that concedes. */
     @Test
