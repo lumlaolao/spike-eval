@@ -515,7 +515,9 @@ public final class LlmSpikeGui {
      *  108 (2026-12-19, defect D2): a call refused for the model's context length is sent once more with
      *  max_tokens cut to the room the window leaves (the prompt is unchanged), and is never resent unchanged; a
      *  decision it still loses is "context-limit" on its row, not "bridge-down".
-     *  109 (2026-12-19): the seat may concede (an answer field on the play menu).
+     *  109 (2026-12-19): the seat may concede (an answer field on the play menu). Also (2026-12-19, full-play #2):
+     *  a play the test payment cannot pay but the seat's mana bound allows is on the model seat's menu with
+     *  UNTESTED_PAY_NOTE, and its hand tag says so (UNTESTED_PAY_TAG) instead of "(not castable now)".
      */
     static final String HARNESS_EPOCH = "harness-epoch-109";
 
@@ -1203,6 +1205,24 @@ public final class LlmSpikeGui {
          *  offered the same unpayable craft 999 times in one window. */
         private final java.util.Set<String> failedInWindow = new java.util.HashSet<>();
         private void failedPlay(String key) { windowFailures++; failedInWindow.add(key); }
+        /** The note on a play the harness's test payment could not pay but the seat's mana might (full-play #2). */
+        static final String UNTESTED_PAY_NOTE =
+                " (the harness could not find a way to pay this with its automatic payment; you may try it)";
+        /** The hand tag of such a card, in the same words as the menu's note. */
+        static final String UNTESTED_PAY_TAG =
+                "(the harness could not find a way to pay this with its automatic payment; you may try it from the menu)";
+        /** The plays the menu offers: every one that passed the test payment, then (the model seat only: a
+         *  zero-model arm picks uniformly among its options, and its canaries are pinned) each play the test payment
+         *  missed but the seat's mana might pay. Those are remembered for their note ({@link #playLabels}). */
+        List<SpellAbility> menuSpells(PlayOptions po) {
+            untestedOnMenu.clear();
+            if (observer == null || rnd != null || po.mightPay.isEmpty()) return po.spells;
+            List<SpellAbility> out = new ArrayList<>(po.spells);
+            for (SpellAbility sa : po.mightPay) { out.add(sa); untestedOnMenu.add(sa); }
+            return out;
+        }
+        private final java.util.Set<SpellAbility> untestedOnMenu =
+                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         /** The plays the test payment dropped that this window has already logged (full-play #2). */
         private final java.util.Set<String> unpayableSeen = new java.util.HashSet<>();
         /** Logs and counts each play the engine allows that the test payment could not pay, once per window. */
@@ -1932,7 +1952,8 @@ public final class LlmSpikeGui {
             if (observer == null) return buildPlayLabels(options, landPlays);
             List<String> out = new ArrayList<>();
             for (SpellAbility sa : options)
-                out.add(verbOf(sa) + " " + labelOf(sa) + (failedInWindow.contains(failedPlayKey(sa))
+                out.add(verbOf(sa) + " " + labelOf(sa) + (untestedOnMenu.contains(sa) ? UNTESTED_PAY_NOTE : "")
+                        + (failedInWindow.contains(failedPlayKey(sa))
                         ? " [this play failed a moment ago in this window: see the note above]" : ""));
             for (SpellAbility lsa : landPlays) {
                 Card lc = lsa.getHostCard();
@@ -4520,7 +4541,7 @@ public final class LlmSpikeGui {
                 // both build the byte-identical option menu — see enumeratePlayOptions).
                 PlayOptions po = enumeratePlayOptions(me, ownMain, faithfulMenu(observer != null, rnd));
                 noteUnpayable(po);
-                List<SpellAbility> options = po.spells;
+                List<SpellAbility> options = menuSpells(po);
                 // Faithful: a play that failed stays on the menu, labelled, however often (item 7: a legal action is never
                 // hidden; the loop guard above ends the window). The legacy profiles keep their behaviour (removed after
                 // one failure).
@@ -9749,6 +9770,10 @@ public final class LlmSpikeGui {
             /** Plays the engine allows now (timing, restrictions, targets) that the harness's test payment could
              *  not pay: not in {@code spells}; logged and counted by the seat ([ROUTER] menu: unpayable by test). */
             final List<SpellAbility> unpayable = new ArrayList<>();
+            /** The {@code unpayable} plays whose mana cost is within the seat's sound mana bound
+             *  ({@link #withinManaBound}), faithful menu only: the model seat's menu offers them, with
+             *  {@link #UNTESTED_PAY_NOTE}, so the engine's real payment decides (full-play #2). */
+            final List<SpellAbility> mightPay = new ArrayList<>();
             PlayOptions(List<SpellAbility> spells, List<SpellAbility> landPlays, List<Card> landCards) {
                 this.spells = spells; this.landPlays = landPlays; this.landCards = landCards;
             }
@@ -9846,6 +9871,7 @@ public final class LlmSpikeGui {
             }
             PlayOptions po = new PlayOptions(options, landPlays, landCards);
             po.unpayable.addAll(unpayable);
+            if (everyLand) for (SpellAbility sa : unpayable) if (withinManaBound(sa, me)) po.mightPay.add(sa);
             return po;
         }
 
@@ -10960,6 +10986,9 @@ public final class LlmSpikeGui {
          *  targets) but the harness's test payment found no way to pay it (full-play #2: the greedy test can
          *  miss a payment that exists, so this is logged and counted, never silent). */
         static final int OFFER = 0, NOT_PLAYABLE = 1, UNPAYABLE_BY_TEST = 2;
+        /** Test seam: a play this matches fails the test payment (MenuTruthTest; a real false negative the real
+         *  payment then pays is not known). Null in a game. */
+        static volatile java.util.function.Predicate<SpellAbility> TEST_UNPAYABLE = null;
 
         static int offerCheck(SpellAbility sa, Player me, boolean alt) {
             if (sa.isLandAbility() || sa.isManaAbility()) return NOT_PLAYABLE;
@@ -10995,6 +11024,7 @@ public final class LlmSpikeGui {
             // Harmonize's reduction (tap a creature, the spell costs that much less) is chosen during the cast: priced
             // at full, Channeled Dragonfire's harmonize was never offered with four Mountains and a 3-power creature.
             if (!payable && sa.isHarmonize()) payable = harmonizePowers(sa, me).stream().anyMatch(n -> n > 0);
+            if (payable && TEST_UNPAYABLE != null && TEST_UNPAYABLE.test(sa)) payable = false;
             // Skip a play a part of which has no legal target: casting it fails ("Couldn't add to stack, failed to
             // target"): Animate Dead with an empty graveyard, Govern the Guildless's forecast with no creature in play
             // (its target is in a sub-ability: gauntlet kw28). Only the first part that targets is counted: counted
@@ -11017,6 +11047,87 @@ public final class LlmSpikeGui {
                 break; // only the first part that targets: a later one's targets may depend on it (Searing Blaze)
             }
             return payable ? OFFER : UNPAYABLE_BY_TEST;
+        }
+
+        /** Whether the seat's mana might pay {@code sa}'s cost though the test payment found no way: false only when
+         *  the cast is impossible this window, because a non-mana part cannot be paid (the engine's own test,
+         *  CostPayment.canPayAdditionalCosts) or the mana cost after the engine's reductions (convoke, delve and
+         *  reducers counted at their most under pricing; X at the least the menu prices) needs more mana than
+         *  {@link #manaUpperBound}. A cost that cannot be priced is offered (a legal action is never hidden). */
+        static boolean withinManaBound(SpellAbility sa, Player me) {
+            if (sa.isHarmonize()) return true;   // its reduction (a creature tapped) is chosen in the cast
+            Cost cost = sa.getPayCosts();
+            if (cost == null) return true;
+            boolean was = PRICING_FOR_SNAPSHOT;
+            PRICING_FOR_SNAPSHOT = true;
+            Integer x = sa.getXManaCostPaid();
+            try {
+                if (cost.hasXInAnyCostPart()) {
+                    forge.game.cost.CostPartMana cm = cost.getCostMana();
+                    sa.setXManaCostPaid(cm == null ? 0 : Math.max(0, cm.getXMin()));
+                }
+                if (!forge.game.cost.CostPayment.canPayAdditionalCosts(cost, sa, false)) return false;
+                int bound = manaUpperBound(me);
+                // A cost that taps or untaps its own card leaves that card's mana out (Rishadan Port's "{1}, {T}").
+                Card host = sa.getHostCard();
+                if (bound != Integer.MAX_VALUE && host != null && host.isInZone(ZoneType.Battlefield)
+                        && (cost.hasTapCost() || cost.hasSpecificCostType(forge.game.cost.CostUntap.class)))
+                    bound -= bestManaOf(host, me);
+                return manaNeeded(ComputerUtilMana.calculateManaCost(cost, sa, me, true, 0, false)) <= bound;
+            } catch (Exception e) {
+                Swallow.note("LlmSpikeGui.withinManaBound#1", e);
+                return true;
+            } finally {
+                sa.setXManaCostPaid(x);
+                PRICING_FOR_SNAPSHOT = was;
+            }
+        }
+
+        /** What {@code getAvailableManaEstimate} counts for one source: its best playable mana ability. */
+        static int bestManaOf(Card src, Player me) {
+            int best = 0;
+            for (SpellAbility ma : src.getManaAbilities()) {
+                ma.setActivatingPlayer(me);
+                if (!ma.canPlay()) continue;
+                int costs = ma.getPayCosts().getCostMana() != null ? ma.getPayCosts().getCostMana().convertAmount() : 0;
+                int made = ma.getParamOrDefault("Produced", "").split(" ").length
+                        * forge.game.ability.AbilityUtils.calculateAmount(src, ma.getParamOrDefault("Amount", "1"), ma);
+                best = Math.max(best, made - costs);
+            }
+            return best;
+        }
+
+        /** The least mana that pays {@code need}: one per symbol, none for a Phyrexian one (life pays it). */
+        static int manaNeeded(forge.game.mana.ManaCostBeingPaid need) {
+            forge.card.mana.ManaCost mc = need.toManaCost();
+            int n = mc.getGenericCost();
+            for (forge.card.mana.ManaCostShard sh : mc) if (!sh.isPhyrexian() && !sh.isGeneric()) n++;
+            return n;
+        }
+
+        /** A sound upper bound on the mana the seat could make now: the engine's
+         *  {@code ComputerUtilMana.getAvailableManaEstimate} (each source's best ability, plus the pool), or no bound
+         *  where that estimate can undercount: a mana ability usable more than once (no tap or untap, not paid by
+         *  sacrificing or exiling its source: Ashnod's Altar), one on a card in hand (a Spirit Guide), or a pool that
+         *  could feed a source with a mana cost the estimate drops when no free source is left. */
+        static int manaUpperBound(Player me) {
+            boolean costed = false;
+            for (Card c : me.getCardsIn(java.util.Arrays.asList(ZoneType.Battlefield, ZoneType.Hand))) {
+                for (SpellAbility ma : c.getManaAbilities()) {
+                    ma.setActivatingPlayer(me);
+                    if (!ma.canPlay()) continue;
+                    if (!c.isInZone(ZoneType.Battlefield)) return Integer.MAX_VALUE;
+                    Cost pc = ma.getPayCosts();
+                    if (pc == null) continue;
+                    if (pc.getCostMana() != null) costed = true;
+                    boolean once = pc.hasTapCost() || pc.hasSpecificCostType(forge.game.cost.CostUntap.class)
+                            || pc.getCostParts().stream().anyMatch(cp -> cp.payCostFromSource()
+                                && (cp instanceof forge.game.cost.CostSacrifice || cp instanceof forge.game.cost.CostExile));
+                    if (!once) return Integer.MAX_VALUE;
+                }
+            }
+            if (costed && me.getManaPool().totalMana() > 0) return Integer.MAX_VALUE;
+            return ComputerUtilMana.getAvailableManaEstimate(me, true);
         }
 
         /** The engine's harmonize step: the power chosen, the creature-tap cost it adds and the reduction it gives
@@ -11064,7 +11175,7 @@ public final class LlmSpikeGui {
          *  the {@link #affordability} tag. */
         static String castTag(Player pl, Card c, int[] tally) {
             String base = affordability(pl, c, tally);
-            boolean normal = false, alt = false;
+            boolean normal = false, alt = false, untested = false;
             String optionalName = null;
             try {
                 for (SpellAbility sa : ComputerUtilAbility.getSpellAbilities(new CardCollection(c), pl)) {
@@ -11072,10 +11183,20 @@ public final class LlmSpikeGui {
                     if (sa.getActivatingPlayer() == null) sa.setActivatingPlayer(pl);
                     // An alternative cost the engine lists as its own spell (Endurance's evoke): the menu offers
                     // it with the same check (enumeratePlayOptions), so the tag must count it too.
-                    if (sa.getAlternativeCost() != null) { if (offerable(sa, pl, false)) alt = true; continue; }
-                    if (offerable(sa, pl, false)) { normal = true; break; }
-                    for (SpellAbility a : GameActionUtil.getAlternativeCosts(sa, pl, false))
-                        if (offerable(a, pl, true)) alt = true;
+                    if (sa.getAlternativeCost() != null) {
+                        int w = offerCheck(sa, pl, false);
+                        if (w == OFFER) alt = true;
+                        else if (w == UNPAYABLE_BY_TEST && withinManaBound(sa, pl)) untested = true;
+                        continue;
+                    }
+                    int w = offerCheck(sa, pl, false);
+                    if (w == OFFER) { normal = true; break; }
+                    boolean missed = w == UNPAYABLE_BY_TEST && withinManaBound(sa, pl);
+                    for (SpellAbility a : GameActionUtil.getAlternativeCosts(sa, pl, false)) {
+                        int wa = offerCheck(a, pl, true);
+                        if (wa == OFFER) alt = true;
+                        else if (wa == UNPAYABLE_BY_TEST && withinManaBound(a, pl)) untested = true;
+                    }
                     // The menu also offers the cast with an optional cost that makes it playable (an offering):
                     // the tag says which, or the hand reads "need 3 more mana" beside a castable option.
                     for (OptionalCostValue v : GameActionUtil.getOptionalCostValues(sa)) {
@@ -11083,11 +11204,15 @@ public final class LlmSpikeGui {
                         with.setActivatingPlayer(pl);
                         if (optionalName == null && offerable(with, pl, true)) optionalName = v.getType().getName();
                     }
+                    // The menu offers the plain cast the test payment missed unless an optional cost already makes
+                    // it playable (enumeratePlayOptions' withOptionalOffered).
+                    if (missed && optionalName == null) untested = true;
                 }
             } catch (Exception e) { return base; }
             if (normal) return "(castable)";
             if (alt) return "(castable by an alternative cost)";
             if (optionalName != null) return "(castable only with " + optionalName + ")";
+            if (untested) return UNTESTED_PAY_TAG;
             return "(castable)".equals(base) ? "(payable, not castable now)" : base;
         }
 

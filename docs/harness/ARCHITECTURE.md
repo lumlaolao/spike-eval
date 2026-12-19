@@ -275,7 +275,18 @@ payment pays it (`seatCanPay`, the AI's greedy `ComputerUtilMana.canPayManaCost`
 `legallyPayable` for an alternative cost, all under `PRICING_FOR_SNAPSHOT`). The greedy test can miss a payment that
 exists (a filter land or Signet that must be fed first, a sacrifice outlet, a reducer that asks). A play that passes
 everything but the payment is never dropped silently: the seat logs `[ROUTER] menu: unpayable by test: <label>` once
-per play per priority window and counts it on the game line (`menu_unpayable_a/_b`).
+per play per priority window and counts it on the game line (`menu_unpayable_a/_b`). On the model seat's menu
+(harness-epoch-109) such a play is offered when it might be payable: its non-mana costs pass the engine's own test
+and its mana cost (after the engine's reductions, counted at their most under pricing; X at the least) is within
+`manaUpperBound` (`ComputerUtilMana.getAvailableManaEstimate` plus the pool, unbounded where that estimate can
+undercount: a repeatable mana ability, a Spirit Guide in hand). It comes after the plays that passed and before the
+land plays, labelled `UNTESTED_PAY_NOTE` ("the harness could not find a way to pay this with its automatic payment;
+you may try it"), and the hand tag reads `UNTESTED_PAY_TAG` instead of "(not castable now)". A chosen one is cast
+like any play; a payment that fails rolls back and the play stays offered, labelled as failed, under
+`WINDOW_LOOP_GUARD`. The harness's own payment is the same greedy routine, so a filter-land line (Plains feeding
+Mystic Gate for Merfolk Looter, `MenuTruthTest`) fails when tried: the seat's way through is to float the mana
+first, which the faithful menu offers. A play beyond the bound is impossible and stays off. The zero-model arms
+never see these plays (`menuSpells`: the random arm picks uniformly, and its canary is pinned).
 
 **Combo lines (2026-10-16, harness-epoch-32):** every step of a combo turn is the seat's and can be taken when the rules
 allow: a mana ability that costs more than tapping (Lion's Eye Diamond, a Spirit Guide, Lotus Petal) is on the play menu,

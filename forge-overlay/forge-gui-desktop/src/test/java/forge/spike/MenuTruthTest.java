@@ -285,4 +285,122 @@ public class MenuTruthTest {
         Assert.assertEquals(log.split("unpayable by test", -1).length - 1, 1, "logged once per window:\n" + log);
         Assert.assertEquals(LlmSpikeGui.menuUnpayable("Seat") - before, 1);
     }
+
+    private static boolean named(java.util.Collection<forge.game.spellability.SpellAbility> l, String name) {
+        return l.stream().anyMatch(sa -> sa.getHostCard().getName().equals(name));
+    }
+
+    private static List<forge.game.spellability.SpellAbility> modelMenu(LlmSpikeGui.PlayerControllerLLM ctrl, Player me) {
+        return ctrl.menuSpells(LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true));
+    }
+
+    /** Full-play #2 (offer): the test payment says no, the mana is there. Plains feeds Mystic Gate's filter ({W/U},
+     *  {T}: add {U}{U}), which pays Merfolk Looter's {1}{U}; the greedy test does not see that line. The play is on
+     *  the model's menu with the note and the hand tag agrees. The harness's automatic payment is the same greedy
+     *  routine, so the try fails and leaves the board as it was (the seat's way through is to float the mana first:
+     *  both mana abilities are on the faithful menu). */
+    @Test
+    public void aFilterLandPlayTheTestPaymentMissesIsOfferedWithTheNote() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Mystic Gate", me, ZoneType.Battlefield);
+        Card looter = card("Merfolk Looter", me, ZoneType.Hand);
+        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        Assert.assertFalse(named(po.spells, "Merfolk Looter"), "the greedy test paid it: not a false negative");
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Merfolk Looter"));
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Merfolk Looter"), "not offered");
+        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.castTag(me, looter, LlmSpikeGui.PlayerControllerLLM.untappedManaTally(me)),
+                LlmSpikeGui.PlayerControllerLLM.UNTESTED_PAY_TAG);
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "passed");
+        ctrl.playChosenSpellAbility(r.get(0));
+        String m = menu(model);
+        Assert.assertTrue(m.contains("Merfolk Looter") && m.contains(LlmSpikeGui.PlayerControllerLLM.UNTESTED_PAY_NOTE), m);
+        Assert.assertTrue(m.indexOf(LlmSpikeGui.PlayerControllerLLM.UNTESTED_PAY_NOTE) < m.indexOf("PASS"), m);
+        Assert.assertTrue(looter.isInZone(ZoneType.Hand), "the greedy payment paid it: " + looter.getZone());
+        Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().noneMatch(Card::isTapped), "a land stayed tapped");
+    }
+
+    /** Full-play #2 (offer), through the test seam: the test payment is made to say no for Grizzly Bears beside two
+     *  Forests. The play is offered with the note and choosing it casts the Bears, because the real payment pays. */
+    @Test
+    public void aPlayTheTestPaymentMissesIsCastWhenTheRealPaymentPays() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Forest", me, ZoneType.Battlefield);
+        card("Forest", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", me, ZoneType.Hand);
+        LlmSpikeGui.PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == bears;
+        try {
+            GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                    .on("You have priority", GoldenChecksTest.choiceWith("Grizzly Bears"));
+            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+            Assert.assertFalse(named(LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Grizzly Bears"));
+            List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+            String m = menu(model);
+            Assert.assertTrue(m.contains("Grizzly Bears") && m.contains(LlmSpikeGui.PlayerControllerLLM.UNTESTED_PAY_NOTE), m);
+            Assert.assertNotNull(r, "passed");
+            ctrl.playChosenSpellAbility(r.get(0));
+            Assert.assertTrue(bears.isInZone(ZoneType.Stack), "not cast: " + bears.getZone());
+        } finally {
+            LlmSpikeGui.PlayerControllerLLM.TEST_UNPAYABLE = null;
+        }
+    }
+
+    /** Full-play #2 (offer): too little mana for the cost by the sound bound (one Plains, a five-mana Angel): the cast
+     *  is impossible, so it is not offered and the hand tag stays the plain affordability one. */
+    @Test
+    public void aPlayBeyondTheManaBoundIsNotOffered() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Plains", me, ZoneType.Battlefield);
+        Card angel = card("Serra Angel", me, ZoneType.Hand);
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 99"));
+        Assert.assertFalse(named(modelMenu(ctrl, me), "Serra Angel"));
+        Assert.assertNotEquals(LlmSpikeGui.PlayerControllerLLM.castTag(me, angel, LlmSpikeGui.PlayerControllerLLM.untappedManaTally(me)),
+                LlmSpikeGui.PlayerControllerLLM.UNTESTED_PAY_TAG);
+    }
+
+    /** Full-play #2 (offer): the random arm picks uniformly among its options, so an untested play is never on its
+     *  menu (the canary pins); the model seat's is. */
+    @Test
+    public void theRandomArmNeverSeesAnUntestedPlay() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Merfolk Looter", me, ZoneType.Hand);
+        LineFindingProbeTest.Recorder r = new LineFindingProbeTest.Recorder("CHOICE: 1");
+        LlmSpikeGui.PlayerControllerLLM rnd = new LlmSpikeGui.PlayerControllerLLM(g, me,
+                new LobbyPlayerAi("Seat", null), "Seat", "", r, r, "random");
+        Assert.assertFalse(named(modelMenu(rnd, me), "Merfolk Looter"), "on the random arm's menu");
+        Assert.assertTrue(named(modelMenu(seat(g, new GoldenChecksTest.Script("CHOICE: 99")), me), "Merfolk Looter"));
+    }
+
+    /** Full-play #2 (offer): a try whose real payment fails leaves the game as it was (two Plains and a floating {W}
+     *  cannot pay {1}{U}): lands untapped, the card in hand, the pool unchanged, and the play stays offered, labelled. */
+    @Test
+    public void aFailedTryLeavesTheGameAsItWas() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card p1 = card("Plains", me, ZoneType.Battlefield), p2 = card("Plains", me, ZoneType.Battlefield);
+        Card looter = card("Merfolk Looter", me, ZoneType.Hand);
+        me.getManaPool().addManaNoEvent(new forge.game.mana.Mana(forge.card.MagicColor.WHITE, p1, null, me));
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99")
+                .on("You have priority", p -> p.contains("failed a moment ago") ? "CHOICE: 99"
+                        : GoldenChecksTest.choiceWith("Merfolk Looter").apply(p));
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "passed");
+        Assert.assertEquals(r.get(0).getHostCard(), looter);
+        Assert.assertFalse(ctrl.playChosenSpellAbility(r.get(0)) && looter.isInZone(ZoneType.Stack), "paid");
+        ctrl.chooseSpellAbilityToPlay();
+        Assert.assertTrue(looter.isInZone(ZoneType.Hand), "left hand: " + looter.getZone());
+        Assert.assertFalse(p1.isTapped() || p2.isTapped(), "a land stayed tapped");
+        Assert.assertEquals(me.getManaPool().totalMana(), 1, "floating mana changed");
+        Assert.assertTrue(model.prompts.stream().anyMatch(p -> decision(p).contains("failed a moment ago")), "not re-offered");
+    }
 }
