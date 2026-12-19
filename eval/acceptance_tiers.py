@@ -89,9 +89,9 @@ PATH_RULES = [
     # slow-group methods, which only full runs). OpenRouterBridge.java is the transport rule's.
     # docs/harness/VERSIONS.md is generated from the stamps: it changes when one moves, and the merge gate, which
     # sees the PR's paths and no diff, then asks for the full tier as STAMP_LINE does here.
-    ([SPIKE + "LlmSpikeGui.java", SPIKE + "LLMBridge.java", SPIKE + "LLMBridgeFactory.java", SPIKE + "ModelCfg.java",
-      SPIKE + "ContextProfile.java", SPIKE + "WindowRecorder.java", SPIKE + "EvalLog.java", SPIKE + "MatchMemory.java",
-      "docs/harness/VERSIONS.md"], ["full"], [], [],
+    ([SPIKE + "PlayerControllerLLM.java", SPIKE + "LobbyPlayerLLM.java", SPIKE + "LlmSpikeGui.java",
+      SPIKE + "LLMBridge.java", SPIKE + "LLMBridgeFactory.java", SPIKE + "ModelCfg.java", SPIKE + "ContextProfile.java",
+      SPIKE + "WindowRecorder.java", SPIKE + "EvalLog.java", SPIKE + "MatchMemory.java", "docs/harness/VERSIONS.md"], ["full"], [], [],
      "the seat's controller, or a version stamp"),
 ]
 # A moved version stamp or harness epoch (docs/harness/VERSIONS.md) needs the full tier.

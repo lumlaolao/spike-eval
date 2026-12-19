@@ -967,7 +967,7 @@ public final class LlmSpikePuzzle {
         if (suiteSha != null && !suiteSha.trim().isEmpty()) extra.put("suite_sha256", suiteSha.trim());
         extra.put("log_sha256", logFingerprint(logLines));
         extra.put("solver_actions", actions.size());
-        LlmSpikeGui.PlayerControllerLLM llm = solverLlm(game);
+        PlayerControllerLLM llm = solverLlm(game);
         java.util.Random arm = llm == null ? null : llm.armRandom();
         // What the attempt spent (BENCHMARK-V2 section 3): a model seat's calls, tokens, time and lookups.
         if (llm != null && "llm".equals(ctlA)) extra.putAll(llm.budget());
@@ -1016,10 +1016,10 @@ public final class LlmSpikePuzzle {
     }
 
     /** The solver seat's controller when it is the model seat, else null. */
-    static LlmSpikeGui.PlayerControllerLLM solverLlm(Game game) {
+    static PlayerControllerLLM solverLlm(Game game) {
         try {
             Object c = game.getRegisteredPlayers().get(0).getController();
-            return c instanceof LlmSpikeGui.PlayerControllerLLM ? (LlmSpikeGui.PlayerControllerLLM) c : null;
+            return c instanceof PlayerControllerLLM ? (PlayerControllerLLM) c : null;
         } catch (Exception e) {
             Swallow.note("LlmSpikePuzzle.solverLlm#r1", e);
             return null;
@@ -1028,19 +1028,19 @@ public final class LlmSpikePuzzle {
 
     /** The written line the solver played (ScriptBridge), or null when the solver is no script seat. */
     static ScriptBridge writtenLine(Game game) {
-        LlmSpikeGui.PlayerControllerLLM l = solverLlm(game);
+        PlayerControllerLLM l = solverLlm(game);
         return l == null ? null : l.scriptBridge();
     }
 
     /** The recording the solver replays (ReplayBridge), or null when the solver is no replay seat. */
     static ReplayBridge replayLine(Game game) {
-        LlmSpikeGui.PlayerControllerLLM l = solverLlm(game);
+        PlayerControllerLLM l = solverLlm(game);
         return l == null ? null : l.replayBridge();
     }
 
     /** Plays the solver seat chose that did not happen (PlayerControllerLLM.playsNotMade), 0 for another seat. */
     static int playsNotMade(Game game) {
-        LlmSpikeGui.PlayerControllerLLM l = solverLlm(game);
+        PlayerControllerLLM l = solverLlm(game);
         return l == null ? 0 : l.playsNotMade();
     }
 
@@ -1393,7 +1393,7 @@ public final class LlmSpikePuzzle {
         if (AnswerTool.proposeActions()) row.put("propose_actions", true);
         if (AnswerTool.proposeTerse()) row.put("propose_terse", true);
         if (AnswerTool.proposeNotebook()) row.put("propose_notebook", true);
-        if (LlmSpikeGui.PlayerControllerLLM.PROPOSE_AUDIT) row.put("propose_audit", true);
+        if (PlayerControllerLLM.PROPOSE_AUDIT) row.put("propose_audit", true);
         // Either tier, as the game line's jevA (LlmSpikeGui): a fast-tier jev: solver is a jev: solver too.
         if ("llm".equals(ctlA) && (DecisionsBridge.isSpec(smartA) || DecisionsBridge.isSpec(fastA)))
             row.put("decisions_bridge_version", DecisionsBridge.condition());

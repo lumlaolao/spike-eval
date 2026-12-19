@@ -24,10 +24,10 @@ public class ChatSessionTest {
     public void init() { new LineFindingProbeTest().initializeModel(); }
 
     @BeforeMethod
-    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
+    public void faithful() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
 
     @AfterMethod(alwaysRun = true)
-    public void legacy() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+    public void legacy() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
 
     /** Records the message list of every ask and answers with {@code reply}. */
     static class Messages implements ChatSessionBridge.MessagesBridge {
@@ -151,7 +151,7 @@ public class ChatSessionTest {
         card("Savannah Lions", rival, ZoneType.Battlefield);
         Messages backend = new Messages("Bolt the Lions before they attack.\nCHOICE: 1");
         ChatSessionBridge chat = new ChatSessionBridge(backend);
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new LobbyPlayerAi("Seat", null), "Seat", "", chat, chat, "llm");
         me.dangerouslySetController(ctrl);
         ctrl.chooseSpellAbilityToPlay();

@@ -73,6 +73,7 @@ class AcceptanceTiersTest(unittest.TestCase):
     def test_the_controller_the_scorers_and_a_moved_stamp_need_more_than_the_check_tier(self):
         full = set(at.ALL_STAGES)
         for path in ("forge-overlay/forge-gui-desktop/src/main/java/forge/spike/LlmSpikeGui.java",
+                     "forge-overlay/forge-gui-desktop/src/main/java/forge/spike/PlayerControllerLLM.java",
                      "docs/harness/VERSIONS.md", "forge-overlay/run-llm-headless.sh", "engine-patches/x.diff"):
             self.assertEqual(set(at.plan("check", [path], None)[0]), full, path)
         for path, stage in (("eval/panel_score.py", "scoring"), ("eval/run_batch.py", "scoring"),

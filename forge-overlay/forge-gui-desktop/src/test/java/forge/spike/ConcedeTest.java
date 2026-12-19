@@ -26,10 +26,10 @@ public class ConcedeTest {
     public void init() { new LineFindingProbeTest().initializeModel(); }
 
     @BeforeMethod
-    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
+    public void faithful() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
 
     @AfterMethod(alwaysRun = true)
-    public void legacy() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+    public void legacy() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
 
     /** A model on function calls that concedes at its first play ask (and answers option 1 anywhere else). */
     static final class Conceder implements LLMBridge {
@@ -56,7 +56,7 @@ public class ConcedeTest {
         card("Lightning Bolt", me, ZoneType.Hand);
         card("Mountain", me, ZoneType.Hand);
         Conceder b = new Conceder();
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new LobbyPlayerAi("Seat", null), "Seat", "", b, b, "llm");
         me.dangerouslySetController(ctrl);
         StringWriter rows = new StringWriter();
@@ -96,7 +96,7 @@ public class ConcedeTest {
         card("Mountain", me, ZoneType.Battlefield);
         card("Lightning Bolt", me, ZoneType.Hand);
         Conceder b = new Conceder();
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new LobbyPlayerAi("Seat", null), "Seat", "", b, b, "llm");
         me.dangerouslySetController(ctrl);
         MultiSeat.Places places = new MultiSeat.Places(g);

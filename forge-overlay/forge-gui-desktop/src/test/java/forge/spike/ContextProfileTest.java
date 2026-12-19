@@ -216,7 +216,7 @@ public class ContextProfileTest {
     public void theGraceCoversEveryRetryAttemptNotJustTheFirst() {
         long one = ModelCfg.maxConfiguredTimeoutMs();
         long decision = ModelCfg.maxDecisionMs();
-        int attempts = LlmSpikeGui.PlayerControllerLLM.BRIDGE_RETRY_BACKOFF_MS.length + 1;
+        int attempts = PlayerControllerLLM.BRIDGE_RETRY_BACKOFF_MS.length + 1;
         Assert.assertTrue(decision >= one * attempts,
                 "a decision can spend " + attempts + " full timeouts (" + (one * attempts)
                         + "ms) but maxDecisionMs() reports only " + decision + "ms");
@@ -376,9 +376,9 @@ public class ContextProfileTest {
      *  above any recorded game (at most 137 calls a game, 15 play decisions a turn). */
     @Test
     public void theCallBudgetsAndTheTurnCapAreLoopGuards() {
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.smartBudget(), 10000);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.fastBudget(), 10000);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.MAX_PLAY_DECISIONS_PER_TURN_FAITHFUL, 500);
+        Assert.assertEquals(PlayerControllerLLM.smartBudget(), 10000);
+        Assert.assertEquals(PlayerControllerLLM.fastBudget(), 10000);
+        Assert.assertEquals(PlayerControllerLLM.MAX_PLAY_DECISIONS_PER_TURN_FAITHFUL, 500);
         Assert.assertEquals(ChatSessionBridge.MAX_PAIRS, 10000);
     }
 }

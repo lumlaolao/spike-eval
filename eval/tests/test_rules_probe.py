@@ -764,7 +764,7 @@ class TestEngineLabels(unittest.TestCase):
 
     def test_the_wrong_cast_way_sentence_is_the_checkers(self):
         java = (evalpath.REPO / "forge-overlay/forge-gui-desktop/src/main/java/forge/spike"
-                / "LlmSpikeGui.java").read_text(encoding="utf-8")
+                / "PlayerControllerLLM.java").read_text(encoding="utf-8")
         self.assertIn('" %s \\"" + pr.cost' % rp.WRONG_WAY, java)
 
     def test_two_targets_of_one_spell_are_two_positions(self):

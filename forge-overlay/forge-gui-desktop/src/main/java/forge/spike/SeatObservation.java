@@ -301,7 +301,7 @@ final class SeatObservation {
      *  no source is untapped. What it means (a source is counted under every colour it can make) is said once, in the
      *  guide, not on this line (observation v48, critique P8). */
     static String manaLine(Player p) {
-        String m = LlmSpikeGui.PlayerControllerLLM.manaAvailable(p);
+        String m = PlayerControllerLLM.manaAvailable(p);
         // No source at all read "{} up to 0 mana (0 untapped sources; each counts its mana under every colour ...)"
         // (runs/loop/g05-g09, 149 rows, mostly the opening turns).
         if (m.startsWith("{}") && m.contains("up to 0 mana")) return "none (no untapped mana sources)";
@@ -886,7 +886,7 @@ final class SeatObservation {
             s.append("face-down ").append(typeLine(c));
         }
         if (known && !c.isLand() && !inPlay) {
-            String mc = LlmSpikeGui.PlayerControllerLLM.costStr(c);
+            String mc = PlayerControllerLLM.costStr(c);
             if (mc != null) s.append(' ').append(mc);
         }
         if (c.isCreature() && (inPlay || onStack || known)) {
@@ -1187,7 +1187,7 @@ final class SeatObservation {
         // card from their graveyard" (runs/loop/g07 T5).
         // The engine joins a spell's parts with the second part's subject left out: Shallow Grave read "... to the
         // battlefield. gains haste until end of turn" (runs/loop/g07). A sentence never starts with a lower-case verb.
-        return LlmSpikeGui.PlayerControllerLLM.plainFilters(sb.toString())
+        return PlayerControllerLLM.plainFilters(sb.toString())
                 .replaceAll("\\. (gains|gets|has|loses|deals|becomes) ", ". It $1 ");
     }
 
@@ -1455,14 +1455,14 @@ final class SeatObservation {
             s.append(knownHiddenText());
             s.append(spentThisTurn());
             s.append(facts());
-            s.append(LlmSpikeGui.PlayerControllerLLM.revisablePlanText(turnPlan, planWhen, planTurn, ph.getTurn()));
+            s.append(PlayerControllerLLM.revisablePlanText(turnPlan, planWhen, planTurn, ph.getTurn()));
             if (!profile.isEmpty())
                 s.append("YOUR OPPONENT PROFILE (you wrote this; unverified — revise it as you learn): ").append(profile).append('\n');
             if (!deckLines.isEmpty())
                 s.append("YOUR CARD INTERACTIONS (you wrote this from your own decklist; unverified): ").append(deckLines).append('\n');
             return s.toString();
         } catch (Exception e) {
-            return LlmSpikeGui.PlayerControllerLLM.STATE_UNAVAILABLE + ": " + e + ") ==";
+            return PlayerControllerLLM.STATE_UNAVAILABLE + ": " + e + ") ==";
         }
     }
 
@@ -1563,7 +1563,7 @@ final class SeatObservation {
     }
 
     private String handList() {
-        int[] tally = LlmSpikeGui.PlayerControllerLLM.untappedManaTally(viewer);
+        int[] tally = PlayerControllerLLM.untappedManaTally(viewer);
         StringBuilder b = new StringBuilder();
         for (Card c : viewer.getCardsIn(ZoneType.Hand)) {
             if (b.length() > 0) b.append(", ");
@@ -1572,7 +1572,7 @@ final class SeatObservation {
             // of the list that condition hides.
             if (!c.isLand() && !AnswerTool.proposeActions()) {
                 try {
-                    String afford = LlmSpikeGui.PlayerControllerLLM.castTag(viewer, c, tally);
+                    String afford = PlayerControllerLLM.castTag(viewer, c, tally);
                     if (afford != null) b.append(' ').append(afford);
                 } catch (Exception ignore) { Swallow.note("SeatObservation.handList#1", ignore); }
             }
@@ -1581,17 +1581,17 @@ final class SeatObservation {
     }
 
     /** YOUR ACTIVATED ABILITIES (PROPOSE_ACTIONS): what each of the seat's cards can activate, numbered as a proposal
-     *  names them ({@link LlmSpikeGui.PlayerControllerLLM#proposalAbilities}). State, not legality: every ability is
+     *  names them ({@link PlayerControllerLLM#proposalAbilities}). State, not legality: every ability is
      *  listed whether or not it can be activated now. Empty when no card has one. */
     String abilitiesBlock() {
         StringBuilder b = new StringBuilder();
         for (ZoneType z : new ZoneType[] {ZoneType.Battlefield, ZoneType.Hand, ZoneType.Graveyard}) {
             for (Card c : viewer.getCardsIn(z)) {
-                List<forge.game.spellability.SpellAbility> abs = LlmSpikeGui.PlayerControllerLLM.proposalAbilities(c);
-                if (abs.isEmpty() || LlmSpikeGui.PlayerControllerLLM.onlyTapsForMana(c, abs)) continue;
+                List<forge.game.spellability.SpellAbility> abs = PlayerControllerLLM.proposalAbilities(c);
+                if (abs.isEmpty() || PlayerControllerLLM.onlyTapsForMana(c, abs)) continue;
                 b.append("    ").append(shortRef(c)).append(z == ZoneType.Battlefield ? "" : " (in your " + z.name().toLowerCase() + ")").append(':');
                 for (int i = 0; i < abs.size(); i++)
-                    b.append(i == 0 ? " " : "; ").append(i + 1).append(") ").append(LlmSpikeGui.PlayerControllerLLM.abilityText(abs.get(i)));
+                    b.append(i == 0 ? " " : "; ").append(i + 1).append(") ").append(PlayerControllerLLM.abilityText(abs.get(i)));
                 b.append('\n');
             }
         }
@@ -1877,7 +1877,7 @@ final class SeatObservation {
              .append(" | owner: ").append(c.getOwner() == viewer ? "you" : c.getOwner().getName());
             if (identityKnown(c)) {
                 b.append("\ntypes: ").append(typeLine(c));
-                try { String mc = LlmSpikeGui.PlayerControllerLLM.costStr(c); if (mc != null) b.append(" | cost ").append(mc); } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#2", ignore); }
+                try { String mc = PlayerControllerLLM.costStr(c); if (mc != null) b.append(" | cost ").append(mc); } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#2", ignore); }
                 try { String o = c.getOracleText(); if (o != null && !o.isEmpty()) b.append("\noracle: ").append(LlmSpikeGui.flat(o)); } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#3", ignore); }
             } else {
                 b.append("\ntypes: ").append(typeLine(c)).append(" | identity hidden from you (face-down)");

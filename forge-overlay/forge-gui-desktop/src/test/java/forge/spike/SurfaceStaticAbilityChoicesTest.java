@@ -59,24 +59,24 @@ public class SurfaceStaticAbilityChoicesTest {
 
     @BeforeMethod
     public void faithful() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         asked.clear();
-        LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = asked::add;
+        PlayerControllerLLM.TEST_ASK_TAP = asked::add;
         // This class owns its types the way the golden class owns its own (the gate below): taps land
         // in this class's set only. GoldenChecksTest.ANSWERED stays untouched — the single acceptance
         // JVM runs the classes alphabetically, so golden's gate always runs BEFORE these tests and its
         // OWNED list cannot name types answered here (measured 2026-10-16: priorities do not reorder
         // across classes); golden's everyOwnedDecisionTypeIsExercisedHere guards its own class only.
-        LlmSpikeGui.PlayerControllerLLM.TEST_DECISION_TAP = (type, tier) -> {
+        PlayerControllerLLM.TEST_DECISION_TAP = (type, tier) -> {
             if ("smart".equals(tier) || "fast".equals(tier)) ANSWERED.add(type);
         };
     }
 
     @AfterMethod(alwaysRun = true)
     public void everyAskKeepsTheContract(ITestResult result) {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
-        LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = null;
-        LlmSpikeGui.PlayerControllerLLM.TEST_DECISION_TAP = null;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        PlayerControllerLLM.TEST_ASK_TAP = null;
+        PlayerControllerLLM.TEST_DECISION_TAP = null;
         if (!result.isSuccess()) return;
         AskContract.check(result.getName(), asked);
     }
@@ -96,7 +96,7 @@ public class SurfaceStaticAbilityChoicesTest {
         Script model = new Script("CHOICE: 1")
                 .on("You have priority", choice("CAST Juggernaut"))
                 .on("Several static abilities apply", choice("Cloud Key"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "the seat cast Juggernaut");
         ctrl.playChosenSpellAbility(r.get(0));
@@ -127,7 +127,7 @@ public class SurfaceStaticAbilityChoicesTest {
         card("Foundry Inspector", me, ZoneType.Battlefield);
         Card jugg = card("Juggernaut", me, ZoneType.Hand);                      // {4} artifact creature
         Script model = new Script("CHOICE: 1").on("You have priority", choice("CAST Juggernaut"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         int autos = ctrl.autoPicksCount();
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "the seat cast Juggernaut");

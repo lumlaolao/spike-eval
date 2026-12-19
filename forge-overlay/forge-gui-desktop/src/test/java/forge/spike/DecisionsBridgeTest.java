@@ -523,7 +523,7 @@ public class DecisionsBridgeTest {
         Assert.assertEquals(b.getCalls(), 2);
         Assert.assertEquals(b.getLastCostUsd(), 0.000019992, 1e-12);
         // The context_call row carries the provider's own figure for the call.
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.costField(b), ",\"cost_usd\":0.000019992");
+        Assert.assertEquals(PlayerControllerLLM.costField(b), ",\"cost_usd\":0.000019992");
     }
 
     /** A call that fails after one that answered leaves no usage of its own: its row must not repeat the last bill. */
@@ -538,7 +538,7 @@ public class DecisionsBridgeTest {
         Assert.assertEquals(b.getLastPromptTokens(), -1);
         Assert.assertEquals(b.getLastCompletionTokens(), -1);
         Assert.assertEquals(b.getLastCostUsd(), -1.0);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.costField(b), "");
+        Assert.assertEquals(PlayerControllerLLM.costField(b), "");
         Assert.assertEquals(b.getBilledPromptTokens(), 476L);
     }
 
@@ -601,7 +601,7 @@ public class DecisionsBridgeTest {
             return choice("decision", crit.keySet().iterator().next());
         };
         DecisionsBridge b = bridge();
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new forge.ai.LobbyPlayerAi("Seat", null), "Seat", "", b, b, "llm");
         me.dangerouslySetController(ctrl);
 

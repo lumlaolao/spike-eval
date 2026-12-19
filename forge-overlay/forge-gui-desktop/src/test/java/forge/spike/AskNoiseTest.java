@@ -22,10 +22,10 @@ public class AskNoiseTest {
     public void init() { new LineFindingProbeTest().initializeModel(); }
 
     @BeforeMethod
-    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
+    public void faithful() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
 
     @AfterMethod(alwaysRun = true)
-    public void legacy() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+    public void legacy() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
 
     /** P7: every ask ended "Call `set_plan` too if your plan is new or has changed. Lookups do not count against the
      *  answer.", a starting-player ask and a mulligan included. */
@@ -39,9 +39,9 @@ public class AskNoiseTest {
      *  on the tool lane, and "an earlier turn" for a plan 24 turns old. */
     @Test
     public void thePlanLineSaysItsAgeAndNothingElse() {
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.revisablePlanText("GOAL: win NEXT: attack", "T1 MAIN1", 1, 25),
+        Assert.assertEquals(PlayerControllerLLM.revisablePlanText("GOAL: win NEXT: attack", "T1 MAIN1", 1, 25),
                 "YOUR PLAN (stated at T1 MAIN1, 24 turns ago): GOAL: win NEXT: attack\n");
-        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.revisablePlanText("x", "T3 MAIN1", 3, 3).contains("this turn"));
+        Assert.assertTrue(PlayerControllerLLM.revisablePlanText("x", "T3 MAIN1", 3, 3).contains("this turn"));
         Assert.assertTrue(SeatObservation.guide().contains("check a note against the state, and replace it when it no longer fits"));
     }
 
@@ -63,7 +63,7 @@ public class AskNoiseTest {
         card("Mountain", me, ZoneType.Battlefield);
         card("Lightning Bolt", me, ZoneType.Hand);
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new LobbyPlayerAi("Seat", null), "Seat", "", model, model, "llm");
         me.dangerouslySetController(ctrl);
         ctrl.chooseSpellAbilityToPlay();
@@ -78,10 +78,10 @@ public class AskNoiseTest {
     /** E9: a model seat started with no CONTEXT_PROFILE fell back to v1-compat, the legacy profile. */
     @Test
     public void aModelSeatNamesItsProfile() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
         if (System.getenv("CONTEXT_PROFILE") != null) return;   // the refusal reads the environment
         Assert.assertThrows(IllegalStateException.class,
-                () -> LlmSpikeGui.PlayerControllerLLM.requireProfileForModel("openrouter:x/y", "Seat/smart"));
-        LlmSpikeGui.PlayerControllerLLM.requireProfileForModel("script:line.txt", "Seat/smart");   // an arm: exempt
+                () -> PlayerControllerLLM.requireProfileForModel("openrouter:x/y", "Seat/smart"));
+        PlayerControllerLLM.requireProfileForModel("script:line.txt", "Seat/smart");   // an arm: exempt
     }
 }

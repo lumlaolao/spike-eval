@@ -41,14 +41,14 @@ public class MatchTest {
 
     @BeforeMethod
     public void faithful() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         planA = LlmSpikeGui.lastPlanA;
         planB = LlmSpikeGui.lastPlanB;
     }
 
     @AfterMethod(alwaysRun = true)
     public void legacy() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
         MatchMemory.clear();
         EvalLog.closeForTest();
         LlmSpikeGui.lastPlanA = planA;
@@ -116,7 +116,7 @@ public class MatchTest {
         Seat(String name, Scripted bridge) { super(name, null); this.bridge = bridge; }
         @Override public Player createIngamePlayer(Game game, int id) {
             Player p = new Player(getName(), game, id);
-            LlmSpikeGui.PlayerControllerLLM c = new LlmSpikeGui.PlayerControllerLLM(game, p, this, getName(), "", bridge, bridge, "llm");
+            PlayerControllerLLM c = new PlayerControllerLLM(game, p, this, getName(), "", bridge, bridge, "llm");
             // As buildPlayers sets it: the plan without its deck blocks, rebuilt from each game's deck (reframe).
             c.matchBase = "STRATEGY " + getName();
             c.side = A.equals(getName()) ? "A" : "B";
@@ -368,11 +368,11 @@ public class MatchTest {
      *  first player who did not win, who is told the game was a draw, not that they lost. */
     @Test
     public void thePlayOrDrawAskSaysWhyTheSeatChooses() {
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.startingPlayerQuestion(true, false),
+        Assert.assertEquals(PlayerControllerLLM.startingPlayerQuestion(true, false),
                 "You won the roll. Play first, or draw first?");
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.startingPlayerQuestion(false, false),
+        Assert.assertEquals(PlayerControllerLLM.startingPlayerQuestion(false, false),
                 "You lost the previous game, so you choose. Play first, or draw first?");
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.startingPlayerQuestion(false, true),
+        Assert.assertEquals(PlayerControllerLLM.startingPlayerQuestion(false, true),
                 "The previous game was a draw; you choose. Play first, or draw first?");
     }
 

@@ -59,25 +59,25 @@ public class SurfaceEffectChoicesTest {
 
     @BeforeMethod
     public void faithful() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         asked.clear();
         sourceName = null; sourceText = null;
-        LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = asked::add;
+        PlayerControllerLLM.TEST_ASK_TAP = asked::add;
         // This class owns its types the way the golden class owns its own (the gate below): taps land
         // in this class's set only. GoldenChecksTest.ANSWERED stays untouched — the single acceptance
         // JVM runs the classes alphabetically, so golden's gate always runs BEFORE these tests and its
         // OWNED list cannot name types answered here (measured 2026-10-16: priorities do not reorder
         // across classes); golden's everyOwnedDecisionTypeIsExercisedHere guards its own class only.
-        LlmSpikeGui.PlayerControllerLLM.TEST_DECISION_TAP = (type, tier) -> {
+        PlayerControllerLLM.TEST_DECISION_TAP = (type, tier) -> {
             if ("smart".equals(tier) || "fast".equals(tier)) ANSWERED.add(type);
         };
     }
 
     @AfterMethod(alwaysRun = true)
     public void everyAskKeepsTheContract(ITestResult result) {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
-        LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = null;
-        LlmSpikeGui.PlayerControllerLLM.TEST_DECISION_TAP = null;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        PlayerControllerLLM.TEST_ASK_TAP = null;
+        PlayerControllerLLM.TEST_DECISION_TAP = null;
         if (!result.isSuccess()) return;
         AskContract.check(result.getName(), asked);
         if (sourceName != null) AskContract.namesSource(result.getName(), asked, sourceName, sourceText);
@@ -119,7 +119,7 @@ public class SurfaceEffectChoicesTest {
                 .on("MANA:", p -> "PICKS: NONE")
                 .on("— Creature", choice("Grizzly Bears"))
                 .on("— Land", choice("Island"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
 
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "the seat passed instead of casting");
@@ -150,7 +150,7 @@ public class SurfaceEffectChoicesTest {
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
                 .on("You have priority", choice("CAST Gift of the Gargantuan"))
                 .on("MANA:", p -> "PICKS: NONE");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
 
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r);
@@ -181,7 +181,7 @@ public class SurfaceEffectChoicesTest {
                 .on("You have priority", choice("CAST This Is How It Ends"))
                 .on("MANA:", p -> "PICKS: NONE")
                 .on("Villainous Choice", p -> "PICKS: " + optContaining(p, "loses 5 life"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
 
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "This Is How It Ends was not offered");
@@ -213,7 +213,7 @@ public class SurfaceEffectChoicesTest {
                 .on("declare attackers", picks("Ghostly Keybearer"))
                 .on("Choose target Room you control", choice("Underwater Tunnel"))
                 .on("Choose Room to unlock", p -> "CHOICE: " + optContaining(p, "Underwater Tunnel"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
 
         Combat combat = new Combat(me);
         g.getPhaseHandler().setCombat(combat);
@@ -276,7 +276,7 @@ public class SurfaceEffectChoicesTest {
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
                 .on("You have priority", choice("ACTIVATE Spellskite"))
                 .on("REDIRECT", p -> "CHOICE: " + optContaining(p, "Grizzly Bears"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
 
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "Spellskite's redirect was not offered");

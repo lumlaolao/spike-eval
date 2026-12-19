@@ -38,7 +38,6 @@ import forge.item.IPaperCard;
 import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 
-import forge.spike.LlmSpikeGui.PlayerControllerLLM;
 
 /**
  * Engine-backed tests for the viewer-aware observation layer (harness gates G1/G2/G3, first stage).
@@ -168,7 +167,7 @@ public class SeatObservationTest {
         // A player with no untapped mana source (the opponent here) reads "none", not "{} up to 0 mana".
         Assert.assertFalse(out.contains("{} up to 0 mana"), out);
         Assert.assertTrue(out.contains("mana available: none (no untapped mana sources)"), out);
-        Assert.assertFalse(java.util.regex.Pattern.compile(LlmSpikeGui.PlayerControllerLLM.ENGINE_FILTER_REGEX).matcher(out).find(),
+        Assert.assertFalse(java.util.regex.Pattern.compile(PlayerControllerLLM.ENGINE_FILTER_REGEX).matcher(out).find(),
                 "the engine's filter is shown: " + out);
     }
 
@@ -629,20 +628,20 @@ public class SeatObservationTest {
         Assert.assertTrue(ra.contains("library 3 (hidden, order unknown)"), ra);
         // v24: how to read the state is said once, in the system prompt, not in every message.
         Assert.assertFalse(ra.contains("LEGEND:"), "the legend is back in the message");
-        String system = LlmSpikeGui.PlayerControllerLLM.seatFraming("Seat", "GAME PLAN: x", true, true, true);
+        String system = PlayerControllerLLM.seatFraming("Seat", "GAME PLAN: x", true, true, true);
         Assert.assertTrue(system.contains(SeatObservation.GUIDE), "the system prompt lost the guide to the state");
         Assert.assertFalse(system.contains("PRINCIPLES") || system.contains("WORKED EXAMPLES") || system.contains("at most two"),
                 "the faithful system prompt states facts, not coaching (PROMPT-AUDIT.md C1, C2, C5)");
         // The format is the one the decks are built for; the reference is the same terms in every format, and
         // names no eval-pool archetype (2026-10-16 review).
         Assert.assertTrue(system.contains("Legacy format") && system.contains("<reference>"), "the default is Legacy");
-        String modernSystem = LlmSpikeGui.PlayerControllerLLM.seatFraming("modern", "Seat", "GAME PLAN: x", true, true, true);
+        String modernSystem = PlayerControllerLLM.seatFraming("modern", "Seat", "GAME PLAN: x", true, true, true);
         Assert.assertTrue(modernSystem.contains("Magic: The Gathering, Modern format"), modernSystem.substring(0, 120));
         Assert.assertEquals(modernSystem.substring(modernSystem.indexOf("<reference>")), system.substring(system.indexOf("<reference>")),
                 "a Legacy and a Modern seat get one reference");
         Assert.assertFalse(system.contains("Archetypes in this pool") || system.contains("Sneak & Show"), "the eval pool is named");
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.gameFormat(" Pauper "), "pauper");
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.gameFormat(null), "legacy");
+        Assert.assertEquals(PlayerControllerLLM.gameFormat(" Pauper "), "pauper");
+        Assert.assertEquals(PlayerControllerLLM.gameFormat(null), "legacy");
 
         // Every handle the viewer has seen inspects identically in both worlds; no handle reaches a
         // hidden object because hidden objects are never sighted.
@@ -661,10 +660,10 @@ public class SeatObservationTest {
      *  is unchanged. Both get the same terms reference. */
     @Test
     public void aPuzzleSolverIsToldTheGoalAsTheAuthorWroteIt() {
-        String game = LlmSpikeGui.PlayerControllerLLM.seatFraming("Seat", "", true, true, true);
+        String game = PlayerControllerLLM.seatFraming("Seat", "", true, true, true);
         try {
             LlmSpikeGui.puzzleBrief = "Goal: Play the Specified Permanent\nTurns Limit: 1\nYou know the top card is Channel.";
-            String pz = LlmSpikeGui.PlayerControllerLLM.seatFraming("Solver", "", true, true, true);
+            String pz = PlayerControllerLLM.seatFraming("Solver", "", true, true, true);
             Assert.assertTrue(pz.contains("<puzzle>\nGoal: Play the Specified Permanent") && pz.contains("top card is Channel"), pz);
             Assert.assertFalse(pz.contains("Your goal is to win the game"), pz);
             Assert.assertTrue(pz.contains("<reference>"), pz);
@@ -672,7 +671,7 @@ public class SeatObservationTest {
             LlmSpikeGui.puzzleBrief = null;
         }
         Assert.assertTrue(game.contains("Your goal is to win the game") && game.contains("<reference>"));
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.seatFraming("Seat", "", true, true, true), game);
+        Assert.assertEquals(PlayerControllerLLM.seatFraming("Seat", "", true, true, true), game);
     }
 
     static String eventsText(SeatObservation o) {
@@ -1005,15 +1004,15 @@ public class SeatObservationTest {
         for (forge.game.spellability.SpellAbility s : therapy.getSpellAbilities()) if (s.isSpell()) { sa = s; break; }
         Assert.assertNotNull(sa);
         sa.setActivatingPlayer(me);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.targetNote(sa, me), "", "no target chosen yet: nothing to state");
+        Assert.assertEquals(PlayerControllerLLM.targetNote(sa, me), "", "no target chosen yet: nothing to state");
 
         sa.getSubAbility().getTargets().add(me);
-        String self = LlmSpikeGui.PlayerControllerLLM.targetNote(sa, me);
+        String self = PlayerControllerLLM.targetNote(sa, me);
         Assert.assertTrue(self.contains("YOU (Viewer)"), self);
 
         sa.getSubAbility().resetTargets();
         sa.getSubAbility().getTargets().add(opp);
-        String them = LlmSpikeGui.PlayerControllerLLM.targetNote(sa, me);
+        String them = PlayerControllerLLM.targetNote(sa, me);
         Assert.assertTrue(them.contains("Rival"), them);
         Assert.assertFalse(them.contains("YOU"), them);
     }
@@ -1027,8 +1026,8 @@ public class SeatObservationTest {
         Player me = g.getPlayers().get(0);
         card("Unmask", me, ZoneType.Hand);
         card("Griselbrand", me, ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true);
-        List<String> labels = LlmSpikeGui.PlayerControllerLLM.buildPlayLabels(po.spells, po.landPlays);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true);
+        List<String> labels = PlayerControllerLLM.buildPlayLabels(po.spells, po.landPlays);
         Assert.assertTrue(labels.stream().anyMatch(l -> l.contains("Unmask")), labels.toString());
     }
 
@@ -1043,8 +1042,8 @@ public class SeatObservationTest {
                 "Mox Sapphire", "Mox Jet", "Mox Ruby", "Mox Emerald", "Lotus Petal", "Mishra's Bauble",
                 "Urza's Bauble", "Welding Jar"};
         for (String n : hand) card(n, me, ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true);
-        List<String> labels = LlmSpikeGui.PlayerControllerLLM.buildPlayLabels(po.spells, po.landPlays);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true);
+        List<String> labels = PlayerControllerLLM.buildPlayLabels(po.spells, po.landPlays);
         for (String n : hand)
             Assert.assertTrue(labels.stream().anyMatch(l -> l.startsWith("CAST " + n + " ")), n + " missing from " + labels);
     }

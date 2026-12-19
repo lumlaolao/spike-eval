@@ -46,15 +46,15 @@ public class PayWithTest {
     }
 
     @BeforeMethod
-    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
+    public void faithful() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
 
     @AfterMethod(alwaysRun = true)
-    public void legacy() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+    public void legacy() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
 
     private Game game;
     private Player me;
     private LineFindingProbeTest.Recorder model;
-    private LlmSpikeGui.PlayerControllerLLM ctrl;
+    private PlayerControllerLLM ctrl;
 
     private void board(String... battlefield) {
         game = bareGame(PhaseType.MAIN1);
@@ -253,7 +253,7 @@ public class PayWithTest {
         ctrl.sayPayWith(lions, List.of(pw(plains, null)));
         Assert.assertTrue(forge.ai.ComputerUtilMana.canPayManaCost(lions, me, 0, false));
         Assert.assertFalse(plains.isTapped() || wastes.isTapped(), "a test payment tapped a source");
-        java.lang.reflect.Field f = LlmSpikeGui.PlayerControllerLLM.class.getDeclaredField("PRICING_FOR_SNAPSHOT");
+        java.lang.reflect.Field f = PlayerControllerLLM.class.getDeclaredField("PRICING_FOR_SNAPSHOT");
         f.setAccessible(true);
         int u = used(), d = dropped();
         f.setBoolean(null, true);

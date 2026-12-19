@@ -24,15 +24,15 @@ public class ObservationTruthTest {
     public void init() { new LineFindingProbeTest().initializeModel(); }
 
     @BeforeMethod
-    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
+    public void faithful() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
 
     @AfterMethod(alwaysRun = true)
-    public void legacy() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+    public void legacy() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
 
-    private static LlmSpikeGui.PlayerControllerLLM seat(Game g) {
+    private static PlayerControllerLLM seat(Game g) {
         Player me = g.getPlayers().get(0);
         LineFindingProbeTest.Recorder model = new LineFindingProbeTest.Recorder("CHOICE: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new LobbyPlayerAi("Seat", null), "Seat", "", model, model, "llm");
         me.dangerouslySetController(ctrl);
         return ctrl;
@@ -47,7 +47,7 @@ public class ObservationTruthTest {
         CardCollection lib = new CardCollection();
         for (int i = 0; i < 6; i++) lib.add(card("Plains", me, ZoneType.Library));
         for (int i = 0; i < 4; i++) lib.add(card("Lightning Bolt", me, ZoneType.Library));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g);
+        PlayerControllerLLM ctrl = seat(g);
         String before = ctrl.snapshot();
         Assert.assertFalse(before.contains("  library ("), "no library line before a search: " + before);
         ctrl.reveal(lib, ZoneType.Library, me, "Looking at cards", false);
@@ -69,7 +69,7 @@ public class ObservationTruthTest {
         CardCollection top = new CardCollection();
         for (int i = 0; i < 8; i++) top.add(card("Plains", me, ZoneType.Library));
         for (int i = 0; i < 4; i++) card("Lightning Bolt", me, ZoneType.Library);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g);
+        PlayerControllerLLM ctrl = seat(g);
         ctrl.reveal(top, ZoneType.Library, me, "Revealed", false);
         String after = ctrl.snapshot();
         Assert.assertFalse(after.contains("  library ("), "a partial reveal is not a search: " + after);
@@ -94,7 +94,7 @@ public class ObservationTruthTest {
         Player me = g.getPlayers().get(0);
         CardCollection lib = new CardCollection();
         for (int i = 0; i < 8; i++) lib.add(card("Plains", me, ZoneType.Library));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g);
+        PlayerControllerLLM ctrl = seat(g);
         ctrl.reveal(lib, ZoneType.Library, me, "Looking at cards", false);
         Assert.assertTrue(ctrl.snapshot().contains("  library (8 cards"), ctrl.snapshot());
         for (Card c : lib) g.getAction().moveToHand(c, null);
@@ -112,7 +112,7 @@ public class ObservationTruthTest {
         Card bow = card("Orcish Bowmasters", me, ZoneType.Battlefield);
         Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
         bears.addCounterInternal(forge.game.card.CounterEnumType.P1P1, 1, me, false, null, null);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g);
+        PlayerControllerLLM ctrl = seat(g);
         String s = ctrl.snapshot();
         String bowLine = s.substring(s.indexOf("Orcish Bowmasters"));
         bowLine = bowLine.substring(0, bowLine.indexOf('\n'));
@@ -145,7 +145,7 @@ public class ObservationTruthTest {
     public void spentThisTurnIsOnTheSeatsOwnTurnOnly() {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g);
+        PlayerControllerLLM ctrl = seat(g);
         String mine = ctrl.snapshot();
         Assert.assertTrue(mine.contains("SPENT THIS TURN") && mine.contains("no attack declared yet"), mine);
         g.getPhaseHandler().devModeSet(PhaseType.MAIN1, rival, 2);

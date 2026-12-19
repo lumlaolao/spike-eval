@@ -50,11 +50,11 @@ public class StepRegretTest {
     }
 
     @BeforeMethod
-    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
+    public void faithful() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
 
     @AfterMethod(alwaysRun = true)
     public void clearStatics() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
         EvalLog.closeForTest();
         LlmSpikeGui.puzzleSolverSeat = null;
         LlmSpikeGui.puzzleBrief = null;
@@ -296,7 +296,7 @@ public class StepRegretTest {
     private static long nextAfterSeat(String mode, LLMBridge bridge) {
         forge.game.Game g = SeatObservationTest.bareGame();
         MyRandom.setRandom(new java.util.Random(7L));
-        LlmSpikeGui.PlayerControllerLLM c = new LlmSpikeGui.PlayerControllerLLM(g, g.getPlayers().get(0),
+        PlayerControllerLLM c = new PlayerControllerLLM(g, g.getPlayers().get(0),
                 new forge.ai.LobbyPlayerAi("Solver", null), "Solver", "", bridge, bridge, mode);
         Assert.assertNotNull(c);
         return MyRandom.getRandom().nextLong();

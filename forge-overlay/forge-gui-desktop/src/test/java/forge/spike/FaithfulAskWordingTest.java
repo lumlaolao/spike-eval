@@ -24,10 +24,10 @@ public class FaithfulAskWordingTest {
     public void init() { new LineFindingProbeTest().initializeModel(); }
 
     @AfterMethod(alwaysRun = true)
-    public void reset() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+    public void reset() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
 
-    private static LlmSpikeGui.PlayerControllerLLM seat(Game g, LineFindingProbeTest.Recorder model) {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+    private static PlayerControllerLLM seat(Game g, LineFindingProbeTest.Recorder model) {
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         return LineFindingProbeTest.seat(g, model, model);
     }
 

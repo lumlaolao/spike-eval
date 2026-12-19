@@ -14,14 +14,14 @@ final class QuickRetries {
     private QuickRetries() { }
 
     static synchronized void on() {
-        long[] backoff = LlmSpikeGui.PlayerControllerLLM.BRIDGE_RETRY_BACKOFF_MS;
+        long[] backoff = PlayerControllerLLM.BRIDGE_RETRY_BACKOFF_MS;
         if (saved == null) saved = backoff.clone();
         java.util.Arrays.fill(backoff, 1L);
     }
 
     static synchronized void off() {
         if (saved == null) return;
-        System.arraycopy(saved, 0, LlmSpikeGui.PlayerControllerLLM.BRIDGE_RETRY_BACKOFF_MS, 0, saved.length);
+        System.arraycopy(saved, 0, PlayerControllerLLM.BRIDGE_RETRY_BACKOFF_MS, 0, saved.length);
         saved = null;
     }
 }

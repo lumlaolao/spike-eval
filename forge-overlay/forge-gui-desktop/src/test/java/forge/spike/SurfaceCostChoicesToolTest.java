@@ -49,7 +49,7 @@ public class SurfaceCostChoicesToolTest extends SurfaceCostChoicesTest {
             if (b.texts > 0) LEAKS.add(result.getName() + ": " + b.texts + " ask(s) went out as text, not as a tool ask");
         }
         // Zero text parsing (owner, 2026-10-15): a decision on a tool ask reads the typed answer, never the reply.
-        for (LlmSpikeGui.PlayerControllerLLM c : new ArrayList<>(LineFindingProbeTest.TOOL_SEATS))
+        for (PlayerControllerLLM c : new ArrayList<>(LineFindingProbeTest.TOOL_SEATS))
             if (c.textParsesOnToolAsks > 0)
                 LEAKS.add(result.getName() + ": " + c.textParsesOnToolAsks + " decision(s) read text on a tool ask");
     }

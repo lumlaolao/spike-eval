@@ -536,8 +536,8 @@ final class PlayerLookahead {
             // Determinize BEFORE anything resolves so the preview cannot depend on what the seat cannot see.
             int knownTop = 0;
             java.util.Map<String, java.util.List<String>> knownHands = java.util.Collections.emptyMap();
-            if (seat.getController() instanceof LlmSpikeGui.PlayerControllerLLM) {
-                SeatObservation o = ((LlmSpikeGui.PlayerControllerLLM) seat.getController()).observer();
+            if (seat.getController() instanceof PlayerControllerLLM) {
+                SeatObservation o = ((PlayerControllerLLM) seat.getController()).observer();
                 if (o != null) { knownTop = o.knownTopCount(); knownHands = o.knownInHands(); }
             }
             determinize(simGame, (Player) sim.getGameCopier().find(seat), knownTop, knownHands);
@@ -581,7 +581,7 @@ final class PlayerLookahead {
                     forge.game.spellability.SpellAbility copyMana = manaAbilityOnCopy(o, sim);
                     int before = copyMe == null ? 0 : copyMe.getManaPool().totalMana();
                     // playNoStack asks no static (Null Rod put into play by an earlier step), so the menu's test does.
-                    ok = copyMana != null && copyMe != null && LlmSpikeGui.PlayerControllerLLM.playable(copyMana, copyMe)
+                    ok = copyMana != null && copyMe != null && PlayerControllerLLM.playable(copyMana, copyMe)
                             && forge.ai.ComputerUtil.playNoStack(copyMe, copyMana, simGame, false)
                             && copyMe.getManaPool().totalMana() > before;
                 } else {
@@ -684,7 +684,7 @@ final class PlayerLookahead {
      *  when nothing can be targeted. */
     private static String aimStackTarget(forge.game.spellability.SpellAbility s,
             forge.game.spellability.TargetRestrictions tr, String hint) {
-        java.util.List<forge.game.GameObject> cands = LlmSpikeGui.PlayerControllerLLM.targetCandidates(s, tr);
+        java.util.List<forge.game.GameObject> cands = PlayerControllerLLM.targetCandidates(s, tr);
         forge.game.spellability.SpellAbility pick = null;
         String h = hint == null ? "" : hint.trim().toLowerCase(Locale.ROOT);
         int bestLen = 0;

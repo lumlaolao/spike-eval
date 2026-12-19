@@ -362,7 +362,7 @@ public class ClaudeCliBridgeTest {
         LineFindingProbeTest.card("Grizzly Bears", me, ZoneType.Battlefield);
         write("exit", "1");
         ClaudeCliBridge b = bridge();
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new forge.ai.LobbyPlayerAi("Seat", null), "Seat", "", b, b, "llm");
         me.dangerouslySetController(ctrl);
         List<SpellAbility> chosen = ctrl.chooseSpellAbilityToPlay();
@@ -405,14 +405,14 @@ public class ClaudeCliBridgeTest {
         LlmSpikeGui.servedModels.remove("Seat/smart");
         bridge("opus", null, 20000).chat(messages(USER), tools(spec, false), true, spec);
         Assert.assertEquals(LlmSpikeGui.servedModels.get("Seat/smart"), "claude-opus-5-5");
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.costField(b), ",\"cost_usd\":0.0123");
+        Assert.assertEquals(PlayerControllerLLM.costField(b), ",\"cost_usd\":0.0123");
         // A call that fails reports no cost or usage of its own.
         write("exit", "1");
         reply("");
         Assert.assertNull(b.chat(messages(USER), tools(spec, false), true, spec));
         Assert.assertEquals(b.getLastCostUsd(), -1.0);
         Assert.assertEquals(b.getLastPromptTokens(), -1);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.costField(b), "");
+        Assert.assertEquals(PlayerControllerLLM.costField(b), "");
     }
 
     /** A failed attempt that was billed (an error result after real turns) counts toward the row of the ask it was
@@ -524,7 +524,7 @@ public class ClaudeCliBridgeTest {
         Player me = g.getPlayers().get(0);
         forge.ai.LobbyPlayerAi lp = new forge.ai.LobbyPlayerAi("Seat", null);
         try {
-            new LlmSpikeGui.PlayerControllerLLM(g, me, lp, "Seat", "", "opus", "opus", "llm");
+            new PlayerControllerLLM(g, me, lp, "Seat", "", "opus", "opus", "llm");
             Assert.fail("a model seat on opus was built");
         } catch (IllegalArgumentException e) {
             assertRetired(e);
@@ -532,7 +532,7 @@ public class ClaudeCliBridgeTest {
         LlmSpikeGui.envOverride = new HashMap<>();
         try {
             try {
-                new LlmSpikeGui.PlayerControllerLLM(g, me, lp, "Seat", "", "claude-cli:opus", "claude-cli:opus", "llm");
+                new PlayerControllerLLM(g, me, lp, "Seat", "", "claude-cli:opus", "claude-cli:opus", "llm");
                 Assert.fail("a claude-cli: model seat was built without " + ClaudeCliBridge.OPT_IN);
             } catch (IllegalStateException e) {
                 Assert.assertTrue(e.getMessage().contains(ClaudeCliBridge.OPT_IN + "=1"), e.getMessage());
@@ -540,25 +540,25 @@ public class ClaudeCliBridgeTest {
             LlmSpikeGui.envOverride.put(ClaudeCliBridge.OPT_IN, "1");
             LlmSpikeGui.envOverride.put("CONTEXT_PROFILE", "v4-faithful");   // a model seat needs one (critique E9)
             try {
-                LlmSpikeGui.PlayerControllerLLM ok = new LlmSpikeGui.PlayerControllerLLM(g, me, lp, "Seat", "", "claude-cli:opus",
+                PlayerControllerLLM ok = new PlayerControllerLLM(g, me, lp, "Seat", "", "claude-cli:opus",
                         "claude-cli:opus", "llm");
-                Assert.assertFalse(LlmSpikeGui.PlayerControllerLLM.MEMORY_TOOLS);
+                Assert.assertFalse(PlayerControllerLLM.MEMORY_TOOLS);
                 Assert.assertTrue(ok.smartBridge() instanceof ClaudeCliBridge, String.valueOf(ok.smartBridge()));
             } catch (IllegalStateException e) {
                 // Past the opt-in, a JVM run with MEMORY_TOOLS=1 (the acceptance javatests) meets the lane's next refusal.
-                Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.MEMORY_TOOLS && e.getMessage().contains("MEMORY_TOOLS"), e.getMessage());
+                Assert.assertTrue(PlayerControllerLLM.MEMORY_TOOLS && e.getMessage().contains("MEMORY_TOOLS"), e.getMessage());
             }
         } finally {
             LlmSpikeGui.envOverride = null;
         }
         // A floor seat keeps its placeholder names and starts nothing.
-        LlmSpikeGui.PlayerControllerLLM floor = new LlmSpikeGui.PlayerControllerLLM(g, me, lp, "Seat", "", "opus", "haiku", "floor");
+        PlayerControllerLLM floor = new PlayerControllerLLM(g, me, lp, "Seat", "", "opus", "haiku", "floor");
         Assert.assertEquals(floor.smartBridge().getModel(), "opus");
         Assert.assertFalse(floor.smartBridge() instanceof ClaudeCliBridge);
         // A seat that asks no model gets placeholders on both tiers whatever they name: an openrouter: smart tier with
         // the fast tier left at its "haiku" default builds, and no bridge to any model is made.
         for (String mode : new String[] {"random", "floor"}) {
-            LlmSpikeGui.PlayerControllerLLM arm = new LlmSpikeGui.PlayerControllerLLM(g, me, lp, "Seat", "",
+            PlayerControllerLLM arm = new PlayerControllerLLM(g, me, lp, "Seat", "",
                     "openrouter:fake/harness-model", "haiku", mode);
             Assert.assertFalse(arm.smartBridge() instanceof OpenRouterBridge, mode + ": " + arm.smartBridge());
             Assert.assertEquals(arm.smartBridge().getModel(), "openrouter:fake/harness-model");
@@ -566,7 +566,7 @@ public class ClaudeCliBridgeTest {
             Assert.assertTrue(log.contains("[PLACEHOLDER-ASKED]"), "a placeholder that is asked must say so: " + log);
         }
         // Nor does a claude-cli: name on a seat that asks no model need the opt-in: it starts no CLI.
-        LlmSpikeGui.PlayerControllerLLM random = new LlmSpikeGui.PlayerControllerLLM(g, me, lp, "Seat", "", "claude-cli:opus",
+        PlayerControllerLLM random = new PlayerControllerLLM(g, me, lp, "Seat", "", "claude-cli:opus",
                 "claude-cli:opus", "random");
         Assert.assertFalse(random.smartBridge() instanceof ClaudeCliBridge);
     }

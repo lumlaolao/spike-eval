@@ -54,24 +54,24 @@ public class SurfaceCombatSurfacesTest {
 
     @BeforeMethod
     public void faithful() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         asked.clear();
-        LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = asked::add;
+        PlayerControllerLLM.TEST_ASK_TAP = asked::add;
         // This class owns its types the way the effects family does (the gate below): taps land
         // in this class's set only. GoldenChecksTest.ANSWERED stays untouched — the single acceptance
         // JVM runs the classes alphabetically, so golden's gate always runs BEFORE these tests and its
         // OWNED list cannot name types answered here (measured 2026-10-16: priorities do not reorder
         // across classes); golden's everyOwnedDecisionTypeIsExercisedHere guards its own class only.
-        LlmSpikeGui.PlayerControllerLLM.TEST_DECISION_TAP = (type, tier) -> {
+        PlayerControllerLLM.TEST_DECISION_TAP = (type, tier) -> {
             if ("smart".equals(tier) || "fast".equals(tier)) ANSWERED.add(type);
         };
     }
 
     @AfterMethod(alwaysRun = true)
     public void everyAskKeepsTheContract(ITestResult result) {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
-        LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = null;
-        LlmSpikeGui.PlayerControllerLLM.TEST_DECISION_TAP = null;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        PlayerControllerLLM.TEST_ASK_TAP = null;
+        PlayerControllerLLM.TEST_DECISION_TAP = null;
         if (!result.isSuccess()) return;
         AskContract.check(result.getName(), asked);
     }
@@ -95,7 +95,7 @@ public class SurfaceCombatSurfacesTest {
         Script model = new Script("CHOICE: 1")
                 .on("declare attackers", picks("Grizzly Bears"))
                 .on("Pay additional cost", choice("Pay"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
 
         g.getPhaseHandler().devAdvanceToPhase(PhaseType.COMBAT_DECLARE_ATTACKERS);
 
@@ -121,7 +121,7 @@ public class SurfaceCombatSurfacesTest {
         Script model = new Script("CHOICE: 1")
                 .on("declare attackers", picks("Grizzly Bears"))
                 .on("Pay additional cost", choice("Do not pay"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
 
         g.getPhaseHandler().devAdvanceToPhase(PhaseType.COMBAT_DECLARE_ATTACKERS);
 
@@ -140,7 +140,7 @@ public class SurfaceCombatSurfacesTest {
         card("Ghostly Prison", g.getPlayers().get(1), ZoneType.Battlefield);
         Card bears = card("Grizzly Bears", g.getPlayers().get(0), ZoneType.Battlefield);
         Script model = new Script("CHOICE: 1").on("declare attackers", picks("Grizzly Bears"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
 
         g.getPhaseHandler().devAdvanceToPhase(PhaseType.COMBAT_DECLARE_ATTACKERS);
 
@@ -171,7 +171,7 @@ public class SurfaceCombatSurfacesTest {
         g.getAction().checkStateEffects(true); // the Guard's CanBlockAmount is a continuous effect
         Script model = new Script("BLOCKS: Night Market Guard->Savannah Lions")
                 .on("COMBAT DAMAGE ORDER", picks("Savannah Lions", "Craw Wurm"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Combat combat = new Combat(rival);
         combat.addAttacker(lions, me);
         combat.addAttacker(wurm, me);
@@ -215,7 +215,7 @@ public class SurfaceCombatSurfacesTest {
         Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
         Script model = new Script("CHOICE: 1")
                 .on("now also blocks", picks("Saproling Token", "Grizzly Bears"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Combat combat = new Combat(me);
         combat.addAttacker(wurm, rival);
         combat.addBlocker(wurm, bears); // the rival's standing block, mechanics as the engine stores them
@@ -253,7 +253,7 @@ public class SurfaceCombatSurfacesTest {
         Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
         Card goyf = card("Tarmogoyf", me, ZoneType.Battlefield);
         Script model = new Script("CHOICE: 1").on("now also blocks", picks("Tarmogoyf", "Grizzly Bears"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         CardCollection order = ctrl.orderBlocker(wurm, goyf, new CardCollection(bears));
         Assert.assertTrue(model.asked("now also blocks"), "the join was not asked");
         Assert.assertEquals(order.size(), 2);
@@ -279,7 +279,7 @@ public class SurfaceCombatSurfacesTest {
         Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
         Script model = new Script("CHOICE: 1")
                 .on("COMBAT DAMAGE ASSIGNMENT", p -> "ALLOC: 7, 0");   // amounts: the engine's rules divide freely
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Combat combat = new Combat(me);
         combat.addAttacker(wurm, rival);
         combat.addBlocker(wurm, bears);

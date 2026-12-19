@@ -63,7 +63,7 @@ public class ContextLimitSeatTest {
         LineFindingProbeTest.card("Mountain", g.getPlayers().get(0), ZoneType.Hand);
         LLMBridge model = new OpenRouterBridge("Seat/smart", "deepseek/deepseek-v4-flash", null,
                 base + "/p" + prompt, 5000);
-        LlmSpikeGui.PlayerControllerLLM seat = new LlmSpikeGui.PlayerControllerLLM(g, g.getPlayers().get(0),
+        PlayerControllerLLM seat = new PlayerControllerLLM(g, g.getPlayers().get(0),
                 new forge.ai.LobbyPlayerAi("Seat", null), "Seat", "", model, model, "llm");
         int ctx0 = LlmSpikeGui.contextLimits.getOrDefault("Seat", 0), down0 = LlmSpikeGui.bridgeDownDecisions("Seat");
         String log = LineFindingProbeTest.logOf(() -> Assert.assertNull(seat.chooseSpellAbilityToPlay(), "a lost play passes"));
@@ -89,10 +89,10 @@ public class ContextLimitSeatTest {
         Game g = LineFindingProbeTest.bareGame(PhaseType.MAIN1);
         LineFindingProbeTest.card("Mountain", g.getPlayers().get(0), ZoneType.Hand);
         LLMBridge model = new OpenRouterBridge("Seat/smart", "deepseek/deepseek-v4-flash", null, base + "/p45000", 5000);
-        LlmSpikeGui.PlayerControllerLLM seat = new LlmSpikeGui.PlayerControllerLLM(g, g.getPlayers().get(0),
+        PlayerControllerLLM seat = new PlayerControllerLLM(g, g.getPlayers().get(0),
                 new forge.ai.LobbyPlayerAi("Seat", null), "Seat", "", model, model, "llm");
         String log = LineFindingProbeTest.logOf(() -> {
-            for (int i = 0; i < LlmSpikeGui.PlayerControllerLLM.BREAKER_STREAK; i++) seat.chooseSpellAbilityToPlay();
+            for (int i = 0; i < PlayerControllerLLM.BREAKER_STREAK; i++) seat.chooseSpellAbilityToPlay();
         });
         Assert.assertTrue(log.contains("[CIRCUIT-BREAKER] 5 consecutive context-limit refusals"), log);
     }

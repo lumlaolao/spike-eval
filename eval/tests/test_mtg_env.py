@@ -439,7 +439,7 @@ class WordingTest(unittest.TestCase):
 
     def test_the_ask_the_options_and_the_bounds_are_worded_as_the_parser_reads_them(self):
         answer_tool = (self.JAVA / "AnswerTool.java").read_text(encoding="utf-8")
-        menu = (self.JAVA / "LlmSpikeGui.java").read_text(encoding="utf-8")
+        menu = (self.JAVA / "PlayerControllerLLM.java").read_text(encoding="utf-8")
         for fragment in ('"ANSWER: call `answer` with " + how', 'how = "`option`: one number from the list"',
                          '"`options`: the numbers you pick, " + bounds(s)', '"exactly " + s.min', '"between " + s.min + " and " + s.max',
                          '"`number`: an integer from " + s.min + " through " + s.max',

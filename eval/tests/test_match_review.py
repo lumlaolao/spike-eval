@@ -429,7 +429,8 @@ class EngineFilterLintTest(unittest.TestCase):
         root = str(evalpath.REPO)
         spike = os.path.join(root, "forge-overlay", "forge-gui-desktop", "src")
         ask = open(os.path.join(spike, "test", "java", "forge", "spike", "AskContract.java"), encoding="utf-8").read()
-        gui = open(os.path.join(spike, "main", "java", "forge", "spike", "LlmSpikeGui.java"), encoding="utf-8").read()
+        gui = open(os.path.join(spike, "main", "java", "forge", "spike", "PlayerControllerLLM.java"),
+                   encoding="utf-8").read()
         java_ask = re.search(r'ENGINE_FILTER = Pattern\.compile\("((?:[^"\\]|\\.)*)"\)', ask).group(1)
         java_gui = re.search(r'ENGINE_FILTER_REGEX = "((?:[^"\\]|\\.)*)"', gui).group(1)
         unescape = lambda j: j.replace("\\\\", "\\")

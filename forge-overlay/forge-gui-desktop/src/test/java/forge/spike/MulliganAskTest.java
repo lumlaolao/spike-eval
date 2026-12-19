@@ -39,15 +39,15 @@ public class MulliganAskTest {
 
     @BeforeMethod
     public void faithful() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         asked.clear();
-        LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = asked::add;
+        PlayerControllerLLM.TEST_ASK_TAP = asked::add;
     }
 
     @AfterMethod(alwaysRun = true)
     public void legacy() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
-        LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = null;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        PlayerControllerLLM.TEST_ASK_TAP = null;
         AskContract.check("MulliganAskTest", asked);
     }
 
@@ -60,7 +60,7 @@ public class MulliganAskTest {
         card("Ajani, Nacatl Pariah", me, ZoneType.Hand);
         for (int i = 0; i < 6; i++) card("Plains", me, ZoneType.Hand);
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("MULLIGAN");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new LobbyPlayerAi("Seat", null), "Seat", "", model, model, "llm");
         me.dangerouslySetController(ctrl);
         Assert.assertFalse(ctrl.mulliganKeepHand(me, 0), "the answer is taken");

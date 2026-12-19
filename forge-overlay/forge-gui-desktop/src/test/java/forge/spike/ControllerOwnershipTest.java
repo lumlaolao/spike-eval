@@ -60,7 +60,7 @@ public class ControllerOwnershipTest {
     static final Set<String> REACH = new HashSet<>(Arrays.asList("core", "rare", "none"));
 
     static String shortImpl(Class<?> c) {
-        if (c == LlmSpikeGui.PlayerControllerLLM.class) return "LLM";
+        if (c == PlayerControllerLLM.class) return "LLM";
         if (c == PlayerControllerAi.class) return "AI";
         if (c == PlayerController.class) return "BASE";
         return c.getName();
@@ -76,7 +76,7 @@ public class ControllerOwnershipTest {
             if (m.getDeclaringClass() == Object.class) continue;
             String sig = m.getName() + Arrays.toString(m.getParameterTypes());
             try {
-                Method impl = LlmSpikeGui.PlayerControllerLLM.class.getMethod(m.getName(), m.getParameterTypes());
+                Method impl = PlayerControllerLLM.class.getMethod(m.getName(), m.getParameterTypes());
                 out.put(sig, shortImpl(impl.getDeclaringClass()));
             } catch (NoSuchMethodException e) {
                 out.put(sig, "UNRESOLVED");

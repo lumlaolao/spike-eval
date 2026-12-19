@@ -52,11 +52,11 @@ public class ReplayBridgeTest {
     /** The recorded attempts are faithful-profile games (CONTEXT_PROFILE=v4-faithful): the labels the replay matches
      *  are that profile's. */
     @BeforeMethod
-    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
+    public void faithful() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
 
     @AfterMethod(alwaysRun = true)
     public void clearStatics() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
         EvalLog.closeForTest();
         LlmSpikeGui.puzzleSolverSeat = null;
         LlmSpikeGui.puzzleBrief = null;
@@ -210,7 +210,7 @@ public class ReplayBridgeTest {
         forge.ai.LobbyPlayerAi lp = new forge.ai.LobbyPlayerAi("Solver", null);
         String rec = recording(callRow(1, MENU, "TOOL CALL answer {\"option\":1}")).getPath();
         try {
-            new LlmSpikeGui.PlayerControllerLLM(g, me, lp, "Solver", "", ReplayBridge.PREFIX + rec, "openrouter:zero-model/none", "llm");
+            new PlayerControllerLLM(g, me, lp, "Solver", "", ReplayBridge.PREFIX + rec, "openrouter:zero-model/none", "llm");
             Assert.fail("a seat replaying on its smart tier only was built");
         } catch (IllegalArgumentException expected) {
             Assert.assertTrue(expected.getMessage().contains("both tiers"), expected.getMessage());

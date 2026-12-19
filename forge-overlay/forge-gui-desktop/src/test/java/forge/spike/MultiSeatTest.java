@@ -87,7 +87,7 @@ public class MultiSeatTest {
         Assert.assertEquals(players.size(), 4);
         String[] names = {"burn", "elves", "goblins", "infect"};
         for (int i = 0; i < 4; i++) Assert.assertEquals(players.get(i).getPlayer().getName(), names[i]);
-        Assert.assertEquals(players.get(2).getPlayer().getClass(), LlmSpikeGui.LobbyPlayerLLM.class, "seat C random");
+        Assert.assertEquals(players.get(2).getPlayer().getClass(), LobbyPlayerLLM.class, "seat C random");
         Assert.assertEquals(players.get(3).getPlayer().getClass(), forge.ai.LobbyPlayerAi.class, "seat D ai");
     }
 

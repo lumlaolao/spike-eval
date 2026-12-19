@@ -68,7 +68,7 @@ final class MultiSeat {
 
     /** GAME_FORMAT=commander: the engine's Commander game (the command zone, 40 life, commander damage and tax). */
     static boolean commander(Map<String, String> env) {
-        return "commander".equals(LlmSpikeGui.PlayerControllerLLM.gameFormat(env.get("GAME_FORMAT")));
+        return "commander".equals(PlayerControllerLLM.gameFormat(env.get("GAME_FORMAT")));
     }
 
     /** Whether the game line carries {@code n_players} and {@code players}: more than two seats, or Commander. */

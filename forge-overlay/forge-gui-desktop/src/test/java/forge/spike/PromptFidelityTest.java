@@ -30,15 +30,15 @@ public class PromptFidelityTest {
 
     @BeforeMethod
     public void faithful() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         asked.clear();
-        LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = asked::add;
+        PlayerControllerLLM.TEST_ASK_TAP = asked::add;
     }
 
     @AfterMethod(alwaysRun = true)
     public void legacy() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
-        LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = null;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        PlayerControllerLLM.TEST_ASK_TAP = null;
     }
 
     /** docs/STANDARDS.md section 8, per decision type: every ask any scenario here makes (play, X,
@@ -85,7 +85,7 @@ public class PromptFidelityTest {
     /** The fast tier was told "NO reasoning" by its system prompt and "Reason briefly" by every decision. */
     @Test
     public void theFastTierIsNotToldNotToReason() {
-        Assert.assertFalse(LlmSpikeGui.PlayerControllerLLM.framing("Seat", "", true, false).contains("NO reasoning"));
+        Assert.assertFalse(PlayerControllerLLM.framing("Seat", "", true, false).contains("NO reasoning"));
     }
 
     /** Sneak Attack's INSPECT text was cut at 90 characters, before "sacrifice the creature". */
@@ -96,12 +96,12 @@ public class PromptFidelityTest {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0);
         Card bear = card("Grizzly Bears", me, ZoneType.Battlefield);
-        String before = LlmSpikeGui.PlayerControllerLLM.boardDigest(g);
+        String before = PlayerControllerLLM.boardDigest(g);
         bear.setTapped(true);
-        String tapped = LlmSpikeGui.PlayerControllerLLM.boardDigest(g);
+        String tapped = PlayerControllerLLM.boardDigest(g);
         Assert.assertNotEquals(tapped, before, "tapping a permanent is a new spot");
         bear.addCounterInternal(forge.game.card.CounterEnumType.P1P1, 1, me, false, null, null);
-        Assert.assertNotEquals(LlmSpikeGui.PlayerControllerLLM.boardDigest(g), tapped, "a counter is a new spot");
+        Assert.assertNotEquals(PlayerControllerLLM.boardDigest(g), tapped, "a counter is a new spot");
     }
 
     @Test
@@ -109,7 +109,7 @@ public class PromptFidelityTest {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0);
         card("Sneak Attack", me, ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         String r = ctrl.observer().inspect("Sneak Attack");
         Assert.assertTrue(r.contains("Sacrifice the creature at the beginning of the next end step"), r);
     }
@@ -121,7 +121,7 @@ public class PromptFidelityTest {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0);
         Card cavern = card("Cavern of Souls", me, ZoneType.Battlefield);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         String ref = ctrl.observer().shortRef(cavern);
         String r = ctrl.observer().inspect(ref);
         Assert.assertTrue(r.contains("(current)") && r.contains("Cavern of Souls"), ref + " -> " + r);
@@ -134,7 +134,7 @@ public class PromptFidelityTest {
         Player me = g.getPlayers().get(0);
         Card gd = card("Galvanic Discharge", me, ZoneType.Hand);
         Recorder smart = new Recorder("CHOICE: 2"), fast = new Recorder("CHOICE: 2");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, smart, fast);
+        PlayerControllerLLM ctrl = seat(g, smart, fast);
         int v = ctrl.chooseNumber(gd.getFirstSpellAbility(), "amount of energy to pay", 0, 3);
         Assert.assertEquals(v, 1);
         String p = promptWith(fast, "amount of energy to pay");
@@ -180,7 +180,7 @@ public class PromptFidelityTest {
                 return prompt.contains("NOTE: you chose") ? choiceOf(prompt, "PASS") : choiceOf(prompt, "CAST Lightning Bolt"); // then PASS
             }
         };
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "after cancelling, the model passed");
         Assert.assertTrue(model.asked("NOTE: you chose CAST Lightning Bolt"), decisions(model));
         Assert.assertTrue(me.getCardsIn(ZoneType.Hand).size() == 1, "nothing was cast");
@@ -202,7 +202,7 @@ public class PromptFidelityTest {
                 return "CHOICE: 1";
             }
         };
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         java.util.List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, decisions(model));
         ctrl.playChosenSpellAbility(r.get(0));
@@ -273,7 +273,7 @@ public class PromptFidelityTest {
                 return "CHOICE: 1";
             }
         };
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         java.util.List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, decisions(model));
         GoldenChecksTest.playMade(ctrl, r.get(0), "Gitaxian Probe");
@@ -299,22 +299,22 @@ public class PromptFidelityTest {
     @Test
     public void withPhyrexianDropsTheSymbolsPaidWithLife() {
         forge.card.mana.ManaCost c = new forge.card.mana.ManaCost("1 B/P B/P");
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.withPhyrexian(c, 1, false).getShortString(), new forge.card.mana.ManaCost("1 B/P").getShortString());
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.withPhyrexian(c, 0, true).getShortString(), new forge.card.mana.ManaCost("1 B B").getShortString());
-        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.withPhyrexian(new forge.card.mana.ManaCost("U/P"), 1, false).isZero());
+        Assert.assertEquals(PlayerControllerLLM.withPhyrexian(c, 1, false).getShortString(), new forge.card.mana.ManaCost("1 B/P").getShortString());
+        Assert.assertEquals(PlayerControllerLLM.withPhyrexian(c, 0, true).getShortString(), new forge.card.mana.ManaCost("1 B B").getShortString());
+        Assert.assertTrue(PlayerControllerLLM.withPhyrexian(new forge.card.mana.ManaCost("U/P"), 1, false).isZero());
     }
 
     /** NO_COACHING is an assistance condition: the system prompt loses the harness's advice
      *  (PRINCIPLES) and the static reference, and keeps the protocol and the answer format. */
     @Test
     public void withoutCoachingTheSystemPromptHasNoPrinciplesOrReference() {
-        String coached = LlmSpikeGui.PlayerControllerLLM.framing("Seat", null, false, true, true);
-        String bare = LlmSpikeGui.PlayerControllerLLM.framing("Seat", null, false, true, false);
+        String coached = PlayerControllerLLM.framing("Seat", null, false, true, true);
+        String bare = PlayerControllerLLM.framing("Seat", null, false, true, false);
         // Faithful (harness-epoch-8): no advice in either; NO_COACHING also drops the terms reference, and the faithful
         // profiles never send it (harness-epoch-106, critique batch 3: a Legacy glossary in every format). Both keep how
         // the interface works and how to read the state, which are information, not coaching.
         Assert.assertEquals(coached.contains("<reference>"),
-                !LlmSpikeGui.PlayerControllerLLM.profile().faithfulObservation, coached);
+                !PlayerControllerLLM.profile().faithfulObservation, coached);
         Assert.assertFalse(bare.contains("<reference>"), bare);
         for (String p : new String[] {coached, bare}) {
             Assert.assertFalse(p.contains("PRINCIPLES") || p.contains("WORKED EXAMPLES"), p);
@@ -333,7 +333,7 @@ public class PromptFidelityTest {
         Card ragavan = card("Ragavan, Nimble Pilferer", rival, ZoneType.Battlefield);
         Card lions = card("Savannah Lions", rival, ZoneType.Battlefield);
         Recorder model = new Recorder("BLOCKS: Thalia, Guardian of Thraben->Ragavan, Nimble Pilferer, Grizzly Bears->Savannah Lions");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         forge.game.combat.Combat combat = new forge.game.combat.Combat(rival);
         combat.addAttacker(ragavan, me);
         combat.addAttacker(lions, me);
@@ -355,7 +355,7 @@ public class PromptFidelityTest {
                 return prompts.size() == 1 ? "I will block the Lions with the Bears." : "BLOCKS: Grizzly Bears->Savannah Lions";
             }
         };
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         forge.game.combat.Combat combat = new forge.game.combat.Combat(rival);
         combat.addAttacker(lions, me);
         ctrl.declareBlockers(me, combat);
@@ -372,7 +372,7 @@ public class PromptFidelityTest {
         card("Mountain", me, ZoneType.Battlefield);
         card("Lightning Bolt", me, ZoneType.Hand);
         Recorder model = new Recorder("CHOICE: 2");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         ctrl.notifyOfValue(null, null, "Brainstorm");
         ctrl.chooseSpellAbilityToPlay();
         String p = promptWith(model, "DECISION: You have priority");
@@ -473,7 +473,7 @@ public class PromptFidelityTest {
                 return m.find() ? "CHOICE: " + m.group(1) : "CHOICE: 1";
             }
         };
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         forge.game.combat.Combat combat = new forge.game.combat.Combat(me);
         ctrl.declareAttackers(me, combat);
         Assert.assertEquals(combat.getAttackers().size(), 1, decisions(model));
@@ -507,7 +507,7 @@ public class PromptFidelityTest {
                 return choiceOf(prompt, "ACTIVATE Survival of the Fittest");
             }
         };
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         java.util.List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, decisions(model));
         ctrl.playChosenSpellAbility(r.get(0));
@@ -524,7 +524,7 @@ public class PromptFidelityTest {
         Card a = card("Savannah Lions", rival, ZoneType.Battlefield);
         Card b = card("Grizzly Bears", rival, ZoneType.Battlefield);
         Recorder model = new Recorder("CHOICE: 2");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         java.util.List<Object> opts = new java.util.ArrayList<>(java.util.Arrays.asList(a, b));
         Object v = ctrl.vote(cj.getFirstSpellAbility(), "Vote for a nonland permanent", opts,
                 com.google.common.collect.ArrayListMultimap.create(), me, false);
@@ -554,7 +554,7 @@ public class PromptFidelityTest {
                 return "CHOICE: 1";
             }
         };
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         java.util.List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, decisions(model));
         ctrl.playChosenSpellAbility(r.get(0));
@@ -575,7 +575,7 @@ public class PromptFidelityTest {
         effect.setName(wasp + "'s Effect");                  // how Forge names it: "The Wondrous Wasp (N)'s Effect"
         effect.setEffectSource(wasp);
         Assert.assertTrue(effect.getName().matches("The Wondrous Wasp \\(\\d+\\)'s Effect"), effect.getName());
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         String ref = ctrl.observer().shortRef(effect);
         Assert.assertFalse(ref.contains("(53)"), "an engine id in a name: " + ref);
         Assert.assertTrue(ref.contains("The Wondrous Wasp's Effect"), ref);
@@ -599,7 +599,7 @@ public class PromptFidelityTest {
         second.setName(first.getName() + "'s Effect");
         second.setEffectSource(first);
         Assert.assertTrue(second.getName().matches("Kumano Faces Kakkazan \\(\\d+\\)'s Effect's Effect"), second.getName());
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         String ref = ctrl.observer().shortRef(second);
         Assert.assertFalse(ref.matches(".*\\(\\d+\\).*"), "an engine id in a name: " + ref);
         Assert.assertTrue(ref.contains("Kumano Faces Kakkazan's Effect's Effect"), ref);
@@ -616,10 +616,10 @@ public class PromptFidelityTest {
         Card effect = card("Lightning Bolt", me, ZoneType.Command);
         effect.setName(devourer + "'s Effect");
         effect.setEffectSource(devourer);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.safeName(effect), "Devourer of Destiny's Effect");
+        Assert.assertEquals(PlayerControllerLLM.safeName(effect), "Devourer of Destiny's Effect");
         Card morph = card("Exalted Angel", rival, ZoneType.Battlefield);
         morph.turnFaceDown(true);
-        Assert.assertFalse(LlmSpikeGui.PlayerControllerLLM.safeName(morph).contains("Exalted"),
+        Assert.assertFalse(PlayerControllerLLM.safeName(morph).contains("Exalted"),
                 "a face-down card's name was revealed");
     }
 
@@ -630,11 +630,11 @@ public class PromptFidelityTest {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0);
         forge.game.spellability.SpellAbility cmd = card("Kozilek's Command", me, ZoneType.Hand).getFirstSpellAbility();
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.xNote(cmd), "", "nothing before X is announced");
+        Assert.assertEquals(PlayerControllerLLM.xNote(cmd), "", "nothing before X is announced");
         cmd.setXManaCostPaid(1);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.xNote(cmd), " (you announced X = 1)");
+        Assert.assertEquals(PlayerControllerLLM.xNote(cmd), " (you announced X = 1)");
         forge.game.spellability.SpellAbility bolt = card("Lightning Bolt", me, ZoneType.Hand).getFirstSpellAbility();
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.xNote(bolt), "", "no X in the cost");
+        Assert.assertEquals(PlayerControllerLLM.xNote(bolt), "", "no X in the cost");
     }
 
     /** runs/luna-v9/g5, T7: the stack read "Aether Vial (4) - You may put a creature card ...", the engine id 4
@@ -654,7 +654,7 @@ public class PromptFidelityTest {
         String raw = g.getStack().peek().getStackDescription();
         Assert.assertTrue(raw.contains("(" + vial.getId() + ")"), "the engine's own text carries the id: " + raw);
         Recorder model = new Recorder("CHOICE: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         String stack = ctrl.observer().stack();
         Assert.assertFalse(stack.matches("(?s).*Aether Vial \\(\\d+\\).*"), "an engine id in the stack: " + stack);
         Assert.assertTrue(stack.contains("Aether Vial @"), "the id became the seat's handle: " + stack);
@@ -674,7 +674,7 @@ public class PromptFidelityTest {
         card("Mountain", me, ZoneType.Library);
         Card ponder = card("Ponder", me, ZoneType.Hand);
         Recorder model = new Recorder("PICKS: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         SeatObservation obs = ctrl.observer();
         Assert.assertEquals(obs.ownTopText(), "", "nothing is known before the seat looks");
 
@@ -684,7 +684,7 @@ public class PromptFidelityTest {
 
         // Ponder: the seat orders the top three, top first: Bolt, Island, Chain Lightning.
         Recorder order = new Recorder("PICKS: 3,2,1");
-        LlmSpikeGui.PlayerControllerLLM ctrl2 = seat(g, order, order);
+        PlayerControllerLLM ctrl2 = seat(g, order, order);
         forge.game.card.CardCollection three = new forge.game.card.CardCollection(me.getCardsIn(ZoneType.Library).subList(0, 3));
         forge.game.card.CardCollectionView placed = ctrl2.orderMoveToZoneList(three, ZoneType.Library, ponder.getFirstSpellAbility());
         for (Card c : three) me.getZone(ZoneType.Library).remove(c);
@@ -713,7 +713,7 @@ public class PromptFidelityTest {
                 return "Nothing to do.\n" + choiceOf(prompt, "PASS") + "\nYIELD: end-of-turn";
             }
         };
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertNull(ctrl.chooseSpellAbilityToPlay());
         Assert.assertEquals(model.prompts.size(), 1);
         Assert.assertTrue(model.prompts.get(0).contains("YIELD: end-of-turn"), "the yield is offered");
@@ -738,7 +738,7 @@ public class PromptFidelityTest {
         card("Lightning Bolt", me, ZoneType.Hand);
         card("Mountain", me, ZoneType.Hand);
         Recorder model = new Recorder("Keep mana open.\nCHOICE: 99\nYIELD: end-of-turn");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertNull(ctrl.chooseSpellAbilityToPlay());
         Assert.assertEquals(model.prompts.size(), 1);
         g.getPhaseHandler().devModeSet(PhaseType.MAIN1, me);
@@ -759,7 +759,7 @@ public class PromptFidelityTest {
         card("Mountain", me, ZoneType.Battlefield);
         card("Lightning Bolt", me, ZoneType.Hand);
         Recorder model = new Recorder("Keep mana open.\nCHOICE: 99\nYIELD: my-next-turn");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertNull(ctrl.chooseSpellAbilityToPlay());
         Assert.assertEquals(model.prompts.size(), 1);
         g.getPhaseHandler().devModeSet(PhaseType.END_OF_TURN, me);
@@ -808,7 +808,7 @@ public class PromptFidelityTest {
                 return prompts.size() == 1 ? "CHOICE: 99\nYIELD: my-next-turn" : "CHOICE: 99";
             }
         };
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         ctrl.chooseSpellAbilityToPlay();
         Card ponder = card("Ponder", me, ZoneType.Hand);   // the seat's own spell on the stack wakes the yield
         forge.game.spellability.SpellAbility own = ponder.getFirstSpellAbility();
@@ -837,10 +837,10 @@ public class PromptFidelityTest {
         String p = promptWith(model, "DECISION: You have priority");
         for (String banned : new String[] {"Griselbrand", "Reanimate", "Petal", "Grixis", "Entomb", "Force of Will"})
             Assert.assertFalse(p.contains(banned), "the play ask names " + banned);
-        Assert.assertFalse(LlmSpikeGui.PlayerControllerLLM.buildMulliganPrompt(7, 1, "x", true, true).contains("combo deck"));
-        Assert.assertFalse(LlmSpikeGui.PlayerControllerLLM.buildMulliganPrompt(7, 1, "x", true, true).contains("workable hand"),
+        Assert.assertFalse(PlayerControllerLLM.buildMulliganPrompt(7, 1, "x", true, true).contains("combo deck"));
+        Assert.assertFalse(PlayerControllerLLM.buildMulliganPrompt(7, 1, "x", true, true).contains("workable hand"),
                 "the faithful mulligan states the facts, not advice (PROMPT-AUDIT.md C3)");
-        String neutral = LlmSpikeGui.PlayerControllerLLM.buildMulliganPrompt(7, 1, "Island, Brainstorm, Ponder", false, true);
+        String neutral = PlayerControllerLLM.buildMulliganPrompt(7, 1, "Island, Brainstorm, Ponder", false, true);
         Assert.assertTrue(neutral.contains("on the draw") && neutral.contains("new hand of 6 cards") && neutral.endsWith("KEEP or MULLIGAN."),
                 "plain sentences, the facts, and the answer words (PROMPT-AUDIT.md D1): " + neutral);
     }
@@ -858,7 +858,7 @@ public class PromptFidelityTest {
         card("Llanowar Elves", me, ZoneType.Library);
         card("Savannah Lions", rival, ZoneType.Battlefield);
         Recorder model = new Recorder("CHOICE: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         ctrl.chooseSpellAbilityToPlay();                                   // play, X, then a pick
         ctrl.chooseNumber(null, "Choose a number", 0, 3);                  // number
         Assert.assertTrue(model.prompts.size() >= 3, decisions(model));
@@ -874,7 +874,7 @@ public class PromptFidelityTest {
      *  creature that could block was a ground creature. It now names who could block each attacker. */
     @Test
     public void theAttackOutlookNamesTheBlockersTheDefenderActuallyHas() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = true;
+        PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = true;
         try {
             Game g = bareGame(PhaseType.COMBAT_DECLARE_ATTACKERS);
             Player me = g.getPlayers().get(0), opp = g.getPlayers().get(1);
@@ -884,12 +884,12 @@ public class PromptFidelityTest {
             forge.game.card.CardCollection legal = new forge.game.card.CardCollection();
             legal.add(angel);
             legal.add(bear);
-            String outlook = LlmSpikeGui.PlayerControllerLLM.attackersCeiling(legal, opp, new forge.game.combat.Combat(me));
+            String outlook = PlayerControllerLLM.attackersCeiling(legal, opp, new forge.game.combat.Combat(me));
             Assert.assertTrue(outlook.contains("No creature of theirs that can block now could block: Serra Angel (4 damage)"), outlook);
             Assert.assertTrue(outlook.contains("Could be blocked: Grizzly Bears by Grizzly Bears"), outlook);
             Assert.assertFalse(outlook.contains("Every attacker can be blocked"), outlook);
         } finally {
-            LlmSpikeGui.PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = null;
+            PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = null;
         }
     }
 }

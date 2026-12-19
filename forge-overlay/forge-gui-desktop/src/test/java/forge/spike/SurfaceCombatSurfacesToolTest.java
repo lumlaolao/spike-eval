@@ -47,7 +47,7 @@ public class SurfaceCombatSurfacesToolTest extends SurfaceCombatSurfacesTest {
             texts += b.texts;
             if (b.texts > 0) LEAKS.add(result.getName() + ": " + b.texts + " ask(s) went out as text, not as a tool ask");
         }
-        for (LlmSpikeGui.PlayerControllerLLM c : new ArrayList<>(LineFindingProbeTest.TOOL_SEATS))
+        for (PlayerControllerLLM c : new ArrayList<>(LineFindingProbeTest.TOOL_SEATS))
             if (c.textParsesOnToolAsks > 0)
                 LEAKS.add(result.getName() + ": " + c.textParsesOnToolAsks + " decision(s) read text on a tool ask");
     }

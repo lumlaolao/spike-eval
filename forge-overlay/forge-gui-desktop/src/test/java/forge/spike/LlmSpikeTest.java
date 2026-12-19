@@ -170,7 +170,7 @@ public class LlmSpikeTest {
     // Parser hardening (HARNESS-ANALYSIS.md Infra-4): parseTagNumber/lastSegment must survive
     // markdown wrapping, missing/alternate separators, an "Answer:" synonym, trailing prose, and
     // PLAN co-mingling, while still preserving last-occurrence-wins semantics. These call the real
-    // package-private static helpers on forge.spike.LlmSpikeGui.PlayerControllerLLM directly — no
+    // package-private static helpers on forge.spike.PlayerControllerLLM directly — no
     // bridge/instance needed, since the parsers are pure string functions.
     // ================================================================================
 
@@ -178,24 +178,24 @@ public class LlmSpikeTest {
     public void parseTagNumber_aLaterTagFollowedByWordsIsNotAnAnswer() {
         // runs/compare one-tier seed 82 T11: "CHOICE: 4", then degenerate text with "Final Answer: ..." and a 3.
         String reply = "Pass and hold Swords.\nCHOICE: 4\n\nNeed one short: \"Final Answer: \"NCAA: 3 \"Saab: \"Rio:";
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseTagNumber(reply, "CHOICE:"), 4);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseTagNumber("Final answer: 2", "CHOICE:"), 2);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseTagNumber("CHOICE: I keep thinking about option 3 and", "CHOICE:"), -1);
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseTagNumber(reply, "CHOICE:"), 4);
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseTagNumber("Final answer: 2", "CHOICE:"), 2);
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseTagNumber("CHOICE: I keep thinking about option 3 and", "CHOICE:"), -1);
     }
 
     @Test
     public void parseTagNumber_markdownBold() {
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseTagNumber("**CHOICE: 3**", "CHOICE:"), 3);
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseTagNumber("**CHOICE: 3**", "CHOICE:"), 3);
     }
 
     @Test
     public void parseTagNumber_codeFence() {
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseTagNumber("```\nCHOICE: 4\n```", "CHOICE:"), 4);
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseTagNumber("```\nCHOICE: 4\n```", "CHOICE:"), 4);
     }
 
     @Test
     public void parseTagNumber_inlineCodeSpan() {
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseTagNumber("My pick: `CHOICE: 5`", "CHOICE:"), 5);
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseTagNumber("My pick: `CHOICE: 5`", "CHOICE:"), 5);
     }
 
     // ---- disambiguate(): repeated menu labels get " #N" ordinals; unique menus pass through ----
@@ -205,12 +205,12 @@ public class LlmSpikeTest {
         List<String> in = Lists.newArrayList("CAST Bolt", "PLAY LAND Mountain", "PASS (do nothing)");
         // The contract is "UNCHANGED unless a label repeats" — same list identity, no copy, so
         // the no-dup fast path can never perturb byte-identical teacher/student menus.
-        Assert.assertSame(LlmSpikeGui.PlayerControllerLLM.disambiguate(in), in);
+        Assert.assertSame(forge.spike.PlayerControllerLLM.disambiguate(in), in);
     }
 
     @Test
     public void disambiguate_repeatsGetOrdinals_uniqueEntriesUntouched() {
-        List<String> out = LlmSpikeGui.PlayerControllerLLM.disambiguate(Lists.newArrayList(
+        List<String> out = forge.spike.PlayerControllerLLM.disambiguate(Lists.newArrayList(
                 "CAST Wasteland [{T}, Sacrifice CARDNAME: ...]",
                 "CAST Wasteland [{T}, Sacrifice CARDNAME: ...]",
                 "PASS (do nothing)"));
@@ -222,7 +222,7 @@ public class LlmSpikeTest {
 
     @Test
     public void disambiguate_multipleGroupsAndTriples_occurrenceOrder() {
-        List<String> out = LlmSpikeGui.PlayerControllerLLM.disambiguate(
+        List<String> out = forge.spike.PlayerControllerLLM.disambiguate(
                 Lists.newArrayList("A", "B", "A", "C", "A", "B"));
         Assert.assertEquals(out, Lists.newArrayList("A #1", "B #1", "A #2", "C", "A #3", "B #2"));
     }
@@ -231,25 +231,25 @@ public class LlmSpikeTest {
     public void disambiguate_idempotent() {
         // Applied at both prompt builders AND log choke points (evalDec/emit), so double
         // application on an already-suffixed list must be a no-op.
-        List<String> once = LlmSpikeGui.PlayerControllerLLM.disambiguate(Lists.newArrayList(
+        List<String> once = forge.spike.PlayerControllerLLM.disambiguate(Lists.newArrayList(
                 "Griselbrand (7/7)", "Griselbrand (7/7)", "Unmask", "Unmask"));
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.disambiguate(once), once);
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.disambiguate(once), once);
     }
 
     @Test
     public void parseTagNumber_dashSeparator() {
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseTagNumber("CHOICE - 5", "CHOICE:"), 5);
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseTagNumber("CHOICE - 5", "CHOICE:"), 5);
     }
 
     @Test
     public void parseTagNumber_noSeparator() {
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseTagNumber("CHOICE 6", "CHOICE:"), 6);
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseTagNumber("CHOICE 6", "CHOICE:"), 6);
     }
 
     @Test
     public void parseTagNumber_answerSynonym() {
         String reply = "I think the aggressive line is best here.\nAnswer: 7";
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseTagNumber(reply, "CHOICE:"), 7);
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseTagNumber(reply, "CHOICE:"), 7);
     }
 
     @Test
@@ -257,12 +257,12 @@ public class LlmSpikeTest {
         // "answer" as an ordinary English word (no colon) must NOT be mistaken for the ANSWER: tag —
         // only the literal CHOICE: line should be matched here.
         String reply = "CHOICE: 8\nI am confident in this answer overall.";
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseTagNumber(reply, "CHOICE:"), 8);
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseTagNumber(reply, "CHOICE:"), 8);
     }
 
     @Test
     public void parseTagNumber_trailingProseAfterNumber() {
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseTagNumber("CHOICE: 8 (this is my final answer)", "CHOICE:"), 8);
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseTagNumber("CHOICE: 8 (this is my final answer)", "CHOICE:"), 8);
     }
 
     @Test
@@ -270,7 +270,7 @@ public class LlmSpikeTest {
         // A numeral inside a co-mingled PLAN line ("play 2 lands") must not be picked up instead of
         // the real CHOICE tag that follows it.
         String reply = "PLAN: play 2 lands then attack with everything.\nCHOICE: 9";
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseTagNumber(reply, "CHOICE:"), 9);
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseTagNumber(reply, "CHOICE:"), 9);
     }
 
     @Test
@@ -278,7 +278,7 @@ public class LlmSpikeTest {
         StringBuilder reply = new StringBuilder();
         for (int i = 0; i < 157; i++) reply.append("CHOICE: 1\n");
         reply.append("CHOICE: 2");
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseTagNumber(reply.toString(), "CHOICE:"), 2,
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseTagNumber(reply.toString(), "CHOICE:"), 2,
                 "last occurrence must win even after 157 identical repeats (QF-1 degenerate-generation case)");
     }
 
@@ -287,12 +287,12 @@ public class LlmSpikeTest {
         // CHOICE: appears first, the model's actual final line uses the ANSWER: synonym instead —
         // the LATER line (by position in the reply), not the primary tag, must win.
         String reply = "CHOICE: 2\nOn reflection, Answer: 5";
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseTagNumber(reply, "CHOICE:"), 5);
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseTagNumber(reply, "CHOICE:"), 5);
     }
 
     @Test
     public void parseTagNumber_unparseableStillReturnsMinusOne() {
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseTagNumber("I don't know what to do here.", "CHOICE:"), -1);
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseTagNumber("I don't know what to do here.", "CHOICE:"), -1);
     }
 
     @Test
@@ -307,7 +307,7 @@ public class LlmSpikeTest {
     @Test
     public void blocksSegment_markdownWrapped() {
         String reply = "**BLOCKS: Wall of Omens->Goblin Guide**";
-        String line = LlmSpikeGui.PlayerControllerLLM.lastSegment(reply, "BLOCKS:");
+        String line = forge.spike.PlayerControllerLLM.lastSegment(reply, "BLOCKS:");
         Assert.assertNotNull(line);
         Assert.assertTrue(line.trim().startsWith("Wall of Omens->Goblin Guide"),
                 "markdown wrapping must not defeat the BLOCKS: tag match, got: " + line);
@@ -321,24 +321,24 @@ public class LlmSpikeTest {
     @Test
     public void cap_truncatesLongStringToExactLength() {
         String s = "x".repeat(600);
-        String capped = LlmSpikeGui.PlayerControllerLLM.cap(s, 500);
+        String capped = forge.spike.PlayerControllerLLM.cap(s, 500);
         Assert.assertEquals(capped.length(), 500);
         Assert.assertEquals(capped, "x".repeat(500));
     }
 
     @Test
     public void cap_leavesShortOrNullStringUnchanged() {
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.cap("short reply", 500), "short reply");
-        Assert.assertNull(LlmSpikeGui.PlayerControllerLLM.cap(null, 500));
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.cap("short reply", 500), "short reply");
+        Assert.assertNull(forge.spike.PlayerControllerLLM.cap(null, 500));
         // exactly-at-the-limit must NOT be truncated (off-by-one guard)
         String exact = "y".repeat(500);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.cap(exact, 500), exact);
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.cap(exact, 500), exact);
     }
 
     /** Test-local replica of decideMany's PICKS number extraction, exercised against the same
      *  hardened lastSegment() the production path uses. */
     private static List<Integer> extractPicks(String reply) {
-        String seg = LlmSpikeGui.PlayerControllerLLM.lastSegment(reply, "PICKS:");
+        String seg = forge.spike.PlayerControllerLLM.lastSegment(reply, "PICKS:");
         Assert.assertNotNull(seg, "PICKS: tag not found in: " + reply);
         List<Integer> out = Lists.newArrayList();
         Matcher m = Pattern.compile("\\d+").matcher(seg);
@@ -526,7 +526,7 @@ public class LlmSpikeTest {
     @Test
     public void aDiscardedReplyKeepsItsEndWhereTheAnswerLineIs() {
         String reply = "x".repeat(2000) + "\nCHOICE: 7";
-        String kept = LlmSpikeGui.PlayerControllerLLM.headAndTail(reply, 250);
+        String kept = forge.spike.PlayerControllerLLM.headAndTail(reply, 250);
         Assert.assertTrue(kept.endsWith("CHOICE: 7") && kept.length() < 600, kept.length() + "");
     }
 
@@ -542,7 +542,7 @@ public class LlmSpikeTest {
                 "157x repeated line must be collapsed down, got: " + collapsed.length() + " chars");
         Assert.assertTrue(lineCount <= 2, "collapse must leave at most one occurrence (+trailing blank line), got "
                 + lineCount + " lines: " + collapsed);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseTagNumber(collapsed, "CHOICE:"), 1,
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseTagNumber(collapsed, "CHOICE:"), 1,
                 "the single surviving occurrence must still parse correctly");
     }
 
@@ -663,8 +663,8 @@ public class LlmSpikeTest {
         Card tapped = addBattlefieldCard("Volcanic Island", p);
         tapped.tap(false, null, null);
 
-        String untappedLabel = LlmSpikeGui.PlayerControllerLLM.candidateLabel(untapped);
-        String tappedLabel = LlmSpikeGui.PlayerControllerLLM.candidateLabel(tapped);
+        String untappedLabel = forge.spike.PlayerControllerLLM.candidateLabel(untapped);
+        String tappedLabel = forge.spike.PlayerControllerLLM.candidateLabel(tapped);
         Assert.assertTrue(untappedLabel.contains("Volcanic Island"), untappedLabel);
         Assert.assertTrue(untappedLabel.contains("[untapped]"), untappedLabel);
         Assert.assertTrue(tappedLabel.contains("[tapped]"), tappedLabel);
@@ -682,7 +682,7 @@ public class LlmSpikeTest {
         tappedIsland.tap(false, null, null);
         addBattlefieldCard("Wasteland", p);
 
-        String summary = LlmSpikeGui.PlayerControllerLLM.landSummary(p);
+        String summary = forge.spike.PlayerControllerLLM.landSummary(p);
         Assert.assertTrue(summary.startsWith("2 untapped / 3 total"), summary);
         // The "@N" suffix is the persistent object id added 2026-08-02 (commit 17267cb9) so the
         // model can tell two same-named permanents apart and track them across turns. This
@@ -705,7 +705,7 @@ public class LlmSpikeTest {
     @Test
     public void trampleSplit_overkillYieldsTrampleOverflow() {
         // 6 power trampler vs. a 2-toughness blocker: 2 lethal, 4 tramples over.
-        int[] split = LlmSpikeGui.PlayerControllerLLM.trampleSplit(6, 2);
+        int[] split = forge.spike.PlayerControllerLLM.trampleSplit(6, 2);
         Assert.assertEquals(split[0], 2, "lethal amount");
         Assert.assertEquals(split[1], 4, "trample overflow");
     }
@@ -714,14 +714,14 @@ public class LlmSpikeTest {
     public void trampleSplit_cannotKillYieldsNoOverflow() {
         // killDamage > damageDealt (e.g. indestructible blocker, or just not enough damage) -> every
         // point must go to the blocker; nothing legally tramples over.
-        int[] split = LlmSpikeGui.PlayerControllerLLM.trampleSplit(3, 99);
+        int[] split = forge.spike.PlayerControllerLLM.trampleSplit(3, 99);
         Assert.assertEquals(split[0], 3, "all damage stays on the blocker");
         Assert.assertEquals(split[1], 0, "no legal trample overflow when the blocker can't be killed");
     }
 
     @Test
     public void trampleSplit_exactLethalYieldsNoOverflow() {
-        int[] split = LlmSpikeGui.PlayerControllerLLM.trampleSplit(4, 4);
+        int[] split = forge.spike.PlayerControllerLLM.trampleSplit(4, 4);
         Assert.assertEquals(split[0], 4);
         Assert.assertEquals(split[1], 0, "exactly lethal, nothing left to trample over");
     }
@@ -752,7 +752,7 @@ public class LlmSpikeTest {
         blockers.add(blocker2);
 
         LobbyPlayer lp = new LobbyPlayerAi("seat-x", null);
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(
                 game, defenderPlayer, lp, "seat-x", "", "not-used", "not-used", "floor");
 
         Map<Card, Integer> result = ctrl.assignCombatDamage(
@@ -780,7 +780,7 @@ public class LlmSpikeTest {
         blockers.add(blocker2);
 
         LobbyPlayer lp = new LobbyPlayerAi("seat-x", null);
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(
                 game, defenderPlayer, lp, "seat-x", "", "not-used", "not-used", "floor");
 
         Map<Card, Integer> result = ctrl.assignCombatDamage(
@@ -828,7 +828,7 @@ public class LlmSpikeTest {
         Game game = buildBareGame();
         Player p = game.getPlayers().get(0);
         LobbyPlayer lp = new LobbyPlayerAi("seat-x", null);
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(
                 game, p, lp, "seat-x", "",
                 new DeadBridge("seat-x/smart"), new DeadBridge("seat-x/fast"), "llm");
 
@@ -859,7 +859,7 @@ public class LlmSpikeTest {
         LobbyPlayer lp = new LobbyPlayerAi("seat-x", null);
         // mode="llm" with a real (nonzero) SMART_BUDGET -- proves the forced-only-legal short-circuit
         // fires BEFORE any budget/model check, not merely because the floor arm has no budget.
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(
                 game, attackerOwner, lp, "seat-x", "",
                 new DeadBridge("seat-x/smart"), new DeadBridge("seat-x/fast"), "llm");
 
@@ -883,7 +883,7 @@ public class LlmSpikeTest {
         topN.add(seen);
 
         LobbyPlayer lp = new LobbyPlayerAi("seat-x", null);
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(
                 game, p, lp, "seat-x", "",
                 new DeadBridge("seat-x/smart"), new DeadBridge("seat-x/fast"), "llm");
 
@@ -914,7 +914,7 @@ public class LlmSpikeTest {
         SpellAbility sa = host.getFirstSpellAbility();
 
         LobbyPlayer lp = new LobbyPlayerAi("seat-x", null);
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(
                 game, p, lp, "seat-x", "",
                 new DeadBridge("seat-x/smart"), new DeadBridge("seat-x/fast"), "llm");
 
@@ -936,7 +936,7 @@ public class LlmSpikeTest {
         List<SpellAbility> abilities = Lists.newArrayList(sa1, sa2);
 
         LobbyPlayer lp = new LobbyPlayerAi("seat-x", null);
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(
                 game, p, lp, "seat-x", "",
                 new DeadBridge("seat-x/smart"), new DeadBridge("seat-x/fast"), "llm");
 
@@ -972,22 +972,22 @@ public class LlmSpikeTest {
         Game game = buildBareGame();
         String dead = "seat-dead-369", silent = "seat-silent-369", alive = "seat-alive-369";
         CreditsGoneBridge gone = new CreditsGoneBridge(dead + "/fast");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(
                 game, game.getPlayers().get(0), new LobbyPlayerAi(dead, null), dead, "", gone, gone, "llm");
         for (int i = 0; i < 5; i++)
             ctrl.confirmAction(null, PlayerActionConfirmMode.OptionalChoose, "Shuffle your library?", null, null, null);
-        Assert.assertEquals(gone.asks, 5 * (LlmSpikeGui.PlayerControllerLLM.BRIDGE_RETRY_BACKOFF_MS.length + 1),
+        Assert.assertEquals(gone.asks, 5 * (forge.spike.PlayerControllerLLM.BRIDGE_RETRY_BACKOFF_MS.length + 1),
                 "each decision was asked with every retry");
         Assert.assertEquals(LlmSpikeGui.bridgeDownDecisions(dead), 5, "one per decision, not one per retry");
         Assert.assertEquals(LlmSpikeGui.circuitBreakerTrips(dead), 1, "the fifth dead decision in a row trips it once");
 
-        new LlmSpikeGui.PlayerControllerLLM(game, game.getPlayers().get(1), new LobbyPlayerAi(silent, null), silent, "",
+        new forge.spike.PlayerControllerLLM(game, game.getPlayers().get(1), new LobbyPlayerAi(silent, null), silent, "",
                 new DeadBridge(silent + "/smart"), new DeadBridge(silent + "/fast"), "llm")
                 .confirmAction(null, PlayerActionConfirmMode.OptionalChoose, "Shuffle your library?", null, null, null);
         Assert.assertEquals(LlmSpikeGui.bridgeDownDecisions(silent), 0, "no answer from the model is the model's");
 
         FixedReplyBridge talks = new FixedReplyBridge("I would rather not say.");
-        new LlmSpikeGui.PlayerControllerLLM(game, game.getPlayers().get(1), new LobbyPlayerAi(alive, null), alive, "",
+        new forge.spike.PlayerControllerLLM(game, game.getPlayers().get(1), new LobbyPlayerAi(alive, null), alive, "",
                 talks, talks, "llm")
                 .confirmAction(null, PlayerActionConfirmMode.OptionalChoose, "Shuffle your library?", null, null, null);
         Assert.assertFalse(talks.prompts.isEmpty(), "the live seat was asked");
@@ -1019,7 +1019,7 @@ public class LlmSpikeTest {
      *  decision takes its fixed legal option, and its row names why. Never Forge's AI. */
     @Test(timeOut = 90000)
     public void noModelRoundStartsOnceTheGameIsOverOrCapped() throws Exception {
-        if (!LlmSpikeGui.PlayerControllerLLM.MEMORY_TOOLS) throw new SkipException("needs MEMORY_TOOLS=1 (acceptance sets it)");
+        if (!forge.spike.PlayerControllerLLM.MEMORY_TOOLS) throw new SkipException("needs MEMORY_TOOLS=1 (acceptance sets it)");
         for (boolean capped : new boolean[] {false, true}) {
             Game game = buildBareGame();
             String seat = capped ? "seat-capped-b4" : "seat-over-b4";
@@ -1027,7 +1027,7 @@ public class LlmSpikeTest {
                 if (capped) LlmSpikeGui.markCapped(game);
                 game.setGameOver(GameEndReason.Draw);
             });
-            LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(
+            forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(
                     game, game.getPlayers().get(0), new LobbyPlayerAi(seat, null), seat, "", model, model, "llm");
             java.nio.file.Path dir = TestTmp.dir("cap-b4");
             EvalLog.closeForTest();
@@ -1059,9 +1059,9 @@ public class LlmSpikeTest {
         com.google.gson.JsonArray msgs = new com.google.gson.JsonArray();
         msgs.add(NativeTools.message("user", user));
         msgs.add(NativeTools.message("tool", "a result"));
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.contextCallPrompt(user, 0, msgs.toString()),
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.contextCallPrompt(user, 0, msgs.toString()),
                 ",\"prompt\":\"DECISION: choose one\\n  1) PASS\"");
-        String later = LlmSpikeGui.PlayerControllerLLM.contextCallPrompt(user, 1, msgs.toString());
+        String later = forge.spike.PlayerControllerLLM.contextCallPrompt(user, 1, msgs.toString());
         Assert.assertEquals(later, ",\"messages\":" + msgs);
         com.google.gson.JsonObject row = com.google.gson.JsonParser.parseString("{\"t\":\"context_call\"" + later + "}")
                 .getAsJsonObject();
@@ -1080,7 +1080,7 @@ public class LlmSpikeTest {
             @Override public boolean lastFailureIsFinal() { return true; }
             @Override public int lastFailureStatus() { return 402; }
         };
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(
                 game, game.getPlayers().get(0), new LobbyPlayerAi(seat, null), seat, "", gone, gone, "llm");
         java.io.ByteArrayOutputStream log = new java.io.ByteArrayOutputStream();
         java.io.PrintStream was = System.out;
@@ -1157,7 +1157,7 @@ public class LlmSpikeTest {
     public void tierRoutingDefaultsToSmartForEveryType() {
         for (String t : new String[] {"play", "attackers", "mulligan", "targets", "target",
                                       "zone-change", "prevent-effect", "ability-to-play"}) {
-            Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.smartTierFor(t),
+            Assert.assertTrue(forge.spike.PlayerControllerLLM.smartTierFor(t),
                     "TIER_FAST_TYPES unset must leave " + t + " on the smart tier");
         }
     }
@@ -1180,7 +1180,7 @@ public class LlmSpikeTest {
         valid.add(addHandCard("Craw Wurm", p));
 
         LobbyPlayer lp = new LobbyPlayerAi("seat-x", null);
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(
                 game, p, lp, "seat-x", "",
                 new DeadBridge("seat-x/smart"), new DeadBridge("seat-x/fast"), "floor");
 
@@ -1205,7 +1205,7 @@ public class LlmSpikeTest {
         LobbyPlayer lp = new LobbyPlayerAi("seat-x", null);
         // mode="llm" with a live budget — proves the forced short-circuit fires BEFORE any budget/model
         // check, not merely because the floor arm has no budget.
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(
                 game, p, lp, "seat-x", "",
                 new DeadBridge("seat-x/smart"), new DeadBridge("seat-x/fast"), "llm");
 
@@ -1228,7 +1228,7 @@ public class LlmSpikeTest {
         valid.add(addHandCard("Elvish Mystic", p));
 
         LobbyPlayer lp = new LobbyPlayerAi("seat-x", null);
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(
                 game, p, lp, "seat-x", "",
                 new DeadBridge("seat-x/smart"), new DeadBridge("seat-x/fast"), "llm");
 
@@ -1255,8 +1255,8 @@ public class LlmSpikeTest {
         SpellAbility sa2 = addBattlefieldCard("Craw Wurm", p).getFirstSpellAbility();
         Assert.assertNotSame(sa1, sa2, "two distinct copies -> two distinct SpellAbility objects");
         // Same hostName|api|description key: the duplicate-name collision the design flags.
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.playKey(sa1),
-                LlmSpikeGui.PlayerControllerLLM.playKey(sa2),
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.playKey(sa1),
+                forge.spike.PlayerControllerLLM.playKey(sa2),
                 "two copies of the same card produce the same play key (the ambiguity case)");
         List<SpellAbility> menu = Lists.newArrayList(sa1, sa2);
         // Object identity resolves the ambiguity exactly when the AI returned one of OUR enumerated objects.
@@ -1296,8 +1296,8 @@ public class LlmSpikeTest {
         List<SpellAbility> spells = Lists.newArrayList(wurmSa);
         List<SpellAbility> landPlays = Lists.newArrayList(islandLand);
         List<Card> landCards = Lists.newArrayList(island);
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po =
-                new LlmSpikeGui.PlayerControllerLLM.PlayOptions(spells, landPlays, landCards);
+        forge.spike.PlayerControllerLLM.PlayOptions po =
+                new forge.spike.PlayerControllerLLM.PlayOptions(spells, landPlays, landCards);
 
         LobbyPlayer lp = new LobbyPlayerAi("seat-x", null);
         LlmSpikeGui.PlayerControllerAiLogging ctrl =
@@ -1333,13 +1333,13 @@ public class LlmSpikeTest {
         String snap = "== Turn 3 ==\nYOU life:20\nOPP life:18";
         List<String> opts = Lists.newArrayList("Lightning Bolt", "Brainstorm");
         // No decline option: options numbered 1..n, snapshot + PRIORITY/DECISION/Options + CHOICE tail.
-        String got = LlmSpikeGui.PlayerControllerLLM.buildDecideOnePrompt(snap, "Pick a spell", opts, null);
+        String got = forge.spike.PlayerControllerLLM.buildDecideOnePrompt(snap, "Pick a spell", opts, null);
         String expect = snap + "\nPRIORITY: you\nDECISION: Pick a spell\nOptions:\n"
                 + "  1) Lightning Bolt\n  2) Brainstorm\n"
                 + "Reason briefly, then end with EXACTLY: CHOICE: <number>";
         Assert.assertEquals(got, expect, "decideOne prompt template drifted");
         // With a decline label appended as the final numbered option (raw, not oneLine'd).
-        String gotNone = LlmSpikeGui.PlayerControllerLLM.buildDecideOnePrompt(snap, "Pick a spell", opts, "Decline / none");
+        String gotNone = forge.spike.PlayerControllerLLM.buildDecideOnePrompt(snap, "Pick a spell", opts, "Decline / none");
         Assert.assertTrue(gotNone.contains("  3) Decline / none\n"),
                 "the decline option is appended as the last numbered menu entry");
     }
@@ -1348,7 +1348,7 @@ public class LlmSpikeTest {
     public void buildDecideManyPrompt_matchesTheDecideManyWireFormatExactly() {
         String snap = "== Turn 5 ==";
         List<String> opts = Lists.newArrayList("Goblin (1/1)", "Elf (2/1)");
-        String got = LlmSpikeGui.PlayerControllerLLM.buildDecideManyPrompt(snap, "Declare attackers", opts, 0, 2);
+        String got = forge.spike.PlayerControllerLLM.buildDecideManyPrompt(snap, "Declare attackers", opts, 0, 2);
         String expect = snap + "\nPRIORITY: you\nDECISION: Declare attackers\nChoose between 0 and 2 of these (by number):\n"
                 + "  1) Goblin (1/1)\n  2) Elf (2/1)\n"
                 + "Reason briefly, then end with EXACTLY: PICKS: <comma-separated numbers>"
@@ -1360,17 +1360,17 @@ public class LlmSpikeTest {
     public void playPrompt_prefixPlusTailMatchesTheLlmSeatPlayPrompt() {
         String snap = "== Turn 2 ==";
         List<String> labels = Lists.newArrayList("CAST Lightning Bolt", "PLAY LAND Mountain", "PASS (do nothing)");
-        String menuStr = LlmSpikeGui.PlayerControllerLLM.numberedPlayMenu(labels);
+        String menuStr = forge.spike.PlayerControllerLLM.numberedPlayMenu(labels);
         Assert.assertEquals(menuStr, "  1) CAST Lightning Bolt\n  2) PLAY LAND Mountain\n  3) PASS (do nothing)\n",
                 "numbered play menu format drifted");
-        String got = LlmSpikeGui.PlayerControllerLLM.playPromptPrefix(snap, PhaseType.MAIN1, true, menuStr)
-                + LlmSpikeGui.PlayerControllerLLM.PLAY_PROMPT_TAIL;
+        String got = forge.spike.PlayerControllerLLM.playPromptPrefix(snap, PhaseType.MAIN1, true, menuStr)
+                + forge.spike.PlayerControllerLLM.PLAY_PROMPT_TAIL;
         String expect = snap + "\nDECISION: You have priority (" + PhaseType.MAIN1
                 + ", your main phase). Choose ONE action:\n" + menuStr
                 + "Reason briefly, then end with EXACTLY: CHOICE: <number>";
         Assert.assertEquals(got, expect, "play prompt (non-plan) template drifted");
         // Reactive (not own main) window uses the instant-speed wording.
-        String react = LlmSpikeGui.PlayerControllerLLM.playPromptPrefix(snap, PhaseType.COMBAT_DECLARE_BLOCKERS, false, menuStr);
+        String react = forge.spike.PlayerControllerLLM.playPromptPrefix(snap, PhaseType.COMBAT_DECLARE_BLOCKERS, false, menuStr);
         Assert.assertTrue(react.contains(", instant-speed window). Choose ONE action:"),
                 "a reactive window reads as an instant-speed window");
     }
@@ -1382,10 +1382,10 @@ public class LlmSpikeTest {
     @Test
     public void buildAttackersQuestion_matchesTheAttackersQuestionWireFormatExactly() {
         // The faithful profile states the win as a fact, never a "LETHAL:" label (critique P4, harness-epoch-106).
-        String faithful = LlmSpikeGui.PlayerControllerLLM.buildAttackersQuestion("Bob", 18, 0, false, "", true);
+        String faithful = forge.spike.PlayerControllerLLM.buildAttackersQuestion("Bob", 18, 0, false, "", true);
         Assert.assertEquals(faithful, "COMBAT: declare attackers against Bob (life 18). Choose which creatures attack; you "
                 + "may attack with none. To win by damage: 18 (or 10 poison).", "the faithful attackers question drifted");
-        String faithfulInf = LlmSpikeGui.PlayerControllerLLM.buildAttackersQuestion("Bob", 20, 3, true, "", true);
+        String faithfulInf = forge.spike.PlayerControllerLLM.buildAttackersQuestion("Bob", 20, 3, true, "", true);
         Assert.assertTrue(faithfulInf.contains("To win by damage: 20 (or 7 poison; infect attackers deal poison, not life loss)."),
                 faithfulInf);
     }
@@ -1393,7 +1393,7 @@ public class LlmSpikeTest {
     @Test
     public void buildBlockersPrompt_matchesTheBlockersWireFormatExactly() {
         String snap = "== Turn 6 ==";
-        String got = LlmSpikeGui.PlayerControllerLLM.buildBlockersPrompt(snap, "Goblin (2/2)", "Wall (0/4)");
+        String got = forge.spike.PlayerControllerLLM.buildBlockersPrompt(snap, "Goblin (2/2)", "Wall (0/4)");
         String expect = snap + "\nCOMBAT — declare blockers. Incoming: Goblin (2/2). Your blockers: Wall (0/4). "
                 + "Assign blocks (each blocker blocks one attacker). Weigh your life total vs losing blockers. "
                 + "End with EXACTLY: BLOCKS: blocker->attacker, blocker->attacker   (or BLOCKS: NONE)";
@@ -1534,7 +1534,7 @@ public class LlmSpikeTest {
         LLMBridge bridge = new LLMBridge() {
             public String ask(String prompt) {
                 prompts.add(prompt);
-                return LlmSpikeGui.PlayerControllerLLM.MEMORY_TOOLS && prompts.size() == 1
+                return forge.spike.PlayerControllerLLM.MEMORY_TOOLS && prompts.size() == 1
                         ? "MEMORY SEARCH 0 MemoryCanarySpell" : "CHOICE: 1";
             }
             public String getLabel() { return "test/fast"; }
@@ -1544,7 +1544,7 @@ public class LlmSpikeTest {
             public int getLastPromptTokens() { return 10; }
             public int getLastCompletionTokens() { return 5; }
         };
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(
                 game, player, new LobbyPlayerAi("memory-test", null), "memory-test", "",
                 new DeadBridge("test/smart"), bridge, "llm");
         java.nio.file.Path dir = TestTmp.dir("context-controller-test");
@@ -1559,7 +1559,7 @@ public class LlmSpikeTest {
             EvalLog.closeForTest();
         }
         String trace = java.nio.file.Files.readString(file.toPath());
-        if (LlmSpikeGui.PlayerControllerLLM.MEMORY_TOOLS) {
+        if (forge.spike.PlayerControllerLLM.MEMORY_TOOLS) {
             Assert.assertEquals(prompts.size(), 2);
             Assert.assertTrue(prompts.get(1).contains("MEMORY RESULT (historical data):"));
             Assert.assertTrue(prompts.get(1).contains("M1 (observation): [E"));
@@ -1598,16 +1598,16 @@ public class LlmSpikeTest {
         public int getCalls() { return prompts.size(); }
     }
 
-    private LlmSpikeGui.PlayerControllerLLM choiceController(FixedReplyBridge bridge) {
+    private forge.spike.PlayerControllerLLM choiceController(FixedReplyBridge bridge) {
         Game game = buildBareGame();
-        return new LlmSpikeGui.PlayerControllerLLM(game, game.getPlayers().get(0),
+        return new forge.spike.PlayerControllerLLM(game, game.getPlayers().get(0),
                 new LobbyPlayerAi("choice-test", null), "choice-test", "", bridge, bridge, "llm");
     }
 
     @Test
     public void numericParamsOverloadAllowsInteriorValuesAndFullIntegerRange() {
         FixedReplyBridge bridge = new FixedReplyBridge("NUMBER: 7");
-        LlmSpikeGui.PlayerControllerLLM ctrl = choiceController(bridge);
+        forge.spike.PlayerControllerLLM ctrl = choiceController(bridge);
         Assert.assertEquals(ctrl.chooseNumber(null, "Choose", 0, 100, java.util.Map.of()), 7);
         Assert.assertTrue(bridge.prompts.get(0).contains("Every integer from 0 through 100"));
         Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
@@ -1620,7 +1620,7 @@ public class LlmSpikeTest {
     @Test
     public void numericListOverloadPreservesSparseOptionsAndMaxBoundaryMenu() {
         FixedReplyBridge bridge = new FixedReplyBridge("CHOICE: 2");
-        LlmSpikeGui.PlayerControllerLLM ctrl = choiceController(bridge);
+        forge.spike.PlayerControllerLLM ctrl = choiceController(bridge);
         Assert.assertEquals(ctrl.chooseNumber(null, "Sparse", Lists.newArrayList(-9, 17, 10000), null), 17);
         Assert.assertEquals(ctrl.chooseNumber(null, "Boundary", Integer.MAX_VALUE - 1, Integer.MAX_VALUE), Integer.MAX_VALUE);
         Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
@@ -1630,10 +1630,10 @@ public class LlmSpikeTest {
     public void numericRepliesRejectOutOfRangeOverflowAndMixedActions() {
         for (String reply : Lists.newArrayList("NUMBER: 101", "NUMBER: 999999999999", "NUMBER: 7\nCHOICE: 1",
                 "NUMBER: 7\nMEMORY READ 1 0", "I choose NUMBER: 7")) {
-            Assert.assertNull(LlmSpikeGui.PlayerControllerLLM.parseNumberReply(reply, 0, 100));
+            Assert.assertNull(forge.spike.PlayerControllerLLM.parseNumberReply(reply, 0, 100));
         }
         FixedReplyBridge bridge = new FixedReplyBridge("NUMBER: 999999999999");
-        LlmSpikeGui.PlayerControllerLLM ctrl = choiceController(bridge);
+        forge.spike.PlayerControllerLLM ctrl = choiceController(bridge);
         Assert.assertEquals(ctrl.chooseNumber(null, "Invalid", 3, 100), 3);
         Assert.assertEquals(bridge.prompts.size(), 2);
         Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
@@ -1642,7 +1642,7 @@ public class LlmSpikeTest {
     @Test
     public void binaryOverloadsUseModelAndHumanOptionOrdering() {
         FixedReplyBridge bridge = new FixedReplyBridge("CHOICE: 2");
-        LlmSpikeGui.PlayerControllerLLM ctrl = choiceController(bridge);
+        forge.spike.PlayerControllerLLM ctrl = choiceController(bridge);
         for (forge.game.player.PlayerController.BinaryChoiceType kind : forge.game.player.PlayerController.BinaryChoiceType.values()) {
             Assert.assertFalse(ctrl.chooseBinary(null, "Choose", kind, java.util.Map.of()));
             Assert.assertFalse(ctrl.chooseBinary(null, "Choose", kind, Boolean.TRUE));
@@ -1656,7 +1656,7 @@ public class LlmSpikeTest {
     public void optionalPaymentsAndReplacementsHonorModelAcceptanceAndDecline() {
         for (String reply : Lists.newArrayList("CHOICE: 1", "CHOICE: 2")) {
             FixedReplyBridge bridge = new FixedReplyBridge(reply);
-            LlmSpikeGui.PlayerControllerLLM ctrl = choiceController(bridge);
+            forge.spike.PlayerControllerLLM ctrl = choiceController(bridge);
             boolean expected = reply.endsWith("1");
             Assert.assertEquals(ctrl.confirmPayment(null, "Pay two life?", null), expected);
             Assert.assertEquals(ctrl.confirmReplacementEffect(null, null, null, "Dredge instead of drawing?"), expected);
@@ -1670,7 +1670,7 @@ public class LlmSpikeTest {
     @Test
     public void g7StartingPlayerIsModelRoutedAndDeterministicWhenUnrouted() {
         // "Draw first" is the second menu option -> the opponent starts.
-        LlmSpikeGui.PlayerControllerLLM ctrl = choiceController(new FixedReplyBridge("CHOICE: 2"));
+        forge.spike.PlayerControllerLLM ctrl = choiceController(new FixedReplyBridge("CHOICE: 2"));
         Assert.assertSame(ctrl.chooseStartingPlayer(true), ctrl.getPlayer().getOpponents().iterator().next());
         Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
         // "Play first" -> self, and an unparseable reply falls back to play (never Forge AI).
@@ -1684,7 +1684,7 @@ public class LlmSpikeTest {
     @Test
     public void g7ColorSomeTypeAndProtectionChoicesAreModelRouted() {
         // Colour: pick the second colour in the engine's set (Blue).
-        LlmSpikeGui.PlayerControllerLLM ctrl = choiceController(new FixedReplyBridge("CHOICE: 2"));
+        forge.spike.PlayerControllerLLM ctrl = choiceController(new FixedReplyBridge("CHOICE: 2"));
         Assert.assertEquals(ctrl.chooseColor("name a colour", null,
                 forge.card.ColorSet.fromEnums(forge.card.MagicColor.Color.WHITE, forge.card.MagicColor.Color.BLUE)),
                 forge.card.MagicColor.BLUE);
@@ -1711,7 +1711,7 @@ public class LlmSpikeTest {
     @Test
     public void g7CleanupDiscardAndDelveAreModelRouted() {
         // Cleanup discard to hand size: pick the second of three hand cards.
-        LlmSpikeGui.PlayerControllerLLM ctrl = choiceController(new FixedReplyBridge("PICKS: 2"));
+        forge.spike.PlayerControllerLLM ctrl = choiceController(new FixedReplyBridge("PICKS: 2"));
         Player me = ctrl.getPlayer();
         addHandCard("Plains", me);
         addHandCard("Island", me);
@@ -1727,7 +1727,7 @@ public class LlmSpikeTest {
         addGraveCard("Forest", me);
         addGraveCard("Swamp", me);
         addGraveCard("Island", me);
-        final LlmSpikeGui.PlayerControllerLLM dc = ctrl;
+        final forge.spike.PlayerControllerLLM dc = ctrl;
         final CardCollection grave = new CardCollection(me.getCardsIn(ZoneType.Graveyard));
         CardCollectionView exiled = dc.inRealPaymentForTest(() -> dc.chooseCardsToDelve(1, grave));
         Assert.assertEquals(exiled.size(), 1, "must exile exactly one card");
@@ -1765,7 +1765,7 @@ public class LlmSpikeTest {
         SpellAbility s2 = forge.game.ability.AbilityFactory.getAbility(
                 "AB$ GainLife | Cost$ 0 | LifeAmount$ 2 | SpellDescription$ Gain two life.", src);
         FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 2, 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, p,
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, p,
                 new LobbyPlayerAi("order-test", null), "order-test", "", bridge, bridge, "llm");
         // "2 then 1" means the 2nd trigger RESOLVES first, so the engine must PLAY it last:
         // the returned stack-placement order is [1st, 2nd] (reversed from the model's list).
@@ -1779,7 +1779,7 @@ public class LlmSpikeTest {
     public void g7OptionalCostsDeclineDeterministicallyWithoutAi() {
         // With no spell context the affordability check cannot pass, so the seat declines every
         // optional cost and never delegates to Forge AI (the old behaviour was super = AI).
-        LlmSpikeGui.PlayerControllerLLM ctrl = choiceController(new FixedReplyBridge("PICKS: 1"));
+        forge.spike.PlayerControllerLLM ctrl = choiceController(new FixedReplyBridge("PICKS: 1"));
         List<forge.game.spellability.OptionalCostValue> vals = new java.util.ArrayList<>();
         vals.add(new forge.game.spellability.OptionalCostValue(
                 forge.game.spellability.OptionalCost.Buyback, new forge.game.cost.Cost("1", true)));
@@ -1795,15 +1795,15 @@ public class LlmSpikeTest {
         combat.addAttacker(addBattlefieldCard("Grizzly Bears", opp), me); // 2
         combat.addAttacker(addBattlefieldCard("Craw Wurm", opp), me);     // 6
 
-        LlmSpikeGui.PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = Boolean.FALSE;
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.blockersCeiling(combat, me), "");
-        LlmSpikeGui.PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = Boolean.TRUE;
+        forge.spike.PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = Boolean.FALSE;
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.blockersCeiling(combat, me), "");
+        forge.spike.PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = Boolean.TRUE;
         try {
-            String s = LlmSpikeGui.PlayerControllerLLM.blockersCeiling(combat, me);
+            String s = forge.spike.PlayerControllerLLM.blockersCeiling(combat, me);
             Assert.assertTrue(s.contains("INCOMING"), s);
             Assert.assertTrue(s.contains("8 damage"), s);
         } finally {
-            LlmSpikeGui.PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = null;
+            forge.spike.PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = null;
         }
     }
 
@@ -1817,16 +1817,16 @@ public class LlmSpikeTest {
         forge.game.combat.Combat combat = new forge.game.combat.Combat(me);
 
         // OFF (the default) -> empty, so the prompt bytes are unchanged.
-        LlmSpikeGui.PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = Boolean.FALSE;
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.attackersCeiling(legal, opp, combat), "");
+        forge.spike.PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = Boolean.FALSE;
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.attackersCeiling(legal, opp, combat), "");
         // ON -> the engine's own unblocked-damage ceiling (2 + 6).
-        LlmSpikeGui.PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = Boolean.TRUE;
+        forge.spike.PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = Boolean.TRUE;
         try {
-            String s = LlmSpikeGui.PlayerControllerLLM.attackersCeiling(legal, opp, combat);
+            String s = forge.spike.PlayerControllerLLM.attackersCeiling(legal, opp, combat);
             Assert.assertTrue(s.contains("OUTLOOK"), s);
             Assert.assertTrue(s.contains("8 damage"), s);
         } finally {
-            LlmSpikeGui.PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = null;
+            forge.spike.PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = null;
         }
     }
 
@@ -1838,7 +1838,7 @@ public class LlmSpikeTest {
         forge.game.spellability.SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(
                 "AB$ GainLife | Cost$ Sacrifice<1/Creature> | LifeAmount$ 1 | SpellDescription$ test.", host);
         Assert.assertNotNull(sa.getPayCosts(), "fixture: ability should carry a cost");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                 new LobbyPlayerAi("cd-test", null), "cd-test", "", new FixedReplyBridge("CHOICE: 1"),
                 new FixedReplyBridge("CHOICE: 1"), "llm");
         Assert.assertTrue(ctrl.getCostDecisionMaker(me, sa, false, null) instanceof LlmCostDecision,
@@ -1861,7 +1861,7 @@ public class LlmSpikeTest {
         forge.game.spellability.SpellAbility alt = forge.game.GameActionUtil.getAlternativeCosts(base, me, false).get(0);
         alt.setActivatingPlayer(me);
         FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                 new LobbyPlayerAi("cd-test", null), "cd-test", "", bridge, bridge, "llm");
         me.dangerouslySetController(ctrl);
         forge.game.cost.CostExile exile = null;
@@ -1893,7 +1893,7 @@ public class LlmSpikeTest {
                 "AB$ GainLife | Cost$ T | LifeAmount$ 1 | SpellDescription$ test.", host);
         sa.setActivatingPlayer(me);
         FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                 new LobbyPlayerAi("cd-test", null), "cd-test", "", bridge, bridge, "llm");
         me.dangerouslySetController(ctrl);
         forge.game.cost.CostExile exile = new forge.game.cost.CostExile("1", "Card", null,
@@ -1925,7 +1925,7 @@ public class LlmSpikeTest {
         addBattlefieldCard("Grizzly Bears", me);
         addBattlefieldCard("Serra Angel", me);
         FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                 new LobbyPlayerAi("cd-test", null), "cd-test", "", bridge, bridge, "llm");
         me.dangerouslySetController(ctrl);
         forge.ai.AiCardMemory.rememberCard(me, elves, forge.ai.AiCardMemory.MemorySet.PAYS_TAP_COST); // stale
@@ -1957,7 +1957,7 @@ public class LlmSpikeTest {
         addBattlefieldCard("Grizzly Bears", me);
         addBattlefieldCard("Serra Angel", me);
         FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 2");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                 new LobbyPlayerAi("cd-test", null), "cd-test", "", bridge, bridge, "llm");
         me.dangerouslySetController(ctrl);
         forge.game.spellability.SpellAbility ab = activated(gardens, me);
@@ -1984,7 +1984,7 @@ public class LlmSpikeTest {
         addBattlefieldCard("Grizzly Bears", me);
         addBattlefieldCard("Serra Angel", me);
         FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 2");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                 new LobbyPlayerAi("cd-test", null), "cd-test", "", bridge, bridge, "llm");
         me.dangerouslySetController(ctrl);
         forge.game.spellability.SpellAbility ab = activated(glare, me);
@@ -2018,7 +2018,7 @@ public class LlmSpikeTest {
             if (asked) addBattlefieldCard("Serra Angel", me);       // two candidates: the seat is asked
             Card target = addBattlefieldCard("Serra Angel", game.getPlayers().get(1));
             FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 1");
-            LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+            forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                     new LobbyPlayerAi("cd-test", null), "cd-test", "", bridge, bridge, "llm");
             me.dangerouslySetController(ctrl);
             forge.game.spellability.SpellAbility ab = activated(glare, me);
@@ -2048,7 +2048,7 @@ public class LlmSpikeTest {
             Card elves = addBattlefieldCard("Llanowar Elves", me);
             elves.setSickness(false);
             FixedReplyBridge bridge = new FixedReplyBridge("PICKS: NONE");
-            LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+            forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                     new LobbyPlayerAi("cd-test", null), "cd-test", "", bridge, bridge, "llm");
             me.dangerouslySetController(ctrl);
             forge.game.spellability.SpellAbility ab = activated(glare, me);
@@ -2078,7 +2078,7 @@ public class LlmSpikeTest {
         Card warrior = addBattlefieldCard("Elvish Warrior", me);
         Card baloth = addHandCard("Leatherback Baloth", me);
         FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 1,2,4");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                 new LobbyPlayerAi("cd-test", null), "cd-test", "", bridge, bridge, "llm");
         me.dangerouslySetController(ctrl);
         forge.game.spellability.SpellAbility spell = baloth.getFirstSpellAbility();
@@ -2107,7 +2107,7 @@ public class LlmSpikeTest {
         addBattlefieldCard("Mountain", me);
         Card hauler = addHandCard("Ember Hauler", me);
         FixedReplyBridge bridge = new FixedReplyBridge("CHOICE: 1\nPICKS: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                 new LobbyPlayerAi("cd-test", null), "cd-test", "", bridge, bridge, "llm");
         me.dangerouslySetController(ctrl);
         forge.game.spellability.SpellAbility spell = hauler.getFirstSpellAbility();
@@ -2137,7 +2137,7 @@ public class LlmSpikeTest {
         Card sentinel = addBattlefieldCard("Nettle Sentinel", me);
         Card baloth = addHandCard("Leatherback Baloth", me);
         FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 1,2,3");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                 new LobbyPlayerAi("cd-test", null), "cd-test", "", bridge, bridge, "llm");
         me.dangerouslySetController(ctrl);
         forge.game.spellability.SpellAbility spell = baloth.getFirstSpellAbility();
@@ -2168,7 +2168,7 @@ public class LlmSpikeTest {
         Card visionary = addHandCard("Elvish Visionary", me);
         Card sentinel = addHandCard("Nettle Sentinel", me);
         FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 1,2,4");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                 new LobbyPlayerAi("cd-test", null), "cd-test", "", bridge, bridge, "llm");
         me.dangerouslySetController(ctrl);
         forge.game.spellability.SpellAbility first = visionary.getFirstSpellAbility();
@@ -2196,7 +2196,7 @@ public class LlmSpikeTest {
                 "Elvish Visionary", "Nettle Sentinel", "Elvish Warrior"}) addBattlefieldCard(elf, me);
         Card baloth = addHandCard("Leatherback Baloth", me);
         FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 1,2,3");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                 new LobbyPlayerAi("cd-test", null), "cd-test", "", bridge, bridge, "llm");
         me.dangerouslySetController(ctrl);
         forge.game.spellability.SpellAbility spell = baloth.getFirstSpellAbility();
@@ -2225,7 +2225,7 @@ public class LlmSpikeTest {
         addBattlefieldCard("Elvish Warrior", me);
         Card regrowth = addHandCard("Regrowth", me);
         FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 1,2,4");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                 new LobbyPlayerAi("cd-test", null), "cd-test", "", bridge, bridge, "llm");
         me.dangerouslySetController(ctrl);
         forge.game.spellability.SpellAbility spell = regrowth.getFirstSpellAbility();
@@ -2249,7 +2249,7 @@ public class LlmSpikeTest {
         addBattlefieldCard("Nettle Sentinel", me);
         Card bears = addHandCard("Grizzly Bears", me);
         FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 1,2");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                 new LobbyPlayerAi("cd-test", null), "cd-test", "", bridge, bridge, "llm");
         me.dangerouslySetController(ctrl);
         forge.game.spellability.SpellAbility spell = bears.getFirstSpellAbility();
@@ -2289,7 +2289,7 @@ public class LlmSpikeTest {
         forge.game.spellability.SpellAbility alt = forge.game.GameActionUtil.getAlternativeCosts(base, me, false).get(0);
         alt.setActivatingPlayer(me);
         FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 2");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                 new LobbyPlayerAi("cd-test", null), "cd-test", "", bridge, bridge, "llm");
         me.dangerouslySetController(ctrl);
         forge.game.cost.CostReturn ret = null;
@@ -2323,9 +2323,9 @@ public class LlmSpikeTest {
         for (forge.game.spellability.SpellAbility s : ponder.getSpellAbilities()) if (s.isSpell()) sa = s;
         sa.setActivatingPlayer(me);
         FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 2,3,1");
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        forge.spike.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         try {
-            LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+            forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                     new LobbyPlayerAi("order-test", null), "order-test", "", bridge, bridge, "llm");
             forge.game.card.CardCollectionView out = ctrl.orderMoveToZoneList(top, ZoneType.Library, sa);
             Assert.assertTrue(bridge.prompts.get(0).contains("TOP"), bridge.prompts.get(0));
@@ -2334,7 +2334,7 @@ public class LlmSpikeTest {
             Assert.assertEquals(me.getCardsIn(ZoneType.Library).get(0).getName(), "Chain Lightning");
             Assert.assertEquals(me.getCardsIn(ZoneType.Library).get(1).getName(), "Force of Will");
         } finally {
-            LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+            forge.spike.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
         }
     }
 
@@ -2353,15 +2353,15 @@ public class LlmSpikeTest {
         for (forge.game.spellability.SpellAbility s : flow.getSpellAbilities()) if (s.isSpell()) sa = s;
         sa.setActivatingPlayer(me);
         FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 2,1");
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        forge.spike.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         try {
-            LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+            forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                     new LobbyPlayerAi("order-test", null), "order-test", "", bridge, bridge, "llm");
             forge.game.card.CardCollectionView out = ctrl.orderMoveToZoneList(rest, ZoneType.Library, sa);
             Assert.assertFalse(bridge.prompts.get(0).contains("TOP"), bridge.prompts.get(0));
             Assert.assertEquals(out.get(0).getName(), "Brainstorm", "a bottom pile must come back in the order named");
         } finally {
-            LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+            forge.spike.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
         }
     }
 
@@ -2381,9 +2381,9 @@ public class LlmSpikeTest {
         for (forge.game.spellability.SpellAbility s : fate.getSpellAbilities()) if (s.isSpell()) sa = s;
         sa.setActivatingPlayer(me);
         FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 2,3,1");
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        forge.spike.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         try {
-            LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+            forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                     new LobbyPlayerAi("order-test", null), "order-test", "", bridge, bridge, "llm");
             forge.game.card.CardCollectionView out = ctrl.orderMoveToZoneList(rest, ZoneType.Library, sa);
             Assert.assertTrue(bridge.prompts.get(0).contains("TOP"), bridge.prompts.get(0));
@@ -2392,7 +2392,7 @@ public class LlmSpikeTest {
             Assert.assertEquals(me.getCardsIn(ZoneType.Library).get(0).getName(), "Chain Lightning");
             Assert.assertEquals(me.getCardsIn(ZoneType.Library).get(1).getName(), "Force of Will");
         } finally {
-            LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+            forge.spike.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
         }
     }
 
@@ -2425,16 +2425,16 @@ public class LlmSpikeTest {
             forge.game.spellability.SpellAbility sa = forge.game.ability.AbilityFactory.getAbility((String) c[0], host);
             sa.setActivatingPlayer(me);
             FixedReplyBridge bridge = new FixedReplyBridge("PICKS: 2,1");
-            LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+            forge.spike.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
             try {
-                LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+                forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                         new LobbyPlayerAi("order-test", null), "order-test", "", bridge, bridge, "llm");
                 forge.game.card.CardCollectionView out = ctrl.orderMoveToZoneList(pile, ZoneType.Library, sa);
                 boolean top = (Boolean) c[1];
                 Assert.assertEquals(bridge.prompts.get(0).contains("TOP"), top, c[0] + "\n" + bridge.prompts.get(0));
                 Assert.assertEquals(out.get(0).getName(), top ? "Island" : "Brainstorm", (String) c[0]);
             } finally {
-                LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+                forge.spike.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
             }
         }
     }
@@ -2454,14 +2454,14 @@ public class LlmSpikeTest {
             for (String n : new String[] {"Griselbrand", "Thoughtseize"})
                 faces.add(FModel.getMagicDb().getCommonCards().getCard(n).getRules().getMainPart());
             FixedReplyBridge bridge = new FixedReplyBridge("CHOICE: 1");
-            LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = faithful ? ContextProfile.V4_FAITHFUL : ContextProfile.V1_COMPAT;
+            forge.spike.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = faithful ? ContextProfile.V4_FAITHFUL : ContextProfile.V1_COMPAT;
             try {
-                LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+                forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                         new LobbyPlayerAi("name-test", null), "name-test", "", bridge, bridge, "llm");
                 Assert.assertEquals(ctrl.chooseCardName(sa, faces, "Choose a nonland card name."), "Griselbrand");
                 Assert.assertEquals(bridge.prompts.get(0).contains("This spell targets: YOU"), faithful, bridge.prompts.get(0));
             } finally {
-                LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+                forge.spike.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
             }
         }
     }
@@ -2482,35 +2482,35 @@ public class LlmSpikeTest {
         for (forge.game.spellability.SpellAbility s : ponder.getSpellAbilities()) if (s.isSpell()) sa = s;
         sa.setActivatingPlayer(me);
         SeqBridge bridge = new SeqBridge("PICKS: 3,2,1", "CHOICE: 2");
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        forge.spike.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         try {
-            LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+            forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                     new LobbyPlayerAi("order-test", null), "order-test", "", bridge, bridge, "llm");
             ctrl.orderMoveToZoneList(top, ZoneType.Library, sa);
             ctrl.confirmAction(sa, null, "Do you want to shuffle the library?", null, null, null);
             String ask = bridge.prompts.get(bridge.prompts.size() - 1);
             Assert.assertTrue(ask.contains("Brainstorm, Spell Pierce, Volcanic Island"), ask);
         } finally {
-            LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+            forge.spike.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
         }
     }
 
     @Test
     public void g8SimulateDirectiveIsParsedAndBoundsChecked() {
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseSimulateOption("SIMULATE: 2", 3), 2);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseSimulateOption("reasoning\nSIMULATE: 1", 1), 1);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseSimulateOption("SIMULATE: 4", 3), -1); // out of range
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseSimulateOption("CHOICE: 1", 3), -1);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.parseSimulateOption(null, 3), -1);
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseSimulateOption("SIMULATE: 2", 3), 2);
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseSimulateOption("reasoning\nSIMULATE: 1", 1), 1);
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseSimulateOption("SIMULATE: 4", 3), -1); // out of range
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseSimulateOption("CHOICE: 1", 3), -1);
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.parseSimulateOption(null, 3), -1);
     }
 
     @Test
     public void g8SimulateTargetHintIsParsed() {
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.simulateTargetHint("SIMULATE: 2 Goblin Guide"), "Goblin Guide");
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.simulateTargetHint("SIMULATE: 2   their Elf  "), "their Elf");
-        Assert.assertNull(LlmSpikeGui.PlayerControllerLLM.simulateTargetHint("SIMULATE: 2"));
-        Assert.assertNull(LlmSpikeGui.PlayerControllerLLM.simulateTargetHint("CHOICE: 1"));
-        Assert.assertNull(LlmSpikeGui.PlayerControllerLLM.simulateTargetHint(null));
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.simulateTargetHint("SIMULATE: 2 Goblin Guide"), "Goblin Guide");
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.simulateTargetHint("SIMULATE: 2   their Elf  "), "their Elf");
+        Assert.assertNull(forge.spike.PlayerControllerLLM.simulateTargetHint("SIMULATE: 2"));
+        Assert.assertNull(forge.spike.PlayerControllerLLM.simulateTargetHint("CHOICE: 1"));
+        Assert.assertNull(forge.spike.PlayerControllerLLM.simulateTargetHint(null));
     }
 
     @Test
@@ -2519,10 +2519,10 @@ public class LlmSpikeTest {
         Player me = game.getPlayers().get(0);
         for (int i = 0; i < 3; i++) addBattlefieldCard("Mountain", me);
         addHandCard("Lightning Bolt", me);
-        LlmSpikeGui.PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = Boolean.TRUE;
+        forge.spike.PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = Boolean.TRUE;
         try {
             SeqBridge bridge = new SeqBridge("SIMULATE: 1", "CHOICE: 1");
-            LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me,
+            forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, me,
                     new LobbyPlayerAi("la-test", null), "la-test", "", bridge, bridge, "llm");
             ctrl.chooseSpellAbilityToPlay();
             System.out.println("[G8] lookahead rounds=" + bridge.prompts.size()
@@ -2536,14 +2536,14 @@ public class LlmSpikeTest {
             Assert.assertTrue(bridge.prompts.stream().anyMatch(p -> p.contains("Lightning Bolt")));
             Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
         } finally {
-            LlmSpikeGui.PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = null;
+            forge.spike.PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = null;
         }
     }
 
     @Test
     public void g7PreventEffectCostIsModelRouted() {
         // Model declines an "unless" cost (Daze/Force Spike style): no payment, no AI delegation.
-        LlmSpikeGui.PlayerControllerLLM ctrl = choiceController(new FixedReplyBridge("CHOICE: 2"));
+        forge.spike.PlayerControllerLLM ctrl = choiceController(new FixedReplyBridge("CHOICE: 2"));
         Assert.assertFalse(ctrl.payCostToPreventEffect(new forge.game.cost.Cost("1", true), null, false, null));
         Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
         // Null cost is never paid.
@@ -2565,7 +2565,7 @@ public class LlmSpikeTest {
     @Test
     public void optionalConfirmationMalformedRepliesDeclineWithoutAi() {
         FixedReplyBridge bridge = new FixedReplyBridge("not a choice");
-        LlmSpikeGui.PlayerControllerLLM ctrl = choiceController(bridge);
+        forge.spike.PlayerControllerLLM ctrl = choiceController(bridge);
         Assert.assertFalse(ctrl.confirmPayment(null, "Pay?", null));
         Assert.assertFalse(ctrl.confirmReplacementEffect(null, null, null, "Replace?"));
         Assert.assertEquals(bridge.prompts.size(), 4);
@@ -2582,7 +2582,7 @@ public class LlmSpikeTest {
         sa.getTargets().add(player);
         Object targets = sa.getTargets();
         FixedReplyBridge bridge = new FixedReplyBridge("CHOICE: 2");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(game, player,
+        forge.spike.PlayerControllerLLM ctrl = new forge.spike.PlayerControllerLLM(game, player,
                 new LobbyPlayerAi("trigger-test", null), "trigger-test", "", bridge, bridge, "llm");
         forge.game.trigger.WrappedAbility optional = new forge.game.trigger.WrappedAbility(null, sa, player) {
             @Override public boolean isMandatory() { return false; }
@@ -2604,9 +2604,9 @@ public class LlmSpikeTest {
     @Test
     public void aSharedBridgeReportsOneAverage() {
         LLMBridge one = timed(4, 400), other = timed(2, 100);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.latencyAverages(one, one), " avgSmart=100ms");
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.latencyAverages(one, other), " avgSmart=100ms avgFast=50ms");
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.latencyAverages(timed(0, 0), timed(0, 0)), "");
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.latencyAverages(one, one), " avgSmart=100ms");
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.latencyAverages(one, other), " avgSmart=100ms avgFast=50ms");
+        Assert.assertEquals(forge.spike.PlayerControllerLLM.latencyAverages(timed(0, 0), timed(0, 0)), "");
     }
 
     private static LLMBridge timed(int calls, long ms) {

@@ -120,7 +120,7 @@ public class LineFindingProbeTest {
     static volatile boolean TOOL_MODE = false;
     static final List<ToolAnswerBridge> TOOL_BRIDGES = java.util.Collections.synchronizedList(new ArrayList<>());
     /** The seats built in tool mode, so GoldenChecksToolTest can check none read a decision from text. */
-    static final List<LlmSpikeGui.PlayerControllerLLM> TOOL_SEATS = java.util.Collections.synchronizedList(new ArrayList<>());
+    static final List<PlayerControllerLLM> TOOL_SEATS = java.util.Collections.synchronizedList(new ArrayList<>());
 
     private static LLMBridge maybeTool(Recorder r) {
         if (!TOOL_MODE || r == null) return r;
@@ -129,11 +129,11 @@ public class LineFindingProbeTest {
         return t;
     }
 
-    static LlmSpikeGui.PlayerControllerLLM seat(Game g, Recorder smart, Recorder fast) {
+    static PlayerControllerLLM seat(Game g, Recorder smart, Recorder fast) {
         Player me = g.getPlayers().get(0);
         LLMBridge s = maybeTool(smart);
         LLMBridge f = fast == smart ? s : maybeTool(fast);
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new LobbyPlayerAi("Seat", null), "Seat", "", s, f, "llm");
         me.dangerouslySetController(ctrl);
         if (TOOL_MODE) TOOL_SEATS.add(ctrl);
@@ -154,7 +154,7 @@ public class LineFindingProbeTest {
         Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
         Card memnite = card("Memnite", me, ZoneType.Battlefield);
         Recorder smart = new Recorder(PLAY, "Grizzly Bears"), fast = new Recorder("CHOICE: 1", "Grizzly Bears");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, smart, fast);
+        PlayerControllerLLM ctrl = seat(g, smart, fast);
 
         List<SpellAbility> chosen = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(chosen, "seat passed instead of activating");
@@ -181,7 +181,7 @@ public class LineFindingProbeTest {
         card("Cabal Therapy", me, ZoneType.Graveyard);
         card("Force of Will", rival, ZoneType.Hand);
         Recorder smart = new Recorder(PLAY, "Savannah Lions"), fast = new Recorder("CHOICE: 1", "Savannah Lions");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, smart, fast);
+        PlayerControllerLLM ctrl = seat(g, smart, fast);
 
         List<SpellAbility> chosen = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(chosen, "flashback was not offered");
@@ -213,7 +213,7 @@ public class LineFindingProbeTest {
         card("Goblin Bombardment", me, ZoneType.Battlefield);
         Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
         Recorder smart = new Recorder(PLAY), fast = new Recorder("CHOICE: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, smart, fast);
+        PlayerControllerLLM ctrl = seat(g, smart, fast);
         String log = logOf(() -> {
             List<SpellAbility> chosen = ctrl.chooseSpellAbilityToPlay();
             Assert.assertNotNull(chosen);
@@ -242,7 +242,7 @@ public class LineFindingProbeTest {
             public long getTotalMs() { return 0; }
             public int getCalls() { return 0; }
         };
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new LobbyPlayerAi("Seat", null), "Seat", "", garbled, garbled, "llm");
         me.dangerouslySetController(ctrl);
         String log = logOf(() -> {
@@ -273,7 +273,7 @@ public class LineFindingProbeTest {
         ping.getTargets().add(rival);
         card("Pithing Needle", rival, ZoneType.Battlefield).addNamedCard("Endbringer");
         Recorder pass = new Recorder(PLAY);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, pass, pass);
+        PlayerControllerLLM ctrl = seat(g, pass, pass);
         final SpellAbility tap = ping;
         String log = logOf(() -> ctrl.playChosenSpellAbility(tap));
         Assert.assertTrue(log.contains("forbidden by a static"), log);
@@ -293,7 +293,7 @@ public class LineFindingProbeTest {
         cast.setActivatingPlayer(me);
         cast.getTargets().add(bears);
         Recorder pass = new Recorder(PLAY);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, pass, pass);
+        PlayerControllerLLM ctrl = seat(g, pass, pass);
         int life = me.getLife();
         logOf(() -> ctrl.playChosenSpellAbility(cast));
         Assert.assertEquals(me.getLife(), life, "life paid for a cast that could not happen");
@@ -319,7 +319,7 @@ public class LineFindingProbeTest {
         SpellAbility cast = charm.getFirstSpellAbility();
         cast.setActivatingPlayer(me);
         Recorder pass = new Recorder(PLAY);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, pass, pass);
+        PlayerControllerLLM ctrl = seat(g, pass, pass);
         String log = logOf(() -> ctrl.playChosenSpellAbility(cast));
         Assert.assertTrue(log.contains("has no mode chosen -> nothing was played"), log);
         Assert.assertEquals(ctrl.playsNotMade(), 1);
@@ -336,7 +336,7 @@ public class LineFindingProbeTest {
     public void phyrexianLifeIsPaidAfterTheManaSoAFailedCastCostsNoLife() {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0);
-        LlmSpikeGui.PlayerControllerLLM ctrl = canopyDismember(g, 5);
+        PlayerControllerLLM ctrl = canopyDismember(g, 5);
         Assert.assertEquals(g.getStack().size(), 0, "cast at " + me.getLife() + " life");
         Assert.assertEquals(me.getLife(), 4, "only the Canopy's own life is gone");
         Assert.assertEquals(me.getManaPool().totalMana(), 1, "the Canopy's mana was refunded to the pool");
@@ -349,7 +349,7 @@ public class LineFindingProbeTest {
     public void phyrexianLifeAfterALifeCostingSourceIsPaidWhenItLeavesLife() {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0);
-        LlmSpikeGui.PlayerControllerLLM ctrl = canopyDismember(g, 6);
+        PlayerControllerLLM ctrl = canopyDismember(g, 6);
         Assert.assertEquals(g.getStack().size(), 1, "not cast at " + me.getLife() + " life");
         Assert.assertEquals(me.getLife(), 1);
         Assert.assertEquals(me.getManaPool().totalMana(), 0);
@@ -359,7 +359,7 @@ public class LineFindingProbeTest {
     }
 
     /** Dismember {1}{B/P}{B/P} handed to the play path at {@code life} with Horizon Canopy ("{T}, Pay 1 life") the only land. */
-    private static LlmSpikeGui.PlayerControllerLLM canopyDismember(Game g, int life) {
+    private static PlayerControllerLLM canopyDismember(Game g, int life) {
         Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
         me.setLife(life, null);
         card("Horizon Canopy", me, ZoneType.Battlefield);
@@ -369,7 +369,7 @@ public class LineFindingProbeTest {
         cast.setActivatingPlayer(me);
         cast.getTargets().add(bears);
         Recorder pass = new Recorder(PLAY);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, pass, pass);
+        PlayerControllerLLM ctrl = seat(g, pass, pass);
         logOf(() -> ctrl.playChosenSpellAbility(cast));
         return ctrl;
     }
@@ -385,7 +385,7 @@ public class LineFindingProbeTest {
         SpellAbility cast = murder.getFirstSpellAbility();
         cast.setActivatingPlayer(me);
         Recorder pass = new Recorder(PLAY);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, pass, pass);
+        PlayerControllerLLM ctrl = seat(g, pass, pass);
         String log = logOf(() -> ctrl.playChosenSpellAbility(cast));
         Assert.assertTrue(log.contains("the stack refused it"), log);
         Assert.assertEquals(ctrl.playsNotMade(), 1);
@@ -405,8 +405,8 @@ public class LineFindingProbeTest {
     @Test
     public void aSplicedCastThatFailsToPayLeavesThePlainCastOfferedAndSaysSo() {
         // The note is new seat text, so it is the faithful profile's only (a legacy prompt stays byte-identical).
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
-        try { splicedCastThatFailsToPay(); } finally { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        try { splicedCastThatFailsToPay(); } finally { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
     }
 
     private void splicedCastThatFailsToPay() {
@@ -424,7 +424,7 @@ public class LineFindingProbeTest {
                 .on("SPLICE", p -> "PICKS: 1,2")
                 .on("Choose the TARGET", GoldenChecksTest.choiceWith("Rival"));
         final int[] splices = {0};
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new LobbyPlayerAi("Seat", null), "Seat", "", model, model, "llm") {
             @Override public List<Card> chooseCardsForSplice(SpellAbility sa, List<Card> cards) {
                 return splices[0]++ == 0 ? cards : super.chooseCardsForSplice(sa, cards);
@@ -483,7 +483,7 @@ public class LineFindingProbeTest {
             public long getTotalMs() { return 0; }
             public int getCalls() { return 0; }
         };
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new LobbyPlayerAi("Seat", null), "Seat", "", aimsAtRival, aimsAtRival, "llm");
         me.dangerouslySetController(ctrl);
         final SpellAbility[] played = new SpellAbility[1];
@@ -504,11 +504,11 @@ public class LineFindingProbeTest {
     }
 
     static List<String> faithfulMenu(Player me) {
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true);
         List<String> out = new ArrayList<>();
         for (SpellAbility sa : po.spells)
-            out.add(LlmSpikeGui.PlayerControllerLLM.verbOf(sa) + " "
-                    + LlmSpikeGui.PlayerControllerLLM.faithfulSaLabel(sa, sa.getHostCard().getName() + " @N"));
+            out.add(PlayerControllerLLM.verbOf(sa) + " "
+                    + PlayerControllerLLM.faithfulSaLabel(sa, sa.getHostCard().getName() + " @N"));
         return out;
     }
 
@@ -573,7 +573,7 @@ public class LineFindingProbeTest {
                     return prompt.contains("Choose the TARGET") ? "CHOICE: 3" : "CHOICE: 1";
                 }
             };
-            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+            PlayerControllerLLM ctrl = seat(g, model, model);
             java.util.List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
             Assert.assertNotNull(r, "the seat cast Banishing Slash: " + model.prompts);
             Assert.assertTrue(r.get(0).getTargets().isEmpty(), "the seat chose no target");
@@ -619,12 +619,12 @@ public class LineFindingProbeTest {
             Card lions = card("Savannah Lions", me, ZoneType.Battlefield);
             Recorder smart = new Recorder(accept ? "CHOICE: 1" : "CHOICE: 2"), fast = new Recorder("CHOICE: 2");
             String log;
-            LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+            PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
             try {
                 seat(g, smart, fast);
                 log = logOf(() -> sacrificeForReal(g, lions));
             } finally {
-                LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+                PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
             }
 
             Assert.assertEquals(fast.prompts.size(), 0, "the flip was asked on the no-reasoning tier");
@@ -641,7 +641,7 @@ public class LineFindingProbeTest {
      *  deck would coach that deck and make "did the seat find the line" unmeasurable. */
     @Test
     public void theLinesAskNamesNoRealCard() throws Exception {
-        String ask = LlmSpikeGui.PlayerControllerLLM.DECK_LINES_ASK.toLowerCase();
+        String ask = PlayerControllerLLM.DECK_LINES_ASK.toLowerCase();
         String dir = System.getProperty("harness.decks.dir");
         if (dir == null) throw new org.testng.SkipException("pass -Dharness.decks.dir=<repo>/eval/decks (the acceptance suite does)");
         java.io.File decks = new java.io.File(dir);
@@ -667,8 +667,8 @@ public class LineFindingProbeTest {
         Player me = g.getPlayers().get(0);
         card("Goblin Bombardment", me, ZoneType.Battlefield);
         card("Savannah Lions", me, ZoneType.Battlefield);
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.buildPlayLabels(po.spells, po.landPlays).get(0),
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true);
+        Assert.assertEquals(PlayerControllerLLM.buildPlayLabels(po.spells, po.landPlays).get(0),
                 "CAST Goblin Bombardment 1{R} [Sacrifice a creature: CARDNAME deals 1 damage to any target.]");
     }
 
@@ -688,17 +688,17 @@ public class LineFindingProbeTest {
         card("Lightning Bolt", me, ZoneType.Hand);
         Recorder smart = new Recorder("LINES: Aaa + Bbb -> x | Ccc + Ddd -> y PROFILE: p\nPLAN: bolt LINES: stray\nCHOICE: 1");
         Recorder fast = new Recorder("CHOICE: 1");
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         try {
-            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, smart, fast);
+            PlayerControllerLLM ctrl = seat(g, smart, fast);
             String log = logOf(() -> { ctrl.chooseSpellAbilityToPlay(); ctrl.chooseSpellAbilityToPlay(); });
-            Assert.assertEquals(count(smart.prompts, LlmSpikeGui.PlayerControllerLLM.DECK_LINES_ASK), 1, "asked again after it was answered");
+            Assert.assertEquals(count(smart.prompts, PlayerControllerLLM.DECK_LINES_ASK), 1, "asked again after it was answered");
             Assert.assertTrue(log.contains("[ROUTER] lines: stray"), log);       // the LAST LINES tag wins, like every other tag
             Assert.assertTrue(log.contains("[ROUTER] plan: bolt\n") || log.contains("[ROUTER] plan: bolt\r"), log);
             Assert.assertTrue(smart.prompts.get(1).contains("YOUR CARD INTERACTIONS (you wrote this from your own decklist; unverified): stray"),
                     smart.prompts.get(1));
         } finally {
-            LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+            PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
         }
     }
 
@@ -712,16 +712,16 @@ public class LineFindingProbeTest {
             card("Mountain", me, ZoneType.Battlefield);
             card("Lightning Bolt", me, ZoneType.Hand);
             Recorder smart = new Recorder("PLAN: bolt\nCHOICE: 1"), fast = new Recorder("CHOICE: 1");
-            LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = faithful ? ContextProfile.V4_FAITHFUL : null;
+            PlayerControllerLLM.TEST_PROFILE_OVERRIDE = faithful ? ContextProfile.V4_FAITHFUL : null;
             try {
-                LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, smart, fast);
+                PlayerControllerLLM ctrl = seat(g, smart, fast);
                 for (int i = 0; i < 5; i++) ctrl.chooseSpellAbilityToPlay();
             } finally {
-                LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+                PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
             }
             Assert.assertTrue(smart.prompts.size() >= 5, "fixture did not reach the smart tier 5 times: " + smart.prompts.size());
-            Assert.assertEquals(count(smart.prompts, LlmSpikeGui.PlayerControllerLLM.DECK_LINES_ASK),
-                    faithful ? LlmSpikeGui.PlayerControllerLLM.DECK_LINES_MAX_ASKS : 0);
+            Assert.assertEquals(count(smart.prompts, PlayerControllerLLM.DECK_LINES_ASK),
+                    faithful ? PlayerControllerLLM.DECK_LINES_MAX_ASKS : 0);
         }
     }
 
@@ -749,7 +749,7 @@ public class LineFindingProbeTest {
         card("Counterspell", me, ZoneType.Hand);
         rivalCasts(g, "Ponder", null);
         Recorder smart = new Recorder("CHOICE: 2"), fast = new Recorder("CHOICE: 2");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, smart, fast);
+        PlayerControllerLLM ctrl = seat(g, smart, fast);
         Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "the seat passes on Ponder");
         int asked = smart.prompts.size() + fast.prompts.size();
         Assert.assertEquals(asked, 1);
@@ -782,7 +782,7 @@ public class LineFindingProbeTest {
         Card fatty = card("Griselbrand", rival, ZoneType.Graveyard);
         rivalCasts(g, "Reanimate", fatty);
         Recorder smart = new Recorder("CHOICE: 1"), fast = new Recorder("CHOICE: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, smart, fast);
+        PlayerControllerLLM ctrl = seat(g, smart, fast);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertEquals(smart.prompts.size(), 1, "the response window was not asked on the reasoning tier");
         Assert.assertEquals(fast.prompts.size(), 0);
@@ -806,7 +806,7 @@ public class LineFindingProbeTest {
             Card guide = card("Elite Vanguard", me, ZoneType.Battlefield);
             guide.setSickness(false);
             Recorder smart = new Recorder(reply);
-            LlmSpikeGui.PlayerControllerLLM seat = seat(g, smart, new Recorder(reply));
+            PlayerControllerLLM seat = seat(g, smart, new Recorder(reply));
             forge.game.combat.Combat combat = new forge.game.combat.Combat(me);
             String log = logOf(() -> seat.declareAttackers(me, combat));
             Assert.assertEquals(smart.prompts.size(), 1, "the model must be asked about its single attacker: " + log);
@@ -825,7 +825,7 @@ public class LineFindingProbeTest {
         Player me = g.getPlayers().get(0);
         card("Mountain", me, ZoneType.Hand);
         Recorder dead = new Recorder(null);
-        LlmSpikeGui.PlayerControllerLLM seat = seat(g, dead, new Recorder(null));
+        PlayerControllerLLM seat = seat(g, dead, new Recorder(null));
         String log = logOf(() -> Assert.assertNull(seat.chooseSpellAbilityToPlay(), "no answer is a pass"));
         Assert.assertTrue(log.contains("-> asking"), "the model was asked: " + log);
         Assert.assertTrue(log.contains("play(bridge-down)->PASS"), log);
@@ -834,7 +834,7 @@ public class LineFindingProbeTest {
         Player me2 = g2.getPlayers().get(0);
         card("Elite Vanguard", me2, ZoneType.Battlefield).setSickness(false);
         card("Savannah Lions", me2, ZoneType.Battlefield).setSickness(false);
-        LlmSpikeGui.PlayerControllerLLM seat2 = seat(g2, new Recorder(null), new Recorder(null));
+        PlayerControllerLLM seat2 = seat(g2, new Recorder(null), new Recorder(null));
         forge.game.combat.Combat combat = new forge.game.combat.Combat(me2);
         String log2 = logOf(() -> seat2.declareAttackers(me2, combat));
         Assert.assertEquals(combat.getAttackers().size(), 0, "no answer is no attack: " + log2);
@@ -850,7 +850,7 @@ public class LineFindingProbeTest {
             Player me = g.getPlayers().get(0);
             Card top = card("Mountain", me, ZoneType.Library);
             Recorder smart = new Recorder(reply);
-            LlmSpikeGui.PlayerControllerLLM seat = seat(g, smart, new Recorder(reply));
+            PlayerControllerLLM seat = seat(g, smart, new Recorder(reply));
             forge.game.card.CardCollection one = new forge.game.card.CardCollection();
             one.add(top);
             org.apache.commons.lang3.tuple.ImmutablePair<forge.game.card.CardCollection, forge.game.card.CardCollection>[] out =
@@ -871,7 +871,7 @@ public class LineFindingProbeTest {
     @Test
     public void theRetryOfAPlayDecisionCarriesTheStateAndTheMenuAgain() {
         String state = "== Turn 6 MAIN1 ==\nYOU [Seat] life 20\nDECISION: You have priority. Choose ONE action:\n  1) CAST Lightning Bolt\n  2) PASS (do nothing)";
-        String retry = LlmSpikeGui.PlayerControllerLLM.playRetryPrompt(state, 2);
+        String retry = PlayerControllerLLM.playRetryPrompt(state, 2);
         Assert.assertTrue(retry.startsWith(state), retry);
         Assert.assertTrue(retry.contains("1) CAST Lightning Bolt") && retry.contains("2) PASS"));
         Assert.assertTrue(retry.endsWith("CHOICE: <a number 1..2 from the list above>.)"), retry);
@@ -888,7 +888,7 @@ public class LineFindingProbeTest {
                 return seen.size() == 1 ? "PLAN: bolt them later, and I ran out of room before" : "CHOICE: 2";
             }
         };
-        LlmSpikeGui.PlayerControllerLLM seat = seat(g, smart, smart);
+        PlayerControllerLLM seat = seat(g, smart, smart);
         logOf(() -> seat.chooseSpellAbilityToPlay());
         Assert.assertTrue(seen.size() >= 2, "expected a retry, got " + seen.size() + " asks");
         String second = seen.get(1);

@@ -30,7 +30,7 @@ public class LookaheadProbeTest {
         }
         // The engine patch's predicates are installed by the seat's static initializer; a copy test that runs before any
         // seat is built (alphabetical order) would see Forge's defaults, which no game does.
-        try { Class.forName("forge.spike.LlmSpikeGui$PlayerControllerLLM"); } catch (ClassNotFoundException e) { throw new AssertionError(e); }
+        try { Class.forName("forge.spike.PlayerControllerLLM"); } catch (ClassNotFoundException e) { throw new AssertionError(e); }
     }
 
     @AfterClass
@@ -684,9 +684,9 @@ public class LookaheadProbeTest {
                 return n;
             }
         };
-        LlmSpikeGui.PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = Boolean.TRUE;
+        PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = Boolean.TRUE;
         try {
-            LlmSpikeGui.PlayerControllerLLM ctrl = LineFindingProbeTest.seat(g, model, model);
+            PlayerControllerLLM ctrl = LineFindingProbeTest.seat(g, model, model);
             java.util.List<forge.game.spellability.SpellAbility> chosen = ctrl.chooseSpellAbilityToPlay();
             Assert.assertNotNull(chosen, "the seat passed instead of casting");
             Assert.assertEquals(results.size(), 1, "one preview, from the target question: " + results);
@@ -696,7 +696,7 @@ public class LookaheadProbeTest {
             Assert.assertTrue(bears.isInZone(forge.game.zone.ZoneType.Battlefield), "the preview touched the live Bears");
             Assert.assertEquals(chosen.get(0).getTargets().getFirstTargetedCard(), bears, "the bolt is aimed where the seat said");
         } finally {
-            LlmSpikeGui.PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = null;
+            PlayerControllerLLM.TEST_LOOKAHEAD_OVERRIDE = null;
         }
     }
 
@@ -756,7 +756,7 @@ public class LookaheadProbeTest {
         LineFindingProbeTest.rivalCasts(g, "Show and Tell", null);
         g.getAction().checkStaticAbilities();
         forge.game.spellability.SpellAbility pitch = null;
-        for (forge.game.spellability.SpellAbility o : LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, false, true).spells)
+        for (forge.game.spellability.SpellAbility o : PlayerControllerLLM.enumeratePlayOptions(me, false, true).spells)
             if (o.getHostCard() != null && o.getHostCard().getName().equals("Force of Will") && o.getDescription().contains("rather than pay")) pitch = o;
         Assert.assertNotNull(pitch, "fixture: Force of Will has its pitch cost");
         pitch.setActivatingPlayer(me);
@@ -782,7 +782,7 @@ public class LookaheadProbeTest {
         LineFindingProbeTest.rivalCasts(g, "Seam Rip", null);
         g.getAction().checkStaticAbilities();
         forge.game.spellability.SpellAbility pitch = null;
-        for (forge.game.spellability.SpellAbility o : LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, false, true).spells)
+        for (forge.game.spellability.SpellAbility o : PlayerControllerLLM.enumeratePlayOptions(me, false, true).spells)
             if (o.getHostCard() != null && o.getHostCard().getName().equals("Force of Negation") && o.getDescription().contains("rather than pay")) pitch = o;
         Assert.assertNotNull(pitch, "fixture: Force of Negation has its pitch cost on the opponent's turn");
         pitch.setActivatingPlayer(me);
@@ -899,7 +899,7 @@ public class LookaheadProbeTest {
         LineFindingProbeTest.card("Wreck and Rebuild", me, forge.game.zone.ZoneType.Graveyard);
         g.getAction().checkStaticAbilities();
         forge.game.spellability.SpellAbility flashback = null;
-        for (forge.game.spellability.SpellAbility o : LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, false, true).spells)
+        for (forge.game.spellability.SpellAbility o : PlayerControllerLLM.enumeratePlayOptions(me, false, true).spells)
             if (o.getHostCard() != null && o.getHostCard().getName().equals("Wreck and Rebuild")) flashback = o;
         Assert.assertNotNull(flashback, "fixture: Wreck and Rebuild's flashback is offered");
         Assert.assertFalse(flashback.getHostCard().getSpellAbilities().contains(flashback), "fixture: an alternative cost");

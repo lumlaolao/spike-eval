@@ -32,10 +32,10 @@ public class DemoFeedTest {
 
     /** The seat the demo shows plays the faithful profile, so its observation (and handle map) exists. */
     @BeforeClass
-    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
+    public void faithful() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
 
     @AfterClass
-    public void legacy() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+    public void legacy() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
 
     /** One fixed game: the seat holds Lightning Bolt, the rival holds Counterspell (hidden from the seat). The seat
      *  is asked, a card moves (a zone-change event the feed answers), and the seat is asked again. */
@@ -53,7 +53,7 @@ public class DemoFeedTest {
             LineFindingProbeTest.card("Counterspell", rival, ZoneType.Hand);
             Card bears = LineFindingProbeTest.card("Grizzly Bears", rival, ZoneType.Library);
             LineFindingProbeTest.Recorder model = new LineFindingProbeTest.Recorder("CHOICE: 99");
-            LlmSpikeGui.PlayerControllerLLM ctrl = LineFindingProbeTest.seat(g, model, model);
+            PlayerControllerLLM ctrl = LineFindingProbeTest.seat(g, model, model);
             Assert.assertNotNull(ctrl.observer(), "the faithful seat has an observation");
             if (feed) Assert.assertNotNull(DemoFeed.attachTo(g, "Seat", ctrl.observer(), EvalLog.currentFile()));
             ctrl.chooseSpellAbilityToPlay();
