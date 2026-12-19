@@ -14,8 +14,11 @@ OUT stops the batch's next game (`build-changed`), and a game whose class-load l
 from the build is not counted (`build-not-loaded`). The build-versus-run races of section 5 (hazards 1 and 2) are
 therefore gone for a batch; they remain for `run_batch.py --from-checkout`, the GUI and `play-vs-llm.sh`, which still
 run the classes `install.sh` and `mvn install` put in the checkout (when a rebuild is safe for those:
-`.claude/rules/forge-overlay.md`). A model game uses 0.2 to 0.6% of a core (section 2), so a build, acceptance or more
-games can run beside it; the shared lock is needed for `install.sh` plus `mvn`, acceptance, and timing measurements.
+`.claude/rules/forge-overlay.md`). A model game uses 0.2 to 0.6% of a core (section 2), so more games can run beside
+it. A build or acceptance cannot, today: `eval/harness_acceptance.sh`'s preflight stage fails while any harness game
+JVM (`pgrep -f 'forge\.spike\.LlmSpike'`) is live, and both tiers (check and full) and the build-only form
+(`STAGES="preflight classpath compile"`) run preflight. Build or run acceptance between games. The shared lock is
+needed for `install.sh` plus `mvn`, acceptance, and timing measurements.
 The process backstop of a game is its cap plus 1,600 s (`run_batch.backstop_s`: the JVM's post-cap grace of up to
 1,000 s and 600 s for start-up and shutdown), no longer twice the cap plus that. The rest of this file is the measurement record of 2026-07-21 on the
 owner's Mac (24 GiB); its `file:line` citations are to the code of that date, and a machine with other
