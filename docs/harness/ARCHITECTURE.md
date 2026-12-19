@@ -288,7 +288,12 @@ colour), and nothing in its cost is spent before the mana is paid (`spendsBefore
 improvise, waterbend, `TapCreaturesForMana`, assist; the real payment exiles or taps those first (an assist
 spell's helper pays generic mana, whatever the engine's test flag) and a failed try's rollback
 does not undo them, so a model that chose Treasure Cruise would lose its graveyard; such a play is logged ", not
-offered (delve spends before the mana is paid ...)" and counted; review A1). It comes after the plays that passed and before the land plays, labelled `UNTESTED_PAY_NOTE` ("the
+offered (delve spends before the mana is paid ...)" and counted; review A1). Leaving delve, convoke, improvise,
+waterbend, `TapCreaturesForMana` and assist spells off the untested list is a deliberate exception to "a legal
+action is never hidden": a failed try would exile or tap cards (or spend another player's mana) that the engine's
+rollback does not restore. Such a play is logged with its own reason and counted, and the seat can still cast it by
+floating the mana first with the mana abilities on its menu, after which the test payment sees it as payable. An
+untested play comes after the plays that passed and before the land plays, labelled `UNTESTED_PAY_NOTE` ("the
 automatic payment could not pay this; it may work if you first make the mana with the mana abilities on this
 menu"), and the hand tag reads `UNTESTED_PAY_TAG` (the same words) instead of "(not castable now)"; the guide and
 the snapshot legend explain it (observation-faithful-v50). A chosen one is cast
