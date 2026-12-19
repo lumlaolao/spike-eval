@@ -62,8 +62,9 @@ class PortTest(unittest.TestCase):
         self.assertEqual(self.read("LlmSpikeGui.java").count("DemoFeed.beforeDecisionRow"), 1)
 
     def test_the_ported_decision_hook_is_the_current_one(self):
-        with open(os.path.join(dc.REPO, dc.SPIKE, "LlmSpikeGui.java")) as f:
-            self.assertIn(dc.WRITE_HOOK, f.read())
+        # The hook goes into an older overlay, where EvalLog is nested in LlmSpikeGui.java, four spaces deeper.
+        with open(os.path.join(dc.REPO, dc.SPIKE, "EvalLog.java")) as f:
+            self.assertIn(dc.WRITE_HOOK.replace("\n    ", "\n")[4:], f.read())
 
     def test_the_ported_handle_map_is_the_current_one(self):
         with open(os.path.join(dc.REPO, dc.SPIKE, "SeatObservation.java")) as f:

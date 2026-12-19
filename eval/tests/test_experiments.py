@@ -362,7 +362,7 @@ class GroupingTest(unittest.TestCase):
     def test_a_match_games_keys_are_classified(self):
         """The keys a match game's line adds (MatchMemory.PER_GAME_KEYS names them): `match` a condition, `match_id`
         and `game_no` identity; none is in the single-game key, so a single game's experiment id does not move."""
-        java = GUI.read_text(encoding="utf-8")
+        java = (GUI.parent / "MatchMemory.java").read_text(encoding="utf-8")
         start = java.index("PER_GAME_KEYS = java.util.Set.of(")
         per_game = re.findall(r'"([a-z_0-9]+)"', java[start:java.index(");", start)])
         added = [k for k in per_game if k in ("match_id", "game_no", "match")]
@@ -470,7 +470,7 @@ class GameLineStampCoverageTest(unittest.TestCase):
     SCANNED = ("LlmSpikeGui.java", "ClaudeCliBridge.java", "AnswerTool.java", "ChatSessionBridge.java",
                "NativeTools.java", "HttpDeadline.java", "DemoFeed.java", "Transcript.java", "DecisionsBridge.java",
                "JevAsk.java", "JevSearch.java", "ContextProfile.java", "LLMBridgeFactory.java", "ModelCfg.java",
-               "OpenRouterBridge.java", "WindowRecorder.java")
+               "OpenRouterBridge.java", "WindowRecorder.java", "EvalLog.java")
     NOT_GAME_LINE = {
         "LlmSpikeHeadless.java": "the launcher: picks a game, a puzzle or a fork; GAME_CAP_MS is stamped by the game, "
                                  "MATCH by the game line's `match` field (MATCH_CAP_MS as its match_cap_ms)",

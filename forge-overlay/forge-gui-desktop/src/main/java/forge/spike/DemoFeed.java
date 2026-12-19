@@ -58,7 +58,7 @@ final class DemoFeed {
      *  (PlayerLookahead) made while that game runs is ignored. */
     static synchronized void attach(Game game, String seat, SeatObservation observer) {
         if (!enabled()) return;
-        attachTo(game, seat, observer, LlmSpikeGui.EvalLog.currentFile());
+        attachTo(game, seat, observer, EvalLog.currentFile());
     }
 
     static synchronized DemoFeed attachTo(Game game, String seat, SeatObservation observer, File gameFile) {

@@ -470,12 +470,12 @@ public final class LlmSpikePuzzle {
         // Step regret: a recorded attempt replayed for its first REPLAY_HANDOVER decision rows, then searched.
         if ("llm".equals(ctlA) && smartA.startsWith(ReplayBridge.PREFIX) && System.getenv("REPLAY_HANDOVER") != null) {
             stepSearchMain(file, id, sections, bounded, pzlSha, ctlB, smartA, capMs);
-            LlmSpikeGui.EvalLog.closeForTest();
+            EvalLog.closeForTest();
             System.exit(0);
         }
         if ("search".equals(ctlA) || (writtenSolver && "search".equals(ctlB))) {
             search(file, id, sections, goal, bounded, pzlSha, ctlA, ctlB, smartA, fastA, capMs);
-            LlmSpikeGui.EvalLog.closeForTest();
+            EvalLog.closeForTest();
             System.exit(0);
         }
 
@@ -493,9 +493,9 @@ public final class LlmSpikePuzzle {
             if (multi) {
                 MyRandom.setRandom(new java.util.Random(seed));
                 LlmSpikeGui.SEED_USED = seed;
-                LlmSpikeGui.EvalLog.closeForTest();
+                EvalLog.closeForTest();
             }
-            LlmSpikeGui.EvalLog.init(seed);
+            EvalLog.init(seed);
             boolean healthy = runOnce(file, id, sections, goal, bounded, pzlSha, ctlA, ctlB, smartA, fastA,
                     seed, capMs, rollout++, keepAllTapes);
             if (!healthy) {
@@ -504,7 +504,7 @@ public final class LlmSpikePuzzle {
                 break;
             }
         }
-        LlmSpikeGui.EvalLog.closeForTest();
+        EvalLog.closeForTest();
         System.exit(0);
     }
 
@@ -731,7 +731,7 @@ public final class LlmSpikePuzzle {
         // fork hook, null in every other run, and is put back when the game is over. Rows are written only with the
         // game log on, so a replay without it is refused rather than left unchecked.
         final ReplayBridge replay = replayLine(game);
-        if (replay != null && !LlmSpikeGui.EvalLog.on())
+        if (replay != null && !EvalLog.on())
             throw new IllegalStateException("a replay checks every decision row against the recording, and rows are "
                     + "written only with the game log on: set EVAL_OUT (" + replay.source + ")");
         // The game ends at the drift, on the game thread, before the seat is asked anything more: whatever followed
@@ -1137,13 +1137,13 @@ public final class LlmSpikePuzzle {
     /** Runs {@code body} with the handover set and the game log on (a discarded sink when it was off): the replay checks
      *  every row through the fork hook, which only a written row reaches. */
     private static <T> T withHandover(int k, java.util.concurrent.Callable<T> body) throws Exception {
-        boolean logWasOn = LlmSpikeGui.EvalLog.on();
-        if (!logWasOn) LlmSpikeGui.EvalLog.initDiscard();
+        boolean logWasOn = EvalLog.on();
+        if (!logWasOn) EvalLog.initDiscard();
         ReplayBridge.HANDOVER = k;
         try { return body.call(); }
         finally {
             ReplayBridge.HANDOVER = -1;
-            if (!logWasOn) LlmSpikeGui.EvalLog.closeForTest();
+            if (!logWasOn) EvalLog.closeForTest();
         }
     }
 

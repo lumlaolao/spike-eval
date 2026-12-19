@@ -1030,15 +1030,15 @@ public class LlmSpikeTest {
             LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(
                     game, game.getPlayers().get(0), new LobbyPlayerAi(seat, null), seat, "", model, model, "llm");
             java.nio.file.Path dir = TestTmp.dir("cap-b4");
-            LlmSpikeGui.EvalLog.closeForTest();
-            LlmSpikeGui.EvalLog.initToDir(dir.toString(), 7);
-            java.io.File file = LlmSpikeGui.EvalLog.currentFile();
+            EvalLog.closeForTest();
+            EvalLog.initToDir(dir.toString(), 7);
+            java.io.File file = EvalLog.currentFile();
             boolean answer;
             try {
                 answer = ctrl.confirmAction(null, PlayerActionConfirmMode.OptionalChoose, "Shuffle your library?",
                         null, null, null);
             } finally {
-                LlmSpikeGui.EvalLog.closeForTest();
+                EvalLog.closeForTest();
             }
             Assert.assertEquals(model.chats, 1, "the round in flight was the last: no round 2 (" + seat + ")");
             Assert.assertFalse(answer, "the fixed legal option");
@@ -1480,16 +1480,16 @@ public class LlmSpikeTest {
     @Test(timeOut = 60000)
     public void closingTheLogWhileWritersRunNeverLeavesACutRow() throws Exception {
         java.io.File dir = TestTmp.dir("evallog-close").toFile();
-        LlmSpikeGui.EvalLog.closeForTest();
-        LlmSpikeGui.EvalLog.initToDir(dir.getAbsolutePath(), 7L);
-        java.io.File file = LlmSpikeGui.EvalLog.currentFile();
+        EvalLog.closeForTest();
+        EvalLog.initToDir(dir.getAbsolutePath(), 7L);
+        java.io.File file = EvalLog.currentFile();
         final String pad = "x".repeat(40000); // larger than any writer buffer, so a row spans several writes
         final java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
         final java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
         final java.util.concurrent.atomic.AtomicReference<Throwable> died = new java.util.concurrent.atomic.AtomicReference<>();
         Thread w = new Thread(() -> {
             for (int i = 0; !stop.get() && i < 200; i++) { // capped: an unfair lock must not grow the file unbounded
-                LlmSpikeGui.EvalLog.write("{\"t\":\"x\",\"i\":" + i + ",\"prompt\":\"" + pad + "\"}");
+                EvalLog.write("{\"t\":\"x\",\"i\":" + i + ",\"prompt\":\"" + pad + "\"}");
                 if (i == 0) started.countDown();
             }
         }, "evallog-writer");
@@ -1499,7 +1499,7 @@ public class LlmSpikeTest {
         w.start();
         try {
             Assert.assertTrue(started.await(10, java.util.concurrent.TimeUnit.SECONDS));
-            LlmSpikeGui.EvalLog.closeForTest(); // mid-stream: the writer is still calling write()
+            EvalLog.closeForTest(); // mid-stream: the writer is still calling write()
             stop.set(true);
             w.join(10000);
             Assert.assertFalse(w.isAlive());
@@ -1509,7 +1509,7 @@ public class LlmSpikeTest {
         } finally {
             stop.set(true);
             w.join(10000);
-            LlmSpikeGui.EvalLog.closeForTest();
+            EvalLog.closeForTest();
             file.delete();
             dir.delete();
         }
@@ -1548,15 +1548,15 @@ public class LlmSpikeTest {
                 game, player, new LobbyPlayerAi("memory-test", null), "memory-test", "",
                 new DeadBridge("test/smart"), bridge, "llm");
         java.nio.file.Path dir = TestTmp.dir("context-controller-test");
-        LlmSpikeGui.EvalLog.closeForTest();
-        LlmSpikeGui.EvalLog.initToDir(dir.toString(), 42);
-        java.io.File file = LlmSpikeGui.EvalLog.currentFile();
+        EvalLog.closeForTest();
+        EvalLog.initToDir(dir.toString(), 42);
+        java.io.File file = EvalLog.currentFile();
         try {
             Assert.assertTrue(ctrl.confirmAction(null, PlayerActionConfirmMode.OptionalChoose,
                     "Resolve the canary choice?", null, null, null));
             Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
         } finally {
-            LlmSpikeGui.EvalLog.closeForTest();
+            EvalLog.closeForTest();
         }
         String trace = java.nio.file.Files.readString(file.toPath());
         if (LlmSpikeGui.PlayerControllerLLM.MEMORY_TOOLS) {

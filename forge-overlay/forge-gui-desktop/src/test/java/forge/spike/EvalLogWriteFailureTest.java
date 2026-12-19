@@ -28,63 +28,63 @@ public class EvalLogWriteFailureTest {
 
     @Test
     public void aFailedRowWriteIsReportedOnceAndRemembered() {
-        LlmSpikeGui.EvalLog.closeForTest();
+        EvalLog.closeForTest();
         try {
-            LlmSpikeGui.EvalLog.initToWriter(new FullDisk(), "game-7-1.jsonl");
-            Assert.assertFalse(LlmSpikeGui.EvalLog.writeFailed(), "nothing has failed yet");
+            EvalLog.initToWriter(new FullDisk(), "game-7-1.jsonl");
+            Assert.assertFalse(EvalLog.writeFailed(), "nothing has failed yet");
             String out = captureStdout(() -> {
-                LlmSpikeGui.EvalLog.write("{\"t\":\"decision\",\"n\":1}");
-                LlmSpikeGui.EvalLog.write("{\"t\":\"decision\",\"n\":2}");
-                LlmSpikeGui.EvalLog.write("{\"t\":\"decision\",\"n\":3}");
+                EvalLog.write("{\"t\":\"decision\",\"n\":1}");
+                EvalLog.write("{\"t\":\"decision\",\"n\":2}");
+                EvalLog.write("{\"t\":\"decision\",\"n\":3}");
             });
-            Assert.assertTrue(LlmSpikeGui.EvalLog.writeFailed(), "the failure is remembered for the game line");
+            Assert.assertTrue(EvalLog.writeFailed(), "the failure is remembered for the game line");
             int lines = 0;
             for (String l : out.split("\n")) if (l.startsWith("[EVAL] write failed")) { lines++; Assert.assertTrue(l.contains("game-7-1.jsonl"), l); }
             Assert.assertEquals(lines, 1, "reported once, not once per row: " + out);
         } finally {
-            LlmSpikeGui.EvalLog.closeForTest();
+            EvalLog.closeForTest();
         }
     }
 
     @Test
     public void aHealthyLogReportsNothingAndANewLogResetsTheFlag() {
-        LlmSpikeGui.EvalLog.closeForTest();
+        EvalLog.closeForTest();
         try {
-            LlmSpikeGui.EvalLog.initToWriter(new FullDisk(), "bad.jsonl");
-            captureStdout(() -> LlmSpikeGui.EvalLog.write("{\"t\":\"x\"}"));
-            Assert.assertTrue(LlmSpikeGui.EvalLog.writeFailed());
-            LlmSpikeGui.EvalLog.closeForTest();
-            LlmSpikeGui.EvalLog.initToWriter(new java.io.StringWriter(), "good.jsonl");
-            Assert.assertFalse(LlmSpikeGui.EvalLog.writeFailed(), "a new log starts clean");
-            String out = captureStdout(() -> LlmSpikeGui.EvalLog.write("{\"t\":\"x\"}"));
+            EvalLog.initToWriter(new FullDisk(), "bad.jsonl");
+            captureStdout(() -> EvalLog.write("{\"t\":\"x\"}"));
+            Assert.assertTrue(EvalLog.writeFailed());
+            EvalLog.closeForTest();
+            EvalLog.initToWriter(new java.io.StringWriter(), "good.jsonl");
+            Assert.assertFalse(EvalLog.writeFailed(), "a new log starts clean");
+            String out = captureStdout(() -> EvalLog.write("{\"t\":\"x\"}"));
             Assert.assertFalse(out.contains("write failed"), out);
-            Assert.assertFalse(LlmSpikeGui.EvalLog.writeFailed());
+            Assert.assertFalse(EvalLog.writeFailed());
         } finally {
-            LlmSpikeGui.EvalLog.closeForTest();
+            EvalLog.closeForTest();
         }
     }
 
     @Test
     public void aNewLogOnDiskOrDiscardedStartsCleanAfterAFailedOne() throws Exception {
         java.nio.file.Path dir = TestTmp.dir("evallog-reset");
-        LlmSpikeGui.EvalLog.closeForTest();
+        EvalLog.closeForTest();
         try {
-            LlmSpikeGui.EvalLog.initToWriter(new FullDisk(), "bad.jsonl");
-            captureStdout(() -> LlmSpikeGui.EvalLog.write("{\"t\":\"x\"}"));
-            Assert.assertTrue(LlmSpikeGui.EvalLog.writeFailed());
-            LlmSpikeGui.EvalLog.closeForTest();
-            LlmSpikeGui.EvalLog.initToDir(dir.toString(), 9);
-            Assert.assertFalse(LlmSpikeGui.EvalLog.writeFailed(), "initToDir resets the flag");
-            LlmSpikeGui.EvalLog.closeForTest();
+            EvalLog.initToWriter(new FullDisk(), "bad.jsonl");
+            captureStdout(() -> EvalLog.write("{\"t\":\"x\"}"));
+            Assert.assertTrue(EvalLog.writeFailed());
+            EvalLog.closeForTest();
+            EvalLog.initToDir(dir.toString(), 9);
+            Assert.assertFalse(EvalLog.writeFailed(), "initToDir resets the flag");
+            EvalLog.closeForTest();
 
-            LlmSpikeGui.EvalLog.initToWriter(new FullDisk(), "bad.jsonl");
-            captureStdout(() -> LlmSpikeGui.EvalLog.write("{\"t\":\"x\"}"));
-            Assert.assertTrue(LlmSpikeGui.EvalLog.writeFailed());
-            LlmSpikeGui.EvalLog.closeForTest();
-            LlmSpikeGui.EvalLog.initDiscard();
-            Assert.assertFalse(LlmSpikeGui.EvalLog.writeFailed(), "initDiscard resets the flag");
+            EvalLog.initToWriter(new FullDisk(), "bad.jsonl");
+            captureStdout(() -> EvalLog.write("{\"t\":\"x\"}"));
+            Assert.assertTrue(EvalLog.writeFailed());
+            EvalLog.closeForTest();
+            EvalLog.initDiscard();
+            Assert.assertFalse(EvalLog.writeFailed(), "initDiscard resets the flag");
         } finally {
-            LlmSpikeGui.EvalLog.closeForTest();
+            EvalLog.closeForTest();
             try (java.util.stream.Stream<java.nio.file.Path> s = java.nio.file.Files.walk(dir)) {
                 s.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
             }
@@ -94,20 +94,20 @@ public class EvalLogWriteFailureTest {
     /** A39: a row that could not be built was lost with no word, and its proposal fields went onto the next row. */
     @Test
     public void aRowThatCannotBeBuiltIsSaidAndLeavesNothingForTheNext() {
-        LlmSpikeGui.EvalLog.closeForTest();
+        EvalLog.closeForTest();
         try {
             java.io.StringWriter log = new java.io.StringWriter();
-            LlmSpikeGui.EvalLog.initToWriter(log, "game-8-1.jsonl");
+            EvalLog.initToWriter(log, "game-8-1.jsonl");
             LlmSpikeGui.PROPOSAL_ROW.set(",\"proposals\":[\"x\"]");
             String out = captureStdout(() -> LlmSpikeGui.emitDecisionRow(null, "A", "play", 2, 0, "smart", 1L, null,
                     java.util.Arrays.asList("PASS", "CAST X"), null, null, 0L, 1, null, null, -1, -1));
             Assert.assertTrue(out.contains("[EVAL] row lost: decision row play"), out);
-            Assert.assertTrue(LlmSpikeGui.EvalLog.writeFailed(), "the game line says its log is cut");
+            Assert.assertTrue(EvalLog.writeFailed(), "the game line says its log is cut");
             Assert.assertNull(LlmSpikeGui.PROPOSAL_ROW.get(), "the lost row's proposals stay with it");
             Assert.assertEquals(log.toString(), "");
         } finally {
             LlmSpikeGui.PROPOSAL_ROW.remove();
-            LlmSpikeGui.EvalLog.closeForTest();
+            EvalLog.closeForTest();
         }
     }
 

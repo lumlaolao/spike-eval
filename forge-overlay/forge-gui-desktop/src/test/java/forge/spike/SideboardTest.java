@@ -81,18 +81,18 @@ public class SideboardTest {
      *  eval/tooluse/answer_tools.json, is that single-game form: AnswerToolTest.theFixedFunctionsMatchTheToolUseSuite). */
     @Test
     public void swapsIsDeclaredOnlyInAMatch() {
-        Assert.assertEquals(LlmSpikeGui.MatchMemory.gameNo, 0);
+        Assert.assertEquals(MatchMemory.gameNo, 0);
         String single = new AnswerTool.Ask(AnswerTool.Spec.one(2), false).definitions().toString();
         Assert.assertFalse(single.contains("\"swaps\""), single);
         Assert.assertFalse(AnswerTool.definition(AnswerTool.Spec.one(2)).toString().contains("\"swaps\""));
         try {
-            LlmSpikeGui.MatchMemory.start("1-0", 0L);
+            MatchMemory.start("1-0", 0L);
             Assert.assertTrue(AnswerTool.fixedDefinition().toString().contains("\"swaps\""), "every ask of a match offers it");
             Assert.assertTrue(AnswerTool.definition(AnswerTool.Spec.swaps()).toString().contains("\"swaps\""));
             Assert.assertFalse(AnswerTool.definition(AnswerTool.Spec.one(2)).toString().contains("\"swaps\""),
                     "a per-decision schema other than the sideboard ask's has no swaps");
         } finally {
-            LlmSpikeGui.MatchMemory.clear();
+            MatchMemory.clear();
         }
         Assert.assertEquals(new AnswerTool.Ask(AnswerTool.Spec.one(2), false).definitions().toString(), single);
     }

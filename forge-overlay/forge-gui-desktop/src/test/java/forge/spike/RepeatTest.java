@@ -100,11 +100,11 @@ public class RepeatTest {
     }
 
     private void logged(Runnable r) {
-        LlmSpikeGui.EvalLog.closeForTest();
+        EvalLog.closeForTest();
         try {
-            LlmSpikeGui.EvalLog.initToWriter(rows, "repeat.jsonl");
+            EvalLog.initToWriter(rows, "repeat.jsonl");
             r.run();
-        } finally { LlmSpikeGui.EvalLog.closeForTest(); }
+        } finally { EvalLog.closeForTest(); }
     }
 
     /** Mist Dragon's free "gains flying", repeat 5: one ask, five activations, rows 1/5..5/5, then asked again. */

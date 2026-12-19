@@ -42,9 +42,9 @@ public class DemoFeedTest {
     private static int boltId;
 
     private static List<String> play(boolean feed, Path dir) throws Exception {
-        LlmSpikeGui.EvalLog.closeForTest();
+        EvalLog.closeForTest();
         DemoFeed.closeForTest();
-        LlmSpikeGui.EvalLog.initToDir(dir.toString(), 7);
+        EvalLog.initToDir(dir.toString(), 7);
         try {
             Game g = LineFindingProbeTest.bareGame(PhaseType.MAIN1);
             Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
@@ -55,14 +55,14 @@ public class DemoFeedTest {
             LineFindingProbeTest.Recorder model = new LineFindingProbeTest.Recorder("CHOICE: 99");
             LlmSpikeGui.PlayerControllerLLM ctrl = LineFindingProbeTest.seat(g, model, model);
             Assert.assertNotNull(ctrl.observer(), "the faithful seat has an observation");
-            if (feed) Assert.assertNotNull(DemoFeed.attachTo(g, "Seat", ctrl.observer(), LlmSpikeGui.EvalLog.currentFile()));
+            if (feed) Assert.assertNotNull(DemoFeed.attachTo(g, "Seat", ctrl.observer(), EvalLog.currentFile()));
             ctrl.chooseSpellAbilityToPlay();
             g.getAction().moveToHand(bears, null);
             ctrl.chooseSpellAbilityToPlay();
             return new ArrayList<>(model.prompts);
         } finally {
             DemoFeed.closeForTest();
-            LlmSpikeGui.EvalLog.closeForTest();
+            EvalLog.closeForTest();
         }
     }
 

@@ -329,7 +329,7 @@ final class SeatObservation {
     private String ownDeckText = "";
 
     /** Every opponent card name this seat identified, basic lands and its own deck's names too, in first-seen order:
-     *  the match memory's "opponent cards you saw" (LlmSpikeGui.MatchMemory; only what {@link #noteOpponentCards}
+     *  the match memory's "opponent cards you saw" (MatchMemory; only what {@link #noteOpponentCards}
      *  can identify, never a hidden zone's unknown card). */
     private final java.util.LinkedHashSet<String> oppSeenNames = new java.util.LinkedHashSet<>();
 

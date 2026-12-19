@@ -556,8 +556,8 @@ public class LineFindingProbeTest {
     @Test
     public void anOptionalTargetTheSeatDeclinesIsItsDecisionNotAFallback() throws Exception {
         java.nio.file.Path dir = TestTmp.dir("decline-rows");
-        LlmSpikeGui.EvalLog.closeForTest();
-        LlmSpikeGui.EvalLog.initToDir(dir.toString(), 7);
+        EvalLog.closeForTest();
+        EvalLog.initToDir(dir.toString(), 7);
         try {
             Game g = bareGame(PhaseType.MAIN1);
             Player me = g.getPlayers().get(0);
@@ -577,12 +577,12 @@ public class LineFindingProbeTest {
             java.util.List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
             Assert.assertNotNull(r, "the seat cast Banishing Slash: " + model.prompts);
             Assert.assertTrue(r.get(0).getTargets().isEmpty(), "the seat chose no target");
-            String rows = new String(java.nio.file.Files.readAllBytes(LlmSpikeGui.EvalLog.currentFile().toPath()));
+            String rows = new String(java.nio.file.Files.readAllBytes(EvalLog.currentFile().toPath()));
             Assert.assertTrue(rows.contains("\"type\":\"target\""), rows);
             Assert.assertFalse(rows.contains("optional-decline-or-unparsed") || rows.contains("target(unanswered)"),
                     "a decline recorded as a fallback: " + rows);
         } finally {
-            LlmSpikeGui.EvalLog.closeForTest();
+            EvalLog.closeForTest();
         }
     }
 

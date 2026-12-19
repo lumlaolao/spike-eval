@@ -23,12 +23,12 @@ public class GoldenChecksToolTest extends GoldenChecksTest {
     @BeforeClass
     public void toolMode() throws java.io.IOException {
         LineFindingProbeTest.TOOL_MODE = true;
-        LlmSpikeGui.EvalLog.initToDir(TestTmp.dir("golden-tool-log").toString(), 7);
+        EvalLog.initToDir(TestTmp.dir("golden-tool-log").toString(), 7);
     }
 
     @AfterClass(alwaysRun = true)
     public void textMode() {
-        LlmSpikeGui.EvalLog.closeForTest();
+        EvalLog.closeForTest();
         LineFindingProbeTest.TOOL_MODE = false;
         LineFindingProbeTest.TOOL_BRIDGES.clear();
         LineFindingProbeTest.TOOL_SEATS.clear();

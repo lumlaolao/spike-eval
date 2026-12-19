@@ -1485,9 +1485,9 @@ public class GoldenChecksTest {
      *  decision row cleared the cancel before it was returned. So the log is on here, as in a game. */
     @Test
     public void aCancelledTapCostTapsNothing() throws Exception {
-        boolean mine = !LlmSpikeGui.EvalLog.on();   // GoldenChecksToolTest keeps the log on for every check
-        if (mine) LlmSpikeGui.EvalLog.initToDir(TestTmp.dir("cancel-log").toString(), 7);
-        try { cancelledTapCost(); } finally { if (mine) LlmSpikeGui.EvalLog.closeForTest(); }
+        boolean mine = !EvalLog.on();   // GoldenChecksToolTest keeps the log on for every check
+        if (mine) EvalLog.initToDir(TestTmp.dir("cancel-log").toString(), 7);
+        try { cancelledTapCost(); } finally { if (mine) EvalLog.closeForTest(); }
     }
 
     private void cancelledTapCost() {
@@ -2539,12 +2539,12 @@ public class GoldenChecksTest {
         };
         LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertEquals(ctrl.budget().get("bridge_down_decisions"), 0, "the row always carries the count");
-        LlmSpikeGui.EvalLog.closeForTest();
-        LlmSpikeGui.EvalLog.initToWriter(new java.io.StringWriter(), "budget.jsonl");   // a clean flag, whatever ran before
+        EvalLog.closeForTest();
+        EvalLog.initToWriter(new java.io.StringWriter(), "budget.jsonl");   // a clean flag, whatever ran before
         try {
             Assert.assertEquals(ctrl.budget().get("eval_log_write_failed"), false, "the row always says whether its log was whole (#427)");
         } finally {
-            LlmSpikeGui.EvalLog.closeForTest();
+            EvalLog.closeForTest();
         }
         ctrl.chooseSpellAbilityToPlay();
         Assert.assertEquals(ctrl.budget().get("bridge_down_decisions"), 0,
@@ -4057,13 +4057,13 @@ public class GoldenChecksTest {
         for (boolean capped : new boolean[] {true, false}) {
             Game g = bareGame(PhaseType.MAIN1);
             java.nio.file.Path dir = TestTmp.dir("capped-line");
-            LlmSpikeGui.EvalLog.closeForTest();
-            LlmSpikeGui.EvalLog.initToDir(dir.toString(), 7);
-            java.io.File file = LlmSpikeGui.EvalLog.currentFile();
+            EvalLog.closeForTest();
+            EvalLog.initToDir(dir.toString(), 7);
+            java.io.File file = EvalLog.currentFile();
             try {
                 LlmSpikeGui.writeGameSummary(g, 7, 1000, 60000, capped);
             } finally {
-                LlmSpikeGui.EvalLog.closeForTest();
+                EvalLog.closeForTest();
             }
             String line = java.nio.file.Files.readAllLines(file.toPath()).stream()
                     .filter(l -> l.startsWith("{\"t\":\"game\"")).findFirst().orElse("");

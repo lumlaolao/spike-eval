@@ -57,7 +57,7 @@ public class ReplayBridgeTest {
     @AfterMethod(alwaysRun = true)
     public void clearStatics() {
         LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
-        LlmSpikeGui.EvalLog.closeForTest();
+        EvalLog.closeForTest();
         LlmSpikeGui.puzzleSolverSeat = null;
         LlmSpikeGui.puzzleBrief = null;
         LlmSpikeGui.puzzleLastTurn = -1;
@@ -71,17 +71,17 @@ public class ReplayBridgeTest {
     }
 
     private static Game1 play(Map<String, List<String>> sections, String spec, File dir) throws Exception {
-        LlmSpikeGui.EvalLog.closeForTest();
-        LlmSpikeGui.EvalLog.initToDir(dir.getPath(), SEED);
+        EvalLog.closeForTest();
+        EvalLog.initToDir(dir.getPath(), SEED);
         MyRandom.setRandom(new java.util.Random(SEED));
         LlmSpikeGui.SEED_USED = SEED;
         Game1 g = new Game1();
         try {
             g.played = LlmSpikePuzzle.playOnce(SPLICE, "splice_06dad20af5b3", sections, "llm", "ai", spec, spec, SEED,
                     120_000L, 0, true, true);
-            g.log = LlmSpikeGui.EvalLog.currentFile();
+            g.log = EvalLog.currentFile();
         } finally {
-            LlmSpikeGui.EvalLog.closeForTest();
+            EvalLog.closeForTest();
         }
         return g;
     }
@@ -187,7 +187,7 @@ public class ReplayBridgeTest {
     @Test
     public void aReplayWithTheGameLogOffIsRefused() throws Exception {
         Game1 rec = play(board(), "script:" + SPLICE.getPath(), tempDir("rec4"));
-        LlmSpikeGui.EvalLog.closeForTest();
+        EvalLog.closeForTest();
         MyRandom.setRandom(new java.util.Random(SEED));
         LlmSpikeGui.SEED_USED = SEED;
         String spec = ReplayBridge.PREFIX + rec.log.getPath();
