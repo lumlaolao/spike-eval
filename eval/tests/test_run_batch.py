@@ -1867,6 +1867,48 @@ class TestMatchBudget(unittest.TestCase):
         self.assertIn("$0.20 left", why)
         self.assertIn("spent of $1.00", run_batch.match_budget_refusal(1.00, 1.00, 4, 3))
 
+    def test_the_block_does_not_start_a_match_the_rest_of_the_budget_cannot_cover(self):
+        # End to end through run_block with the JVM stubbed (run_one): a match already recorded fixes the measured
+        # cost per game; the budget is above the spend (the plain check would start a game) but its rest covers
+        # less than one whole match, so match_budget_refusal must stop it before run_one.
+        spec = "openrouter:deepseek/deepseek-v4.1-flash"
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / "forge").mkdir()
+            (tmp / "forge" / "run-llm-headless.sh").write_text("#!/bin/sh\n")
+            out = tmp / "out"
+            out.mkdir()
+            # Set aside under crashed/ (its spend counts; the resume check reads only the directory's own lines).
+            (out / run_batch.CRASHED_DIR).mkdir()
+            write_game(out / run_batch.CRASHED_DIR, "game-7100-1.jsonl",
+                       {"t": "decision", "seat": "Identity-A", "tier": "smart", "prompt_tokens": 1_000_000,
+                        "completion_tokens": 0}, *match_games(7100, False, ("A", "A"), smart_a=spec, fast_a=spec),
+                       match_line(7100, False))
+            spent, started = run_batch.spent_and_started(out)
+            self.assertEqual(started, 2)
+            self.assertGreater(spent, 0)
+            budget = spent * 1.2                       # $0.2x left; one match is 3 x spent/2 = $1.5x
+            argv = ["--seeds", "7101", "--exploratory", "--controller-a", "random", "--controller-b", "ai",
+                    "--match", "bo3", "--forge-home", str(tmp / "forge"), "--out", str(out), "--from-checkout"]
+            args = run_batch.build_parser().parse_args(argv)
+            played = []
+
+            def play(a, seed, swap, out_dir):
+                played.append((seed, swap))
+                return seed, swap, "ok", 0
+
+            def finalize(a, cited):
+                a.forced_env = make_args().forced_env
+            with mock.patch.object(run_batch, "finalize_provenance_and_cap", side_effect=finalize), \
+                    mock.patch.object(run_batch, "block_budget", return_value=budget), \
+                    mock.patch.object(run_batch, "run_one", side_effect=play), \
+                    mock.patch.object(run_batch, "log") as logged:
+                run_batch.run_block(args)
+            text = "\n".join(str(c.args[0]) for c in logged.call_args_list if c.args)
+            self.assertEqual(played, [], text[-1500:])
+            self.assertIn("[budget] match not started: seed=7101 swap=0", text, text[-1500:])
+            self.assertIn("does not cover one whole match", text)
+
     def test_spent_and_started_counts_a_match_s_games(self):
         spec = "openrouter:deepseek/deepseek-v4.1-flash"
         with tempfile.TemporaryDirectory() as d:
