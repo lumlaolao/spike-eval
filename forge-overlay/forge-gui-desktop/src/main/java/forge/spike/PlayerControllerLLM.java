@@ -251,7 +251,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  principle. The gauntlet's seat tried one 30 times a window, 1,740 failures in 29 games. */
     private final java.util.Set<String> untestedFailed = new java.util.HashSet<>();
     private final java.util.Set<String> untestedSuppressLogged = new java.util.HashSet<>();
-    String untestedKey(SpellAbility sa) { return failedPlayKey(sa) + "#" + manaStateSig(getPlayer()); }
+    /** Not {@link #failedPlayKey}: a failed cast's rollback gives the card a new id, and may leave a keyword the cast
+     *  added on it ("(Sacrifice at the next cleanup step)", random gauntlet kw27: Grave Servitude tried 28 times), so
+     *  the card's name, alternative cost, face and effect name the play (copies of a card fail alike). */
+    String untestedKey(SpellAbility sa) {
+        return sa.getHostCard().getName() + "|" + sa.getAlternativeCost() + "|" + sa.getCardStateName() + "|" + sa.getApi()
+                + "#" + manaStateSig(getPlayer());
+    }
     boolean untestedSuppressed(SpellAbility sa) {
         return !untestedFailed.isEmpty() && untestedFailed.contains(untestedKey(sa));
     }
