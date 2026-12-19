@@ -13122,17 +13122,18 @@ public final class LlmSpikeGui {
                             + ": no endpoint the filter allows took the request; native tools kept");
                     return null;
                 }
+                // A refusal of function calling is an answer (native tools end, native_tools_downgraded says so);
+                // any other status is the transport failing: 402 credits, 401, 429, 5xx.
+                boolean toolRefusal = toolsJson != null && refusesTools(resp.statusCode(), resp.body());
                 // A refusal for the model's context length is its own cause (defect D2): asking the same again hits the
                 // same wall, so it is not the transport failing; complete() decides whether a smaller request can fit.
-                if (contextLimitRefusal(st, resp.body())) {
+                // After the tools check: a 400 that names tools downgrades even when it also names the context length.
+                if (!toolRefusal && contextLimitRefusal(st, resp.body())) {
                     contextRefusalBody = resp.body();
                     System.out.println("[OPENROUTER " + label + "] [CONTEXT-LIMIT] HTTP " + st
                             + ": the request does not fit the model's context window");
                     return null;
                 }
-                // A refusal of function calling is an answer (native tools end, native_tools_downgraded says so);
-                // any other status is the transport failing: 402 credits, 401, 429, 5xx.
-                boolean toolRefusal = toolsJson != null && refusesTools(resp.statusCode(), resp.body());
                 transportFailure = !toolRefusal;
                 if (toolRefusal) {
                     // Retrying the same request cannot work. Stop offering tools on this bridge so the
@@ -13177,30 +13178,55 @@ public final class LlmSpikeGui {
         @Override public boolean lastFailureWasContextLimit() { return contextLimitFailure; }
         @Override public String getLastContextLimit() { return lastContextLimit; }
 
-        /** A 400 that names the model's context length or window (OpenAI's wording, OpenRouter's relay of it, or the
-         *  `context_length_exceeded` code). Package-private for ContextLimitTest. */
+        /** The wordings of a context-length refusal, lower case: OpenAI's and OpenRouter's relay of it (the
+         *  `context_length_exceeded` code), Anthropic's ("prompt is too long"), and the others providers relay. */
+        private static final String[] CONTEXT_REFUSAL_WORDS = {"context_length_exceeded", "maximum context length",
+                "context length", "context window", "prompt is too long", "exceed context limit",
+                "exceeds the maximum number of tokens", "exceeded model token limit"};
+
+        /** An HTTP 400 or 413 that names the model's context length or window in one of CONTEXT_REFUSAL_WORDS (a 413 or
+         *  422 that names none is not one). Checked after refusesTools, so a 400 naming tools still downgrades.
+         *  Package-private for ContextLimitTest. */
         static boolean contextLimitRefusal(int status, String body) {
-            if (status != 400 || body == null) return false;
+            if ((status != 400 && status != 413) || body == null) return false;
             String b = body.toLowerCase(java.util.Locale.ROOT);
-            return b.contains("context_length_exceeded") || b.contains("maximum context length")
-                    || b.contains("context length") || b.contains("context window");
+            for (String w : CONTEXT_REFUSAL_WORDS) if (b.contains(w)) return true;
+            return false;
         }
 
+        /** Tokens kept free below the room a refusal states: its counts are the provider's tokenizer, and the resend
+         *  carries the same prompt, so a resend cut to the exact room can be refused again by a rounding. */
+        static final int CONTEXT_SAFETY_MARGIN = 512;
+        /** Below this, no answer fits (a tool call alone is about a hundred tokens): the prompt alone does not fit. */
+        static final int CONTEXT_MIN_ROOM = 256;
         private static final java.util.regex.Pattern WINDOW =
-                java.util.regex.Pattern.compile("context length is (\\d+)");
-        private static final java.util.regex.Pattern REQUESTED =
-                java.util.regex.Pattern.compile("requested about (\\d+) tokens.*?(\\d+) in the output");
+                java.util.regex.Pattern.compile("(?i)context length is (\\d+)");
+        /** The prompt's size in each wording on record, one pattern each; a second group is the output asked for,
+         *  subtracted from the first. (1) docs/harness/PUZZLE-COMPARISON.md:94: "your prompt contains at least N";
+         *  (2) OpenAI's own: "you requested T tokens (N in the messages, M in the completion)"; (3) OpenRouter's
+         *  relay: "you requested about T tokens (N of text input, M in the output)". */
+        private static final java.util.regex.Pattern[] PROMPT_SIZE = {
+                java.util.regex.Pattern.compile("(?i)prompt contains at least (\\d+)"),
+                java.util.regex.Pattern.compile("(?i)\\((\\d+) in the messages"),
+                java.util.regex.Pattern.compile("(?i)requested about (\\d+) tokens.*?(\\d+) in the output")};
 
-        /** The completion tokens the window leaves beside the prompt, read from the refusal's own numbers (window minus
-         *  the prompt: what was requested less the output asked for); 0 when the prompt alone is past the window, -1 when
-         *  the refusal does not say. */
+        /** The completion tokens the window leaves beside the prompt, read from the refusal's own numbers, less
+         *  CONTEXT_SAFETY_MARGIN; 0 when that is under CONTEXT_MIN_ROOM (the prompt alone does not fit), -1 when the
+         *  refusal does not state the window and the prompt in a wording of PROMPT_SIZE. */
         static int roomLeft(String body) {
             if (body == null) return -1;
-            java.util.regex.Matcher w = WINDOW.matcher(body), q = REQUESTED.matcher(body);
-            if (!w.find() || !q.find()) return -1;
+            java.util.regex.Matcher w = WINDOW.matcher(body);
+            if (!w.find()) return -1;
             try {
-                long window = Long.parseLong(w.group(1)), input = Long.parseLong(q.group(1)) - Long.parseLong(q.group(2));
-                return (int) Math.max(0, Math.min(Integer.MAX_VALUE, window - input));   // 0: the prompt alone is past it
+                long window = Long.parseLong(w.group(1));
+                for (java.util.regex.Pattern p : PROMPT_SIZE) {
+                    java.util.regex.Matcher m = p.matcher(body);
+                    if (!m.find()) continue;
+                    long prompt = Long.parseLong(m.group(1)) - (m.groupCount() > 1 ? Long.parseLong(m.group(2)) : 0);
+                    long room = window - prompt - CONTEXT_SAFETY_MARGIN;
+                    return room < CONTEXT_MIN_ROOM ? 0 : (int) Math.min(Integer.MAX_VALUE, room);
+                }
+                return -1;
             } catch (NumberFormatException e) { return -1; }
         }
 

@@ -53,6 +53,12 @@ public class ContextLimitTest {
             fullSent.add(mt);
             respond(ex, 400, refusal(45000, mt));
         });
+        // A provider with no function calling whose refusal also names the context length.
+        server.createContext("/tools/chat/completions", ex -> {
+            maxTokens(ex);
+            respond(ex, 400, "{\"error\":{\"message\":\"No endpoints found that support tool use within this model's "
+                    + "context length\",\"code\":400}}");
+        });
         server.start();
         base = "http://127.0.0.1:" + server.getAddress().getPort();
     }
@@ -85,10 +91,11 @@ public class ContextLimitTest {
         shrinkSent.clear();
         LlmSpikeGui.OpenRouterBridge b = bridge("shrink");
         Assert.assertEquals(b.ask("what is the play?"), "CHOICE: 1");
-        Assert.assertEquals(shrinkSent, List.of(32000, 22000), "one retry, max_tokens cut to the 22000 the window leaves");
+        Assert.assertEquals(shrinkSent, List.of(32000, 21488),
+                "one retry, max_tokens cut to the 22000 the window leaves less the 512-token margin");
         Assert.assertNotNull(b.getLastContextLimit());
         Assert.assertTrue(b.getLastContextLimit().contains("\"context_limit\":\"max-tokens-reduced\"")
-                && b.getLastContextLimit().contains("\"max_tokens_sent\":22000"), b.getLastContextLimit());
+                && b.getLastContextLimit().contains("\"max_tokens_sent\":21488"), b.getLastContextLimit());
     }
 
     @Test
@@ -109,7 +116,49 @@ public class ContextLimitTest {
                 "{\"error\":{\"message\":\"Provider returned error\",\"metadata\":{\"raw\":\"context_length_exceeded\"}}}"));
         Assert.assertFalse(LlmSpikeGui.OpenRouterBridge.contextLimitRefusal(400, "{\"error\":{\"message\":\"bad tool\"}}"));
         Assert.assertFalse(LlmSpikeGui.OpenRouterBridge.contextLimitRefusal(500, refusal(1, 2)), "a 5xx is the transport");
-        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.roomLeft(refusal(18000, 32000)), 22000);
         Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.roomLeft("{\"error\":{\"message\":\"context_length_exceeded\"}}"), -1);
+    }
+
+    /** The recorded wording (docs/harness/PUZZLE-COMPARISON.md:94, a puzzle run's HTTP 400). */
+    static final String RECORDED = "{\"error\":{\"message\":\"This endpoint's maximum context length is 262144 tokens. However, you "
+            + "requested 231648 output tokens and your prompt contains at least 30497 input tokens.\",\"code\":400}}";
+    /** OpenAI's direct wording. */
+    static final String OPENAI = "{\"error\":{\"message\":\"This model's maximum context length is 128000 tokens. However, you "
+            + "requested 130000 tokens (100000 in the messages, 30000 in the completion). Please reduce the length of the "
+            + "messages or completion.\",\"type\":\"invalid_request_error\",\"code\":\"context_length_exceeded\"}}";
+
+    @Test
+    public void theRoomLeftIsReadFromEachWordingOnRecordLessTheMargin() {
+        int margin = LlmSpikeGui.OpenRouterBridge.CONTEXT_SAFETY_MARGIN;
+        Assert.assertEquals(margin, 512);
+        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.CONTEXT_MIN_ROOM, 256);
+        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.roomLeft(RECORDED), 262144 - 30497 - margin, "prompt contains at least");
+        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.roomLeft(OPENAI), 128000 - 100000 - margin, "N in the messages");
+        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.roomLeft(refusal(18000, 32000)), 40000 - 18000 - margin, "requested about");
+        // Under the minimum room after the margin: the prompt alone does not fit.
+        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.roomLeft(refusal(40000 - margin - 255, 32000)), 0);
+        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.roomLeft(refusal(40000 - margin - 256, 32000)), 256);
+        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.roomLeft(refusal(45000, 32000)), 0);
+        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.roomLeft("maximum context length is 1000 tokens"), -1, "no prompt size");
+    }
+
+    @Test
+    public void otherProvidersWordingsAndA413AreContextRefusals() {
+        for (String w : new String[] {"Prompt is too long: 210000 tokens > 200000 maximum", "Input would exceed context limit",
+                "The input exceeds the maximum number of tokens", "Exceeded model token limit: 131072", RECORDED, OPENAI}) {
+            Assert.assertTrue(LlmSpikeGui.OpenRouterBridge.contextLimitRefusal(400, "{\"error\":{\"message\":\"" + w + "\"}}"), w);
+            Assert.assertTrue(LlmSpikeGui.OpenRouterBridge.contextLimitRefusal(413, "{\"error\":{\"message\":\"" + w + "\"}}"), w);
+        }
+        Assert.assertFalse(LlmSpikeGui.OpenRouterBridge.contextLimitRefusal(413, "{\"error\":{\"message\":\"Payload Too Large\"}}"));
+        Assert.assertFalse(LlmSpikeGui.OpenRouterBridge.contextLimitRefusal(422, RECORDED), "not every 422 is the window");
+    }
+
+    @Test
+    public void aRefusalNamingToolsStillDowngradesEvenWhenItMentionsTheContextLength() {
+        LlmSpikeGui.OpenRouterBridge b = new LlmSpikeGui.OpenRouterBridge("ctxtools/smart", "deepseek/deepseek-v4-flash", null,
+                base + "/tools", 5000);
+        Assert.assertNull(b.chat("[{\"role\":\"user\",\"content\":\"hi\"}]", "[]", true));
+        Assert.assertFalse(b.lastFailureWasContextLimit(), "a 400 naming tools is a downgrade, not the window");
+        Assert.assertTrue(NativeTools.DOWNGRADED.contains("ctxtools/smart"));
     }
 }
