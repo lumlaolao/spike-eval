@@ -75,5 +75,6 @@ New to the project? Five documents cover most of it:
 | history/INDEPENDENT-REVIEW-20260907.md, history/OBSERVATION-REVIEW.md, history/VALIDATION.md | the September review, its observation repair, and the validation of that time |
 | history/NOTES-mcp-and-workspace.md | ideas not built |
 | history/WORK-PLAN-2026-10-19.md | the work plan through 2026-10-19, every finished item with its evidence |
+| history/WORK-PLAN-2026-11-14.md | the plan of 2026-11-14, with every item open then |
 
 INDEX.md is this page.
