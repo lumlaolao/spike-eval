@@ -522,8 +522,10 @@ public class MenuTruthTest {
                 .on("You have priority", p -> GoldenChecksTest.choiceWith(steps[Math.min(at[0]++, steps.length - 1)]).apply(p))
                 .on("Choose a color", GoldenChecksTest.choice("blue"));
         PlayerControllerLLM ctrl = seat(g, model);
+        LlmSpikeGui.untestedHeldAsks.clear();
         List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "passed");
+        Assert.assertEquals(heldAsks(), 0, "counted an ask with nothing held back");
         String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
         Assert.assertTrue(looter.isInZone(ZoneType.Hand), "paid by the greedy payment");
         Assert.assertTrue(java.util.regex.Pattern.compile("untested play could not be paid: .* -> nothing was played \\(state [0-9a-f]{8}\\)")
@@ -538,11 +540,18 @@ public class MenuTruthTest {
                 Assert.assertFalse(prompt.contains("It stays on the menu"), prompt);
                 Assert.assertFalse(offers(asked, "Merfolk Looter"), "offered again in the same mana state: " + asked);
                 Assert.assertTrue(offers(asked, "Plains") && offers(asked, "Mystic Gate"), "a mana ability is missing: " + asked);
+                Assert.assertEquals(heldAsks(), 1, "the ask the held play caused is not counted (untested_held_asks)");
             }
             if (step == 2) Assert.assertTrue(offers(asked, "Merfolk Looter"), "not back once {W} floats: " + asked);
             GoldenChecksTest.playMade(ctrl, next.get(0), steps[step]);
         }
         Assert.assertTrue(looter.isInZone(ZoneType.Stack), "not cast: " + looter.getZone());
+        Assert.assertEquals(heldAsks(), 1, "a window with the Looter back on the menu was counted");
+    }
+
+    /** The asks a held untested play caused, over both seats ({@code untested_held_asks_a/_b}). */
+    private static int heldAsks() {
+        return LlmSpikeGui.untestedHeldAsks.values().stream().mapToInt(Integer::intValue).sum();
     }
 
     /** Review item 2: two Forests with Utopia Sprawl on one make three mana, but the engine's estimate counts two (it

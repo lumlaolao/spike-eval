@@ -3828,7 +3828,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // A window whose only plays float mana that changes nothing is passed as an empty one (asking it would
             // make every window a model call). Floating that does change the game (a creature tapped, a trigger, a
             // pool that keeps or burns) is a legal play like any other and is asked: see floatChangesNothing.
-            boolean onlyFloat = !untestedHeld && !options.isEmpty() && options.stream().allMatch(o -> floatChangesNothing(o, me));
+            boolean floatsOnly = !options.isEmpty() && options.stream().allMatch(o -> floatChangesNothing(o, me));
+            boolean onlyFloat = !untestedHeld && floatsOnly;
+            // Asked only because a failed untested play is held back (passed without it): counted when asked below.
+            boolean heldOnlyAsk = untestedHeld && floatsOnly && (!haveLand || !ownMain);
             if ((options.isEmpty() || onlyFloat) && !haveLand) return skipWindow("nothing-usable", 0);
             if (!ownMain && (options.isEmpty() || onlyFloat)) return skipWindow("nothing-usable", 0);
 
@@ -3923,6 +3926,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             p("[ROUTER] play(" + (ownMain ? "main" : "react") + "): " + options.size() + " castable"
                     + (haveLand ? " + " + landPlays.size() + " land" : "") + " -> " + routeLabel(b.getModel(), rnd != null));
             playDecisionsThisTurn++;
+            if (heldOnlyAsk) untestedHeldAsks.merge(seat, 1, Integer::sum);
 
             int choice = -1;
             // First main-phase decision of OUR turn: also ask for a one-line turn plan (piggybacked —

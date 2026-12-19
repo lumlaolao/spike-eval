@@ -136,6 +136,7 @@ final class MatchMemory {
         menuUnpayable.clear();
         untestedTried.clear();
         untestedPaid.clear();
+        untestedHeldAsks.clear();
         payWithUsed.clear();
         payWithDropped.clear();
         PlayerControllerLLM.repeats.clear();
@@ -152,6 +153,7 @@ final class MatchMemory {
             "bridge_down_decisions_a", "bridge_down_decisions_b", "circuit_breaker_trips_a", "circuit_breaker_trips_b",
             "context_limit_decisions_a", "context_limit_decisions_b", "menu_unpayable_a", "menu_unpayable_b",
             "untested_tried_a", "untested_tried_b", "untested_paid_a", "untested_paid_b",
+            "untested_held_asks_a", "untested_held_asks_b",
             "pay_with_used_a", "pay_with_used_b", "pay_with_dropped_a", "pay_with_dropped_b", "repeats_a", "repeats_b",
             "repeat_stops_a", "repeat_stops_b", "swallowed", "swallowed_sites", "match_id", "game_no", "match");
 

@@ -562,6 +562,9 @@ public final class LlmSpikeGui {
     /** Per seat: untested plays (the test payment missed them) the seat chose, and those whose real payment then
      *  succeeded: the game line's {@code untested_tried_a/_b} and {@code untested_paid_a/_b}. */
     static final Map<String, Integer> untestedTried = new ConcurrentHashMap<>(), untestedPaid = new ConcurrentHashMap<>();
+    /** Play windows of only mana abilities asked, not passed, only because a failed untested play was held back
+     *  ({@code untestedHeld}): the game line's {@code untested_held_asks_a/_b}. */
+    static final Map<String, Integer> untestedHeldAsks = new ConcurrentHashMap<>();
     /** Per seat: `pay_with` entries carried out (a named mana ability activated before the engine's payment) and
      *  dropped (logged `[ROUTER] pay_with:`), the game line's {@code pay_with_used_a/_b} and
      *  {@code pay_with_dropped_a/_b} (design full-play #1). */
@@ -1534,6 +1537,8 @@ public final class LlmSpikeGui {
                 + ",\"menu_unpayable_a\":" + menuUnpayable(nameA) + ",\"menu_unpayable_b\":" + menuUnpayable(nameB)
                 + ",\"untested_tried_a\":" + untestedTried.getOrDefault(nameA, 0) + ",\"untested_tried_b\":" + untestedTried.getOrDefault(nameB, 0)
                 + ",\"untested_paid_a\":" + untestedPaid.getOrDefault(nameA, 0) + ",\"untested_paid_b\":" + untestedPaid.getOrDefault(nameB, 0)
+                + ",\"untested_held_asks_a\":" + untestedHeldAsks.getOrDefault(nameA, 0)
+                + ",\"untested_held_asks_b\":" + untestedHeldAsks.getOrDefault(nameB, 0)
                 // A play's `pay_with` entries carried out and dropped (design full-play #1), 0 when none.
                 + ",\"pay_with_used_a\":" + payWithUsed.getOrDefault(nameA, 0) + ",\"pay_with_used_b\":" + payWithUsed.getOrDefault(nameB, 0)
                 + ",\"pay_with_dropped_a\":" + payWithDropped.getOrDefault(nameA, 0)

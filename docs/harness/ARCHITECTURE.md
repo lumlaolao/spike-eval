@@ -325,7 +325,8 @@ the menu, or name the sources with `pay_with` when it returns), and while such a
 only plays are mana abilities is asked, not passed as float-only (`untestedHeld`): without that the seat on the
 Mystic Gate board was never asked again, so the way back did not exist (`MenuTruthTest`
 `afterAFailedUntestedTryTheSeatMakesTheManaAndCasts`: Plains, then the Gate's filter, then the cast succeeds). The game line counts the untested plays
-chosen and paid (`untested_tried_a/_b`, `untested_paid_a/_b`); the keyword gauntlet's scan counts the failures apart
+chosen and paid (`untested_tried_a/_b`, `untested_paid_a/_b`) and the windows of mana abilities only asked
+rather than passed just because such a play was held back (`untested_held_asks_a/_b`); the keyword gauntlet's scan counts the failures apart
 and fails a game that logs one play's failure twice in one mana state (the line ends `(state <hash>)`, the hash of
 `untestedKey`), with `UNTESTED_FAIL_CEILING` a backstop. The harness's own payment is the same greedy routine, so a filter-land line (Plains feeding
 Mystic Gate for Merfolk Looter, `MenuTruthTest`) fails when tried: the seat's way through is to float the mana
@@ -354,7 +355,9 @@ are asked as the engine's human path asks them (`announceX`, after `PlaySpellAbi
 pay. An X is offered only among the values at which the rest of its cost can be paid now (`payableXs`, every X up to
 99 by the engine's own test, not up to the first gap): Sickening Shoal's "exile a black card with mana value X" is
 asked among the mana values in hand and named in the ask; the play is on the menu, tested or
-untested, only if some X pays (`someXPayable`; with X unset `CostExile.canPay` passes any card). An X that is the number of targets
+untested, only if some X pays (`someXPayable`; with X unset `CostExile.canPay` passes any card). The scan stops at
+the first payable X; the untested list tests the rest of any X cost from the least X too and prices the mana at that
+X against the bound (`firstPayableX`: Osgir with only a 2-drop artifact was dropped at X=0). An X that is the number of targets
 (`TargetMin$ X`) is at most the legal targets now, as the engine's bounds say, and the ask says so. A cast at another
 cost than the card's basic spell (a pitch spell) is labelled with that cost. *Why:* the surface
 checks found Luna's Force of Will "countering" a Dark Ritual that then resolved (the target was the card, and Forge
