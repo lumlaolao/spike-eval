@@ -225,7 +225,8 @@ def load_games(dirs):
     for d in dirs:
         da, db = manifest_decks(d)
         for e in aggregate.parse_dir_full(d)["experiments"]:
-            for g in tag_fake_policy(e["games"], d):
+            # A match that is not scored leaves aggregate's games; it is still a match's and match_problems refuses it.
+            for g in tag_fake_policy(e["games"] + e.get("unscored_match_games", []), d):
                 g["_dir"] = str(d)
                 g["_deck_a"], g["_deck_b"] = da, db
                 out.append(g)

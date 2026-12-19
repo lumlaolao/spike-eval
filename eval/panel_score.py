@@ -144,8 +144,9 @@ def read_block(run_dir, expected_deck_sha=None, expected_b=None, expected_a=None
         return None
     parsed = aggregate.parse_dir_full(p)
     exps = parsed["experiments"]
-    # A panel cell is single games: a match's (an interrupted one's too, which aggregate sets apart) is refused.
-    refused = rating.match_problems([g for e in exps for g in e["games"]]
+    # A panel cell is single games: a match's (an interrupted or unscored one's too, which aggregate sets apart) is
+    # refused.
+    refused = rating.match_problems([g for e in exps for g in e["games"] + e.get("unscored_match_games", [])]
                                     + [g for m in parsed.get("incomplete_matches") or [] for g in m["games"]])
     if refused:
         raise PanelError("%s: %s" % (p, refused[0]))

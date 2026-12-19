@@ -616,6 +616,18 @@ class TestMatchGamesRefused(unittest.TestCase):
                 self.assertIn("best-of-three", str(cm.exception))
                 self.assertIn("no match score is frozen", str(cm.exception))
 
+    def test_a_cell_of_one_unscored_match_is_refused(self):
+        # A capped match leaves aggregate's per-game games (set apart as unscored); the panel still refuses it.
+        with tempfile.TemporaryDirectory() as d:
+            write_block(d, "d" * 12, {7800: ("A", "B")}, match="bo3", game_no=1, match_id="7800-0")
+            for f in sorted(Path(d).glob("game-*.jsonl")):
+                with open(f, "a") as fh:
+                    fh.write(json.dumps({"t": "match", "match": "bo3", "match_id": "7800-0", "seed": 7800,
+                                         "games": 1, "winner": None, "capped": True}) + "\n")
+            with self.assertRaises(ps.PanelError) as cm:
+                ps.read_block(d)
+            self.assertIn("best-of-three", str(cm.exception))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
