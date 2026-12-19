@@ -248,10 +248,32 @@ def price_of(prices, spec):
 def identities_of(g, seat):
     """The deck identities ('a', 'b') a row's seat (player name) may belong to. The game row names them
     deck_a/deck_b, a batch manifest name_a/name_b. Both, when both identities carry that name (an
-    exploratory batch may give them one); only 'a' for a row with no seat or one matching neither."""
+    exploratory batch may give them one); only 'a' for a row with no seat or one matching neither.
+    A pod's seat C or D ('c', 'd') when the name is neither A's nor B's and that seat names its models
+    (the line's players[] entry, or a manifest's seats_cd)."""
     a = seat is not None and seat in (g.get("deck_a"), g.get("name_a"))
     b = seat is not None and seat in (g.get("deck_b"), g.get("name_b"))
+    if not (a or b) and seat is not None:
+        for ident, entry in pod_seats(g).items():
+            if entry.get("name") == seat and ("smart" in entry or "fast" in entry):
+                return (ident,)
     return ("a", "b") if a and b else ("b",) if b else ("a",)
+
+
+def pod_seats(g):
+    """A pod's seats C and D by id ({'c': entry}): the game line's players[] entries, else a manifest's seats_cd;
+    {} for a two-seat row."""
+    seats = {str(p.get("seat", "")).lower(): p for p in g.get("players") or [] if isinstance(p, dict)}
+    seats = {i: p for i, p in seats.items() if i in ("c", "d")}
+    return seats or {i: p for i, p in (g.get("seats_cd") or {}).items() if isinstance(p, dict)}
+
+
+def tier_spec(g, ident, tier):
+    """The spec seat `ident` ('a' to 'd') names for `tier`: smart_a / fast_b on the row, a pod seat's own entry."""
+    key = "smart" if tier == "smart" else "fast"
+    if ident in ("a", "b"):
+        return g.get("%s_%s" % (key, ident))
+    return (pod_seats(g).get(ident) or {}).get(key)
 
 
 def report_dir(run_dir, prices):
@@ -281,7 +303,7 @@ def report_dir(run_dir, prices):
             out["completion_tokens"] += pout
             # Priced by the calling seat's own spec: under seat A's, a model-B-vs-ai batch reads as $0 and
             # --budget-usd never stops it. A name both seats share is priced at the dearer spec (an upper bound).
-            specs = [g.get("%s_%s" % ("smart" if tier == "smart" else "fast", i)) for i in identities_of(g, seat)]
+            specs = [tier_spec(g, i, tier) for i in identities_of(g, seat)]
             cli = [s for s in specs if is_cli(s)]
             priced = {s: p for s, p in ((s, price_of(prices, s)) for s in specs) if p is not None}
             out["unpriced"].update(model_id(s) for s in specs if s not in priced and model_id(s))
@@ -356,7 +378,7 @@ def call_price(g, seat, tier, prices):
 
 def call_specs(g, seat, tier):
     """The model specs a round of `seat` at `tier` may be billed under (report_dir's rule)."""
-    return [g.get("%s_%s" % ("smart" if tier == "smart" else "fast", i)) for i in identities_of(g, seat)]
+    return [tier_spec(g, i, tier) for i in identities_of(g, seat)]
 
 
 def _tok(r, k):

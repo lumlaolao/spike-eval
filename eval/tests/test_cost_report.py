@@ -146,6 +146,29 @@ class CostReportTest(unittest.TestCase):
                                                             "smart_a": dear, "smart_b": OR}}])
             self.assertAlmostEqual(cr.report_dir(d, prices)["usd"], 1.0, places=9)
 
+    def test_a_pod_seat_c_is_priced_by_its_own_model(self):
+        dear = "openrouter:acme/dear"
+        prices = dict(PRICES, **{"acme/dear": {"prompt": 0.000001, "completion": 0.000002, "checked": "2026-10-14"}})
+        with tempfile.TemporaryDirectory() as d:
+            write(d, "game-1.jsonl", [
+                {"t": "context_call", "seat": "Third", "tier": "smart", "prompt_tokens": 1000000, "completion_tokens": 0},
+                {"t": "context_call", "seat": "Seat", "tier": "smart", "prompt_tokens": 1000000, "completion_tokens": 0},
+                {"t": "game", "deck_a": "Seat", "deck_b": "Rival", "controller_a": "llm", "controller_b": "ai",
+                 "smart_a": OR, "fast_a": OR, "smart_b": "none", "fast_b": "none", "n_players": 3,
+                 "players": [{"seat": "A", "name": "Seat"}, {"seat": "B", "name": "Rival"},
+                             {"seat": "C", "name": "Third", "controller": "llm", "smart": dear, "fast": dear}]}])
+            r = cr.report_dir(d, prices)
+            self.assertAlmostEqual(r["usd"], 0.0441 + 1.0, places=9)
+            self.assertEqual(r["models"], {"acme/dear", "deepseek/deepseek-v4.1-flash"})
+            self.assertEqual(cr.call_specs(json.loads(open(os.path.join(d, "game-1.jsonl")).readlines()[-1]),
+                                           "Third", "smart"), [dear])
+            # A killed pod game names seat C's models through the manifest's seats_cd.
+            write(d, "game-1.jsonl", [{"t": "context_call", "seat": "Third", "tier": "smart",
+                                       "prompt_tokens": 1000000, "completion_tokens": 0}])
+            write(d, "batch-manifest.json", [{"condition": {"name_a": "Seat", "name_b": "Rival", "smart_a": OR,
+                                                            "seats_cd": {"c": {"name": "Third", "smart": dear}}}}])
+            self.assertAlmostEqual(cr.report_dir(d, prices)["usd"], 1.0, places=9)
+
     def test_the_price_file_has_the_authorised_model(self):
         p = cr.load_prices()["deepseek/deepseek-v4.1-flash"]
         self.assertTrue(0 < p["prompt"] < p["completion"] < 0.001)
