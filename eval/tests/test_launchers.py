@@ -29,6 +29,9 @@ LAUNCHERS = {
     "eval/rl/mtg_env.py": "strips",
     # A person against the seat, never scored: scrubs the run-defining keys (STANDARDS section 4; test_play_vs_llm).
     "play-vs-llm.sh": "strips",
+    # The local launcher page (test_launcher), never scored: a person against one model goes through play-vs-llm.sh;
+    # any other game strips run_batch.RUN_DEFINING_KEYS and CITED_FORCED_KEYS, then sets the pilot condition.
+    "eval/launcher.py": "strips",
     # Diagnostics that launch with the shell's environment: never scored; their games carry the game-line stamps.
     "eval/harness_acceptance.sh": "diagnostic",
     "eval/keyword_gauntlet.sh": "diagnostic",
