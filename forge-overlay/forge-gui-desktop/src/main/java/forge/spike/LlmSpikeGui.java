@@ -399,8 +399,10 @@ public final class LlmSpikeGui {
      *  1,740 failed tries in 29 games before). Also (review of 2026-12-19): after such a failure the seat is told
      *  it is off the menu until its mana changes and how to make the mana (UNTESTED_FAILED_NOTE), and a window of
      *  mana abilities only is asked, not passed, while a failed untested play is held back.
+     *  111 (2026-12-19): a tapped-for-mana or mana-added trigger lifts the mana bound only if its ability adds mana
+     *  (C.A.M.P., Manabarbs and ten others add none; C.A.M.P. made 181 of 195 failed untested tries in the gauntlet).
      */
-    static final String HARNESS_EPOCH = "harness-epoch-110";
+    static final String HARNESS_EPOCH = "harness-epoch-111";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */

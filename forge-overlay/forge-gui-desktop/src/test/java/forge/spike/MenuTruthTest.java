@@ -568,6 +568,33 @@ public class MenuTruthTest {
         }
     }
 
+    /** A "whenever a land is tapped for mana" trigger that adds no mana gives up no bound: C.A.M.P. (a +1/+1
+     *  counter) and Manabarbs (damage) made 181 of 195 failed untested tries in the keyword gauntlet, every
+     *  card the test payment rejected offered with two lands. */
+    @Test
+    public void aTapsForManaTriggerThatAddsNoManaKeepsTheBound() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card f = card("Forest", me, ZoneType.Battlefield);
+        card("Forest", me, ZoneType.Battlefield);
+        Card camp = card("C.A.M.P.", me, ZoneType.Battlefield);
+        camp.attachToEntity(f, null);
+        card("Manabarbs", me, ZoneType.Battlefield);
+        Assert.assertFalse(PlayerControllerLLM.extraManaOnTheTable(g), "a trigger that adds no mana lifted the bound");
+        Card c = card("Centaur Courser", me, ZoneType.Hand);
+        PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == c;
+        try {
+            Assert.assertFalse(named(modelMenu(seat(g, new GoldenChecksTest.Script("CHOICE: 99")), me), "Centaur Courser"),
+                    "a three-mana spell was offered with two Forests");
+        } finally {
+            PlayerControllerLLM.TEST_UNPAYABLE = null;
+        }
+        Card sprawl = card("Utopia Sprawl", me, ZoneType.Battlefield);
+        sprawl.setChosenColors(List.of("green"));
+        sprawl.attachToEntity(f, null);
+        Assert.assertTrue(PlayerControllerLLM.extraManaOnTheTable(g), "Utopia Sprawl adds mana");
+    }
+
     /** Review item 3: a may-play permission skipped the colour bound whatever it allowed, so Grave Servitude
      *  ({1}{B}, its flash a MayPlay static) was offered untested with no black source. Only a permission that lets
      *  mana of any type or colour be spent skips it. In the upkeep only the flash permission can cast it. */
@@ -590,6 +617,26 @@ public class MenuTruthTest {
         Card second = card("Merfolk Looter", me, ZoneType.Hand);
         Assert.assertEquals(ctrl.untestedKey(second.getFirstSpellAbility()), ctrl.untestedKey(inHand.getFirstSpellAbility()),
                 "copies in one zone fail alike");
+    }
+
+    /** Review item 4, the other half: the may-play permission's source NAME is in the key, so a copy that failed
+     *  under one permission (or none) does not hold back the same card in the same zone under another. */
+    @Test
+    public void theSuppressionKeyNamesTheMayPlaySource() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Island", me, ZoneType.Battlefield);
+        Card looter = card("Merfolk Looter", me, ZoneType.Exile);
+        Card anthem = card("Glorious Anthem", me, ZoneType.Battlefield), bad = card("Bad Moon", me, ZoneType.Battlefield);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 99"));
+        forge.game.spellability.SpellAbility plain = looter.getFirstSpellAbility();
+        forge.game.spellability.SpellAbility byAnthem = plain.copy(), byMoon = plain.copy();
+        byAnthem.setMayPlay(new forge.game.card.CardPlayOption(new forge.game.player.PlayerCollection(me),
+                anthem.getStaticAbilities().iterator().next(), false, null, false, false));
+        byMoon.setMayPlay(new forge.game.card.CardPlayOption(new forge.game.player.PlayerCollection(me),
+                bad.getStaticAbilities().iterator().next(), false, null, false, false));
+        Assert.assertNotEquals(ctrl.untestedKey(byAnthem), ctrl.untestedKey(plain), "a permission from a named source");
+        Assert.assertNotEquals(ctrl.untestedKey(byAnthem), ctrl.untestedKey(byMoon), "two sources' names");
     }
 
     /** Whether a numbered option of the decision text names {@code needle}. */

@@ -10885,17 +10885,34 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  never count: a "whenever a land is tapped for mana" or "whenever you add mana" trigger (Utopia Sprawl, Wild
      *  Growth, Mana Flare, Caged Sun) or a replacement of produced mana (Nyxbloom Ancient). Two Forests and Utopia
      *  Sprawl make three mana where the estimate says two, so a payable cast was hidden (review of 2026-12-19,
-     *  item 2). Any controller's counts: Mana Flare and Heartbeat of Spring give every player mana. */
+     *  item 2). Any controller's counts: Mana Flare and Heartbeat of Spring give every player mana. Such a trigger
+     *  counts only when its ability (or a sub-ability) adds mana ({@link #addsMana}): C.A.M.P., Manabarbs and ten
+     *  other TapsForMana cards add none, and C.A.M.P. alone made 181 of 195 failed untested tries in the keyword
+     *  gauntlet. An ability that cannot be read counts (giving up the bound only offers more). */
     static boolean extraManaOnTheTable(forge.game.Game game) {
         for (Card c : game.getCardsIn(java.util.EnumSet.of(ZoneType.Battlefield, ZoneType.Command))) {
             for (forge.game.trigger.Trigger t : c.getTriggers()) {
                 forge.game.trigger.TriggerType m = t.getMode();
-                if (m == forge.game.trigger.TriggerType.TapsForMana || m == forge.game.trigger.TriggerType.ManaAdded) return true;
+                if ((m == forge.game.trigger.TriggerType.TapsForMana || m == forge.game.trigger.TriggerType.ManaAdded)
+                        && addsMana(t)) return true;
             }
             for (forge.game.replacement.ReplacementEffect r : c.getReplacementEffects())
                 if (r.getMode() == forge.game.replacement.ReplacementType.ProduceMana) return true;
         }
         return false;
+    }
+
+    /** Whether a trigger's ability, or any ability in its sub-ability chain, puts mana in a pool (Mana or
+     *  ManaReflected: the only effects that do). True when the ability is missing or cannot be resolved. */
+    static boolean addsMana(forge.game.trigger.Trigger t) {
+        try {
+            for (SpellAbility a = t.ensureAbility(); a != null; a = a.getSubAbility())
+                if (a.getApi() == forge.game.ability.ApiType.Mana || a.getApi() == forge.game.ability.ApiType.ManaReflected) return true;
+            return t.ensureAbility() == null;
+        } catch (RuntimeException e) {
+            Swallow.note("PlayerControllerLLM.extraManaOnTheTable#1", e);
+            return true;
+        }
     }
 
     /** The engine's harmonize step: the power chosen, the creature-tap cost it adds and the reduction it gives
