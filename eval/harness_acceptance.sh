@@ -296,7 +296,7 @@ if has_stage classpath; then
     # That one case is run again online, once; it fetches the plugin and builds nothing.
     if [ "$MVN_RC" != 0 ] && grep -q 'NoPluginFoundForPrefix' "$OUT/mvn-classpath.log"; then
       say "classpath: the dependency plugin is not in ~/.m2; fetching it once (online)"
-      ( cd "$FORGE" && mvn -q -pl forge-gui-desktop -am dependency:build-classpath -Dmdep.outputFile="$DEPS" -Dmdep.includeScope=test ) >"$OUT/mvn-classpath.log" 2>&1
+      ( cd "$FORGE" && mvn -q -nsu -pl forge-gui-desktop -am dependency:build-classpath -Dmdep.outputFile="$DEPS" -Dmdep.includeScope=test ) >"$OUT/mvn-classpath.log" 2>&1
       MVN_RC=$?
     fi
     [ "$MVN_RC" = 0 ] || fail classpath "mvn dependency:build-classpath exited $MVN_RC (see $OUT/mvn-classpath.log): $(tail -1 "$OUT/mvn-classpath.log" | cut -c1-200)"
