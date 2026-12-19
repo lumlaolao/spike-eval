@@ -446,10 +446,12 @@ def game_condition(game):
 
 
 def pod_models(game):
-    """A pod line's model seats C and D ({seat: [smart, fast, served_smart, served_fast]} from `players`), {} when
-    it has none: two pods whose seat C plays another model are two experiments, and a line with no model seat C or D
-    keeps the condition (and id) it always had."""
+    """A pod line's model seats C and D ({seat: [smart, fast, served_smart, served_fast]} from `players`, then
+    reasoning_effort and temperature as seats A and B carry them, each only when the line has it), {} when it has
+    none: two pods whose seat C plays another model, or the same at another effort, are two experiments; a line with
+    no model seat C or D, or written before the per-seat effort, keeps the condition (and id) it always had."""
     return {str(p.get("seat")).lower(): [p.get(k) for k in ("smart", "fast", "served_smart", "served_fast")]
+            + [p[k] for k in ("reasoning_effort", "temperature") if k in p]
             for p in game.get("players") or [] if isinstance(p, dict)
             and str(p.get("seat")).upper() in ("C", "D") and p.get("controller") == "llm"}
 

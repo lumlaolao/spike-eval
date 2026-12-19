@@ -1101,6 +1101,22 @@ def test_a_pod_whose_seat_c_plays_another_model_is_another_experiment():
     check("the two pods are labelled by seat C's models", "models_cd=" in labels["e1"], str(labels))
 
 
+def test_a_pod_whose_seat_c_plays_at_another_effort_is_another_experiment():
+    # MultiSeat writes each seat's reasoning_effort and temperature; seats A and B carry them as condition fields.
+    def pod(**seat_c):
+        return {"t": "game", "n_players": 3, "players": [
+            {"seat": "A", "controller": "ai"}, {"seat": "B", "controller": "ai"},
+            dict({"seat": "C", "controller": "llm", "smart": "m1", "fast": "m1"}, **seat_c)]}
+    ids = [aggregate.experiment_id(aggregate.game_condition(pod(reasoning_effort=e, temperature="n/a")))
+           for e in ("low", "high")]
+    check("two efforts on seat C are two experiments", ids[0] != ids[1], str(ids))
+    hot = aggregate.experiment_id(aggregate.game_condition(pod(reasoning_effort="low", temperature="0.7")))
+    check("two temperatures on seat C are two experiments", hot != ids[0])
+    # Pinned: the id a pod line written before the per-seat fields had (commit 3252378d).
+    old = aggregate.experiment_id(aggregate.game_condition(pod()))
+    check("a pod line without the fields keeps its id", old == "a7af97febdee", old)
+
+
 def main():
     test_wilson()
     test_p90()
@@ -1146,6 +1162,7 @@ def main():
     test_a_rerun_is_the_same_outcome_only_when_winner_and_turns_both_match()
     test_one_experiment_is_labelled_single_condition()
     test_a_pod_whose_seat_c_plays_another_model_is_another_experiment()
+    test_a_pod_whose_seat_c_plays_at_another_effort_is_another_experiment()
     print()
     if FAILURES:
         print("FAILED: %d check(s): %s" % (len(FAILURES), ", ".join(FAILURES)))
