@@ -683,7 +683,9 @@ one game exactly as before: no new field on any line (`MatchTest.aSingleGameWrit
   yield, history, budgets, the breaker's streak and the repeat state start fresh. The statics the game line reports
   are reset between games (`MatchMemory.resetForNextGame`: `Swallow`, the served-model records, the bridge-down,
   breaker-trip, context-limit, unpayable, `pay_with` and repeat counters, `NativeTools.DOWNGRADED`, the decision
-  index, `gameError`). The JSONL and the log stay one file per match.
+  index, `gameError`). The JSONL and the log stay one file per match; the log marks each game's start with
+  `[MATCH] game N of 3 starts (match <match_id>)` (never in a single game), by which `eval/defect_analyzer.py`
+  reconciles the log's asks with each game's rows.
 - *What carries on purpose* (`MatchMemory`): each earlier game's result (who won, on which turn, how the loser lost)
   and the opponent cards each seat saw (`SeatObservation.seenOpponentNames`: only what that seat could identify, by
   owner, so its own card the opponent stole is not one and a face-down permanent is not named).
@@ -1651,7 +1653,7 @@ a card starts it; 42 of the 72 decks in `eval/decks` have one by that grammar, 2
   sideboarded in. `rating.py` and `panel_score.py` refuse match games (no match score family is frozen). The review
   sheet reads a match file per game: `match_review.py` (a sheet per game under the match header, the log once),
   `plan_audit.py` (a plan governs its own game only), `defect_analyzer.py` (each game line's counters judged, named
-  "<file> game N"; the one log reconciled over all its games), `tool_audit.py` and `cost_report.py` (each game counts,
+  "<file> game N"; the one log reconciled game by game at its `[MATCH]` lines, over all its games without them), `tool_audit.py` and `cost_report.py` (each game counts,
   costs sum over the match, the report names the matches). A match is one seed: the seed checks read file names.
 
 **Commander and more seats** (`MultiSeat.java`; the plan: the Commander study, Part E). `GAME_FORMAT=commander` plays

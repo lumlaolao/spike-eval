@@ -607,6 +607,25 @@ def test_a_match_file_is_judged_per_game():
           str(c["forced_pick_mislabels"]))
 
 
+def test_a_match_log_is_reconciled_per_game():
+    """A match's log marks where each game starts ([MATCH] game N of 3 starts, LlmSpikeHeadless.playGames), so its asks
+    are reconciled with each game's rows: game 1's shortfall is not paid for by game 2's surplus, and it is named by
+    its game. Over the whole file the two cancel (6 asks, 6 rows), which is what the check used to see."""
+    line = {k: v for k, v in game_line().items() if k not in ("seed", "swap")}
+    games = [([dec(), dec()], dict(line)), ([dec(), dec(), dec(), dec()], dict(line, winner="B"))]
+    ask = "[model-a] [ROUTER] play(main): 2 castable -> asking x\n"
+    with tempfile.TemporaryDirectory() as d:
+        write_match(d, games, seed=3, name="game-3-1000.jsonl")
+        write_text(Path(d) / "game-3-0.log", "[HEADLESS] initializing\n[MATCH] game 1 of 3 starts (match 3-0)\n"
+                   + ask * 3 + "[MATCH] game 2 of 3 starts (match 3-0)\n" + ask * 3)
+        c = da.build_report([Path(d)])["combined"]
+        f = str(Path(d) / "game-3-1000.jsonl")
+    check("game 1's shortfall is a silent drop", c["silent_drop_total"] == 1, str(c["silent_drop_by_seat"]))
+    files = c["silent_drop_by_seat"].get("model-a", {}).get("files", [])
+    check("named by its game", [x["file"] for x in files] == [f + " game 1"], str(files))
+    check("the per-game counts", files and files[0]["log_asks"] == 3 and files[0]["jsonl_rows"] == 2, str(files))
+
+
 def main():
     test_the_standards_name_every_hard_invariant()
     test_decisions_lost_to_a_dead_bridge_fail_the_invariants()
@@ -629,6 +648,7 @@ def main():
     test_a_block_set_that_stood_illegal_is_counted()
     test_decisions_lost_to_the_context_limit_fail_the_invariants_under_their_own_count()
     test_a_match_file_is_judged_per_game()
+    test_a_match_log_is_reconciled_per_game()
     print()
     if FAILURES:
         print("FAILED: %s" % ", ".join(FAILURES))

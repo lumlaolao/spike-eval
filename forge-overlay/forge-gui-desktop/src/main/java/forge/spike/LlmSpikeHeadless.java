@@ -139,6 +139,10 @@ public final class LlmSpikeHeadless {
                 if (bo3) {
                     if (!r.games.isEmpty()) LlmSpikeGui.MatchMemory.resetForNextGame();
                     LlmSpikeGui.MatchMemory.gameNo = r.games.size() + 1;
+                    // Where each game of the match starts in its one log, before the game's first ask (its sideboard
+                    // ask included): defect_analyzer reconciles the log's asks with each game's rows by it.
+                    System.out.println("[MATCH] game " + LlmSpikeGui.MatchMemory.gameNo + " of "
+                            + match.getRules().getGamesPerMatch() + " starts (match " + LlmSpikeGui.MatchMemory.matchId + ")");
                 }
                 final Game game = match.createGame();
                 if (!bo3 && MultiSeat.placed(System.getenv())) MultiSeat.places = new MultiSeat.Places(game);

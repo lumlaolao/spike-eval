@@ -150,6 +150,19 @@ public class MatchTest {
         return n;
     }
 
+    /** What {@code run} prints to System.out, still printed (a tee): the game log's lines. */
+    static String printed(java.util.concurrent.Callable<?> run) throws Exception {
+        java.io.PrintStream was = System.out;
+        java.io.ByteArrayOutputStream got = new java.io.ByteArrayOutputStream();
+        java.io.OutputStream tee = new java.io.OutputStream() {
+            @Override public synchronized void write(int c) { was.write(c); got.write(c); }
+            @Override public synchronized void write(byte[] b, int off, int len) { was.write(b, off, len); got.write(b, off, len); }
+        };
+        System.setOut(new java.io.PrintStream(tee, true, "UTF-8"));
+        try { run.call(); } finally { System.setOut(was); }
+        return got.toString("UTF-8");
+    }
+
     static List<JsonObject> lines(StringWriter w, String t) {
         List<JsonObject> out = new ArrayList<>();
         for (String l : w.toString().split("\n")) {
@@ -170,9 +183,18 @@ public class MatchTest {
         LlmSpikeGui.EvalLog.closeForTest();
         LlmSpikeGui.EvalLog.initToWriter(rows, "match.jsonl");
         MyRandom.setRandom(new java.util.Random(7));
-        LlmSpikeHeadless.Played r = LlmSpikeHeadless.playGames(match(a, b, true), 7L, 600_000L, 60_000L, true, false);
+        LlmSpikeHeadless.Played[] got = new LlmSpikeHeadless.Played[1];
+        String log = printed(() -> got[0] = LlmSpikeHeadless.playGames(match(a, b, true), 7L, 600_000L, 60_000L, true, false));
+        LlmSpikeHeadless.Played r = got[0];
 
         Assert.assertEquals(r.winners, List.of("A", "B", "A"), rows.toString());
+        // The log marks where each game of the match starts (defect_analyzer reconciles its asks game by game).
+        int at = -1;
+        for (int n = 1; n <= 3; n++) {
+            int next = log.indexOf("[MATCH] game " + n + " of 3 starts (match 7-0)\n");
+            Assert.assertTrue(next > at, "game " + n + "'s marker, in order");
+            at = next;
+        }
         Assert.assertFalse(r.capped);
         // The sideboard ask: only before games 2 and 3, only the seat with a sideboard, with the match so far and counts.
         Assert.assertEquals(a.asksIn(1, "DECISION: Sideboard").size(), 0);
@@ -274,7 +296,10 @@ public class MatchTest {
         LlmSpikeGui.EvalLog.closeForTest();
         LlmSpikeGui.EvalLog.initToWriter(rows, "single.jsonl");
         MyRandom.setRandom(new java.util.Random(7));
-        LlmSpikeHeadless.Played r = LlmSpikeHeadless.playGames(match(a, b, false), 7L, 600_000L, false, false);
+        LlmSpikeHeadless.Played[] got = new LlmSpikeHeadless.Played[1];
+        String log = printed(() -> got[0] = LlmSpikeHeadless.playGames(match(a, b, false), 7L, 600_000L, false, false));
+        LlmSpikeHeadless.Played r = got[0];
+        Assert.assertFalse(log.contains("[MATCH]"), "a single game prints no match marker");
         Assert.assertEquals(r.winners, List.of("A"));
         List<JsonObject> games = lines(rows, "game");
         Assert.assertEquals(games.size(), 1);
