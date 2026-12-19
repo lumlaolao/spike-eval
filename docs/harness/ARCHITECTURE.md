@@ -1636,25 +1636,31 @@ grammar `LlmSpikeGui.deckEntries` reads, `deck_legality.parse_deck`: a "Sideboar
 a card starts it; 42 of the 72 decks in `eval/decks` have one by that grammar, 2026-12-19).
 - *Launched:* one JVM per seed and seating plays the whole match, `MATCH=bo3` set only by the flag (`MATCH` and
   `MATCH_CAP_MS` are condition env keys: the shell's are scrubbed, `--env` refuses them). Each game keeps its cap;
-  `MATCH_CAP_MS` and the process backstop are three game caps. `--budget-usd` is checked before each match, so the
-  overshoot is at most `--jobs` matches of up to three games.
+  `MATCH_CAP_MS` and the process backstop are three game caps. `--budget-usd` is checked before each match: one
+  starts only when what is left covers a whole match, three games at the cost per game started measured so far in
+  the budget's directories (`match_budget_refusal`; before any game is measured, only spent under the budget), so
+  the overshoot is at most the `--jobs` matches in flight.
 - *Recorded and resumed:* the manifest's `match` (`single` when absent, an older manifest) refuses a resume under the
   other value, and a game line must carry `match` exactly when the batch plays matches (`resume_expectation`). A
-  match is complete only when its file holds the match line (`combo_status`): a file with game lines and no match line
-  is an interrupted match (`incomplete-match`), set aside under `crashed/` (`incomplete-`, still priced) and played
+  match is complete only when its file holds the match line and as many game lines as its `games` (`combo_status`): a
+  file with game lines and no match line, or a count that differs, is an interrupted match (`incomplete-match`), set aside under `crashed/` (`incomplete-`, still priced) and played
   again by `--resume`, never half-counted. A dead-bridge or context-limit game sets the whole match file aside.
 - *Scored:* `aggregate.py` joins `match` to the condition only when the line has it (a single game keeps its
-  experiment id; `match_id` and `game_no` are identity), so match games never pool with single games. A match's games
-  are reported per game as any game is (each game number its own key, paired with the same game of the other seating),
-  and a match block is read from the `t:"match"` lines: matches played and scored, wins per identity, identity A's
-  match win rate with its Wilson interval, the unscored by reason (a game of it lost decisions to a dead bridge or the
-  context limit or its log, the match was capped, or nobody reached two wins: the JVM's null winner), interrupted
-  matches (their game lines are removed from scoring and warned), games per match and how many matches each seat
-  sideboarded in. `rating.py` and `panel_score.py` refuse match games (no match score family is frozen). The review
+  experiment id; `match_id` and `game_no` are identity), so match games never pool with single games. A rerun match
+  replaces the old one whole: the latest file per match_id holds every game kept of it. The match block, read from
+  the `t:"match"` lines, is the score: matches played and scored, wins per identity, identity A's match win rate with
+  its Wilson interval (the only interval of a match experiment), the unscored by reason (the file's game lines are
+  not its `games`, a game of it lost decisions to a dead bridge or the context limit or its log, the match was
+  capped, or nobody reached two wins: the JVM's null winner), interrupted matches (their game lines are removed from
+  scoring and warned), games per match and how many matches each seat sideboarded in. The per-game table of a match
+  experiment is a description, not a score (games 2 and 3 follow sideboarding and depend on game 1): counts and the
+  raw win share of the scored matches' games, no interval and no paired bootstrap; the games of an unscored match are
+  left out of it, as an interrupted match's are, and counted in one line ("games of unscored matches"). `rating.py` and `panel_score.py` refuse match games (no match score family is frozen). The review
   sheet reads a match file per game: `match_review.py` (a sheet per game under the match header, the log once),
   `plan_audit.py` (a plan governs its own game only), `defect_analyzer.py` (each game line's counters judged, named
   "<file> game N"; the one log reconciled game by game at its `[MATCH]` lines, over all its games without them), `tool_audit.py` and `cost_report.py` (each game counts,
-  costs sum over the match, the report names the matches). A match is one seed: the seed checks read file names.
+  costs sum over the match, the report names the matches, an interrupted match counts its game in progress as
+  unfinished). A match is one seed: the seed checks read file names.
 
 **Commander and more seats** (`MultiSeat.java`; the plan: the Commander study, Part E). `GAME_FORMAT=commander` plays
 Forge's Commander game (`GameType.Commander` with its variant applied: the command zone, 40 life, commander damage and

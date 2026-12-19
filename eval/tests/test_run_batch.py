@@ -1789,6 +1789,31 @@ class TestSanityArmLaunch(unittest.TestCase):
             self.assertAlmostEqual(run_batch.spent_usd_tree(tmp), 3 * one)
 
 
+class TestMatchBudget(unittest.TestCase):
+    """--match bo3: a match of up to three games starts only when the remaining budget covers one whole match at the
+    measured cost per game started (the plain spent-under-budget check until a game has been measured)."""
+
+    def test_a_match_starts_only_when_the_rest_of_the_budget_covers_a_whole_match(self):
+        self.assertIsNone(run_batch.match_budget_refusal(1.00, 0.0, 0, 3), "nothing measured: the plain check")
+        self.assertIsNone(run_batch.match_budget_refusal(1.00, 0.30, 3, 3), "$0.70 left covers 3 x $0.10")
+        why = run_batch.match_budget_refusal(1.00, 0.80, 4, 3)
+        self.assertIn("$0.60", why)                 # the match estimate: 3 x $0.20 measured
+        self.assertIn("$0.20 left", why)
+        self.assertIn("spent of $1.00", run_batch.match_budget_refusal(1.00, 1.00, 4, 3))
+
+    def test_spent_and_started_counts_a_match_s_games(self):
+        spec = "openrouter:deepseek/deepseek-v4.1-flash"
+        with tempfile.TemporaryDirectory() as d:
+            write_game(d, "game-7100-1.jsonl",
+                       {"t": "decision", "seat": "Identity-A", "tier": "smart", "prompt_tokens": 1_000_000,
+                        "completion_tokens": 0}, *match_games(7100, False, ("A", "A"), smart_a=spec, fast_a=spec),
+                       match_line(7100, False))
+            usd, started = run_batch.spent_and_started(Path(d))
+            self.assertEqual(started, 2)
+            self.assertAlmostEqual(usd, run_batch.spent_usd(Path(d)))
+            self.assertEqual(run_batch.spent_and_started_tree(d), (usd, 2))
+
+
 class TestCrashRerun(unittest.TestCase):
     """A game whose JVM crashes, writes no game line or hangs is played again; the failed attempt's files
     are set aside under crashed/, still priced, never aggregated."""

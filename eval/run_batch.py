@@ -1244,10 +1244,30 @@ def propose_refusal(args):
 def spent_usd(out_dir):
     """Estimated spend recorded in a batch directory so far (cost_report: finished and unfinished games),
     crashed attempts set aside under crashed/ included: they were billed all the same."""
+    return spent_and_started(out_dir)[0]
+
+
+def spent_and_started(out_dir):
+    """(spent_usd(out_dir), the games started there: finished plus unfinished, crashed/ included), the measure a
+    match's budget check divides (match_budget_refusal)."""
     prices = cost_report.budget_prices(cost_report.load_prices())
     crashed = Path(out_dir) / CRASHED_DIR
-    return (_dir_usd(Path(out_dir), prices)
-            + (_dir_usd(crashed, prices) if crashed.is_dir() else 0.0))
+    parts = [_dir_cost(Path(out_dir), prices)] + ([_dir_cost(crashed, prices)] if crashed.is_dir() else [])
+    return sum(p[0] for p in parts), sum(p[1] for p in parts)
+
+
+def match_budget_refusal(budget, spent, started, n_games):
+    """Why a match of up to n_games games may not start under `budget`, or None. Spent at or past the budget stops
+    it as it stops a game; past that, the rest must cover one whole match at the measured cost per game started
+    (spent / started). Until a game has been measured (started 0) only the spent check applies."""
+    if spent >= budget:
+        return "$%.2f spent of $%.2f" % (spent, budget)
+    if started:
+        estimate = n_games * spent / started
+        if budget - spent < estimate:
+            return ("$%.2f left of $%.2f does not cover one whole match, estimated $%.2f (%d games at the measured "
+                    "$%.3f per game started)" % (budget - spent, budget, estimate, n_games, spent / started))
+    return None
 
 
 # The budget is checked before every game, over every directory of a panel: a directory none of whose files changed
@@ -1260,6 +1280,12 @@ _USD_LOCK = threading.Lock()
 
 def _dir_usd(d, prices):
     """cost_report.report_dir(d)["usd"], memoized on the directory's file signatures and the prices."""
+    return _dir_cost(d, prices)[0]
+
+
+def _dir_cost(d, prices):
+    """(usd, games started: games plus unfinished) of cost_report.report_dir(d), memoized on the directory's file
+    signatures and the prices."""
     sig = []
     for p in sorted(d.glob("*.jsonl")) + [d / "batch-manifest.json"]:
         try:
@@ -1272,10 +1298,11 @@ def _dir_usd(d, prices):
         hit = _USD_CACHE.get(str(d))
         if hit and hit[0] == key:
             return hit[1]
-    usd = cost_report.report_dir(str(d), prices)["usd"]
+    r = cost_report.report_dir(str(d), prices)
+    cost = (r["usd"], r["games"] + r["unfinished"])
     with _USD_LOCK:
-        _USD_CACHE[str(d)] = (key, usd)       # one entry per directory: its latest signature
-    return usd
+        _USD_CACHE[str(d)] = (key, cost)      # one entry per directory: its latest signature
+    return cost
 
 
 # A crashed attempt's files go here before its game is played again, so aggregate.py (which reads the
@@ -2436,7 +2463,15 @@ def run_block(args):
             log("[budget] " + stale)
 
     def over_budget(seed, swap):
-        # Checked when a worker picks the game up, not when it is queued, and before every retry.
+        # Checked when a worker picks the game up, not when it is queued, and before every retry. A match must also
+        # fit whole in what is left: up to three games at the measured cost per game started.
+        if budget is not None and is_match(args):
+            measured = spent_and_started_tree(budget_root) if budget_root else spent_and_started(out_dir)
+            why = match_budget_refusal(budget, measured[0], measured[1], MATCH_GAMES[args.match])
+            if why:
+                log("[budget] match not started: seed=%d swap=%d (%s)" % (seed, swap, why))
+                return True
+            return False
         if budget is not None and spent() >= budget:
             log("[budget] not started: seed=%d swap=%d ($%.2f spent of $%.2f)" % (seed, swap, spent(), budget))
             return True
@@ -2597,6 +2632,14 @@ def spent_usd_tree(root):
     # game file of that run directory was set aside.
     dirs = sorted({p.parent.parent if p.parent.name == CRASHED_DIR else p.parent for p in root.rglob("*.jsonl")})
     return sum(spent_usd(d) for d in dirs)
+
+
+def spent_and_started_tree(root):
+    """spent_and_started summed over every directory under root, as spent_usd_tree sums spend."""
+    root = Path(root)
+    dirs = sorted({p.parent.parent if p.parent.name == CRASHED_DIR else p.parent for p in root.rglob("*.jsonl")})
+    parts = [spent_and_started(d) for d in dirs]
+    return sum(p[0] for p in parts), sum(p[1] for p in parts)
 
 
 def _panel_refuse(msg):
