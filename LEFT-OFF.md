@@ -50,9 +50,14 @@ difference, or a mana conversion does not apply to the cast; harness epoch 111. 
 three gauntlet arms: 0 untested tries failed (80/60/54 before), the one tried was paid. Reviews: HIGH at 96db9ed7
 (Sasaya's Essence: nested ability; fixed with a test), then CLEAN at 4bf260c6. Puzzle lines replayed at epoch 111.
 
-## In progress: data/builtin-reference-lines (worktree /home/user/wt-pz, from main 04f056a6)
-17 of 30 forge-builtin reference lines are random-arm tapes; 11 no longer replay (tape drift since epoch 101).
-One lean worker: re-find them with an arm that survives harness changes, if the frozen-suite rules allow.
+## Merged 2026-12-19 20:56 UTC: PR #504, main = 005a00f2
+Ten of the eleven stale forge-builtin reference lines re-recorded (random-arm tapes; verify: 30 replayed, 1 failed).
+forge-PS_WAR1 is not a hidden action: the random arm splits combat damage evenly and the answer is 1/2/4.
+WORK-PLAN.md on main is rewritten with this and with the stale random baseline (its item 7).
+
+## In progress: test/gauntlet-fuzz (worktree /home/user/wt-fz, from main 005a00f2)
+A wider free sweep: random decks from the whole card pool through the gauntlet machinery (GAUNTLET_DECKS), read
+with gauntlet_scan. One lean worker builds it and runs a first block; fixes follow from what it finds.
 
 ## What is left needs the owner
 - The two paid blocks (about $3); a paid read of the new play surface (one game, one match, one pod).
