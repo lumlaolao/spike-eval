@@ -1087,6 +1087,20 @@ def test_one_experiment_is_labelled_single_condition():
           aggregate.CONDITION_FIELDS[0] + "=y" in labels["e2"] and labels["e1"] != labels["e2"], str(labels))
 
 
+
+def test_a_pod_whose_seat_c_plays_another_model_is_another_experiment():
+    def pod(model):
+        return {"t": "game", "n_players": 3, "players": [
+            {"seat": "A", "controller": "ai"}, {"seat": "B", "controller": "ai"},
+            {"seat": "C", "controller": "llm", "smart": model, "fast": model}]}
+    one, two = aggregate.game_condition(pod("m1")), aggregate.game_condition(pod("m2"))
+    check("a pod's model seat C is in its condition", one != two and one["models_cd"]["c"][0] == "m1")
+    zero = {"t": "game", "n_players": 3, "players": [{"seat": "C", "controller": "ai", "smart": "none"}]}
+    check("a pod with no model seat C or D keeps its condition", "models_cd" not in aggregate.game_condition(zero))
+    labels = aggregate.experiment_labels([{"id": "e1", "condition": one}, {"id": "e2", "condition": two}])
+    check("the two pods are labelled by seat C's models", "models_cd=" in labels["e1"], str(labels))
+
+
 def main():
     test_wilson()
     test_p90()
@@ -1131,6 +1145,7 @@ def main():
     test_a_fallback_on_a_smart_or_fast_tier_counts_toward_the_gate()
     test_a_rerun_is_the_same_outcome_only_when_winner_and_turns_both_match()
     test_one_experiment_is_labelled_single_condition()
+    test_a_pod_whose_seat_c_plays_another_model_is_another_experiment()
     print()
     if FAILURES:
         print("FAILED: %d check(s): %s" % (len(FAILURES), ", ".join(FAILURES)))

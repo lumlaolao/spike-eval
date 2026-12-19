@@ -439,7 +439,19 @@ def game_condition(game):
             continue
         v = game.get(name, default)
         cond[name] = default if v is None else v
+    cd = pod_models(game)
+    if cd:
+        cond["models_cd"] = cd
     return cond
+
+
+def pod_models(game):
+    """A pod line's model seats C and D ({seat: [smart, fast, served_smart, served_fast]} from `players`), {} when
+    it has none: two pods whose seat C plays another model are two experiments, and a line with no model seat C or D
+    keeps the condition (and id) it always had."""
+    return {str(p.get("seat")).lower(): [p.get(k) for k in ("smart", "fast", "served_smart", "served_fast")]
+            for p in game.get("players") or [] if isinstance(p, dict)
+            and str(p.get("seat")).upper() in ("C", "D") and p.get("controller") == "llm"}
 
 
 def experiment_id(condition):
@@ -534,13 +546,13 @@ def experiment_labels(experiments):
     if len(experiments) <= 1:
         return {e["id"]: "(single condition)" for e in experiments}
     differing = []
-    for f in CONDITION_FIELDS:
-        vals = {_canon(e["condition"][f]) for e in experiments}
+    for f in CONDITION_FIELDS + ("models_cd",):
+        vals = {_canon(e["condition"].get(f, "none")) for e in experiments}
         if len(vals) > 1:
             differing.append(f)
     labels = {}
     for e in experiments:
-        labels[e["id"]] = " ".join("%s=%s" % (f, e["condition"][f]) for f in differing)
+        labels[e["id"]] = " ".join("%s=%s" % (f, e["condition"].get(f, "none")) for f in differing)
     return labels
 
 # The ai tier only counts fallbacks INSIDE overridden methods; several decision
