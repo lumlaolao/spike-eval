@@ -131,11 +131,14 @@ final class Sideboard {
         throw new IllegalStateException("no " + name + " (checked before)");
     }
 
-    /** The question: the match so far, then the main deck and the sideboard as counted names. */
-    static String question(String matchSoFar, Map<String, Integer> main, Map<String, Integer> side) {
+    /** The question: the match so far, then the main deck and the sideboard as counted names, then the rules text of
+     *  each sideboard card once ({@code sideText}: LlmSpikeGui.cardText, as YOUR CARDS renders the deck's). */
+    static String question(String matchSoFar, Map<String, Integer> main, Map<String, Integer> side, String sideText) {
         StringBuilder b = new StringBuilder();
         if (matchSoFar != null && !matchSoFar.isEmpty()) b.append(matchSoFar).append('\n');
         b.append(block("YOUR MAIN DECK", main)).append(block("YOUR SIDEBOARD", side));
+        if (sideText != null && !sideText.isEmpty())
+            b.append("YOUR SIDEBOARD CARDS (what each card in your sideboard does):\n").append(sideText);
         b.append("DECISION: Sideboard for the next game. You may swap cards between your main deck and your sideboard: "
                 + "name the cards to take out and the cards to put in, by name and count; the total out must equal the "
                 + "total in, so your deck keeps its size. No swaps keeps your deck as it is.\n");

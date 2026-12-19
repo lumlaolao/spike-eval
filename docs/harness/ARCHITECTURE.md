@@ -685,8 +685,14 @@ one game exactly as before: no new field on any line (`MatchTest.aSingleGameWrit
 - *What carries on purpose* (`MatchMemory`): each earlier game's result (who won, on which turn, how the loser lost)
   and the opponent cards each seat saw (`SeatObservation.seenOpponentNames`: only what that seat could identify).
   From game 2 the seat's deck framing opens with `MATCH SO FAR`; nothing else carries.
+- *The framing of games 2 and 3* (`PlayerControllerLLM.reframe`): once the game's deck is known (after the sideboard
+  ask, asked or not), the seat's `YOUR DECKLIST` and `YOUR CARDS` are rebuilt from that deck (`withDecklist`, the
+  builder `buildPlayers` uses for game 1), the match so far is put first, and both bridges get the new framing
+  (`LLMBridge.setPreamble`) before the game's first decision. The game line's `plan_a` / `plan_b` are the rebuilt plan,
+  so a swapped-in card has its rules text and a swapped-out one is gone (`MatchTest`).
 - *The sideboard ask* (`sideboard`, `PlayerControllerLLM.sideboard`): before games 2 and 3 a model seat with a
-  sideboard is shown the match so far and its main deck and sideboard as counted names, and answers `swaps`
+  sideboard is shown the match so far, its main deck and sideboard as counted names and the rules text of each
+  sideboard card (`YOUR SIDEBOARD CARDS`, rendered as `YOUR CARDS` is), and answers `swaps`
   (`{"out": [{"name", "count"}], "in": [...]}`, `Sideboard.RULE`). Every name must be in that zone with that count and
   the totals out and in must be equal, so the deck keeps its size; absent or empty keeps the deck. An invalid answer
   gets the tool's correction; a lost one keeps the deck (`[AUTO-LEGAL] sideboard(default)->no change`). The engine

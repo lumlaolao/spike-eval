@@ -96,7 +96,16 @@ final class ClaudeCliBridge implements LLMBridge {
     /** Characters of the child's stderr kept for the no-answer log line. */
     private static final int STDERR_TAIL = 400;
 
-    private final String label, model, preamble, bin;
+    private final String label, model, bin;
+    private volatile String preamble;
+    /** A new framing (a match's games 2 and 3): kept, and written over the prompt file if the session made it. */
+    @Override public synchronized void setPreamble(String preamble) {
+        this.preamble = preamble;
+        if (home != null) {
+            try { Files.write(home.resolve("system-prompt.txt"), (preamble == null ? "" : preamble).getBytes(StandardCharsets.UTF_8)); }
+            catch (IOException e) { System.out.println("[CLI] " + label + ": the new framing was not written: " + e); }
+        }
+    }
     private final long deadlineMs;
     private final String effort, thinking;
     private final boolean allowApiKey;

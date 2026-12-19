@@ -67,7 +67,9 @@ public class SideboardTest {
 
     @Test
     public void theQuestionListsTheMatchAndBothZonesCounted() {
-        String q = Sideboard.question("MATCH SO FAR (x):\n  Game 1: you won on turn 3.\n", MAIN, SIDE);
+        String q = Sideboard.question("MATCH SO FAR (x):\n  Game 1: you won on turn 3.\n", MAIN, SIDE, "  Pyroblast {R} — Text.\n");
+        Assert.assertTrue(q.contains("YOUR SIDEBOARD CARDS (what each card in your sideboard does):\n  Pyroblast {R} — Text.\n"), q);
+        Assert.assertFalse(Sideboard.question("", MAIN, SIDE, "").contains("YOUR SIDEBOARD CARDS"));
         Assert.assertTrue(q.startsWith("MATCH SO FAR"), q);
         Assert.assertTrue(q.contains("YOUR MAIN DECK (40 cards):\n  36 Mountain\n  4 Plains\n"), q);
         Assert.assertTrue(q.contains("YOUR SIDEBOARD (6 cards):\n  4 Island\n  2 Pyroblast\n"), q);

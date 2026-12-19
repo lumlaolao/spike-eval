@@ -60,6 +60,7 @@ final class ChatSessionBridge implements LLMBridge {
 
     ChatSessionBridge(MessagesBridge inner) { this.inner = inner; }
     @Override public Integer getRoutingRefusals() { return inner.getRoutingRefusals(); }
+    @Override public void setPreamble(String preamble) { inner.setPreamble(preamble); }
     @Override public boolean lastFailureWasTransport() { return inner.lastFailureWasTransport(); }
     @Override public boolean lastFailureIsFinal() { return inner.lastFailureIsFinal(); }
     @Override public int lastFailureStatus() { return inner.lastFailureStatus(); }

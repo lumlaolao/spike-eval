@@ -37,14 +37,22 @@ public class MatchTest {
     @BeforeClass
     public void init() { new LineFindingProbeTest().initializeModel(); }
 
+    String planA, planB;
+
     @BeforeMethod
-    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL; }
+    public void faithful() {
+        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        planA = LlmSpikeGui.lastPlanA;
+        planB = LlmSpikeGui.lastPlanB;
+    }
 
     @AfterMethod(alwaysRun = true)
     public void legacy() {
         LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
         LlmSpikeGui.MatchMemory.clear();
         LlmSpikeGui.EvalLog.closeForTest();
+        LlmSpikeGui.lastPlanA = planA;
+        LlmSpikeGui.lastPlanB = planB;
     }
 
     /** A model on function calls: concedes at its play ask in the games listed, answers option 1 (and keep) anywhere
@@ -55,6 +63,8 @@ public class MatchTest {
         final Set<Integer> concedeIn;
         final Map<Integer, String> swaps;
         final List<String> asks = new ArrayList<>();
+        /** Each framing the seat was given after it was built (setPreamble), with the game it came in. */
+        final List<String> preambles = new ArrayList<>();
         Scripted(String name, Set<Integer> concedeIn, Map<Integer, String> swaps) {
             this.name = name; this.concedeIn = concedeIn; this.swaps = swaps;
         }
@@ -84,6 +94,12 @@ public class MatchTest {
             for (String a : asks) if (a.startsWith(game + "|") && a.contains(containing)) out.add(a);
             return out;
         }
+        @Override public void setPreamble(String p) { preambles.add(LlmSpikeGui.MatchMemory.gameNo + "|" + p); }
+        List<String> preamblesIn(int game) {
+            List<String> out = new ArrayList<>();
+            for (String p : preambles) if (p.startsWith(game + "|")) out.add(p);
+            return out;
+        }
         @Override public String getLabel() { return name; }
         @Override public String getModel() { return "fake"; }
         @Override public long getTotalMs() { return 0; }
@@ -95,7 +111,11 @@ public class MatchTest {
         Seat(String name, Scripted bridge) { super(name, null); this.bridge = bridge; }
         @Override public Player createIngamePlayer(Game game, int id) {
             Player p = new Player(getName(), game, id);
-            p.setFirstController(new LlmSpikeGui.PlayerControllerLLM(game, p, this, getName(), "", bridge, bridge, "llm"));
+            LlmSpikeGui.PlayerControllerLLM c = new LlmSpikeGui.PlayerControllerLLM(game, p, this, getName(), "", bridge, bridge, "llm");
+            // As buildPlayers sets it: the plan without its deck blocks, rebuilt from each game's deck (reframe).
+            c.matchBase = "STRATEGY " + getName();
+            c.side = A.equals(getName()) ? "A" : "B";
+            p.setFirstController(c);
             return p;
         }
     }
@@ -159,6 +179,12 @@ public class MatchTest {
         Assert.assertTrue(q.contains("(your opponent: conceded)"), q);
         Assert.assertTrue(q.contains("YOUR MAIN DECK (40 cards):\n  36 Mountain\n  4 Plains\n"), q);
         Assert.assertTrue(q.contains("YOUR SIDEBOARD (4 cards):\n  4 Island\n"), q);
+        // The sideboard's cards with their rules text, as YOUR CARDS renders a deck's.
+        Deck sideOnly = new Deck("s");
+        sideOnly.getMain().add("Island", 4);
+        String sideText = LlmSpikeGui.cardText(sideOnly);
+        Assert.assertFalse(sideText.isEmpty());
+        Assert.assertTrue(q.contains("YOUR SIDEBOARD CARDS (what each card in your sideboard does):\n" + sideText), q);
         List<String> sb3 = a.asksIn(3, "DECISION: Sideboard");
         Assert.assertEquals(sb3.size(), 1);
         Assert.assertTrue(sb3.get(0).contains("Game 2: your opponent won on turn ") && sb3.get(0).contains("(you: conceded)"), sb3.get(0));
@@ -174,7 +200,19 @@ public class MatchTest {
         // Play or draw: the loser of the previous game is asked (B before game 2, A before game 3).
         Assert.assertEquals(b.asksIn(2, "You lost the previous game, so you choose.").size(), 1, b.asks.toString());
         Assert.assertEquals(a.asksIn(3, "You lost the previous game, so you choose.").size(), 1, a.asks.toString());
-        // Games 2 and 3 open with the match so far in the seat's framing; game 1 does not.
+        // Games 2 and 3 open with the match so far in the seat's framing; game 1 does not. Game 2's framing describes
+        // the deck A sideboarded for it: the swapped-in Islands with their text, no Plains.
+        Assert.assertTrue(a.preamblesIn(1).isEmpty() && b.preamblesIn(1).isEmpty(), "game 1 keeps its framing");
+        Assert.assertEquals(a.preamblesIn(2).size(), 1, a.preambles.toString());
+        String a2 = a.preamblesIn(2).get(0);
+        Assert.assertTrue(a2.contains("<your_deck>\nMATCH SO FAR") && a2.contains("STRATEGY " + A), a2);
+        Assert.assertTrue(a2.contains("YOUR DECKLIST (you know your own deck's contents; only the draw order is hidden): "
+                + "4x Island, 36x Mountain"), a2);
+        Assert.assertTrue(a2.contains("YOUR CARDS (what each card in your deck does):\n" + sideText), a2);
+        Assert.assertFalse(a2.contains("Plains"), a2);
+        Assert.assertEquals(b.preamblesIn(2).size(), 1, b.preambles.toString());
+        Assert.assertTrue(b.preamblesIn(2).get(0).contains("MATCH SO FAR") && b.preamblesIn(2).get(0).contains("40x Swamp"));
+        Assert.assertEquals(LlmSpikeGui.MatchMemory.withMemory("P", A), "P", "outside games 2 and 3 the plan is as given");
 
         List<JsonObject> games = lines(rows, "game");
         Assert.assertEquals(games.size(), 3);
@@ -184,6 +222,9 @@ public class MatchTest {
             Assert.assertEquals(games.get(i).get("match").getAsString(), "bo3");
             Assert.assertEquals(games.get(i).get("winner").getAsString(), List.of("A", "B", "A").get(i));
         }
+        // The plan stamp of games 2 and 3 is the plan rebuilt from that game's deck.
+        Assert.assertTrue(games.get(1).get("plan_a").getAsString().contains("4x Island, 36x Mountain"), games.get(1).toString());
+        Assert.assertTrue(games.get(2).get("plan_a").getAsString().contains("4x Island, 36x Mountain"));
         List<JsonObject> m = lines(rows, "match");
         Assert.assertEquals(m.size(), 1);
         JsonObject ml = m.get(0);

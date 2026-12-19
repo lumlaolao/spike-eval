@@ -101,6 +101,10 @@ interface LLMBridge {
     // to reap CLI subprocesses (see the System.exit comment in LlmSpikeHeadless.main).
     /** One-shot reset for stateful bridges (CLI); stateless backends (API) can no-op. */
     default void restart() { }
+    /** Replaces the system preamble (the seat's framing) before the bridge's first game decision: games 2 and 3 of a
+     *  match, whose framing names the deck sideboarded for that game and the match so far (PlayerControllerLLM.reframe).
+     *  A bridge that sends no preamble ignores it. */
+    default void setPreamble(String preamble) { }
     /** The tail of a bridge's no-answer log line: what askModel does with a null (its retry, then the caller's fixed
      *  legal option). One place, so the bridges' lines cannot drift from the retry. */
     String NO_ANSWER = "no answer; the seat re-asks while it has attempts left, then takes its fixed legal option";
@@ -1281,7 +1285,13 @@ public final class LlmSpikeGui {
         // (MULLIGAN_HEURISTIC, SKIP_HEURISTICS) were deleted on 2026-12-17.
 
         private final String seat;        // player label (for logs)
-        private final String deckPlan;    // strategy framing for this seat
+        private String deckPlan;          // strategy framing for this seat (a match's games 2 and 3: reframe)
+        /** The plan as built, before the match memory (the framing of a game that is not sideboarded). */
+        private String plan0;
+        /** A match (reframe): the seat's plan without its deck blocks (null under DECKLIST=0 or with no plan built by
+         *  buildPlayers: the plan is then kept as given), its side ("A" or "B": the game line's plan_a / plan_b), and
+         *  the model specs its framing is built for. Set by LobbyPlayerLLM.createIngamePlayer. */
+        String matchBase, side, smartSpec, fastSpec;
         private final LLMBridge smart;    // smart tier — sequencing, combat, targets
         /** The smart tier's bridge, for the tests of the seat's gates. */
         LLMBridge smartBridge() { return smart; }
@@ -1901,7 +1911,7 @@ public final class LlmSpikeGui {
 
         PlayerControllerLLM(Game game, Player p, LobbyPlayer lp, String seat, String deckPlan,
                             String smartModel, String fastModel, String mode) {
-            this(game, p, lp, seat, deckPlan, oneTierPair(seat, deckPlan, smartModel, fastModel, mode), mode);
+            this(game, p, lp, seat, deckPlan, oneTierPair(seat, MatchMemory.withMemory(deckPlan, seat), smartModel, fastModel, mode), mode);
         }
 
         private PlayerControllerLLM(Game game, Player p, LobbyPlayer lp, String seat, String deckPlan,
@@ -1954,6 +1964,7 @@ public final class LlmSpikeGui {
             super(game, p, lp);
             this.seat = seat;
             // From game 2 of a match the seat's framing opens with the match so far (MatchMemory; "" otherwise).
+            this.plan0 = deckPlan;
             this.deckPlan = MatchMemory.withMemory(deckPlan, seat);
             this.mode = mode == null || mode.isEmpty() ? "llm" : mode;
             // The random arm and the other zero-model puzzle arms (PuzzleArms: script, pass, first) share
@@ -7671,13 +7682,22 @@ public final class LlmSpikeGui {
         @Override
         public List<forge.item.PaperCard> sideboard(Deck deck, GameType gameType, String message) {
             clearLast();
-            if (MatchMemory.gameNo < 2 || zeroModelArm() || deck == null || !deck.has(DeckSection.Sideboard)
-                    || deck.get(DeckSection.Sideboard).isEmpty()) return null;
+            if (MatchMemory.gameNo < 2 || zeroModelArm() || deck == null) return null;
+            List<forge.item.PaperCard> next = deck.has(DeckSection.Sideboard) && !deck.get(DeckSection.Sideboard).isEmpty()
+                    ? askSideboard(deck) : null;
+            reframe(deck, next);
+            return next;
+        }
+
+        /** The sideboard ask itself: the new main deck, or null for no change (asked or not). */
+        private List<forge.item.PaperCard> askSideboard(Deck deck) {
             forge.deck.CardPool mainPool = deck.getMain(), sidePool = deck.get(DeckSection.Sideboard);
             Map<String, Integer> main = Sideboard.counted(mainPool), side = Sideboard.counted(sidePool);
             try {
                 if (smartOk()) {
-                    String q = Sideboard.question(MatchMemory.text(seat), main, side);
+                    Deck sideOnly = new Deck("sideboard");
+                    sideOnly.getMain().addAll(sidePool);
+                    String q = Sideboard.question(MatchMemory.text(seat), main, side, cardText(sideOnly));
                     AnswerTool.Spec spec = AnswerTool.Spec.swaps();
                     spec.check(a -> Sideboard.check(a.swaps, main, side));
                     offerAnswer(smart, spec.about("sideboard"));
@@ -7686,16 +7706,36 @@ public final class LlmSpikeGui {
                     AnswerTool.Answer ta = reply == null ? null : toolAnswer();
                     if (ta != null && ta.swaps != null) {
                         int n = ta.swaps.countIn();
+                        // Applied before the row is written, so a failure leaves one row (the fallback's), not two.
+                        List<forge.item.PaperCard> next = n == 0 ? null : Sideboard.apply(mainPool, sidePool, ta.swaps);
                         MatchMemory.noteSwaps(seat, n);
                         p("[ROUTER] sideboard: " + ta.swaps.render());
                         evalDec("sideboard", 1, 0, tierOf(true), 0, null);
-                        return n == 0 ? null : Sideboard.apply(mainPool, sidePool, ta.swaps);
+                        return next;
                     }
                 }
             } catch (Exception e) { hookError = e; }   // named on the fallback row below (critique A25)
             MatchMemory.noteSwaps(seat, 0);
             auto("sideboard(default)->no change");
             return null;
+        }
+
+        /** Games 2 and 3 of a match, once the deck for the game is known (after the sideboard ask): the seat's framing
+         *  is rebuilt from that deck (YOUR DECKLIST and YOUR CARDS, withDecklist) with the match so far first, and given
+         *  to both bridges before the game's first decision; the game line's plan stamp is the rebuilt plan. With no
+         *  plan base (DECKLIST=0, a plan not built by buildPlayers) the plan is kept as given, with the match so far. */
+        private void reframe(Deck deck, List<forge.item.PaperCard> next) {
+            String plan = plan0;
+            if (matchBase != null) {
+                Deck d = new Deck(deck.getName());
+                if (deck.has(DeckSection.Commander)) d.getOrCreate(DeckSection.Commander).addAll(deck.get(DeckSection.Commander));
+                if (next == null) d.getMain().addAll(deck.getMain()); else d.getMain().add(next);
+                plan = withDecklist(matchBase, d);
+                if ("A".equals(side)) lastPlanA = plan; else if ("B".equals(side)) lastPlanB = plan;
+            }
+            deckPlan = MatchMemory.withMemory(plan, seat);
+            smart.setPreamble(framingFor(seat, deckPlan, false, smartSpec));
+            if (fast != smart) fast.setPreamble(framingFor(seat, deckPlan, true, fastSpec));
         }
 
         /** Play or draw after winning the toss. Forge AI always plays first; the model may choose to
@@ -12279,6 +12319,9 @@ public final class LlmSpikeGui {
         LobbyPlayerLLM(String name, String plan, String smartModel, String fastModel, String mode) {
             super(name, null); this.plan = plan; this.smartModel = smartModel; this.fastModel = fastModel; this.mode = mode;
         }
+        /** The plan without its deck blocks and the seat's side, for a match's reframe (buildPlayers). */
+        private String matchBase, side;
+        void matchSeat(String base, String side) { this.matchBase = base; this.side = side; }
         /** The plan the seat's system prompt carries in {@code <your_deck>}. */
         String plan() { return plan; }
         @Override
@@ -12286,7 +12329,12 @@ public final class LlmSpikeGui {
             // A player of a preview COPY is the engine AI's, never the model's (PlayerLookahead.inPreview).
             if (PlayerLookahead.inPreview()) return super.createIngamePlayer(game, id);
             Player p = new Player(getName(), game, id);
-            p.setFirstController(new PlayerControllerLLM(game, p, this, getName(), plan, smartModel, fastModel, mode));
+            PlayerControllerLLM c = new PlayerControllerLLM(game, p, this, getName(), plan, smartModel, fastModel, mode);
+            c.matchBase = matchBase;
+            c.side = side;
+            c.smartSpec = smartModel;
+            c.fastSpec = fastModel;
+            p.setFirstController(c);
             return p;
         }
     }
@@ -12957,6 +13005,7 @@ public final class LlmSpikeGui {
             LLMBridgeFactory.requireCliOptIn(s[1], s[0], optedIn, "seat " + s[2]);
 
         Deck deckA, deckB;
+        String baseA = null, baseB = null;   // the plans without their deck blocks (null under DECKLIST=0)
         try { deckA = loadDeck(nameA, pathA); deckB = loadDeck(nameB, pathB); }
         catch (Exception e) {
             // EVAL MODE (EVAL_OUT set): a silent random-deck substitution would poison an entire batch with
@@ -12972,23 +13021,19 @@ public final class LlmSpikeGui {
         // condition tied to DECK_A/B (whose DECK_SHA is stamped); DECKLIST=0 restores the pre-decklist
         // prompt bytes for strict comparability with older runs.
         if (!"0".equals(env.getOrDefault("DECKLIST", "1"))) {
-            String listA = decklist(deckA), listB = decklist(deckB);
-            if (!listA.isEmpty()) planA = (planA == null || planA.isEmpty() ? "" : planA + "\n")
-                    + "YOUR DECKLIST (you know your own deck's contents; only the draw order is hidden): " + listA;
-            if (!listB.isEmpty()) planB = (planB == null || planB.isEmpty() ? "" : planB + "\n")
-                    + "YOUR DECKLIST (you know your own deck's contents; only the draw order is hidden): " + listB;
-            // Card rules text, from Forge's own card DB, so the model reads what its cards do rather
-            // than recalling them. Same DECKLIST gate (this IS the decklist's expansion).
-            String textA = cardText(deckA), textB = cardText(deckB);
-            if (!textA.isEmpty()) planA += "\nYOUR CARDS (what each card in your deck does):\n" + textA;
-            if (!textB.isEmpty()) planB += "\nYOUR CARDS (what each card in your deck does):\n" + textB;
+            baseA = planA; baseB = planB;
+            planA = withDecklist(planA, deckA);
+            planB = withDecklist(planB, deckB);
             lastPlanA = planA; lastPlanB = planB;
         }
 
-        RegisteredPlayer a = MultiSeat.registered(deckA, commander).setPlayer(HUMAN.equals(ctlA) ? new LobbyPlayerHuman(nameA)
-                : seatFor(ctlA, nameA, planA, smartA, fastA, profileA));
-        RegisteredPlayer b = MultiSeat.registered(deckB, commander).setPlayer(HUMAN.equals(ctlB) ? new LobbyPlayerHuman(nameB)
-                : seatFor(ctlB, nameB, planB, smartB, fastB, profileB));
+        LobbyPlayer seatA = HUMAN.equals(ctlA) ? new LobbyPlayerHuman(nameA) : seatFor(ctlA, nameA, planA, smartA, fastA, profileA);
+        LobbyPlayer seatB = HUMAN.equals(ctlB) ? new LobbyPlayerHuman(nameB) : seatFor(ctlB, nameB, planB, smartB, fastB, profileB);
+        // A match rebuilds a seat's deck blocks from each game's sideboarded deck (PlayerControllerLLM.reframe).
+        if (seatA instanceof LobbyPlayerLLM) ((LobbyPlayerLLM) seatA).matchSeat(baseA, "A");
+        if (seatB instanceof LobbyPlayerLLM) ((LobbyPlayerLLM) seatB).matchSeat(baseB, "B");
+        RegisteredPlayer a = MultiSeat.registered(deckA, commander).setPlayer(seatA);
+        RegisteredPlayer b = MultiSeat.registered(deckB, commander).setPlayer(seatB);
         boolean swap = "1".equals(env.get("SWAP_SEATS"));
         List<RegisteredPlayer> players = swap ? Lists.newArrayList(b, a) : Lists.newArrayList(a, b);
         System.out.println("[SEATS] A=" + nameA + "(" + ctlA + "," + seatModel(ctlA, smartA) + ") B=" + nameB + "(" + ctlB
@@ -13661,7 +13706,7 @@ public final class LlmSpikeGui {
 
         private final String label;
         private final String model;
-        private final String preamble;
+        private volatile String preamble;
         private final HttpClient client;
         private final ModelCfg cfg;
         private final String baseUrl;
@@ -13716,6 +13761,7 @@ public final class LlmSpikeGui {
             return ok ? "Bearer " + apiKey : null;
         }
 
+        @Override public void setPreamble(String preamble) { this.preamble = preamble; }
         OpenRouterBridge(String label, String model, String preamble) {
             this(label, model, preamble, BASE_URL, ModelCfg.forModel(model));
         }
@@ -14632,6 +14678,18 @@ public final class LlmSpikeGui {
             return b.toString();
         } catch (Exception e) { Swallow.note("LlmSpikeGui.cardText#r1", e); return ""; }
     }
+    /** A seat's plan with its deck blocks: YOUR DECKLIST (decklist) and YOUR CARDS (cardText), each when not empty. */
+    static String withDecklist(String plan, Deck d) {
+        String list = decklist(d);
+        if (!list.isEmpty()) plan = (plan == null || plan.isEmpty() ? "" : plan + "\n")
+                + "YOUR DECKLIST (you know your own deck's contents; only the draw order is hidden): " + list;
+        // Card rules text, from Forge's own card DB, so the model reads what its cards do rather
+        // than recalling them. Same DECKLIST gate (this IS the decklist's expansion).
+        String text = cardText(d);
+        if (!text.isEmpty()) plan += "\nYOUR CARDS (what each card in your deck does):\n" + text;
+        return plan;
+    }
+
     static String decklist(Deck d) {
         if (d == null) return "";
         try {
