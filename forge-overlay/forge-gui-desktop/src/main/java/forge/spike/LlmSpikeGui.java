@@ -727,7 +727,8 @@ public final class LlmSpikeGui {
     static int bridgeDownDecisions(String seat) { return bridgeDown.getOrDefault(seat, 0); }
     static int circuitBreakerTrips(String seat) { return breakerTrips.getOrDefault(seat, 0); }
     /** Per deck identity, the decisions lost to a context-length refusal (defect D2): the model's limit, not an outage,
-     *  so the game is not refused as a dead bridge; the game line says how many (`context_limit_decisions_a/_b`). */
+     *  so it is not counted as a dead bridge; the game line says how many (`context_limit_decisions_a/_b`), and the
+     *  scorers leave the game out and replay it as they do a dead-bridge one, under the reason `context-limit`. */
     static final Map<String, Integer> contextLimits = new ConcurrentHashMap<>();
 
     /** PZL axis: which seat is the puzzle SOLVER, or null outside puzzle mode.
@@ -1086,6 +1087,8 @@ public final class LlmSpikeGui {
         }
         private int lostToRouting = 0;   // decisions lost after a routing-filter refusal among their retries (budget())
         private int lostToTransport = 0; // decisions lost to a dead bridge (the bridgeDown rule, issue #369; budget())
+        private int lostToContextLimit = 0; // decisions lost to the model's context window (defect D2; budget())
+        private int consecutiveContextLimits = 0; // of consecutiveBridgeFailures, the context-limit refusals
         /** What this seat's model calls spent in the game: tokens as the provider reported them (an unreported count
          *  adds nothing) and wall time, the retries included. A puzzle result row carries them (budget()). */
         private long spentPromptTokens = 0, spentCompletionTokens = 0, spentModelMs = 0;
@@ -1589,6 +1592,8 @@ public final class LlmSpikeGui {
             // Issue #378: the decisions a dead bridge lost (a 402 when the credits ran out, an outage; the game line's
             // bridge_down_decisions rule). puzzle_score.py refuses a row with any; puzzle_solve.py --resume replays it.
             m.put("bridge_down_decisions", lostToTransport);
+            // Defect D2: the decisions lost to the model's context window; refused and replayed like bridge_down.
+            m.put("context_limit_decisions", lostToContextLimit);
             m.put("eval_log_write_failed", EvalLog.writeFailed());  // issue #427: puzzle_score.py refuses a row with it
             // Under a routing filter (price ceiling, precision list): the decisions lost to it after every retry
             // (puzzle_score.py refuses a row with any), and the HTTP refusals behind them, recovered ones included (a
@@ -9203,16 +9208,26 @@ public final class LlmSpikeGui {
                 if (routing0 != null && routing1 != null && routing1 > routing0) lostToRouting++;
                 consecutiveBridgeFailures++;
                 if (b.lastFailureWasTransport()) { bridgeDown.merge(seat, 1, Integer::sum); lostToTransport++; }
-                if (b.lastFailureWasContextLimit()) { contextLimited = true; contextLimits.merge(seat, 1, Integer::sum); }
+                if (b.lastFailureWasContextLimit()) {
+                    contextLimited = true;
+                    contextLimits.merge(seat, 1, Integer::sum);
+                    lostToContextLimit++;
+                    consecutiveContextLimits++;
+                }
                 if (consecutiveBridgeFailures >= BREAKER_STREAK && !circuitBreakerTripped) {
                     circuitBreakerTripped = true;
                     breakerTrips.merge(seat, 1, Integer::sum);
-                    p("[CIRCUIT-BREAKER] " + consecutiveBridgeFailures + " consecutive bridge failures on "
+                    String cause = consecutiveContextLimits == consecutiveBridgeFailures
+                            ? " consecutive context-limit refusals (the prompt does not fit the model's window)"
+                            : consecutiveContextLimits > 0 ? " consecutive bridge failures (" + consecutiveContextLimits
+                                    + " of them context-limit refusals)" : " consecutive bridge failures";
+                    p("[CIRCUIT-BREAKER] " + consecutiveBridgeFailures + cause + " on "
                             + b.getLabel() + " -> one attempt per decision, no retries, until a reply comes back");
                 }
                 lastRetryMs += subMs; // the final sub-attempt of this ask() call also failed -> dead time
             } else {
                 consecutiveBridgeFailures = 0;
+                consecutiveContextLimits = 0;
                 circuitBreakerTripped = false;
                 // A prior top-level ask() call THIS SAME DECISION already produced a reply, and the caller
                 // is asking again (e.g. an unparseable CHOICE/PICKS/KEEP reply) — that earlier "success" is

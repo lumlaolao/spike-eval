@@ -979,15 +979,26 @@ hand plus library; every other player's hand is hidden, a teammate's too.
     one the seat's retry recovered, any other 400, a 429 or a timeout is scored, as without a filter.
   - a stalled connection is retried (`HttpDeadline`, `OPENROUTER_IDLE_MS`, default 90 s, 0 off): no headers, or
     bytes and then silence, for that long, inside the ask's deadline.
-  - a 400 that names the model's context length or window (`contextLimitRefusal`) is its own cause, not the transport
-    (harness-epoch-108, defect D2): the bridge logs `[CONTEXT-LIMIT]`, and when the refusal's own numbers say the
-    request asked for more completion room than the window leaves beside the prompt (`roomLeft`), sends it once more
-    with `max_tokens` cut to that room (`[CONTEXT-LIMIT->RETRY]`; the prompt and the reasoning setting are unchanged).
+  - a 400 or 413 that names the model's context length or window (`contextLimitRefusal`: OpenAI's wording and
+    OpenRouter's relay, `context_length_exceeded`, "prompt is too long", "exceed context limit", "exceeds the maximum
+    number of tokens", "exceeded model token limit"; checked after `refusesTools`, so a 400 naming tools still
+    downgrades) is its own cause, not the transport (harness-epoch-108, defect D2): the bridge logs `[CONTEXT-LIMIT]`,
+    and when the refusal's own numbers say the request asked for more completion room than the window leaves beside
+    the prompt (`roomLeft`: window minus "prompt contains at least N", minus "N in the messages", or minus "requested
+    about T ... M in the output" read as T-M; less `CONTEXT_SAFETY_MARGIN` 512 tokens, and none under
+    `CONTEXT_MIN_ROOM` 256), sends it once more with `max_tokens` cut to that room (`[CONTEXT-LIMIT->RETRY]`; the
+    prompt and the reasoning setting are unchanged).
     The context_call row carries `context_limit` (`max-tokens-reduced`, `refused-after-max-tokens-reduced`,
     `prompt-exceeds-window`, `window-not-stated` or `refused-within-room`) and `max_tokens_sent`. A failure that is
     still a context limit (`LLMBridge.lastFailureWasContextLimit`) is never resent by the seat's bridge retries; the
     decision takes its fixed legal option with `(context-limit)` in place of `(bridge-down)` on its row, counted in
-    the game line's `context_limit_decisions_a/_b` (an outcome) and not in `bridge_down_decisions`.
+    the game line's `context_limit_decisions_a/_b` (a puzzle row's and a multiplayer seat row's
+    `context_limit_decisions`) and not in `bridge_down_decisions`. The scorers treat such a game exactly as a
+    dead-bridge one (`aggregate.lost_decisions`): not scored, replayed by `run_batch.py --resume` and
+    `puzzle_solve.py`, refused by `rating.py` and `panel_score.py`, a hard-invariant failure in `defect_analyzer.py`,
+    but reported under its own reason and count (`context-limit`, `context_limit`, `context_limit_total`); a line
+    without the fields reads as 0. `match_review.py` lists the row as LOST, "lost to the model's context limit". The
+    circuit breaker's line names context-limit refusals when they are the streak.
     Not built: dropping echoed reasoning of earlier rounds, and ending a game whose prompt alone is past the
     window as a scored model-limit loss.
   - a 429 whose Retry-After (seconds) fits in the call's own deadline is sent again after that wait, up to three

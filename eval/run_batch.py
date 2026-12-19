@@ -71,7 +71,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import evalpath  # noqa: E402,F401  (every eval script folder on sys.path)
 import cost_report  # noqa: E402  what a batch directory has cost so far (--budget-usd, the [cost] line)
 # Games a dead model bridge played (issue #369) and the log each game names.
-from aggregate import game_log, log_game_file, paired_log, unscorable  # noqa: E402
+from aggregate import (bridge_down_decisions, context_limit_decisions, game_log, log_game_file,  # noqa: E402
+                       paired_log, unscorable)
 import seed_policy  # noqa: E402  seed governance (EVAL-DESIGN.md §6.5), the authority
 import seed_registry  # noqa: E402  enforcement layer over seed_policy's blocks
 import panel_score  # noqa: E402  the panels file: cells, deck pins, published seeds (--panel)
@@ -699,9 +700,10 @@ def run_one(args, seed, swap, out_dir):
     # A game whose seat lost decisions to a dead model bridge (issue #369) is not scored. It is not played again
     # in this run, where the outage would only repeat; a later --resume sets it aside and replays it.
     if status == "dead":
-        log("[bridge-down] seed=%d swap=%d lost decisions to a dead model bridge; not scored, a --resume replays it"
-            % (seed, swap))
-        return (seed, swap, "bridge-down", code)
+        reason = dead_reason(out_dir, seed, swap, resume_expectation(args))
+        log("[%s] seed=%d swap=%d lost decisions to %s; not scored, a --resume replays it"
+            % (reason, seed, swap, DEAD_AS[reason]))
+        return (seed, swap, reason, code)
     # A game line whose recorded condition is not the one we launched means
     # the JVM did not honor the requested profile/tools: never count it done.
     if status == "foreign":
@@ -850,6 +852,22 @@ def combo_status(out_dir, seed, swap, expect=None):
         else:
             return "ok"
     return status
+
+
+DEAD_AS = {"bridge-down": "a dead model bridge", "context-limit": "the model's context limit"}
+
+
+def dead_reason(out_dir, seed, swap, expect=None):
+    """Why (seed, swap)'s "dead" game was not scored: "context-limit" when every decision it lost was refused for the
+    model's context window (aggregate.context_limit_decisions, none to a dead bridge), else "bridge-down". Both are
+    set aside and replayed the same way; only the reason they are reported under differs."""
+    for rec in iter_game_lines(out_dir, seed):
+        if (rec.get("seed") == seed and bool(rec.get("swap", False)) == swap and game_line_matches(rec, expect)
+                and unscorable(rec, out_dir)):
+            if context_limit_decisions(rec) and not bridge_down_decisions(rec, out_dir):
+                return "context-limit"
+            return "bridge-down"
+    return "bridge-down"
 
 
 def set_aside_dead_bridge(out_dir, seed, swap, expect=None):
@@ -1500,7 +1518,7 @@ def env_refusal(k):
         return ("--env %s is not allowed in any mode; use --context-profile / --memory-tools / --rules-tool / "
                 "--text-tools / --text-answers / --answer-tool-strict / --lookahead / --one-tier / --two-tier / "
                 "--no-coaching / --turn-chat / --tier-fast-types / --format / "
-                "--ai-profile-a / --ai-profile-b so the condition is recorded and guarded." % k)
+                "--ai-profile-a / --ai-profile-b / --reasoning-effort so the condition is recorded and guarded." % k)
     if k in ("OPENROUTER_MAX_PRICE", "OPENROUTER_QUANTIZATIONS"):
         return ("--env %s is not allowed: a batch sends no price ceiling or precision filter (a puzzle run has "
                 "puzzle_solve.py --max-price-at-list / --quantizations)" % k)
@@ -2242,10 +2260,11 @@ def run_block(args):
             % (len(foreign), ", ".join("%d/swap%d" % (s, w) for s, w in foreign)))
     todo, held = hold_live(out_dir, todo)
     for seed, swap in todo:
+        reason = dead_reason(out_dir, seed, swap, resume_expectation(args))
         moved = set_aside_dead_bridge(out_dir, seed, swap, resume_expectation(args))
         if moved:
-            log("[bridge-down] seed=%d swap=%d lost decisions to a dead model bridge; set aside %s and playing "
-                "it again" % (seed, swap, ", ".join(moved)))
+            log("[%s] seed=%d swap=%d lost decisions to %s; set aside %s and playing it again"
+                % (reason, seed, swap, DEAD_AS[reason], ", ".join(moved)))
         moved = set_aside_unfinished(out_dir, seed, swap)
         if moved:
             log("[resume] seed=%d swap=%d: an earlier attempt wrote no game line; set aside %s and playing it "

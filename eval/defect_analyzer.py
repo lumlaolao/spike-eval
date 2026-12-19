@@ -42,7 +42,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from aggregate import bridge_down_decisions, log_game_file, log_write_failed
+from aggregate import bridge_down_decisions, context_limit_decisions, log_game_file, log_write_failed
 
 # ------------------------------------------------------------- log parsing
 #
@@ -458,6 +458,15 @@ def summarize(pairs, label, puzzles=()):
     for r in puzzles:   # a puzzle attempt's own count (issue #378)
         if r.get("bridge_down_decisions"):
             bridge_down["%s %s seed %s" % (r["_file"], r.get("id"), r.get("seed"))] = r["bridge_down_decisions"]
+    # --- decisions lost to the model's context window (defect D2): refused as a dead bridge's are, counted apart
+    context_limit = {}
+    for p in pairs:
+        n = context_limit_decisions(p["games"][-1]) if p.get("games") else 0
+        if n:
+            context_limit[str(p["jsonl"])] = n
+    for r in puzzles:
+        if context_limit_decisions(r):
+            context_limit["%s %s seed %s" % (r["_file"], r.get("id"), r.get("seed"))] = context_limit_decisions(r)
 
     # --- a game or puzzle attempt whose log failed to write (issue #427): the jsonl may be cut
     log_cut = {}
@@ -484,6 +493,8 @@ def summarize(pairs, label, puzzles=()):
         "eval_log_write_failed_files": log_cut,
         "bridge_down_total": sum(bridge_down.values()),
         "bridge_down_files": bridge_down,
+        "context_limit_total": sum(context_limit.values()),
+        "context_limit_files": context_limit,
         "harness_error_total": len(error_rows),
         "harness_error_rows": error_rows,
         "game_crash_count": len(crashed),
@@ -537,6 +548,7 @@ def build_report(dirs):
     drop_ok = combined["silent_drop_total"] == 0
     crash_ok = combined["game_crash_count"] == 0
     bridge_ok = combined["bridge_down_total"] == 0
+    context_ok = combined["context_limit_total"] == 0
     log_ok = combined["eval_log_write_failed_total"] == 0
     error_ok = combined["harness_error_total"] == 0
     report = {
@@ -551,11 +563,13 @@ def build_report(dirs):
             "game_crash_ok": crash_ok,
             "bridge_down_total": combined["bridge_down_total"],
             "bridge_down_ok": bridge_ok,
+            "context_limit_total": combined["context_limit_total"],
+            "context_limit_ok": context_ok,
             "eval_log_write_failed_total": combined["eval_log_write_failed_total"],
             "eval_log_write_failed_ok": log_ok,
             "harness_error_total": combined["harness_error_total"],
             "harness_error_ok": error_ok,
-            "pass": ai_ok and drop_ok and crash_ok and bridge_ok and log_ok and error_ok,
+            "pass": ai_ok and drop_ok and crash_ok and bridge_ok and context_ok and log_ok and error_ok,
         },
     }
     return report
@@ -589,6 +603,12 @@ def _render_scope(name, s):
     L.append("--- decisions lost to a dead model bridge (MUST be 0) ---")
     L.append("count=%d" % s["bridge_down_total"])
     for f, n in sorted(s["bridge_down_files"].items()):
+        L.append("  VIOLATION %s lost %d" % (f, n))
+
+    L.append("")
+    L.append("--- decisions lost to the model's context limit, context-limit (MUST be 0: the game is not scored) ---")
+    L.append("count=%d" % s["context_limit_total"])
+    for f, n in sorted(s["context_limit_files"].items()):
         L.append("  VIOLATION %s lost %d" % (f, n))
 
     L.append("")
@@ -683,11 +703,12 @@ def render_text(report):
     hi = report["hard_invariants"]
     lines.append("=== hard invariants ===")
     lines.append("ai_tier_count=%d (ok=%s)  silent_drop_total=%d (ok=%s)  game_crash_count=%d (ok=%s)  "
-                 "bridge_down_total=%d (ok=%s)  eval_log_write_failed_total=%d (ok=%s)  "
+                 "bridge_down_total=%d (ok=%s)  context_limit_total=%d (ok=%s)  eval_log_write_failed_total=%d (ok=%s)  "
                  "harness_error_total=%d (ok=%s)  overall=%s"
                  % (hi["ai_tier_count"], hi["ai_tier_ok"], hi["silent_drop_total"],
                     hi["silent_drop_ok"], hi["game_crash_count"], hi["game_crash_ok"],
-                    hi["bridge_down_total"], hi["bridge_down_ok"], hi["eval_log_write_failed_total"],
+                    hi["bridge_down_total"], hi["bridge_down_ok"], hi["context_limit_total"], hi["context_limit_ok"],
+                    hi["eval_log_write_failed_total"],
                     hi["eval_log_write_failed_ok"], hi["harness_error_total"], hi["harness_error_ok"],
                     "PASS" if hi["pass"] else "FAIL"))
     return "\n".join(lines)
@@ -733,9 +754,9 @@ def main():
     hi = report["hard_invariants"]
     if not hi["pass"]:
         print("\nHARD INVARIANT FAILURE: ai_tier_count=%d silent_drop_total=%d game_crash_count=%d bridge_down_total=%d "
-             "eval_log_write_failed_total=%d harness_error_total=%d"
+             "context_limit_total=%d eval_log_write_failed_total=%d harness_error_total=%d"
              % (hi["ai_tier_count"], hi["silent_drop_total"], hi["game_crash_count"], hi["bridge_down_total"],
-                hi["eval_log_write_failed_total"], hi["harness_error_total"]),
+                hi["context_limit_total"], hi["eval_log_write_failed_total"], hi["harness_error_total"]),
               file=sys.stderr)
         sys.exit(1)
     sys.exit(0)
