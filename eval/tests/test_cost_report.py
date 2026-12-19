@@ -13,6 +13,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # eval/
 import evalpath  # noqa: E402,F401  (every eval script folder on sys.path)
 import cost_report as cr
+from match_fixture import write_match
 
 OR = "openrouter:deepseek/deepseek-v4.1-flash"
 PRICES = {"deepseek/deepseek-v4.1-flash": {"prompt": 0.0000000441, "completion": 0.000000765, "checked": "2026-10-13"}}
@@ -487,6 +488,33 @@ class DecisionSplitTest(unittest.TestCase):
         for flags in ((), ("--by-decision",)):
             self.assertIn("unreadable rows: 1", printed(True, *flags), flags)
             self.assertNotIn("unreadable", printed(False, *flags), flags)
+
+class MatchFileTest(unittest.TestCase):
+    """A best-of-three match file: its cost sums over every game, each game line is a game, and the report says how
+    many matches they were."""
+
+    def test_a_match_is_priced_over_its_games(self):
+        ctx = {"t": "context_call", "tier": "smart", "prompt_tokens": 1000000, "completion_tokens": 0, "elapsed_ms": 900}
+        line = {"t": "game", "smart_a": OR, "fast_a": OR, "turns": 10}
+        games = [([ctx], dict(line, winner="A")), ([ctx], dict(line, winner="B")), ([ctx], dict(line, winner="A"))]
+        with tempfile.TemporaryDirectory() as d:
+            write_match(d, games)
+            r = cr.report_dir(d, PRICES)
+            s = cr.decision_split(d, PRICES)
+        self.assertEqual((r["games"], r["matches"], r["calls"]), (3, 1, 3))
+        self.assertAlmostEqual(r["usd"], 3 * 0.0441, places=6)
+        self.assertIn(": 3 games (in 1 best-of-three match), 3 model calls", cr.fmt(r))
+        self.assertIn("($0.044 per game started)", cr.fmt(r))
+        self.assertEqual((s["games"], s["turns"]), (3, 30))
+        self.assertEqual(cr.summed([r, r])["matches"], 2)
+
+    def test_single_games_carry_no_match_count(self):
+        with tempfile.TemporaryDirectory() as d:
+            write(d, "game-1.jsonl", [{"t": "game", "smart_a": OR, "fast_a": OR}])
+            r = cr.report_dir(d, PRICES)
+        self.assertNotIn("matches", r)
+        self.assertNotIn("match", cr.fmt(r))
+
 
 if __name__ == "__main__":
     unittest.main()
