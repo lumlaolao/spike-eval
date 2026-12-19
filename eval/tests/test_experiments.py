@@ -347,6 +347,8 @@ class GroupingTest(unittest.TestCase):
                    "context_limit_decisions_a", "context_limit_decisions_b",
                    # Plays the harness's test payment could not pay (full-play #2): a measurement, not a condition.
                    "menu_unpayable_a", "menu_unpayable_b",
+                   # Untested plays the seat chose and those whose real payment succeeded: a measurement.
+                   "untested_tried_a", "untested_tried_b", "untested_paid_a", "untested_paid_b",
                    # A play's `pay_with` entries carried out and dropped (full-play #1): a measurement, not a condition.
                    "pay_with_used_a", "pay_with_used_b", "pay_with_dropped_a", "pay_with_dropped_b",
                    # The loop shortcut's iterations carried out without an ask, and its early stops (full-play #3).

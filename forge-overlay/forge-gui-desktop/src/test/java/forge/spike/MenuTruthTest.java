@@ -473,26 +473,136 @@ public class MenuTruthTest {
 
     /** Full-play #2 (offer): a try whose real payment fails leaves the game as it was (Plains, an Exotic Orchard
      *  with no opposing land to copy, and a floating {W} cannot pay {1}{U}; the colour bound cannot classify the
-     *  Orchard, so it counts it as any colour): lands untapped, the card in hand, the pool unchanged, and the play stays offered, labelled. */
+     *  Orchard, so it counts it as any colour): lands untapped, the card in hand, the pool unchanged. The failure is
+     *  logged as an untested one, and the play is not offered again in the same mana state (its hand tag goes back
+     *  to the plain one); once the seat floats another mana it is offered again. */
     @Test
-    public void aFailedTryLeavesTheGameAsItWas() {
+    public void aFailedTryLeavesTheGameAsItWasAndIsNotOfferedAgainInTheSameManaState() {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0);
         Card p1 = card("Plains", me, ZoneType.Battlefield), p2 = card("Exotic Orchard", me, ZoneType.Battlefield);
         Card looter = card("Merfolk Looter", me, ZoneType.Hand);
         me.getManaPool().addManaNoEvent(new forge.game.mana.Mana(forge.card.MagicColor.WHITE, p1, null, me));
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99")
-                .on("You have priority", p -> p.contains("failed a moment ago") ? "CHOICE: 99"
-                        : GoldenChecksTest.choiceWith("Merfolk Looter").apply(p));
+                .on("You have priority", GoldenChecksTest.choiceWith("Merfolk Looter"));
         PlayerControllerLLM ctrl = seat(g, model);
         List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "passed");
         Assert.assertEquals(r.get(0).getHostCard(), looter);
-        Assert.assertFalse(ctrl.playChosenSpellAbility(r.get(0)) && looter.isInZone(ZoneType.Stack), "paid");
-        ctrl.chooseSpellAbilityToPlay();
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertFalse(looter.isInZone(ZoneType.Stack), "paid");
+        Assert.assertTrue(log.contains("[ROUTER] play: untested play could not be paid: "), log);
+        Assert.assertFalse(log.contains("FAILED to pay"), log);
         Assert.assertTrue(looter.isInZone(ZoneType.Hand), "left hand: " + looter.getZone());
         Assert.assertFalse(p1.isTapped() || p2.isTapped(), "a land stayed tapped");
         Assert.assertEquals(me.getManaPool().totalMana(), 1, "floating mana changed");
-        Assert.assertTrue(model.prompts.stream().anyMatch(p -> decision(p).contains("failed a moment ago")), "not re-offered");
+        String menuLog = LineFindingProbeTest.logOf(() -> Assert.assertFalse(named(modelMenu(ctrl, me), "Merfolk Looter"),
+                "offered again in the same mana state"));
+        Assert.assertTrue(menuLog.contains("untested play failed in this mana state; not offered until it changes"), menuLog);
+        Assert.assertNotEquals(PlayerControllerLLM.castTag(me, looter, PlayerControllerLLM.untappedManaTally(me)),
+                PlayerControllerLLM.UNTESTED_PAY_TAG);
+        me.getManaPool().addManaNoEvent(new forge.game.mana.Mana(forge.card.MagicColor.COLORLESS, p1, null, me));
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Merfolk Looter"), "not offered after the pool changed");
+    }
+
+    /** A play the menu offered as payable whose payment then fails keeps the defect's line (the menu promised it). */
+    @Test
+    public void aTestedPlayThatFailsToPayKeepsTheFailedLine() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Plains", me, ZoneType.Battlefield);
+        Card angel = card("Serra Angel", me, ZoneType.Hand);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 99"));
+        forge.game.spellability.SpellAbility sa = angel.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(sa));
+        Assert.assertTrue(log.contains("[ROUTER] play: FAILED to pay for "), log);
+        Assert.assertFalse(log.contains("untested play could not be paid"), log);
+    }
+
+    /** The bound assigns a source per symbol: {R}{R} needs two red sources, not one red source and two mana. */
+    @Test
+    public void twoRedSymbolsNeedTwoRedSources() {
+        Assert.assertFalse(bound(new String[] {"Mountain", "Forest"}, "Goblin Wardriver"), "one red source");
+        Assert.assertTrue(bound(new String[] {"Mountain", "Mountain"}, "Goblin Wardriver"), "two red sources");
+        Assert.assertFalse(menuWithSeam(new String[] {"Mountain", "Forest"}, "Goblin Wardriver"), "offered with one red source");
+        Assert.assertTrue(menuWithSeam(new String[] {"Mountain", "Mountain"}, "Goblin Wardriver"), "not offered with two");
+    }
+
+    /** Hybrid symbols take a unit of either half each; a two-mana source (Sol Ring) gives two colourless units. */
+    @Test
+    public void hybridSymbolsAndATwoManaSourceAreAssignedPerUnit() {
+        Assert.assertFalse(bound(new String[] {"Mountain", "Forest", "Island"}, "Boggart Ram-Gang"), "two R/G units");
+        Assert.assertTrue(bound(new String[] {"Mountain", "Forest", "Forest"}, "Boggart Ram-Gang"), "three R/G units");
+        Assert.assertTrue(bound(new String[] {"Sol Ring", "Mountain"}, "Gray Ogre"), "Sol Ring's two and a red");
+        Assert.assertFalse(bound(new String[] {"Sol Ring"}, "Gray Ogre"), "no red");
+        Assert.assertFalse(bound(new String[] {"Sol Ring", "Mountain"}, "Goblin Wardriver"), "Sol Ring makes no red");
+    }
+
+    /** Whether the model seat's menu offers {@code inHand} when the test payment is made to miss it. */
+    private static boolean menuWithSeam(String[] lands, String inHand) {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (String l : lands) card(l, me, ZoneType.Battlefield);
+        Card c = card(inHand, me, ZoneType.Hand);
+        PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == c;
+        try {
+            return named(modelMenu(seat(g, new GoldenChecksTest.Script("CHOICE: 99")), me), inHand);
+        } finally {
+            PlayerControllerLLM.TEST_UNPAYABLE = null;
+        }
+    }
+
+    /** Soundness (and exactness) of the assignment: over random small instances (up to four sources with random
+     *  colour sets and one to three units, up to four symbols: coloured, hybrid, {C}, {2/X}, generic), the Hall test
+     *  agrees with a brute-force search for an assignment. */
+    @Test
+    public void theAssignmentAgreesWithBruteForce() {
+        java.util.Random rnd = new java.util.Random(20261219);
+        int possible = 0;
+        for (int n = 0; n < 600; n++) {
+            List<int[]> units = new java.util.ArrayList<>();
+            int ns = rnd.nextInt(5);
+            for (int i = 0; i < ns; i++) units.add(new int[] {1 + rnd.nextInt(63), 1 + rnd.nextInt(3)});
+            List<Integer> needs = new java.util.ArrayList<>(), or2 = new java.util.ArrayList<>();
+            int nk = 1 + rnd.nextInt(4);
+            for (int i = 0; i < nk; i++) {
+                int kind = rnd.nextInt(5);
+                int c1 = 1 << rnd.nextInt(5), c2 = 1 << rnd.nextInt(5);
+                if (kind == 0) needs.add(c1);
+                else if (kind == 1) needs.add(c1 | c2);
+                else if (kind == 2) needs.add(rnd.nextBoolean() ? PlayerControllerLLM.C_BIT : c1 | PlayerControllerLLM.C_BIT);
+                else if (kind == 3) or2.add(c1);
+                else needs.add(PlayerControllerLLM.ANY_UNIT);
+            }
+            int[] left = new int[units.size()];
+            for (int i = 0; i < left.length; i++) left[i] = units.get(i)[1];
+            boolean brute = brute(units, left, needs, or2, 0);
+            boolean hall = PlayerControllerLLM.assignable(units, needs, or2);
+            Assert.assertEquals(hall, brute, "units " + units.stream().map(Arrays::toString).toList() + " needs " + needs + " or2 " + or2);
+            if (brute) possible++;
+        }
+        Assert.assertTrue(possible > 100 && possible < 500, "a lopsided sample: " + possible);
+    }
+
+    private static boolean brute(List<int[]> units, int[] left, List<Integer> needs, List<Integer> or2, int i) {
+        if (i == needs.size() + 2 * or2.size()) return true;
+        if (i < needs.size()) return take(units, left, needs.get(i), () -> brute(units, left, needs, or2, i + 1));
+        int k = (i - needs.size()) / 2;
+        if ((i - needs.size()) % 2 == 1) return brute(units, left, needs, or2, i + 1);   // second half: handled below
+        int any = PlayerControllerLLM.ANY_UNIT;
+        return take(units, left, or2.get(k), () -> brute(units, left, needs, or2, i + 2))
+                || take(units, left, any, () -> take(units, left, any, () -> brute(units, left, needs, or2, i + 2)));
+    }
+
+    private static boolean take(List<int[]> units, int[] left, int need, java.util.function.BooleanSupplier rest) {
+        for (int u = 0; u < left.length; u++) {
+            if (left[u] == 0 || (units.get(u)[0] & need) == 0) continue;
+            left[u]--;
+            boolean ok = rest.getAsBoolean();
+            left[u]++;
+            if (ok) return true;
+        }
+        return false;
     }
 }

@@ -234,8 +234,40 @@ class PlayerControllerLLM extends PlayerControllerAi {
         untestedOnMenu.clear();
         if (observer == null || rnd != null || po.mightPay.isEmpty()) return po.spells;
         List<SpellAbility> out = new ArrayList<>(po.spells);
-        for (SpellAbility sa : po.mightPay) { out.add(sa); untestedOnMenu.add(sa); }
+        for (SpellAbility sa : po.mightPay) {
+            if (untestedSuppressed(sa)) {
+                if (untestedSuppressLogged.add(untestedKey(sa)))
+                    p("[ROUTER] menu: untested play failed in this mana state; not offered until it changes: " + saLabel(sa));
+                continue;
+            }
+            out.add(sa);
+            untestedOnMenu.add(sa);
+        }
         return out;
+    }
+    /** Untested plays whose real payment failed, each with the seat's mana state then ({@link #untestedKey}): the
+     *  payment is deterministic for a given mana state, so the same try fails again; it is offered again once the
+     *  state changes (the seat floated mana, a source untapped or arrived), the "identical spot already passed"
+     *  principle. The gauntlet's seat tried one 30 times a window, 1,740 failures in 29 games. */
+    private final java.util.Set<String> untestedFailed = new java.util.HashSet<>();
+    private final java.util.Set<String> untestedSuppressLogged = new java.util.HashSet<>();
+    String untestedKey(SpellAbility sa) { return failedPlayKey(sa) + "#" + manaStateSig(getPlayer()); }
+    boolean untestedSuppressed(SpellAbility sa) {
+        return !untestedFailed.isEmpty() && untestedFailed.contains(untestedKey(sa));
+    }
+    /** Whether {@code pl}'s controller suppresses the untested play {@code sa} (its hand tag reads as uncastable). */
+    static boolean untestedSuppressedFor(Player pl, SpellAbility sa) {
+        return pl.getController() instanceof PlayerControllerLLM && ((PlayerControllerLLM) pl.getController()).untestedSuppressed(sa);
+    }
+    /** The seat's mana state: the turn, the floating pool's mana by colour, and its untapped permanents with a mana
+     *  ability by card id. */
+    static String manaStateSig(Player me) {
+        List<Integer> pool = new ArrayList<>(), ids = new ArrayList<>();
+        for (forge.game.mana.Mana m : me.getManaPool()) pool.add(m.isColorless() ? -1 : (int) m.getColor());
+        for (Card c : me.getCardsIn(ZoneType.Battlefield)) if (!c.isTapped() && !c.getManaAbilities().isEmpty()) ids.add(c.getId());
+        java.util.Collections.sort(pool);
+        java.util.Collections.sort(ids);
+        return me.getGame().getPhaseHandler().getTurn() + "|" + pool + "|" + ids;
     }
     private final java.util.Set<SpellAbility> untestedOnMenu =
             java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
@@ -5093,6 +5125,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
         }
 
         String chosenKey = failedPlayKey(sa);
+        // An untested play (the test payment missed it): its key in this mana state, before the play changes anything.
+        final String untested = untestedOnMenu.contains(sa) ? untestedKey(sa) : null;
+        if (untested != null) untestedTried.merge(seat, 1, Integer::sum);
         final Player ai = getPlayer();
         final Card source = sa.getHostCard();
         final Game game = source.getGame();
@@ -5159,6 +5194,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (observer != null && rnd == null && cancels + windowFailures < WINDOW_LOOP_GUARD) decision.offerCancel();
         costCancelled = false;
         if (pay.payComputerCosts(decision)) {
+            if (untested != null) untestedPaid.merge(seat, 1, Integer::sum);
             // The stack refuses a play with no legal target left ("Couldn't add to stack, failed to target").
             boolean reaches = sa.isCopied() || sa.isManaAbility() || game.getStack().hasLegalTargeting(sa);
             game.getStack().addAndUnfreeze(sa);
@@ -5187,7 +5223,11 @@ class PlayerControllerLLM extends PlayerControllerAi {
             actionIntent = null;
             p("[ROUTER] play: cancelled " + labelOf(sa) + " at its cost -> re-ask");
         } else {
-            p("[ROUTER] play: FAILED to pay for " + labelOf(sa) + " -> nothing was played");
+            // An untested try may fail (the menu said so); a tested play that fails is a harness defect.
+            if (untested != null) {
+                p("[ROUTER] play: untested play could not be paid: " + labelOf(sa) + " -> nothing was played");
+                untestedFailed.add(untested);
+            } else p("[ROUTER] play: FAILED to pay for " + labelOf(sa) + " -> nothing was played");
             failedPlay(chosenKey);
             playsNotMade++;
             // The seat is told, as after a cancel: a play that silently did not happen read as made (#392). New seat
@@ -10587,7 +10627,6 @@ class PlayerControllerLLM extends PlayerControllerAi {
     }
 
     static boolean withinManaBound(SpellAbility sa, Player me) {
-        if (sa.isHarmonize()) return true;   // its reduction (a creature tapped) is chosen in the cast
         Cost cost = sa.getPayCosts();
         if (cost == null) return true;
         boolean was = PRICING_FOR_SNAPSHOT;
@@ -10598,16 +10637,20 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 forge.game.cost.CostPartMana cm = cost.getCostMana();
                 sa.setXManaCostPaid(cm == null ? 0 : Math.max(0, cm.getXMin()));
             }
-            if (!forge.game.cost.CostPayment.canPayAdditionalCosts(cost, sa, false)) return false;
+            // Harmonize's reduction (a creature tapped) is chosen in the cast and lowers only the generic part:
+            // the amount is not bounded, the coloured symbols still need their sources.
+            boolean harmonize = sa.isHarmonize();
+            if (!harmonize && !forge.game.cost.CostPayment.canPayAdditionalCosts(cost, sa, false)) return false;
             int bound = manaUpperBound(me);
+            if (bound == Integer.MAX_VALUE) return true;
             // A cost that taps or untaps its own card leaves that card's mana out (Rishadan Port's "{1}, {T}").
             Card host = sa.getHostCard();
-            if (bound != Integer.MAX_VALUE && host != null && host.isInZone(ZoneType.Battlefield)
-                    && (cost.hasTapCost() || cost.hasSpecificCostType(forge.game.cost.CostUntap.class)))
-                bound -= bestManaOf(host, me);
+            Card own = host != null && host.isInZone(ZoneType.Battlefield)
+                    && (cost.hasTapCost() || cost.hasSpecificCostType(forge.game.cost.CostUntap.class)) ? host : null;
+            if (own != null) bound -= bestManaOf(own, me);
             forge.game.mana.ManaCostBeingPaid need = ComputerUtilMana.calculateManaCost(cost, sa, me, true, 0, false);
-            if (manaNeeded(need) > bound) return false;
-            return bound == Integer.MAX_VALUE || coloursWithin(need.toManaCost(), sa, me);
+            if (!harmonize && manaNeeded(need) > bound) return false;
+            return coloursWithin(need.toManaCost(), sa, me, own, harmonize);
         } catch (Exception e) {
             Swallow.note("LlmSpikeGui.withinManaBound#1", e);
             return true;
@@ -10617,60 +10660,136 @@ class PlayerControllerLLM extends PlayerControllerAi {
         }
     }
 
-    /** Whether every coloured symbol of {@code mc} has a source of its colour ({@link #manaColoursBound}): a
-     *  hybrid symbol either half, a Phyrexian one none (life pays it); generic, X, snow and colourless symbols
-     *  need only the amount. No colour bound (true) where a creature tapped for convoke or a "spend mana as
-     *  though any type" option (a may-play: Hostage Taker) could pay a colour. */
-    static boolean coloursWithin(forge.card.mana.ManaCost mc, SpellAbility sa, Player me) {
+    /** The colour bits of a mana unit and of a symbol's need: WUBRG as {@code MagicColor}, colourless as
+     *  {@code ManaAtom.COLORLESS} (so a symbol's own low bits are its need: {C/W} is W or C). */
+    static final int C_BIT = 32, ANY_UNIT = 63;
+    /** The units of a source the bound cannot classify: any colour, more than any cost asks. */
+    static final int GENEROUS = 99;
+
+    /** Whether the seat's mana units ({@link #manaUnits}) can be assigned to the symbols of {@code mc}, one unit per
+     *  symbol ({@link #assignable}): a coloured symbol needs a unit of its colour, a hybrid one either half, {C} a
+     *  colourless unit, {2/W} a W unit or two units, generic and snow any unit; a Phyrexian symbol none (life pays
+     *  it) and an X none (the menu prices X at its least). {@code dropGeneric}: a reduction chosen in the cast
+     *  (harmonize) may pay every generic symbol. Sound: says no only when no assignment exists. No colour bound
+     *  (true) where a creature tapped for convoke or a "spend mana as though any type" option (a may-play: Hostage
+     *  Taker) could pay a colour. {@code exclude}: a source the cost itself taps. */
+    static boolean coloursWithin(forge.card.mana.ManaCost mc, SpellAbility sa, Player me, Card exclude, boolean dropGeneric) {
         Card host = sa.getHostCard();
         if (sa.getMayPlay() != null || sa.hasParam("TapCreaturesForMana")
                 || (host != null && host.hasKeyword(forge.game.keyword.Keyword.CONVOKE))) return true;
-        byte have = manaColoursBound(me);
+        List<int[]> units = manaUnits(me, exclude);
+        if (units == null) return true;
+        List<Integer> needs = new ArrayList<>(), or2 = new ArrayList<>();
+        if (!dropGeneric) for (int i = 0; i < mc.getGenericCost(); i++) needs.add(ANY_UNIT);
         for (forge.card.mana.ManaCostShard sh : mc) {
-            if (sh.isPhyrexian() || sh.isGeneric() || sh.isColorless()) continue;
-            boolean any = false;
-            for (byte c : forge.card.MagicColor.WUBRG) if ((have & c) != 0 && sh.isColor(c)) any = true;
-            if (!any) return false;
+            if (sh.isPhyrexian() || sh.isOfKind(forge.card.mana.ManaAtom.IS_X)) continue;
+            int need = sh.getShard() & ANY_UNIT;
+            if (sh.isOr2Generic()) { if (!dropGeneric) or2.add(need); continue; }
+            if (sh.isSnow() || sh.isOfKind(forge.card.mana.ManaAtom.GENERIC) || need == 0) {
+                if (!dropGeneric) needs.add(ANY_UNIT);
+                continue;
+            }
+            needs.add(need);
+        }
+        return assignable(units, needs, or2);
+    }
+
+    /** Whether one unit each can be found for {@code needs} (colour masks; {@link #ANY_UNIT} for any unit) and for
+     *  each {2/X} symbol of {@code or2} (its colour mask: one unit of it, or two any units), from {@code units}
+     *  ({mask, count} each). Exact by Hall's theorem: a set of symbols whose needs lie inside the colours U can only
+     *  use units that make a colour of U, so an assignment exists iff for every U no more symbols need only U than
+     *  there are units making some colour of U (the 63 sets U cover every set of symbols). Each {2/X} symbol's two
+     *  ways are tried (more than eight count one any unit each: either way uses at least one, so still sound). */
+    static boolean assignable(List<int[]> units, List<Integer> needs, List<Integer> or2) {
+        if (or2.size() > 8) {
+            needs = new ArrayList<>(needs);
+            for (int ignored : or2) needs.add(ANY_UNIT);
+            or2 = List.of();
+        }
+        for (int pick = 0; pick < (1 << or2.size()); pick++) {
+            List<Integer> n = new ArrayList<>(needs);
+            for (int i = 0; i < or2.size(); i++) {
+                if ((pick >> i & 1) != 0) n.add(or2.get(i));
+                else { n.add(ANY_UNIT); n.add(ANY_UNIT); }
+            }
+            if (hallHolds(units, n)) return true;
+        }
+        return false;
+    }
+
+    private static boolean hallHolds(List<int[]> units, List<Integer> needs) {
+        for (int u = 1; u <= ANY_UNIT; u++) {
+            long demand = 0, supply = 0;
+            for (int n : needs) if ((n & ~u) == 0) demand++;
+            if (demand == 0) continue;
+            for (int[] s : units) if ((s[0] & u) != 0) supply += s[1];
+            if (demand > supply) return false;
         }
         return true;
     }
 
-    /** A sound bound on the colours the seat could make now: the colours floating, and each colour a playable
-     *  mana ability on its battlefield names ({@code Produced$ R}, {@code Combo U R}; one with a mana cost though
-     *  nothing pays it yet). Every colour where a
-     *  source cannot be classified (any colour, a chosen one, a reflected one: Command Tower, Exotic Orchard,
-     *  Reflecting Pool), or where a replacement could change the mana made, or a static lets mana be spent as
-     *  another colour (Celestial Dawn, Chromatic Orrery). */
-    static byte manaColoursBound(Player me) {
-        final byte all = forge.card.MagicColor.ALL_COLORS;
+    /** A sound bound on the mana units the seat could make now, {mask, count} each: one unit per floating mana of its
+     *  colour, and per mana source on its battlefield the units one activation of its best playable mana ability
+     *  makes (one with a mana cost counts though nothing pays it yet, its cost not taken off), each unit usable for
+     *  any colour that any of the source's abilities names ({@code Produced$ R}, {@code Combo U R}; {@code Any} is
+     *  any of WUBRG). A source whose ability cannot be classified (a chosen colour, a reflected one: Command Tower,
+     *  Exotic Orchard, Reflecting Pool) counts any colour and {@link #GENEROUS} units. Null (no bound) where a
+     *  replacement could change the mana made or a static lets mana be spent as another colour (Celestial Dawn,
+     *  Chromatic Orrery). {@code exclude} contributes nothing. */
+    static List<int[]> manaUnits(Player me, Card exclude) {
         for (Card c : me.getGame().getCardsInGame()) {
             for (forge.game.staticability.StaticAbility st : c.getStaticAbilities())
-                if (st.checkMode(forge.game.staticability.StaticAbilityMode.ManaConvert)) return all;
+                if (st.checkMode(forge.game.staticability.StaticAbilityMode.ManaConvert)) return null;
             for (forge.game.replacement.ReplacementEffect re : c.getReplacementEffects())
-                if (re.getMode() == forge.game.replacement.ReplacementType.ProduceMana) return all;
+                if (re.getMode() == forge.game.replacement.ReplacementType.ProduceMana) return null;
         }
-        byte have = 0;
-        for (byte c : forge.card.MagicColor.WUBRG) if (me.getManaPool().getAmountOfColor(c) > 0) have |= c;
+        List<int[]> out = new ArrayList<>();
+        for (forge.game.mana.Mana m : me.getManaPool())
+            out.add(new int[] {m.isColorless() ? C_BIT : (m.getColor() & forge.card.MagicColor.ALL_COLORS), 1});
         for (Card c : me.getCardsIn(ZoneType.Battlefield)) {
+            if (c == exclude) continue;
+            int mask = 0, count = 0;
             for (SpellAbility ma : c.getManaAbilities()) {
                 ma.setActivatingPlayer(me);
                 // One paid with mana (a filter land) counts even when no mana is up for it yet: over, not under.
                 if (!ma.canPlay() && (ma.getPayCosts() == null || ma.getPayCosts().getCostMana() == null)) continue;
-                for (SpellAbility part = ma; part != null; part = part.getSubAbility()) {
-                    if (part != ma && part.getManaPart() == null) continue;
-                    if (part.getApi() != forge.game.ability.ApiType.Mana || part.getManaPart() == null) return all;
-                    String made = part.getManaPart().getOrigProduced().trim();
-                    if (made.startsWith("Combo ")) made = made.substring(6);
-                    for (String t : made.split("\\s+")) {
-                        if (t.equals("C")) continue;
-                        byte col = t.length() == 1 ? forge.card.MagicColor.fromName(t.charAt(0)) : 0;
-                        if (col == 0) return all;
-                        have |= col;
-                    }
+                int[] u = unitsOf(c, ma);
+                mask |= u[0];
+                count = Math.max(count, u[1]);
+            }
+            if (count > 0) out.add(new int[] {mask, count});
+        }
+        return out;
+    }
+
+    /** The {mask, count} of one activation of mana ability {@code ma} of {@code src}, its mana sub-abilities included. */
+    static int[] unitsOf(Card src, SpellAbility ma) {
+        final int[] unknown = {ANY_UNIT, GENEROUS};
+        int mask = 0, count = 0;
+        for (SpellAbility part = ma; part != null; part = part.getSubAbility()) {
+            if (part != ma && part.getManaPart() == null) continue;
+            if (part.getApi() != forge.game.ability.ApiType.Mana || part.getManaPart() == null) return unknown;
+            String made = part.getManaPart().getOrigProduced().trim();
+            boolean combo = made.startsWith("Combo ");
+            if (combo) made = made.substring(6);
+            String[] toks = made.split("\\s+");
+            for (String t : toks) {
+                if (t.equals("C")) mask |= C_BIT;
+                else if (t.equals("Any")) mask |= forge.card.MagicColor.ALL_COLORS;
+                else {
+                    byte col = t.length() == 1 ? forge.card.MagicColor.fromName(t.charAt(0)) : 0;
+                    if (col == 0) return unknown;
+                    mask |= col;
                 }
             }
+            int amount;
+            try {
+                amount = forge.game.ability.AbilityUtils.calculateAmount(src, part.getParamOrDefault("Amount", "1"), part);
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.unitsOf#1", e); amount = 0; }
+            // An amount the engine cannot price now (or prices at none) is not trusted: generous, not short.
+            count += amount <= 0 ? GENEROUS : (combo ? 1 : toks.length) * amount;
         }
-        return have;
+        return new int[] {mask, Math.min(count, GENEROUS)};
     }
 
     /** What {@code getAvailableManaEstimate} counts for one source: its best playable mana ability. */
@@ -10776,16 +10895,16 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 if (sa.getAlternativeCost() != null) {
                     int w = offerCheck(sa, pl, false);
                     if (w == OFFER) alt = true;
-                    else if (w == UNPAYABLE_BY_TEST && mightPay(sa, pl)) untested = true;
+                    else if (w == UNPAYABLE_BY_TEST && mightPay(sa, pl) && !untestedSuppressedFor(pl, sa)) untested = true;
                     continue;
                 }
                 int w = offerCheck(sa, pl, false);
                 if (w == OFFER) { normal = true; break; }
-                boolean missed = w == UNPAYABLE_BY_TEST && mightPay(sa, pl);
+                boolean missed = w == UNPAYABLE_BY_TEST && mightPay(sa, pl) && !untestedSuppressedFor(pl, sa);
                 for (SpellAbility a : GameActionUtil.getAlternativeCosts(sa, pl, false)) {
                     int wa = offerCheck(a, pl, true);
                     if (wa == OFFER) alt = true;
-                    else if (wa == UNPAYABLE_BY_TEST && mightPay(a, pl)) untested = true;
+                    else if (wa == UNPAYABLE_BY_TEST && mightPay(a, pl) && !untestedSuppressedFor(pl, a)) untested = true;
                 }
                 // The menu also offers the cast with an optional cost that makes it playable (an offering):
                 // the tag says which, or the hand reads "need 3 more mana" beside a castable option.
