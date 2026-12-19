@@ -452,7 +452,8 @@ class GameLineStampCoverageTest(unittest.TestCase):
                "NativeTools.java", "HttpDeadline.java", "DemoFeed.java", "Transcript.java", "DecisionsBridge.java",
                "JevAsk.java", "JevSearch.java")
     NOT_GAME_LINE = {
-        "LlmSpikeHeadless.java": "the launcher: picks a game, a puzzle or a fork; GAME_CAP_MS is stamped by the game",
+        "LlmSpikeHeadless.java": "the launcher: picks a game, a puzzle or a fork; GAME_CAP_MS is stamped by the game, "
+                                 "MATCH by the game line's `match` field (MATCH_CAP_MS as its game_cap_ms)",
         "LlmSpikePuzzle.java": "the puzzle runner: its row stamps its own condition (puzzle_score.BRIDGE_CONDITIONS)",
         "PuzzleArms.java": "the puzzle search arms: a search budget, not the seat",
         "JevProbe.java": "the offline probe set's recorder (JEV_PROBE_OUT, JEV_PROBE_VARIANTS): it writes what a jev: seat "

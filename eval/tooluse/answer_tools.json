@@ -110,6 +110,52 @@
               "additionalProperties": false
             }
           },
+          "swaps": {
+            "type": "object",
+            "description": "For a sideboard decision only (asked before games 2 and 3 of a match): the cards to take OUT of your main deck and to put IN from your sideboard, each as {\"name\": the card's exact name as listed, \"count\": how many}. The total count out must equal the total count in, so your deck keeps its size. Omit it, or leave both lists empty, to keep your deck as it is.",
+            "properties": {
+              "out": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "count"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "in": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "count"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
           "why": {
             "type": "string",
             "description": "Optional: one sentence on why you chose this, kept in the game record for the people reviewing it. It does not change the answer."

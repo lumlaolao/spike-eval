@@ -1,0 +1,252 @@
+package forge.spike;
+
+import java.io.StringWriter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import forge.ai.LobbyPlayerAi;
+import forge.deck.Deck;
+import forge.deck.DeckSection;
+import forge.game.Game;
+import forge.game.GameRules;
+import forge.game.GameType;
+import forge.game.Match;
+import forge.game.card.Card;
+import forge.game.player.Player;
+import forge.game.player.RegisteredPlayer;
+import forge.util.MyRandom;
+
+import org.testng.Assert;
+import org.testng.annotations.AfterMethod;
+import org.testng.annotations.BeforeClass;
+import org.testng.annotations.BeforeMethod;
+import org.testng.annotations.Test;
+
+/** A best-of-three match (MATCH=bo3; design full-play #5), played through the headless runner's own loop
+ *  (LlmSpikeHeadless.playGames) with two scripted model seats that concede on cue, so each game is a turn or two. */
+public class MatchTest {
+    static final String A = "Grixis Reanimator", B = "Mardu Energy";   // writeGameSummary's default identity names
+
+    @BeforeClass
+    public void init() { new LineFindingProbeTest().initializeModel(); }
+
+    @BeforeMethod
+    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL; }
+
+    @AfterMethod(alwaysRun = true)
+    public void legacy() {
+        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        LlmSpikeGui.MatchMemory.clear();
+        LlmSpikeGui.EvalLog.closeForTest();
+    }
+
+    /** A model on function calls: concedes at its play ask in the games listed, answers option 1 (and keep) anywhere
+     *  else, and answers the sideboard ask with the swaps given for that game ("{}" when none). Records each ask's
+     *  question with the game it came in. */
+    static final class Scripted implements LLMBridge {
+        final String name;
+        final Set<Integer> concedeIn;
+        final Map<Integer, String> swaps;
+        final List<String> asks = new ArrayList<>();
+        Scripted(String name, Set<Integer> concedeIn, Map<Integer, String> swaps) {
+            this.name = name; this.concedeIn = concedeIn; this.swaps = swaps;
+        }
+        @Override public boolean supportsNativeTools() { return true; }
+        @Override public String ask(String prompt) { return "CHOICE: 1"; }
+        @Override public NativeTools.Turn chat(String messagesJson, String toolsJson, boolean allowCalls) {
+            String q = lastUser(messagesJson);
+            int g = LlmSpikeGui.MatchMemory.gameNo;
+            asks.add(g + "|" + q);
+            String args;
+            if (q.contains("DECISION: Sideboard")) args = "{\"swaps\":" + swaps.getOrDefault(g, "{\"out\":[],\"in\":[]}") + "}";
+            else args = concedeIn.contains(g) ? "{\"option\":1,\"keep\":true,\"concede\":true}" : "{\"option\":1,\"keep\":true}";
+            List<NativeTools.Call> calls = new ArrayList<>();
+            calls.add(new NativeTools.Call("c" + asks.size(), AnswerTool.NAME, args));
+            return NativeTools.Turn.ofCalls(calls);
+        }
+        static String lastUser(String messagesJson) {
+            String last = "";
+            for (JsonElement e : JsonParser.parseString(messagesJson).getAsJsonArray()) {
+                JsonObject m = e.getAsJsonObject();
+                if ("user".equals(m.get("role").getAsString()) && m.get("content").isJsonPrimitive()) last = m.get("content").getAsString();
+            }
+            return last;
+        }
+        List<String> asksIn(int game, String containing) {
+            List<String> out = new ArrayList<>();
+            for (String a : asks) if (a.startsWith(game + "|") && a.contains(containing)) out.add(a);
+            return out;
+        }
+        @Override public String getLabel() { return name; }
+        @Override public String getModel() { return "fake"; }
+        @Override public long getTotalMs() { return 0; }
+        @Override public int getCalls() { return asks.size(); }
+    }
+
+    static final class Seat extends LobbyPlayerAi {
+        final Scripted bridge;
+        Seat(String name, Scripted bridge) { super(name, null); this.bridge = bridge; }
+        @Override public Player createIngamePlayer(Game game, int id) {
+            Player p = new Player(getName(), game, id);
+            p.setFirstController(new LlmSpikeGui.PlayerControllerLLM(game, p, this, getName(), "", bridge, bridge, "llm"));
+            return p;
+        }
+    }
+
+    static Match match(Scripted a, Scripted b, boolean bo3) {
+        Deck da = new Deck("A");
+        da.getMain().add("Mountain", 36);
+        da.getMain().add("Plains", 4);
+        da.getOrCreate(DeckSection.Sideboard).add("Island", 4);
+        Deck db = new Deck("B");
+        db.getMain().add("Swamp", 40);
+        List<RegisteredPlayer> players = new ArrayList<>();
+        players.add(new RegisteredPlayer(da).setPlayer(new Seat(A, a)));
+        players.add(new RegisteredPlayer(db).setPlayer(new Seat(B, b)));
+        GameRules rules = new GameRules(GameType.Constructed);
+        if (bo3) LlmSpikeHeadless.matchRules(rules);
+        return new Match(rules, players, "MatchTest");
+    }
+
+    /** Copies of {@code card} the seat plays with (every zone but its sideboard). */
+    static int named(Game g, String seat, String card) {
+        int n = 0;
+        for (Player p : g.getRegisteredPlayers())
+            if (p.getName().equals(seat))
+                for (Card c : p.getAllCards())
+                    if (c.getName().equals(card) && !c.isInZone(forge.game.zone.ZoneType.Sideboard)) n++;
+        return n;
+    }
+
+    static List<JsonObject> lines(StringWriter w, String t) {
+        List<JsonObject> out = new ArrayList<>();
+        for (String l : w.toString().split("\n")) {
+            if (l.isEmpty()) continue;
+            JsonObject o = JsonParser.parseString(l).getAsJsonObject();
+            if (t.equals(o.get("t").getAsString())) out.add(o);
+        }
+        return out;
+    }
+
+    @Test
+    public void aBestOfThreeAsksTheSideboardSwapsTheDeckAndEndsAtTwoWins() throws Exception {
+        // B concedes games 1 and 3, A game 2: A wins 2-1. A swaps 4 Plains for 4 Islands before game 2, none before 3.
+        Scripted a = new Scripted("a", Set.of(2), Map.of(2, "{\"out\":[{\"name\":\"Plains\",\"count\":4}],"
+                + "\"in\":[{\"name\":\"Island\",\"count\":4}]}"));
+        Scripted b = new Scripted("b", Set.of(1, 3), Map.of());
+        StringWriter rows = new StringWriter();
+        LlmSpikeGui.EvalLog.closeForTest();
+        LlmSpikeGui.EvalLog.initToWriter(rows, "match.jsonl");
+        MyRandom.setRandom(new java.util.Random(7));
+        LlmSpikeHeadless.Played r = LlmSpikeHeadless.playGames(match(a, b, true), 7L, 600_000L, true, false);
+
+        Assert.assertEquals(r.winners, List.of("A", "B", "A"), rows.toString());
+        Assert.assertFalse(r.capped);
+        // The sideboard ask: only before games 2 and 3, only the seat with a sideboard, with the match so far and counts.
+        Assert.assertEquals(a.asksIn(1, "DECISION: Sideboard").size(), 0);
+        List<String> sb2 = a.asksIn(2, "DECISION: Sideboard");
+        Assert.assertEquals(sb2.size(), 1, a.asks.toString());
+        String q = sb2.get(0);
+        Assert.assertTrue(q.contains("MATCH SO FAR"), q);
+        Assert.assertTrue(q.contains("Game 1: you won on turn "), q);
+        Assert.assertTrue(q.contains("(your opponent: conceded)"), q);
+        Assert.assertTrue(q.contains("YOUR MAIN DECK (40 cards):\n  36 Mountain\n  4 Plains\n"), q);
+        Assert.assertTrue(q.contains("YOUR SIDEBOARD (4 cards):\n  4 Island\n"), q);
+        List<String> sb3 = a.asksIn(3, "DECISION: Sideboard");
+        Assert.assertEquals(sb3.size(), 1);
+        Assert.assertTrue(sb3.get(0).contains("Game 2: your opponent won on turn ") && sb3.get(0).contains("(you: conceded)"), sb3.get(0));
+        // Game 2 sideboarded in: the swapped-out deck went to the sideboard, and game 3 keeps game 2's deck.
+        Assert.assertTrue(sb3.get(0).contains("  4 Island\n") && sb3.get(0).contains("YOUR SIDEBOARD (4 cards):\n  4 Plains\n"), sb3.get(0));
+        Assert.assertEquals(b.asksIn(2, "DECISION: Sideboard").size() + b.asksIn(3, "DECISION: Sideboard").size(), 0,
+                "no sideboard: never asked");
+        Assert.assertEquals(named(r.games.get(0), A, "Plains"), 4);
+        Assert.assertEquals(named(r.games.get(0), A, "Island"), 0);
+        Assert.assertEquals(named(r.games.get(1), A, "Plains"), 0);
+        Assert.assertEquals(named(r.games.get(1), A, "Island"), 4);
+        Assert.assertEquals(named(r.games.get(2), A, "Island"), 4);
+        // Play or draw: the loser of the previous game is asked (B before game 2, A before game 3).
+        Assert.assertEquals(b.asksIn(2, "You lost the previous game, so you choose.").size(), 1, b.asks.toString());
+        Assert.assertEquals(a.asksIn(3, "You lost the previous game, so you choose.").size(), 1, a.asks.toString());
+        // Games 2 and 3 open with the match so far in the seat's framing; game 1 does not.
+
+        List<JsonObject> games = lines(rows, "game");
+        Assert.assertEquals(games.size(), 3);
+        for (int i = 0; i < 3; i++) {
+            Assert.assertEquals(games.get(i).get("game_no").getAsInt(), i + 1);
+            Assert.assertEquals(games.get(i).get("match_id").getAsString(), "7-0");
+            Assert.assertEquals(games.get(i).get("match").getAsString(), "bo3");
+            Assert.assertEquals(games.get(i).get("winner").getAsString(), List.of("A", "B", "A").get(i));
+        }
+        List<JsonObject> m = lines(rows, "match");
+        Assert.assertEquals(m.size(), 1);
+        JsonObject ml = m.get(0);
+        Assert.assertEquals(ml.get("winner").getAsString(), "A");
+        Assert.assertEquals(ml.get("wins_a").getAsInt(), 2);
+        Assert.assertEquals(ml.get("wins_b").getAsInt(), 1);
+        Assert.assertEquals(ml.get("games").getAsInt(), 3);
+        Assert.assertEquals(ml.get("seed").getAsLong(), 7L);
+        Assert.assertFalse(ml.get("swap").getAsBoolean());
+        Assert.assertFalse(ml.get("capped").getAsBoolean());
+        Assert.assertEquals(ml.get("match_id").getAsString(), "7-0");
+        Assert.assertEquals(ml.get("game_winners"), JsonParser.parseString("[\"A\",\"B\",\"A\"]"));
+        Assert.assertEquals(ml.get("sideboarded_a"), JsonParser.parseString("[0,4,0]"));
+        Assert.assertEquals(ml.get("sideboarded_b"), JsonParser.parseString("[0,0,0]"));
+        // The condition fields come from the game line's own builder; its per-game outcome keys do not.
+        Assert.assertEquals(ml.get("harness_epoch"), games.get(2).get("harness_epoch"));
+        Assert.assertEquals(ml.get("answer_tool_version"), games.get(2).get("answer_tool_version"));
+        for (String k : new String[] {"turns", "win_condition", "duration_ms", "game_no", "swallowed"})
+            Assert.assertFalse(ml.has(k), k + " is per game: " + ml);
+        // Decision rows carry their game; the sideboard row is one of them.
+        int sideboardRows = 0;
+        for (JsonObject d : lines(rows, "decision")) {
+            Assert.assertTrue(d.has("game_no"), d.toString());
+            if ("sideboard".equals(d.get("type").getAsString())) {
+                sideboardRows++;
+                Assert.assertTrue(d.get("game_no").getAsInt() >= 2);
+            }
+        }
+        Assert.assertEquals(sideboardRows, 2);
+        Assert.assertEquals(LlmSpikeGui.MatchMemory.gameNo, 0, "the match state is cleared after the match");
+    }
+
+    @Test
+    public void aSingleGameWritesNoMatchField() throws Exception {
+        Scripted a = new Scripted("a", Set.of(), Map.of());
+        Scripted b = new Scripted("b", Set.of(0), Map.of());   // gameNo is 0 outside a match: B concedes
+        StringWriter rows = new StringWriter();
+        LlmSpikeGui.EvalLog.closeForTest();
+        LlmSpikeGui.EvalLog.initToWriter(rows, "single.jsonl");
+        MyRandom.setRandom(new java.util.Random(7));
+        LlmSpikeHeadless.Played r = LlmSpikeHeadless.playGames(match(a, b, false), 7L, 600_000L, false, false);
+        Assert.assertEquals(r.winners, List.of("A"));
+        List<JsonObject> games = lines(rows, "game");
+        Assert.assertEquals(games.size(), 1);
+        for (String k : new String[] {"match_id", "game_no", "match"}) Assert.assertFalse(games.get(0).has(k), k);
+        Assert.assertTrue(lines(rows, "match").isEmpty());
+        Assert.assertFalse(lines(rows, "decision").isEmpty());
+        for (JsonObject d : lines(rows, "decision")) Assert.assertFalse(d.has("game_no"), d.toString());
+        for (String q : a.asks) Assert.assertFalse(q.contains("DECISION: Sideboard") || q.contains("MATCH SO FAR"), q);
+    }
+
+    /** The match line's winner is null when a game was capped or no player reached two wins. */
+    @Test
+    public void aCappedOrUndecidedMatchHasNoWinner() {
+        JsonObject capped = JsonParser.parseString(LlmSpikeGui.MatchMemory.matchLine(null, 1L, true, List.of("A", "invalid"),
+                true, List.of(0, 0), List.of(0, 0))).getAsJsonObject();
+        Assert.assertTrue(capped.get("winner").isJsonNull());
+        Assert.assertTrue(capped.get("capped").getAsBoolean());
+        JsonObject drawn = JsonParser.parseString(LlmSpikeGui.MatchMemory.matchLine(null, 1L, false, List.of("A", "B", "draw"),
+                false, List.of(0, 0, 0), List.of(0, 0, 0))).getAsJsonObject();
+        Assert.assertTrue(drawn.get("winner").isJsonNull());
+        Assert.assertEquals(drawn.get("wins_a").getAsInt(), 1);
+        JsonArray gw = drawn.getAsJsonArray("game_winners");
+        Assert.assertEquals(gw.size(), 3);
+    }
+}

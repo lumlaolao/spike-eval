@@ -329,6 +329,17 @@ final class SeatObservation {
     /** The seat's own deck text (already in its framing); a card printed there is not repeated. */
     private String ownDeckText = "";
 
+    /** Every opponent card name this seat identified, basic lands and its own deck's names too, in first-seen order:
+     *  the match memory's "opponent cards you saw" (LlmSpikeGui.MatchMemory; only what {@link #noteOpponentCards}
+     *  can identify, never a hidden zone's unknown card). */
+    private final java.util.LinkedHashSet<String> oppSeenNames = new java.util.LinkedHashSet<>();
+
+    /** {@link #oppSeenNames}, brought up to date with what the seat can identify now. */
+    List<String> seenOpponentNames() {
+        noteOpponentCards();
+        return new ArrayList<>(oppSeenNames);
+    }
+
     void setOwnDeckText(String t) { this.ownDeckText = t == null ? "" : t; }
 
     /** A puzzle's solver: its system prompt lists only the cards it held at setup (LlmSpikePuzzle.solverPlan), so an
@@ -362,6 +373,7 @@ final class SeatObservation {
     }
 
     private void noteText(java.util.Map<String, String> into, java.util.Map<String, String> other, String name) {
+        if (into == oppCardText && name != null && !name.isEmpty()) oppSeenNames.add(name);
         if (name == null || name.isEmpty() || into.containsKey(name) || other.containsKey(name)) return;
         String line = cardTextLine(name);   // null when the deck text has it, or a basic land
         if (line != null) into.put(name, line);

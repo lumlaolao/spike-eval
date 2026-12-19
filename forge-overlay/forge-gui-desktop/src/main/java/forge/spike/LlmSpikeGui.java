@@ -522,6 +522,8 @@ public final class LlmSpikeGui {
      *  Also (2026-12-19, full-play #1): a play's `pay_with` names the mana sources that pay for it (answer-tool-v26).
      *  Also (2026-12-19, full-play #3): a play's `repeat: N` repeats it without an ask (answer-tool-v27).
      *  Also (2026-12-19, full-play #3): the board says what each own mana source's abilities make (answer-tool-v28).
+     *  Also (2026-12-19, full-play #5): best-of-three is opt-in (MATCH=bo3): a sideboard ask before games 2 and 3 and
+     *  a short match memory (answer-tool-v31); a single game is unchanged.
      */
     static final String HARNESS_EPOCH = "harness-epoch-109";
 
@@ -552,6 +554,7 @@ public final class LlmSpikeGui {
         private static final class RowWriter extends java.io.PrintWriter {
             RowWriter(java.io.Writer w) { super(w, true); }
             @Override public void println(String row) {
+                if (row != null && row.startsWith("{\"t\":\"game\"")) lastGameLine = row;
                 super.println(row);
                 if (!writeFailed && checkError()) {
                     writeFailed = true;
@@ -595,6 +598,8 @@ public final class LlmSpikeGui {
             logName = name;
             out = new RowWriter(w);
         }
+        /** The last game line written (RowWriter): the match line's conditions (MatchMemory.matchLine). */
+        static volatile String lastGameLine;
         static synchronized void write(String json) {
             if (out == null) return;
             if (json.startsWith("{\"t\":\"decision\"")) DemoFeed.beforeDecisionRow();  // display only (DEMO_FEED)
@@ -759,6 +764,180 @@ public final class LlmSpikeGui {
      *  dropped (logged `[ROUTER] pay_with:`), the game line's {@code pay_with_used_a/_b} and
      *  {@code pay_with_dropped_a/_b} (design full-play #1). */
     static final Map<String, Integer> payWithUsed = new ConcurrentHashMap<>(), payWithDropped = new ConcurrentHashMap<>();
+
+    /** A best-of-three match (MATCH=bo3; design full-play #5, LlmSpikeHeadless.playMatch): which game of the match
+     *  is being played, and the short match memory a seat is shown at the start of games 2 and 3 and in its sideboard
+     *  ask. Only this carries across games on purpose: each earlier game's result (who won, on which turn, how the
+     *  loser lost) and the opponent cards each seat saw (SeatObservation.seenOpponentNames: only what was revealed to
+     *  that seat). No plan and no hidden state carry. {@link #gameNo} 0 is a single game: no match field anywhere. */
+    static final class MatchMemory {
+        static volatile int gameNo = 0;
+        static volatile String matchId = null;
+        /** Per finished game: {winner's identity name or null, turn, loser's identity name or null, how it lost}. */
+        static final List<String[]> results = java.util.Collections.synchronizedList(new ArrayList<>());
+        /** Per seat identity: the opponent card names it saw in earlier games, in first-seen order. */
+        static final Map<String, java.util.LinkedHashSet<String>> seen = new ConcurrentHashMap<>();
+        /** Per seat identity: the cards swapped in before each game (0 for game 1 and for no change). */
+        static final Map<String, List<Integer>> swaps = new ConcurrentHashMap<>();
+
+        static synchronized void start(String id) {
+            clear();
+            matchId = id;
+            gameNo = 1;
+        }
+        static synchronized void clear() {
+            gameNo = 0; matchId = null; results.clear(); seen.clear(); swaps.clear();
+        }
+        /** The game line's additive match fields; "" for a single game. */
+        static String gameLineFields() {
+            if (gameNo <= 0) return "";
+            return ",\"match_id\":\"" + jsonEscape(String.valueOf(matchId)) + "\",\"game_no\":" + gameNo + ",\"match\":\"bo3\"";
+        }
+        /** The cards a seat swapped in before the current game (the sideboard ask). */
+        static void noteSwaps(String seat, int n) {
+            if (gameNo <= 0) return;
+            List<Integer> l = swaps.computeIfAbsent(seat, k -> java.util.Collections.synchronizedList(new ArrayList<>()));
+            while (l.size() < gameNo - 1) l.add(0);
+            if (l.size() == gameNo - 1) l.add(n); else l.set(gameNo - 1, n);
+        }
+        /** Per game played so far, the cards {@code seat} swapped in ([0, n, m]). */
+        static List<Integer> swapsOf(String seat, int games) {
+            List<Integer> out = new ArrayList<>();
+            List<Integer> l = swaps.getOrDefault(seat, java.util.Collections.emptyList());
+            for (int i = 0; i < games; i++) out.add(i < l.size() ? l.get(i) : 0);
+            return out;
+        }
+        /** After a game: its result, and the opponent cards each model seat's observation saw. */
+        static void recordGame(Game g) {
+            String winner = null, loser = null, how = null; int turn = -1;
+            try {
+                if (g.getOutcome() != null) {
+                    turn = g.getOutcome().getLastTurnNumber();
+                    LobbyPlayer w = g.getOutcome().getWinningLobbyPlayer();
+                    winner = w == null ? null : w.getName();
+                }
+                for (Player pl : g.getRegisteredPlayers()) {
+                    String name = pl.getLobbyPlayer() == null ? pl.getName() : pl.getLobbyPlayer().getName();
+                    if (pl.getOutcome() != null && pl.getOutcome().lossState != null) {
+                        loser = name;
+                        how = lossWords(pl.getOutcome().lossState);
+                    }
+                    if (pl.getController() instanceof PlayerControllerLLM) {
+                        SeatObservation o = ((PlayerControllerLLM) pl.getController()).observer();
+                        if (o != null) seen.computeIfAbsent(name, k -> new java.util.LinkedHashSet<>()).addAll(o.seenOpponentNames());
+                    }
+                }
+            } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.MatchMemory.recordGame#1", e); }
+            results.add(new String[] {winner, String.valueOf(turn), loser, how});
+        }
+        static String lossWords(forge.game.player.GameLossReason r) {
+            switch (r) {
+                case Conceded: return "conceded";
+                case LifeReachedZero: return "life reached 0";
+                case Milled: return "had to draw from an empty library";
+                case Poisoned: return "ten poison counters";
+                case CommanderDamage: return "commander damage";
+                case SpellEffect: case OpponentWon: return "a card's effect";
+                default: return r.name();
+            }
+        }
+        /** The match so far as {@code seat} is shown it; "" before any game has finished. */
+        static String text(String seat) {
+            List<String[]> rs;
+            synchronized (results) { rs = new ArrayList<>(results); }
+            if (rs.isEmpty()) return "";
+            StringBuilder b = new StringBuilder("MATCH SO FAR (best of three: the first player to win two games wins the match):\n");
+            int mine = 0, theirs = 0;
+            for (int i = 0; i < rs.size(); i++) {
+                String[] r = rs.get(i);
+                b.append("  Game ").append(i + 1).append(": ");
+                if (r[0] == null) b.append("a draw");
+                else if (r[0].equals(seat)) { b.append("you won"); mine++; }
+                else { b.append("your opponent won"); theirs++; }
+                b.append(" on turn ").append(r[1]);
+                if (r[2] != null && r[3] != null) b.append(" (").append(r[2].equals(seat) ? "you" : "your opponent").append(": ").append(r[3]).append(')');
+                b.append(".\n");
+            }
+            b.append("  Games won: you ").append(mine).append(", your opponent ").append(theirs).append(".\n");
+            java.util.Set<String> s = seen.get(seat);
+            if (s != null && !s.isEmpty()) {
+                List<String> names = new ArrayList<>(s);
+                b.append("OPPONENT CARDS YOU SAW IN EARLIER GAMES (").append(names.size()).append("): ").append(String.join(", ", names)).append('\n');
+            }
+            return b.toString();
+        }
+        /** A seat's deck framing for the current game: the match so far first, from game 2 on. */
+        static String withMemory(String deckPlan, String seat) {
+            String t = gameNo >= 2 ? text(seat) : "";
+            return t.isEmpty() ? deckPlan : t + "\n" + (deckPlan == null ? "" : deckPlan);
+        }
+
+        /** Per-game state a JVM that plays several games must start fresh: the counters, records and breakers the game
+         *  line reports. The controllers (plan, yield, history, budgets, the bridge breaker's streak, the repeat state)
+         *  are built again by the engine for each game (LobbyPlayerLLM.createIngamePlayer). The log stays open: one
+         *  file per match. */
+        static void resetForNextGame() {
+            Swallow.reset();
+            servedModels.clear();
+            bridgeDown.clear();
+            breakerTrips.clear();
+            contextLimits.clear();
+            menuUnpayable.clear();
+            payWithUsed.clear();
+            payWithDropped.clear();
+            PlayerControllerLLM.repeats.clear();
+            PlayerControllerLLM.repeatStops.clear();
+            NativeTools.DOWNGRADED.clear();
+            FORK_DECISION_SEQ.set(-1);
+            gameError = null;
+            EvalLog.lastGameLine = null;
+        }
+
+        /** Per-game outcome keys of the game line, left out of the match line (which states its own). */
+        static final java.util.Set<String> PER_GAME_KEYS = java.util.Set.of("t", "seed", "swap", "winner", "turns",
+                "win_condition", "conceded_a", "conceded_b", "duration_ms", "capped", "game_error",
+                "bridge_down_decisions_a", "bridge_down_decisions_b", "circuit_breaker_trips_a", "circuit_breaker_trips_b",
+                "context_limit_decisions_a", "context_limit_decisions_b", "menu_unpayable_a", "menu_unpayable_b",
+                "pay_with_used_a", "pay_with_used_b", "pay_with_dropped_a", "pay_with_dropped_b", "repeats_a", "repeats_b",
+                "repeat_stops_a", "repeat_stops_b", "swallowed", "swallowed_sites", "match_id", "game_no", "match");
+
+        /** The match line: the match's result, then the condition fields of the last game line (the same builder,
+         *  writeGameSummary, so the two cannot drift) without its per-game outcome keys. */
+        static String matchLine(String lastGameLine, long seed, boolean swap, List<String> gameWinners, boolean capped,
+                                List<Integer> swapsA, List<Integer> swapsB) {
+            int wa = 0, wb = 0;
+            for (String w : gameWinners) { if ("A".equals(w)) wa++; else if ("B".equals(w)) wb++; }
+            boolean invalid = capped || gameWinners.contains("invalid");
+            String winner = invalid ? null : wa >= 2 ? "A" : wb >= 2 ? "B" : null;
+            com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+            o.addProperty("t", "match");
+            o.addProperty("match", "bo3");
+            o.addProperty("match_id", matchId);
+            o.addProperty("seed", seed);
+            o.addProperty("swap", swap);
+            o.addProperty("games", gameWinners.size());
+            if (winner == null) o.add("winner", com.google.gson.JsonNull.INSTANCE); else o.addProperty("winner", winner);
+            o.addProperty("wins_a", wa);
+            o.addProperty("wins_b", wb);
+            com.google.gson.JsonArray gw = new com.google.gson.JsonArray();
+            for (String w : gameWinners) gw.add(w);
+            o.add("game_winners", gw);
+            o.addProperty("capped", capped);
+            com.google.gson.JsonArray sa = new com.google.gson.JsonArray(), sb = new com.google.gson.JsonArray();
+            for (int n : swapsA) sa.add(n);
+            for (int n : swapsB) sb.add(n);
+            o.add("sideboarded_a", sa);
+            o.add("sideboarded_b", sb);
+            if (lastGameLine != null) {
+                try {
+                    com.google.gson.JsonObject g = com.google.gson.JsonParser.parseString(lastGameLine).getAsJsonObject();
+                    for (Map.Entry<String, com.google.gson.JsonElement> e : g.entrySet())
+                        if (!PER_GAME_KEYS.contains(e.getKey()) && !o.has(e.getKey())) o.add(e.getKey(), e.getValue());
+                } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.MatchMemory.matchLine#1", e); }
+            }
+            return o.toString();
+        }
+    }
 
     /** PZL axis: which seat is the puzzle SOLVER, or null outside puzzle mode.
      *
@@ -1774,7 +1953,8 @@ public final class LlmSpikeGui {
                             LLMBridge smartBridge, LLMBridge fastBridge, String mode) {
             super(game, p, lp);
             this.seat = seat;
-            this.deckPlan = deckPlan;
+            // From game 2 of a match the seat's framing opens with the match so far (MatchMemory; "" otherwise).
+            this.deckPlan = MatchMemory.withMemory(deckPlan, seat);
             this.mode = mode == null || mode.isEmpty() ? "llm" : mode;
             // The random arm and the other zero-model puzzle arms (PuzzleArms: script, pass, first) share
             // the random arm's decision paths; each draws the same one long from MyRandom here.
@@ -7482,6 +7662,42 @@ public final class LlmSpikeGui {
         // the engine-provided legal set (so an illegal choice is impossible); the fallback is a
         // deterministic legal option, never Forge AI.
 
+        /** The sideboard ask of a best-of-three match (MATCH=bo3; Sideboard), before games 2 and 3: a model seat with a
+         *  sideboard is shown the match so far and its main deck and sideboard as counted names, and answers with
+         *  `swaps` (equal counts out and in). The engine applies the returned main deck and puts the rest in the
+         *  sideboard (Match.prepareAllZones), so game 3 starts from game 2's deck. A zero-model seat, a seat with no
+         *  sideboard and a single game are never asked (null: no change). A lost or invalid answer keeps the deck,
+         *  logged as a fixed option; never Forge AI's sideboarding (PlayerControllerAi.sideboard). */
+        @Override
+        public List<forge.item.PaperCard> sideboard(Deck deck, GameType gameType, String message) {
+            clearLast();
+            if (MatchMemory.gameNo < 2 || zeroModelArm() || deck == null || !deck.has(DeckSection.Sideboard)
+                    || deck.get(DeckSection.Sideboard).isEmpty()) return null;
+            forge.deck.CardPool mainPool = deck.getMain(), sidePool = deck.get(DeckSection.Sideboard);
+            Map<String, Integer> main = Sideboard.counted(mainPool), side = Sideboard.counted(sidePool);
+            try {
+                if (smartOk()) {
+                    String q = Sideboard.question(MatchMemory.text(seat), main, side);
+                    AnswerTool.Spec spec = AnswerTool.Spec.swaps();
+                    spec.check(a -> Sideboard.check(a.swaps, main, side));
+                    offerAnswer(smart, spec.about("sideboard"));
+                    String reply = ask(smart, q);
+                    noteAnswerVia(0);
+                    AnswerTool.Answer ta = reply == null ? null : toolAnswer();
+                    if (ta != null && ta.swaps != null) {
+                        int n = ta.swaps.countIn();
+                        MatchMemory.noteSwaps(seat, n);
+                        p("[ROUTER] sideboard: " + ta.swaps.render());
+                        evalDec("sideboard", 1, 0, tierOf(true), 0, null);
+                        return n == 0 ? null : Sideboard.apply(mainPool, sidePool, ta.swaps);
+                    }
+                }
+            } catch (Exception e) { hookError = e; }   // named on the fallback row below (critique A25)
+            MatchMemory.noteSwaps(seat, 0);
+            auto("sideboard(default)->no change");
+            return null;
+        }
+
         /** Play or draw after winning the toss. Forge AI always plays first; the model may choose to
          *  draw. With more than one opponent the seat names who starts, as Forge's human controller asks
          *  ("draw first" handed the first turn to the first opponent). Deterministic fallback: play first
@@ -7498,7 +7714,9 @@ public final class LlmSpikeGui {
                     if (c >= 0) return order.get(c);
                 } else if (fastOk()) {
                     List<String> labels = Lists.newArrayList("Play first", "Draw first");
-                    int c = decideOne(fast, "starting-player", "You won the roll. Play first, or draw first?", labels, null);
+                    // Games 2 and 3 of a match: the loser of the previous game chooses (Forge's GameAction).
+                    int c = decideOne(fast, "starting-player", (isFirstGame ? "You won the roll."
+                            : "You lost the previous game, so you choose.") + " Play first, or draw first?", labels, null);
                     if (c == 0) return getPlayer();
                     if (c == 1) for (Player o : getPlayer().getOpponents()) return o;
                 }
@@ -13168,6 +13386,8 @@ public final class LlmSpikeGui {
             String repeat = REPEAT_ROW.get();
             if (repeat != null) sb.append(repeat);
             sb.append(cacheFields(cachedTokens, cacheWriteTokens));
+            // A game of a best-of-three match: which game (additive; absent for a single game).
+            if (MatchMemory.gameNo > 0) sb.append(",\"game_no\":").append(MatchMemory.gameNo);
             sb.append('}');
             // The write, the index increment, and the hook dispatch must be one atomic unit
             // with respect to concurrently-deciding seats: fork addressing depends on
@@ -14538,7 +14758,8 @@ public final class LlmSpikeGui {
     /** Machine-readable game-summary JSONL line + human GAME OVER block, shared by the headless and GUI
      *  runners so both emit the IDENTICAL identity-keyed record the eval/tournament drivers parse. All
      *  per-identity fields (deck/controller/model/plan) are keyed to deck-identity A/B, never post-swap. */
-    static void writeGameSummary(Game game, long seed, long durMs, long capMs, boolean capped) {
+    /** Writes the game line and returns its winner ("A", "B", "draw", "invalid"; a pod's seat id). */
+    static String writeGameSummary(Game game, long seed, long durMs, long capMs, boolean capped) {
         String nameA = System.getenv().getOrDefault("DECK_A_NAME", "Grixis Reanimator");
         String nameB = System.getenv().getOrDefault("DECK_B_NAME", "Mardu Energy");
         // "invalid" until the outcome says otherwise: a missing or throwing outcome is no draw (critique A38).
@@ -14737,7 +14958,10 @@ public final class LlmSpikeGui {
                 // model at low and at max is two different players and must never pool.
                 + ",\"claude_effort_smart\":\"" + jsonEscape(ClaudeCliBridge.effortLabel(false)) + "\""
                 + ",\"claude_effort_fast\":\"" + jsonEscape(ClaudeCliBridge.effortLabel(true)) + "\""
+                // A game of a best-of-three match (MATCH=bo3): its match, and which game (additive; "" for one game).
+                + MatchMemory.gameLineFields()
                 + "}");
+        return winner;
     }
 
     public static void main(String[] args) {
