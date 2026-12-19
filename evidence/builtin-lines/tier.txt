@@ -1,0 +1,5 @@
+tier=check
+stages=preflight classpath compile javatests pytests canary lookahead nativetool answertool lines scoring
+repo=/home/user/wt-pz
+java_slow=AiProfileSwitchTest ClaudeCliBridgeTest DecisionsBridgeTest DecisionsV4Test DemoFeedTest HumanSeatTest JevProbeTest KeywordSurfaceSweepTest OpenRouterTimeoutTest ProposeActionsTest ReplayBridgeTest StepRegretTest TwinCardsTest
+py_slow=test_demo_cards.py test_demo_compare.py test_demo_eval.py test_demo_events.py test_demo_highlights.py test_demo_puzzle.py test_demo_server.py test_demo_state.py test_eval_only.py test_harness_env_aicount.py test_harness_env_episode.py test_harness_env_generate.py test_harness_env_grade.py test_harness_env_sandbox.py test_harness_env_spec.py test_harness_env_task_grade.py test_harness_env_tasks.py test_mtg_env.py test_play_vs_llm.py test_puzzle_gen.py test_puzzle_twin.py test_puzzle_watch.py test_pzl_probe.py test_rollout.py test_rules_probe.py test_script_suites.py test_setup.py test_tournament.py
