@@ -269,6 +269,14 @@ Anything new asks again: an opponent's spell or ability, every attack and block,
   plan execution and the whole-game chat were measurement arms, deleted with their flags on 2026-12-17 (their
   game-line fields stay, always off).
 
+**A play the test payment cannot pay (2026-12-19, full-play #2):** `enumeratePlayOptions` keeps a play when
+`offerCheck` says the engine allows it now (`playable`: timing, restrictions; a legal target) and the harness's test
+payment pays it (`seatCanPay`, the AI's greedy `ComputerUtilMana.canPayManaCost` plus the tap-type search, or
+`legallyPayable` for an alternative cost, all under `PRICING_FOR_SNAPSHOT`). The greedy test can miss a payment that
+exists (a filter land or Signet that must be fed first, a sacrifice outlet, a reducer that asks). A play that passes
+everything but the payment is never dropped silently: the seat logs `[ROUTER] menu: unpayable by test: <label>` once
+per play per priority window and counts it on the game line (`menu_unpayable_a/_b`).
+
 **Combo lines (2026-10-16, harness-epoch-32):** every step of a combo turn is the seat's and can be taken when the rules
 allow: a mana ability that costs more than tapping (Lion's Eye Diamond, a Spirit Guide, Lotus Petal) is on the play menu,
 so LED can be cracked in response to the seat's own Infernal Tutor; Doomsday's five cards and their order, Ad Nauseam's

@@ -745,6 +745,10 @@ public final class LlmSpikeGui {
      *  so it is not counted as a dead bridge; the game line says how many (`context_limit_decisions_a/_b`), and the
      *  scorers leave the game out and replay it as they do a dead-bridge one, under the reason `context-limit`. */
     static final Map<String, Integer> contextLimits = new ConcurrentHashMap<>();
+    /** Per seat: plays the engine allowed that the harness's test payment could not pay, once per candidate per
+     *  priority window (the game line's {@code menu_unpayable_a/_b}; full-play #2). */
+    static final Map<String, Integer> menuUnpayable = new ConcurrentHashMap<>();
+    static int menuUnpayable(String seat) { return menuUnpayable.getOrDefault(seat, 0); }
 
     /** PZL axis: which seat is the puzzle SOLVER, or null outside puzzle mode.
      *
@@ -1199,6 +1203,16 @@ public final class LlmSpikeGui {
          *  offered the same unpayable craft 999 times in one window. */
         private final java.util.Set<String> failedInWindow = new java.util.HashSet<>();
         private void failedPlay(String key) { windowFailures++; failedInWindow.add(key); }
+        /** The plays the test payment dropped that this window has already logged (full-play #2). */
+        private final java.util.Set<String> unpayableSeen = new java.util.HashSet<>();
+        /** Logs and counts each play the engine allows that the test payment could not pay, once per window. */
+        private void noteUnpayable(PlayOptions po) {
+            for (SpellAbility sa : po.unpayable) {
+                if (!unpayableSeen.add(failedPlayKey(sa))) continue;
+                p("[ROUTER] menu: unpayable by test: " + saLabel(sa));
+                menuUnpayable.merge(seat, 1, Integer::sum);
+            }
+        }
         static String failedPlayKey(SpellAbility sa) {
             return sa.getHostCard().getId() + "|" + sa.getAlternativeCost() + "|" + sa.getCardStateName() + "|" + sa.getDescription();
         }
@@ -4496,7 +4510,7 @@ public final class LlmSpikeGui {
                 PhaseHandler phh = me.getGame().getPhaseHandler();
                 boolean ownMain = phh.isPlayerTurn(me) && (phh.is(PhaseType.MAIN1) || phh.is(PhaseType.MAIN2));
                 String winKey = phh.getTurn() + "|" + phh.getPhase() + "|" + safeStackTop(me.getGame());
-                if (!winKey.equals(cancelKey)) { cancelKey = winKey; cancels = 0; windowFailures = 0; cancelNote = null; failedInWindow.clear(); }
+                if (!winKey.equals(cancelKey)) { cancelKey = winKey; cancels = 0; windowFailures = 0; cancelNote = null; failedInWindow.clear(); unpayableSeen.clear(); }
                 if (observer != null && cancels + windowFailures >= WINDOW_LOOP_GUARD) {
                     p("[ROUTER] play: loop guard: " + windowFailures + " failed and " + cancels + " cancelled plays in this window -> PASS");
                     return skipWindow("loop-guard", 0);
@@ -4505,6 +4519,7 @@ public final class LlmSpikeGui {
                 // Enumerate castable spells + distinct playable lands (shared with the ai-teacher seat so
                 // both build the byte-identical option menu — see enumeratePlayOptions).
                 PlayOptions po = enumeratePlayOptions(me, ownMain, faithfulMenu(observer != null, rnd));
+                noteUnpayable(po);
                 List<SpellAbility> options = po.spells;
                 // Faithful: a play that failed stays on the menu, labelled, however often (item 7: a legal action is never
                 // hidden; the loop guard above ends the window). The legacy profiles keep their behaviour (removed after
@@ -9731,6 +9746,9 @@ public final class LlmSpikeGui {
             final List<SpellAbility> spells;
             final List<SpellAbility> landPlays;
             final List<Card> landCards;
+            /** Plays the engine allows now (timing, restrictions, targets) that the harness's test payment could
+             *  not pay: not in {@code spells}; logged and counted by the seat ([ROUTER] menu: unpayable by test). */
+            final List<SpellAbility> unpayable = new ArrayList<>();
             PlayOptions(List<SpellAbility> spells, List<SpellAbility> landPlays, List<Card> landCards) {
                 this.spells = spells; this.landPlays = landPlays; this.landCards = landCards;
             }
@@ -9780,6 +9798,7 @@ public final class LlmSpikeGui {
             // A spell playable only WITH an optional cost is offered with it: retrace and jump-start cast from the
             // graveyard (SpellAbility.canPlayWithOptionalCost), an offering lowers a cost the seat cannot otherwise pay.
             // Its plain cast is not on the menu, so the cost asked after the pick (withOptionalCosts) never came up.
+            java.util.Set<SpellAbility> withOptionalOffered = new java.util.HashSet<>();
             for (SpellAbility sa : new ArrayList<>(candidates)) {
                 if (!sa.isSpell() || altCosts.contains(sa)) continue;
                 try {
@@ -9788,7 +9807,7 @@ public final class LlmSpikeGui {
                     for (OptionalCostValue v : GameActionUtil.getOptionalCostValues(sa)) {
                         SpellAbility with = withOptional(sa, Lists.newArrayList(v));
                         with.setActivatingPlayer(me);
-                        if (offerable(with, me, true)) { candidates.add(with); altCosts.add(with); }
+                        if (offerable(with, me, true)) { candidates.add(with); altCosts.add(with); withOptionalOffered.add(sa); }
                     }
                 } catch (Exception ignore) { Swallow.note("LlmSpikeGui.enumeratePlayOptions#2", ignore); /* not offered */ }
             }
@@ -9796,10 +9815,13 @@ public final class LlmSpikeGui {
             // destruction): offered once per ability of copies a player cannot tell apart, so twenty basic lands are
             // five options, not twenty; an enchanted, animated or countered copy is its own (review R6).
             java.util.Set<String> floats = new java.util.HashSet<>();
+            List<SpellAbility> unpayable = new ArrayList<>();
             for (SpellAbility sa : candidates) {
                 // Every castable entry is offered: a cap here hides spells from the seat without a log
                 // line (issue #106).
-                if (offerable(sa, me, altCosts.contains(sa))) options.add(sa);
+                int why = offerCheck(sa, me, altCosts.contains(sa));
+                if (why == OFFER) options.add(sa);
+                else if (why == UNPAYABLE_BY_TEST && !withOptionalOffered.contains(sa)) unpayable.add(sa);
                 else if (everyLand && costlyManaAbility(sa, me)) options.add(sa);
                 else if (everyLand && floatableMana(sa, me) && floats.add(visibleKey(sa.getHostCard()) + "|" + sa.getDescription())) options.add(sa);
             }
@@ -9822,7 +9844,9 @@ public final class LlmSpikeGui {
                     }
                 }
             }
-            return new PlayOptions(options, landPlays, landCards);
+            PlayOptions po = new PlayOptions(options, landPlays, landCards);
+            po.unpayable.addAll(unpayable);
+            return po;
         }
 
         /** What a player sees that tells two same-named objects apart: zone, tapped, summoning sickness, P/T and
@@ -10930,9 +10954,16 @@ public final class LlmSpikeGui {
          *  a legal target when it targets. {@code alt}: an alternative cost, which is rarely mana alone
          *  (exile a card, pay life, return an Island), so it is checked as a whole cost; the normal cast
          *  keeps its historical mana check. */
-        static boolean offerable(SpellAbility sa, Player me, boolean alt) {
-            if (sa.isLandAbility() || sa.isManaAbility()) return false;
-            if (!playable(sa, me)) return false;
+        static boolean offerable(SpellAbility sa, Player me, boolean alt) { return offerCheck(sa, me, alt) == OFFER; }
+
+        /** {@link #offerCheck}'s answers: offered; not a legal play now; legal now (timing, restrictions,
+         *  targets) but the harness's test payment found no way to pay it (full-play #2: the greedy test can
+         *  miss a payment that exists, so this is logged and counted, never silent). */
+        static final int OFFER = 0, NOT_PLAYABLE = 1, UNPAYABLE_BY_TEST = 2;
+
+        static int offerCheck(SpellAbility sa, Player me, boolean alt) {
+            if (sa.isLandAbility() || sa.isManaAbility()) return NOT_PLAYABLE;
+            if (!playable(sa, me)) return NOT_PLAYABLE;
             // The cost check prices the menu and the hand tags (SeatObservation.handList's castTag):
             // its adjust consults the controller on cost reductions (CostAdjustment's reduction loop),
             // and an ask inside a snapshot build re-enters renderSnapshot forever. See PRICING_FOR_SNAPSHOT.
@@ -10964,7 +10995,6 @@ public final class LlmSpikeGui {
             // Harmonize's reduction (tap a creature, the spell costs that much less) is chosen during the cast: priced
             // at full, Channeled Dragonfire's harmonize was never offered with four Mountains and a 3-power creature.
             if (!payable && sa.isHarmonize()) payable = harmonizePowers(sa, me).stream().anyMatch(n -> n > 0);
-            if (!payable) return false;
             // Skip a play a part of which has no legal target: casting it fails ("Couldn't add to stack, failed to
             // target"): Animate Dead with an empty graveyard, Govern the Guildless's forecast with no creature in play
             // (its target is in a sub-ability: gauntlet kw28). Only the first part that targets is counted: counted
@@ -10975,18 +11005,18 @@ public final class LlmSpikeGui {
                 // Another player chooses these targets (Evangelize: "an opponent's choice"), from what they control: the
                 // play path asks them and undoes the play if they have none (review R2: this hid Evangelize).
                 if (part.hasParam("TargetingPlayer")) {
-                    if (targetersWithChoice(part, me).isEmpty()) return false;   // no such player has a legal target (L1)
+                    if (targetersWithChoice(part, me).isEmpty()) return NOT_PLAYABLE;   // no such player has a legal target (L1)
                     break;
                 }
                 try {
                     if (part.getActivatingPlayer() == null) part.setActivatingPlayer(me);
                     TargetRestrictions tr = part.getTargetRestrictions();
                     // Only the targets it must have: "up to one target" casts with none (Finale of Promise, RP_006).
-                    if (tr != null && targetCandidates(part, tr).size() < part.getMinTargets()) return false;
+                    if (tr != null && targetCandidates(part, tr).size() < part.getMinTargets()) return NOT_PLAYABLE;
                 } catch (Exception ignore) { Swallow.note("LlmSpikeGui.offerable#2", ignore); /* can't evaluate -> offer it, prior behavior */ }
                 break; // only the first part that targets: a later one's targets may depend on it (Searing Blaze)
             }
-            return true;
+            return payable ? OFFER : UNPAYABLE_BY_TEST;
         }
 
         /** The engine's harmonize step: the power chosen, the creature-tap cost it adds and the reduction it gives
@@ -13969,6 +13999,7 @@ public final class LlmSpikeGui {
                 + ",\"circuit_breaker_trips_b\":" + circuitBreakerTrips(nameB)
                 + ",\"context_limit_decisions_a\":" + contextLimits.getOrDefault(nameA, 0)
                 + ",\"context_limit_decisions_b\":" + contextLimits.getOrDefault(nameB, 0)
+                + ",\"menu_unpayable_a\":" + menuUnpayable(nameA) + ",\"menu_unpayable_b\":" + menuUnpayable(nameB)
                 // A row of this log failed to write (issue #427): the log may be cut, so every scorer refuses the game.
                 + ",\"eval_log_write_failed\":" + EvalLog.writeFailed()
                 // Exceptions the harness caught and reported nowhere else (Swallow; research_notes/plan/CENSUS.md).

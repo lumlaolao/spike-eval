@@ -265,4 +265,24 @@ public class MenuTruthTest {
         seat(g, model).chooseSpellAbilityToPlay();
         Assert.assertFalse(model.prompts.stream().anyMatch(p -> decision(p).contains("CAST Evangelize")), "offered with no creature");
     }
+
+    /** Full-play #2 (measure): a spell the engine would let the seat cast now but the harness's test payment cannot
+     *  pay is not on the menu; that drop is logged once per window and counted for the seat's game line. */
+    @Test
+    public void aSpellTheTestPaymentCannotPayIsLoggedAndCountedOncePerWindow() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Serra Angel", me, ZoneType.Hand);
+        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        Assert.assertTrue(po.spells.stream().noneMatch(sa -> sa.getHostCard().getName().equals("Serra Angel")), "on the menu");
+        Assert.assertTrue(po.unpayable.stream().anyMatch(sa -> sa.getHostCard().getName().equals("Serra Angel")), "not seen");
+        int before = LlmSpikeGui.menuUnpayable("Seat");
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99");
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        String log = LineFindingProbeTest.logOf(() -> { ctrl.chooseSpellAbilityToPlay(); ctrl.chooseSpellAbilityToPlay(); });
+        Assert.assertTrue(log.matches("(?s).*\\[ROUTER\\] menu: unpayable by test: [^\\n]*Serra Angel.*"), log);
+        Assert.assertEquals(log.split("unpayable by test", -1).length - 1, 1, "logged once per window:\n" + log);
+        Assert.assertEquals(LlmSpikeGui.menuUnpayable("Seat") - before, 1);
+    }
 }
