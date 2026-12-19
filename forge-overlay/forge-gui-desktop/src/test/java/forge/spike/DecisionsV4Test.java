@@ -398,7 +398,9 @@ public class DecisionsV4Test {
     private static final class Partner implements LLMBridge {
         final List<String> seen = new ArrayList<>();
         final int[] opts;
+        String preamble;
         Partner(int... opts) { this.opts = opts; }
+        @Override public void setPreamble(String p) { preamble = p; }
         @Override public String ask(String p) { return null; }
         @Override public String getLabel() { return "Seat/partner"; }
         @Override public String getModel() { return "fake/partner"; }
@@ -413,6 +415,17 @@ public class DecisionsV4Test {
             c.add(new NativeTools.Call("q" + seen.size(), AnswerTool.SET_PLAN, "{\"goal\":\"burn them out\",\"next\":[\"cast Lava Spike\"]}"));
             return NativeTools.Turn.ofCalls(c);
         }
+    }
+
+    @Test
+    public void theHybridForwardsAMatchReframeToJevAndThePartner() {
+        Partner llm = new Partner(2);
+        DecisionsBridge j = bridge(JevAsk.Config.defaults());
+        HybridBridge h = new HybridBridge(j, llm, "cascade", "openrouter:fake/partner", 0.6);
+        String game2 = PREAMBLE.replace("Burn: point everything at the face.", "Burn, sideboarded for game 2.");
+        h.setPreamble(game2);
+        Assert.assertEquals(j.preamble(), game2, "jev reads game 2's framing");
+        Assert.assertEquals(llm.preamble, game2, "the partner reads game 2's framing, not game 1's decklist");
     }
 
     private static final AnswerTool.Spec MENU = AnswerTool.Spec.one(2).labels(List.of("CAST Lava Spike @4 {R}", "PASS (do nothing)"));

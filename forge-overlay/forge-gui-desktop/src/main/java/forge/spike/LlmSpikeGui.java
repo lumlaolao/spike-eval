@@ -103,7 +103,8 @@ interface LLMBridge {
     default void restart() { }
     /** Replaces the system preamble (the seat's framing) before the bridge's first game decision: games 2 and 3 of a
      *  match, whose framing names the deck sideboarded for that game and the match so far (PlayerControllerLLM.reframe).
-     *  A bridge that sends no preamble ignores it. */
+     *  A bridge that sends no preamble ignores it. Implemented: OpenRouterBridge, DecisionsBridge, ClaudeCliBridge;
+     *  forwarded by the wrappers ChatSessionBridge and HybridBridge; ignored (no preamble sent): Replay, Script, Greedy. */
     default void setPreamble(String preamble) { }
     /** The tail of a bridge's no-answer log line: what askModel does with a null (its retry, then the caller's fixed
      *  legal option). One place, so the bridges' lines cannot drift from the retry. */
