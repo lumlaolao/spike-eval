@@ -89,8 +89,10 @@ final class AnswerTool {
      *  play, in order, each by handle and, for a source with more than one mana ability, the mana it makes.
      *  v27 (2026-12-19, design full-play #3): the play ask has a `repeat` field (an integer N from 2 to MAX_REPEAT):
      *  the loop shortcut (CR 732.2a), the same play N times in a row, asked again as soon as anything differs.
-     *  v28 (2026-12-19, full-play #3): `pay_with`'s description says the board's `makes:` note lists each source's mana. */
-    static final String VERSION = "answer-tool-v28";
+     *  v28 (2026-12-19, full-play #3): `pay_with`'s description says the board's `makes:` note lists each source's mana.
+     *  v29 (2026-12-19, review B2): `pay_with`'s description says a source's own cost or damage is paid even if the
+     *  play then fails (a painland's damage, a Treasure's sacrifice: not undone with the failed cast). */
+    static final String VERSION = "answer-tool-v29";
     static final String NAME = "answer";
     static final String SET_PLAN = "set_plan";
     /** Model rounds one answer ask may take: the lookup rounds, the answer, one correction, one reminder. */
@@ -405,6 +407,8 @@ final class AnswerTool {
         String yieldUntil, profile, lines;
         /** `concede: true` on the play ask: the seat concedes the game ({@link #option} is then the pass). */
         boolean concede;
+        /** The option sent with {@code concede: true}, which the concession drops (logged by the seat; review A3). */
+        Integer droppedOption;
         /** `repeat: N` on the play ask: carry the chosen play out N times in a row (clamped to MAX_REPEAT); 0 when
          *  absent or 1 (no repeat). */
         int repeat;
@@ -611,7 +615,8 @@ final class AnswerTool {
                 + "the mana sources to tap for it, in order, by handle, with the mana the ability you use makes when the "
                 + "source has more than one, as your board's `makes:` note lists it (for example [{\"source\": \"@12\", "
                 + "\"mana\": \"C\"}]). Omit it, or leave it "
-                + "empty, and the sources are chosen for you.");
+                + "empty, and the sources are chosen for you. A source's own cost or damage is paid even if the play "
+                + "then fails.");
         JsonObject payItemProps = new JsonObject();
         payItemProps.add("source", obj("type", "string"));
         payItemProps.add("mana", obj("type", "string"));
@@ -903,6 +908,9 @@ final class AnswerTool {
             Answer out = new Answer();
             out.concede = true;
             out.option = s.n;
+            if (!absent(a, "option") && a.get("option").isJsonPrimitive()) {
+                try { out.droppedOption = a.get("option").getAsInt(); } catch (RuntimeException e) { /* not a number: none */ }
+            }
             out.why = str(a, "why");
             return Result.ok(out);
         }

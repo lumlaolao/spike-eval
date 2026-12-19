@@ -268,8 +268,10 @@ public class MenuTruthTest {
 
     /** Full-play #2 (measure): a spell the engine would let the seat cast now but the harness's test payment cannot
      *  pay is not on the menu; that drop is logged once per window and counted for the seat's game line. */
+    /** Full-play #2 (review A2): a play the seat simply cannot afford (one Plains, a five-mana Angel) is not
+     *  logged or counted as unpayable by the test: only the plays the test rejected inside the mana bound are. */
     @Test
-    public void aSpellTheTestPaymentCannotPayIsLoggedAndCountedOncePerWindow() {
+    public void aSpellBeyondTheManaBoundIsNotCountedAsUnpayableByTest() {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0);
         card("Plains", me, ZoneType.Battlefield);
@@ -281,9 +283,44 @@ public class MenuTruthTest {
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99");
         LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
         String log = LineFindingProbeTest.logOf(() -> { ctrl.chooseSpellAbilityToPlay(); ctrl.chooseSpellAbilityToPlay(); });
-        Assert.assertTrue(log.matches("(?s).*\\[ROUTER\\] menu: unpayable by test: [^\\n]*Serra Angel.*"), log);
-        Assert.assertEquals(log.split("unpayable by test", -1).length - 1, 1, "logged once per window:\n" + log);
-        Assert.assertEquals(LlmSpikeGui.menuUnpayable("Seat") - before, 1);
+        Assert.assertFalse(log.contains("unpayable by test"), log);
+        Assert.assertEquals(LlmSpikeGui.menuUnpayable("Seat") - before, 0);
+    }
+
+    /** Review A1: the real payment exiles delved cards before it taps a mana source, and a failed try does not
+     *  return them. A delve spell the test payment misses (the seam) is therefore not offered untested: it is
+     *  logged once per window, with its own reason, and counted; the graveyard is untouched. */
+    @Test
+    public void aDelveSpellTheTestPaymentMissesIsNotOfferedAndTheGraveyardStays() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Island", me, ZoneType.Battlefield);
+        for (int i = 0; i < 7; i++) card("Grizzly Bears", me, ZoneType.Graveyard);
+        Card cruise = card("Treasure Cruise", me, ZoneType.Hand);
+        LlmSpikeGui.PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == cruise;
+        try {
+            int before = LlmSpikeGui.menuUnpayable("Seat");
+            GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99");
+            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+            LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+            Assert.assertTrue(named(po.unpayable, "Treasure Cruise"), "the seam did not apply");
+            Assert.assertFalse(named(po.mightPay, "Treasure Cruise"), "offered untested");
+            Assert.assertFalse(named(modelMenu(ctrl, me), "Treasure Cruise"));
+            Assert.assertNotEquals(LlmSpikeGui.PlayerControllerLLM.castTag(me, cruise, LlmSpikeGui.PlayerControllerLLM.untappedManaTally(me)),
+                    LlmSpikeGui.PlayerControllerLLM.UNTESTED_PAY_TAG);
+            String log = LineFindingProbeTest.logOf(() -> {
+                List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+                if (r != null) ctrl.playChosenSpellAbility(r.get(0));
+                ctrl.chooseSpellAbilityToPlay();
+            });
+            Assert.assertTrue(log.matches("(?s).*\\[ROUTER\\] menu: unpayable by test[^\\n]*delve[^\\n]*Treasure Cruise.*"), log);
+            Assert.assertEquals(log.split("unpayable by test", -1).length - 1, 1, "logged once per window:\n" + log);
+            Assert.assertEquals(LlmSpikeGui.menuUnpayable("Seat") - before, 1);
+            Assert.assertEquals(me.getCardsIn(ZoneType.Graveyard).size(), 7, "delved");
+            Assert.assertTrue(cruise.isInZone(ZoneType.Hand), "" + cruise.getZone());
+        } finally {
+            LlmSpikeGui.PlayerControllerLLM.TEST_UNPAYABLE = null;
+        }
     }
 
     private static boolean named(java.util.Collection<forge.game.spellability.SpellAbility> l, String name) {

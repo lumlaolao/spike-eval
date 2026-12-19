@@ -1241,11 +1241,16 @@ public final class LlmSpikeGui {
                 java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         /** The plays the test payment dropped that this window has already logged (full-play #2). */
         private final java.util.Set<String> unpayableSeen = new java.util.HashSet<>();
-        /** Logs and counts each play the engine allows that the test payment could not pay, once per window. */
+        /** Logs and counts, once per window, each play the engine allows that the test payment could not pay
+         *  though the seat's mana bound allows it (a play the seat simply cannot afford is neither: review A2). One
+         *  whose cost spends a resource before the mana is paid is logged with that reason (review A1). */
         private void noteUnpayable(PlayOptions po) {
             for (SpellAbility sa : po.unpayable) {
                 if (!unpayableSeen.add(failedPlayKey(sa))) continue;
-                p("[ROUTER] menu: unpayable by test: " + saLabel(sa));
+                if (!withinManaBound(sa, getPlayer())) continue;
+                String spends = spendsBeforePayment(sa);
+                p("[ROUTER] menu: unpayable by test" + (spends == null ? "" : ", not offered (" + spends
+                        + " spends before the mana is paid and a failed try does not undo it)") + ": " + saLabel(sa));
                 menuUnpayable.merge(seat, 1, Integer::sum);
             }
         }
@@ -5047,7 +5052,10 @@ public final class LlmSpikeGui {
                 if (playAnswer != null && playAnswer.concede) {
                     CONCEDED_ROW.set(",\"conceded\":true");
                     evalDec("play", passIdx, -1, tierOf(b == smart), 0, null, playLabels);
-                    p("[ROUTER] concede: the seat conceded (turn " + turn + ")");
+                    p("[ROUTER] concede: the seat conceded (turn " + turn + ")"
+                            + (playAnswer.droppedOption == null ? "" : "; the concession drops option " + playAnswer.droppedOption
+                                    + (playAnswer.droppedOption >= 1 && playAnswer.droppedOption <= playLabels.size()
+                                            ? " (" + playLabels.get(playAnswer.droppedOption - 1) + ")" : " (not an option)")));
                     me.concede();
                     me.getGame().getAction().checkGameOverCondition();
                     return PASS;
@@ -6253,12 +6261,7 @@ public final class LlmSpikeGui {
                 // a painland's damage, leaves its mana floating), and the engine pays once more, recorded, when its test
                 // payment finds a way; otherwise the cast fails with the named sources as they were.
                 if (!paid && !payWithDone.isEmpty()) {
-                    for (int i = payWithDone.size() - 1; i >= 0; i--)
-                        if (!payWithDone.get(i).undo()) p("[ROUTER] pay_with: " + payWithDone.get(i).getHostCard().getName()
-                                + " cannot be undone after the failed payment; its mana stays in the pool");
-                    payWithDrop(payWithDone.size(), payWithDone.size() + " tapped sources: the rest of " + toPay + " could not be paid");
-                    payWithUsed.merge(seat, -payWithDone.size(), Integer::sum);
-                    payWithDone.clear();
+                    undoPayWith(payWithDone, "the rest of " + toPay + " could not be paid");
                     sa.setSkip(false);
                     boolean retry = ComputerUtilMana.getManaSourcesToPayCost(neededMana(toPay, sa, effect), sa, getPlayer(), effect) != null;
                     auto("pay_with(the payment could not be completed with the named sources)->"
@@ -6279,6 +6282,7 @@ public final class LlmSpikeGui {
                         new forge.game.mana.ManaRefundService(sa).refundManaPaid();
                         p("[ROUTER] mana: " + (2 * n) + " life for the Phyrexian symbols can no longer be paid at "
                                 + me.getLife() + " life -> the mana is refunded, nothing is paid");
+                        undoPayWith(payWithDone, "the life for its Phyrexian symbols could no longer be paid");
                         paid = false;
                     }
                 }
@@ -6302,6 +6306,19 @@ public final class LlmSpikeGui {
             return paid;
         }
 
+        /** Undoes the sources a play's `pay_with` tapped, last first, after the payment failed ({@code why}): an
+         *  undoable ability untaps its source and takes its mana from the refunded pool; one that cannot be undone (a
+         *  painland's damage) leaves its mana floating, logged. They are counted dropped, not used. */
+        private void undoPayWith(List<SpellAbility> payWithDone, String why) {
+            if (payWithDone.isEmpty()) return;
+            for (int i = payWithDone.size() - 1; i >= 0; i--)
+                if (!payWithDone.get(i).undo()) p("[ROUTER] pay_with: " + payWithDone.get(i).getHostCard().getName()
+                        + " cannot be undone after the failed payment; its mana stays in the pool");
+            payWithDrop(payWithDone.size(), payWithDone.size() + " tapped sources: " + why);
+            payWithUsed.merge(seat, -payWithDone.size(), Integer::sum);
+            payWithDone.clear();
+        }
+
         /** Carries out a play's `pay_with`: activates each named source's mana ability, in order, before the engine's
          *  payment (which spends floating mana first), until the pool covers the cost; adds each activated ability to
          *  {@code done}. An entry that names no untapped mana source of the seat, an ability the source does not have
@@ -6314,7 +6331,12 @@ public final class LlmSpikeGui {
             for (int i = 0; i < pw.size(); i++) {
                 AnswerTool.PayWith e = pw.get(i);
                 forge.game.mana.ManaCostBeingPaid left = neededMana(toPay, sa, effect);
-                if (me.getManaPool().payManaCostFromPool(left, sa, true, new ArrayList<>())) {
+                // The engine's pool test gives back what it took only when the pool covers the cost; when it does not,
+                // the mana it took is put back here (review B3: a floating {W} was lost to a failed cast).
+                List<forge.game.mana.Mana> took = new ArrayList<>();
+                boolean covered = me.getManaPool().payManaCostFromPool(left, sa, true, took);
+                if (!covered) me.getManaPool().refundMana(took);
+                if (covered) {
                     p("[ROUTER] pay_with: the cost is covered; not needed: " + pw.subList(i, pw.size()));
                     break;
                 }
@@ -10210,7 +10232,7 @@ public final class LlmSpikeGui {
             }
             PlayOptions po = new PlayOptions(options, landPlays, landCards);
             po.unpayable.addAll(unpayable);
-            if (everyLand) for (SpellAbility sa : unpayable) if (withinManaBound(sa, me)) po.mightPay.add(sa);
+            if (everyLand) for (SpellAbility sa : unpayable) if (mightPay(sa, me)) po.mightPay.add(sa);
             return po;
         }
 
@@ -11393,6 +11415,29 @@ public final class LlmSpikeGui {
          *  CostPayment.canPayAdditionalCosts) or the mana cost after the engine's reductions (convoke, delve and
          *  reducers counted at their most under pricing; X at the least the menu prices) needs more mana than
          *  {@link #manaUpperBound}. A cost that cannot be priced is offered (a legal action is never hidden). */
+        /** Whether a play the test payment missed may be offered untested: within the mana bound, and nothing in its
+         *  cost is spent before the mana is paid (review A1). */
+        static boolean mightPay(SpellAbility sa, Player me) {
+            return spendsBeforePayment(sa) == null && withinManaBound(sa, me);
+        }
+
+        /** The cost adjustment, if any, by which the engine's real payment spends a resource other than mana before a
+         *  mana source is tapped (CostAdjustment.adjust with test false): delve exiles the cards, convoke, improvise,
+         *  waterbend and TapCreaturesForMana tap permanents, and a failed payment's rollback undoes none of the exiles
+         *  and not every tap. Such a play is not offered untested (review A1); null when there is none. */
+        static String spendsBeforePayment(SpellAbility sa) {
+            Card host = sa.getHostCard();
+            if (host != null && sa.isSpell()) {
+                if (host.hasKeyword(Keyword.DELVE)) return "delve";
+                if (host.hasKeyword(Keyword.CONVOKE)) return "convoke";
+                if (host.hasKeyword(Keyword.IMPROVISE)) return "improvise";
+            }
+            if (sa.hasParam("TapCreaturesForMana")) return "tapping creatures for mana";
+            Cost cost = sa.getPayCosts();
+            if (cost != null && cost.getCostMana() != null && cost.getCostMana().getMaxWaterbend() != null) return "waterbend";
+            return null;
+        }
+
         static boolean withinManaBound(SpellAbility sa, Player me) {
             if (sa.isHarmonize()) return true;   // its reduction (a creature tapped) is chosen in the cast
             Cost cost = sa.getPayCosts();
@@ -11583,16 +11628,16 @@ public final class LlmSpikeGui {
                     if (sa.getAlternativeCost() != null) {
                         int w = offerCheck(sa, pl, false);
                         if (w == OFFER) alt = true;
-                        else if (w == UNPAYABLE_BY_TEST && withinManaBound(sa, pl)) untested = true;
+                        else if (w == UNPAYABLE_BY_TEST && mightPay(sa, pl)) untested = true;
                         continue;
                     }
                     int w = offerCheck(sa, pl, false);
                     if (w == OFFER) { normal = true; break; }
-                    boolean missed = w == UNPAYABLE_BY_TEST && withinManaBound(sa, pl);
+                    boolean missed = w == UNPAYABLE_BY_TEST && mightPay(sa, pl);
                     for (SpellAbility a : GameActionUtil.getAlternativeCosts(sa, pl, false)) {
                         int wa = offerCheck(a, pl, true);
                         if (wa == OFFER) alt = true;
-                        else if (wa == UNPAYABLE_BY_TEST && withinManaBound(a, pl)) untested = true;
+                        else if (wa == UNPAYABLE_BY_TEST && mightPay(a, pl)) untested = true;
                     }
                     // The menu also offers the cast with an optional cost that makes it playable (an offering):
                     // the tag says which, or the hand reads "need 3 more mana" beside a castable option.

@@ -191,10 +191,57 @@ public class PayWithTest {
         Card plains = on("Plains", 0), forest = on("Forest", 0);
         SpellAbility sa = spell("Serra Angel");   // {3}{W}{W}: two lands cannot pay it
         ctrl.sayPayWith(sa, List.of(pw(plains, null)));
-        Assert.assertFalse(pay(sa), "five mana from two lands");
+        boolean[] paid = new boolean[1];
+        String log = LineFindingProbeTest.logOf(() -> paid[0] = pay(sa));
+        Assert.assertFalse(paid[0], "five mana from two lands");
+        Assert.assertTrue(log.contains("[ROUTER] pay_with: tapped"), "pay_with never tapped the Plains:\n" + log);
         Assert.assertFalse(plains.isTapped(), "the named Plains stayed tapped after the failed cast");
         Assert.assertFalse(forest.isTapped());
         Assert.assertEquals(me.getManaPool().totalMana(), 0, "mana was left in the pool");
+    }
+
+    /** Review B3: mana floating before the play is in the pool, as it was, after a failed cast. */
+    @Test
+    public void aFailedCastLeavesTheFloatingManaAsItWas() {
+        board("Plains", "Forest", "Plains");
+        Card plains = on("Plains", 0), spent = on("Plains", 1);
+        spent.setTapped(true);   // it made the floating {W}
+        me.getManaPool().addManaNoEvent(new forge.game.mana.Mana(forge.card.MagicColor.WHITE, spent, null, me));
+        SpellAbility sa = spell("Serra Angel");   // {3}{W}{W}: two lands and a floating {W} cannot pay it
+        ctrl.sayPayWith(sa, List.of(pw(plains, null)));
+        boolean[] paid = new boolean[1];
+        String log = LineFindingProbeTest.logOf(() -> paid[0] = pay(sa));
+        Assert.assertFalse(paid[0], "five mana from three");
+        Assert.assertTrue(log.contains("[ROUTER] pay_with: tapped"), "pay_with never tapped the Plains:\n" + log);
+        // The Forest is the engine's own payment, which the caller's rollback undoes in a real cast (this test calls
+        // payManaCost directly); what pay_with owes is the named Plains and the floating {W}.
+        Assert.assertFalse(plains.isTapped(), "the named Plains stayed tapped:\n" + log);
+        Assert.assertEquals(me.getManaPool().getAmountOfColor(forge.card.MagicColor.WHITE), 1, "the floating {W} changed");
+    }
+
+    /** Review B2: a source whose own cost cannot be undone (a painland's damage) is not refused, and the field's
+     *  description says that cost stands if the play then fails. */
+    @Test
+    public void theDescriptionSaysASourcesOwnCostStands() {
+        String defs = new AnswerTool.Ask(AnswerTool.Spec.one(2), false).definitions().toString();
+        Assert.assertTrue(defs.contains("paid even if the play then fails"), defs);
+    }
+
+    /** Review B1: the mana is paid, then the Phyrexian life can no longer be paid (Horizon Canopy's own life cost
+     *  took the seat from 3 to 2): the mana goes back and the Plains pay_with tapped is untapped again. */
+    @Test
+    public void aFailedLifePaymentUndoesTheNamedSources() {
+        board("Plains", "Horizon Canopy");
+        Card plains = on("Plains", 0);
+        me.setLife(3, null);
+        SpellAbility sa = spell("Porcelain Legionnaire");   // {2}{W/P}: {2} by mana, the {W/P} by 2 life
+        ctrl.sayPayWith(sa, List.of(pw(plains, null)));
+        boolean[] paid = new boolean[1];
+        String log = LineFindingProbeTest.logOf(() -> paid[0] = pay(sa));
+        Assert.assertFalse(paid[0], "paid:\n" + log);
+        Assert.assertTrue(log.contains("can no longer be paid"), "not the life-check branch:\n" + log);
+        Assert.assertTrue(log.contains("[ROUTER] pay_with: tapped"), "pay_with never tapped the Plains:\n" + log);
+        Assert.assertFalse(plains.isTapped(), "the named Plains stayed tapped after the failed life payment");
     }
 
     /** (e) While pricing, `pay_with` is ignored and kept for the real play; a test payment taps nothing. */

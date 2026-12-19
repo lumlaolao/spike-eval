@@ -274,15 +274,20 @@ Anything new asks again: an opponent's spell or ability, every attack and block,
 payment pays it (`seatCanPay`, the AI's greedy `ComputerUtilMana.canPayManaCost` plus the tap-type search, or
 `legallyPayable` for an alternative cost, all under `PRICING_FOR_SNAPSHOT`). The greedy test can miss a payment that
 exists (a filter land or Signet that must be fed first, a sacrifice outlet, a reducer that asks). A play that passes
-everything but the payment is never dropped silently: the seat logs `[ROUTER] menu: unpayable by test: <label>` once
-per play per priority window and counts it on the game line (`menu_unpayable_a/_b`). On the model seat's menu
+everything but the payment and lies within the mana bound below is never dropped silently: the seat logs `[ROUTER]
+menu: unpayable by test: <label>` once per play per priority window and counts it on the game line
+(`menu_unpayable_a/_b`); a play the seat simply cannot afford is neither logged nor counted (review A2), so the count
+is the test payment's misses only. On the model seat's menu
 (harness-epoch-109) such a play is offered when it might be payable: its non-mana costs pass the engine's own test
 and its mana cost (after the engine's reductions, counted at their most under pricing; X at the least) is within
 `manaUpperBound` (`ComputerUtilMana.getAvailableManaEstimate` plus the pool, unbounded where that estimate can
 undercount: a repeatable mana ability, a Spirit Guide in hand), and where that bound holds each coloured symbol has a
 source of its colour (`coloursWithin`, `manaColoursBound`: a hybrid symbol either half, a Phyrexian one none; a
 source it cannot classify, a mana replacement, a "spend as any colour" static or may-play, or convoke counts as any
-colour). It comes after the plays that passed and before the land plays, labelled `UNTESTED_PAY_NOTE` ("the
+colour), and nothing in its cost is spent before the mana is paid (`spendsBeforePayment`: delve, convoke,
+improvise, waterbend, `TapCreaturesForMana`; the real payment exiles or taps those first and a failed try's rollback
+does not undo them, so a model that chose Treasure Cruise would lose its graveyard; such a play is logged ", not
+offered (delve spends before the mana is paid ...)" and counted; review A1). It comes after the plays that passed and before the land plays, labelled `UNTESTED_PAY_NOTE` ("the
 automatic payment could not pay this; it may work if you first make the mana with the mana abilities on this
 menu"), and the hand tag reads `UNTESTED_PAY_TAG` (the same words) instead of "(not castable now)"; the guide and
 the snapshot legend explain it (observation-faithful-v50). A chosen one is cast
@@ -645,7 +650,7 @@ was text that only grows, written again on every decision because the first byte
 
 **Conceding** (answer-tool-v25, harness-epoch-109; design full-play #4). The play ask (the menu of plays and
 PASS) carries `concede`, a boolean whose absence or `false` is no concession. `true` is the whole answer: the
-option given with it, if any, is ignored. The seat writes the play row as a PASS (`choice` -1) with
+option given with it, if any, is ignored (the log line names it: "the concession drops option N (label)"). The seat writes the play row as a PASS (`choice` -1) with
 `"conceded":true`, logs `[ROUTER] concede: the seat conceded (turn N)`, calls `Player.concede()` and the engine's
 `checkGameOverCondition()` as `PlayerControllerHuman.concede` does, and returns a pass (null), so the engine's loop
 finds the game over. The game line has `conceded_a` / `conceded_b`; `winner` already scores a concession as the
@@ -2041,7 +2046,8 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   **`pay_with`** (answer-tool-v26, harness-epoch-109; design full-play #1): the play answer may also name the
   sources that pay, in order, each `{"source": "@12", "mana": "C"}`, the mana saying which ability of a source with
   more than one (a painland's {C} or its damaging colour; one colour of a source that chooses). The board's `makes:`
-  note lists those values for each such source, and the field's description says so (answer-tool-v28). A handle that is not a
+  note lists those values for each such source, and the field's description says so (answer-tool-v28), and that a
+source's own cost or damage is paid even if the play then fails (answer-tool-v29: such a source is not refused). A handle that is not a
   permanent of the seat is refused with a retry. `payManaCost` activates the named abilities first (`payWith`), the
   way `prepayTapTypeManaAbilities` does; the engine spends the floating mana first and pays the rest as before, so
   named sources are never also kept. It stops once the pool covers the cost (the rest logged as not needed). An entry
@@ -2049,7 +2055,9 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   (`[ROUTER] pay_with: dropped`), counted (`pay_with_dropped_a/_b`; carried out: `pay_with_used_a/_b`) and leaves
   that part to the engine, with an `auto(pay_with...)` row. A payment that still fails undoes the named activations
   (an undoable ability untaps its source and takes its mana back) and pays again automatically only when the
-  engine's test payment finds a way. Never while pricing (`PRICING_FOR_SNAPSHOT`), in a test payment or in the
+  engine's test payment finds a way; the same undo runs when the mana was paid but the Phyrexian life no longer can
+be (`undoPayWith`). The pool check that stops early gives back the floating mana the engine's test took when the
+pool does not cover the cost (`ManaPool.payManaCostFromPool` refunds only when it does). Never while pricing (`PRICING_FOR_SNAPSHOT`), in a test payment or in the
   lookahead's copy; the zero-model arms never send it. `holdManaSources` still skips its question when every
   candidate shares a name (`kinds.size() < 2`), which treats a summoning-sick Llanowar Elves and an untapped one
   that could attack alike; that is unchanged (changing it moves the random pin), and `pay_with` lets the seat pick

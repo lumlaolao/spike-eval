@@ -64,7 +64,11 @@ public class ConcedeTest {
         List<forge.game.spellability.SpellAbility> chosen;
         try {
             LlmSpikeGui.EvalLog.initToWriter(rows, "concede.jsonl");
-            chosen = ctrl.chooseSpellAbilityToPlay();
+            List<List<forge.game.spellability.SpellAbility>> out = new ArrayList<>();
+            String log = LineFindingProbeTest.logOf(() -> out.add(ctrl.chooseSpellAbilityToPlay()));
+            chosen = out.get(0);
+            // Review A3: the option sent with the concession is dropped, and the log says which.
+            Assert.assertTrue(log.matches("(?s).*\\[ROUTER\\] concede: [^\\n]*drops option 1 \\([^\\n]+\\).*"), log);
             Assert.assertEquals(LlmSpikeGui.concededFields(g, "Seat", "Rival"), ",\"conceded_a\":true,\"conceded_b\":false");
         } finally {
             LlmSpikeGui.EvalLog.closeForTest();
