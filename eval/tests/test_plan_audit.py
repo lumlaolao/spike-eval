@@ -1,5 +1,7 @@
 """plan_audit: the fixtures are real lines from the game that exposed prose plan execution
 (docs/harness/history/ARCHITECTURE-REVIEW.md, problem 5)."""
+import contextlib
+import io
 import json
 import os
 import tempfile
@@ -9,6 +11,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # eval/
 import evalpath  # noqa: E402,F401  (every eval script folder on sys.path)
 import plan_audit as pa
+from match_fixture import write_match
 
 LOG = """\
 [Grixis Reanimator] [ROUTER] play(main): 2 castable -> asking m...
@@ -174,6 +177,32 @@ class PlanAuditTest(unittest.TestCase):
                             "choice": 1, "raw_reply": "PLAN: hold Bolt"}) + "\n"
         self.assertIn("unreadable rows: 1", printed(clean + '{"t":"decision","turn":3,"cho'))
         self.assertNotIn("unreadable", printed(clean))
+
+class MatchFileTest(unittest.TestCase):
+    """A best-of-three match file: a plan governs its own game only (game 2's turn 3 is not game 1's), and a
+    violation names its game."""
+    PLAN = {"t": "context_call", "seat": "A", "turn": 3,
+            "raw_reply": 'TOOL CALL set_plan {"goal":"Burn them out.","next":"Lava Spike now, hold Fireblast for lethal."}'}
+
+    @staticmethod
+    def fireblast():
+        return {"t": "decision", "type": "play", "seat": "A", "turn": 3, "tier": "smart", "choice": 0,
+                "options": ["CAST Fireblast @9 [..]", "PASS (do nothing)"]}
+
+    def test_a_plan_does_not_carry_into_the_next_game(self):
+        games = [([self.PLAN], {"t": "game", "winner": "A"}),
+                 ([self.fireblast()], {"t": "game", "winner": "B"}),                # no plan in game 2
+                 ([self.PLAN, self.fireblast()], {"t": "game", "winner": "A"})]    # a real one in game 3
+        with tempfile.TemporaryDirectory() as d:
+            p = write_match(d, games)
+            res = pa.audit_events(pa.events_from_jsonl(p))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                pa.main([p])
+        self.assertEqual((res["plans"], res["plays"], res["planned_plays"]), (2, 2, 1))
+        self.assertEqual([v["game"] for v in res["hold_violations"]], [3])
+        self.assertIn("- A G3 T3 Fireblast", out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

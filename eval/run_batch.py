@@ -14,7 +14,7 @@ written to <out>/batch-manifest.json on first launch; a later invocation with a
 different condition against the same --out is refused, so one directory is
 always one experiment. --context-profile, --memory-tools, --rules-tool,
 --text-tools, --text-answers, --answer-tool-strict, --lookahead, --one-tier/--two-tier, --no-coaching,
---turn-chat, --tier-fast-types and --reasoning-effort are the only way to set CONDITION_ENV_KEYS (ambient
+--turn-chat, --tier-fast-types, --reasoning-effort and --match are the only way to set CONDITION_ENV_KEYS (ambient
 values are scrubbed, --env is refused for them); unset means the JVM's historical baseline. ONE_CHAT_TURNS and
 OPENROUTER_IDLE_MS (and ANSWER_SCHEMA, ANSWER_TOOL_CHOICE, DECKLIST, PLAN_SIDECAR) have no flag: a batch runs their
 defaults. The retired arms ONE_CHAT, PLAN_EXECUTE, MULLIGAN_HEURISTIC and SKIP_HEURISTICS were deleted on 2026-12-17;
@@ -73,6 +73,7 @@ import cost_report  # noqa: E402  what a batch directory has cost so far (--budg
 # Games a dead model bridge played (issue #369) and the log each game names.
 from aggregate import (bridge_down_decisions, context_limit_decisions, game_log, log_game_file,  # noqa: E402
                        paired_log, unscorable)
+import deck_legality  # noqa: E402  the deck grammar LlmSpikeGui.deckEntries reads (--match: a sideboard)
 import seed_policy  # noqa: E402  seed governance (EVAL-DESIGN.md §6.5), the authority
 import seed_registry  # noqa: E402  enforcement layer over seed_policy's blocks
 import panel_score  # noqa: E402  the panels file: cells, deck pins, published seeds (--panel)
@@ -103,6 +104,9 @@ CONDITION_ENV_KEYS = ("CONTEXT_PROFILE", "MEMORY_TOOLS", "RULES_TOOL", "NATIVE_T
                       "ANSWER_TOOL", "ANSWER_TOOL_STRICT", "ANSWER_SCHEMA", "ANSWER_TOOL_CHOICE",
                       "TURN_CHAT", "TIER_FAST_TYPES", "GAME_FORMAT", "PROPOSE_ACTIONS", "PROPOSE_AUDIT",
                       "PROPOSE_TERSE", "PROPOSE_NOTEBOOK", "SMART_REASONING_EFFORT",
+                      # A best-of-three match per seed and seating (--match bo3) and its wall-clock cap (three times
+                      # GAME_CAP_MS, set with it); unset, one game.
+                      "MATCH", "MATCH_CAP_MS",
                       # The Forge AI profile of an ai / ai-log seat (--ai-profile-a / -b); "" = the compiled AiProps
                       # defaults, the opponent every recorded STR-AI score met (issue #381).
                       "AI_PROFILE_A", "AI_PROFILE_B",
@@ -175,7 +179,7 @@ CONDITION_KEYS = (
     "discipline", "deck_a", "deck_b", "name_a", "name_b",
     "controller_a", "controller_b", "smart_a", "smart_b", "fast_a", "fast_b",
     "plan_a", "plan_b", "context_profile", "memory_tools", "rules_tool", "native_tools", "answer_tool", "answer_tool_strict",
-    "lookahead", "one_tier", "no_coaching", "one_chat", "turn_chat", "reasoning_effort",
+    "lookahead", "one_tier", "no_coaching", "one_chat", "turn_chat", "reasoning_effort", "match",
     "plan_execute", "tier_fast_types", "claude_cli_effort", "claude_cli_thinking_tokens", "propose_actions",
     "propose_audit", "propose_terse", "propose_notebook", "ai_profile_a", "ai_profile_b",
     "ctx_overrides", "checkpoint_sha", "engine_sha", "overlay_sha", "deck_sha",
@@ -510,6 +514,12 @@ def build_env(args, seed, swap, out_dir):
     env["EVAL_OUT"] = str(out_dir)
     if args.cap_minutes > 0:
         env["GAME_CAP_MS"] = str(int(args.cap_minutes * 60_000))
+    # A best-of-three match (--match bo3): every game keeps GAME_CAP_MS, the whole match MATCH_CAP_MS (the JVM's own
+    # default, three game caps, pinned here so the backstop agrees). Unset, both stay scrubbed: one game, as before.
+    if is_match(args):
+        env["MATCH"] = args.match
+        if args.cap_minutes > 0:
+            env["MATCH_CAP_MS"] = str(int(process_cap_minutes(args) * 60_000))
     # A claude-cli: seat's effort and thinking budget are the flags', never the shell's (cost_report.cli_env).
     if has_cli_seat(args):
         env.update(cost_report.cli_env(getattr(args, "claude_cli_effort", None),
@@ -678,11 +688,54 @@ def backstop_s(cap_minutes):
     return cap_minutes * 60 + GRACE_S + STARTUP_SHUTDOWN_S if cap_minutes > 0 else None
 
 
+# A best-of-three match is up to this many games in one JVM, under one cap of as many game caps (MATCH_CAP_MS).
+MATCH_GAMES = {"bo3": 3}
+
+
+def is_match(args):
+    """True when this batch plays a match per seed and seating (--match bo3), not one game."""
+    return bool(getattr(args, "match", None))
+
+
+def process_cap_minutes(args):
+    """The wall-clock cap of one JVM: a game's cap, or a match's (MATCH_GAMES game caps) under --match."""
+    return args.cap_minutes * MATCH_GAMES.get(getattr(args, "match", None) or "", 1)
+
+
+def match_refusal(args):
+    """Why --match cannot run with this batch, or None. A match is exploratory (no frozen panel has sideboards or a
+    match score), two-seat, and every model seat's deck has a sideboard (the grammar LlmSpikeGui.deckEntries reads:
+    deck_legality.parse_deck), or its sideboard ask would never come."""
+    m = getattr(args, "match", None)
+    if not m:
+        return None
+    if getattr(args, "panel", None) or not getattr(args, "exploratory", False):
+        return ("--match %s is exploratory: no frozen panel has sideboards or a match score yet, so it is never a "
+                "cited run or a panel; pass --exploratory" % m)
+    if players(args) != 2:
+        return "--match %s is two-seat: pass --players 2 (got %d)" % (m, players(args))
+    for ident in ("a", "b"):
+        if controller_of(args, ident) != "llm":
+            continue
+        path = getattr(args, "deck_" + ident, None) or getattr(args, "deck", None)
+        if not path:
+            continue
+        try:
+            side = deck_legality.parse_deck(Path(path).read_text(encoding="utf-8", errors="replace"))[1]
+        except (OSError, ValueError) as e:
+            return "--match %s: seat %s's deck %s cannot be read (%s)" % (m, ident.upper(), path, e)
+        if not side:
+            return ("--match %s: seat %s is a model seat and its deck %s has no sideboard (a \"Sideboard\" line, or "
+                    "the first blank line after a card, starts one), so it would never be asked to sideboard; pick "
+                    "a deck with one" % (m, ident.upper(), path))
+    return None
+
+
 def run_one(args, seed, swap, out_dir):
-    """Run one game. Returns (seed, swap, status, exit_code)."""
+    """Run one game, or one match under --match. Returns (seed, swap, status, exit_code)."""
     env = build_env(args, seed, swap, out_dir)
     log_path = game_log(out_dir, seed, swap)
-    timeout = backstop_s(args.cap_minutes)
+    timeout = backstop_s(process_cap_minutes(args))
     build = getattr(args, "game_build", None)
     if build is not None and not build.still_built():
         log("[fail] seed=%d swap=%d: build %s no longer holds overlay %s (compiled again?); not started"
@@ -725,6 +778,10 @@ def run_one(args, seed, swap, out_dir):
     if status == "missing":
         log("[warn] seed=%d swap=%d exited 0 but wrote no game line" % (seed, swap))
         return (seed, swap, "no-game-line", code)
+    if status == "incomplete":
+        log("[warn] seed=%d swap=%d exited 0 with game lines but no match line (or one counting other games): an "
+            "interrupted match, not scored; a --resume sets it aside and plays it again" % (seed, swap))
+        return (seed, swap, "incomplete-match", code)
     # A game whose seat lost decisions to a dead model bridge (issue #369) is not scored. It is not played again
     # in this run, where the outage would only repeat; a later --resume sets it aside and replays it.
     if status == "dead":
@@ -751,8 +808,8 @@ def iter_game_lines(out_dir, seed=None):
         yield from iter_game_lines_of(path)
 
 
-def iter_game_lines_of(path):
-    """The parseable game lines of one file; nothing when it is unreadable."""
+def iter_game_lines_of(path, kind="game"):
+    """The parseable game lines (or, with kind="match", match lines) of one file; nothing when it is unreadable."""
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as f:
             for line in f:
@@ -763,7 +820,7 @@ def iter_game_lines_of(path):
                     rec = json.loads(line)
                 except (json.JSONDecodeError, ValueError):
                     continue
-                if isinstance(rec, dict) and rec.get("t") == "game":
+                if isinstance(rec, dict) and rec.get("t") == kind:
                     rec["_file"] = path.name        # so its log is paired as aggregate.py pairs it
                     yield rec
     except OSError:
@@ -848,6 +905,8 @@ def resume_expectation(args):
     fmt = game_format(args)
     expect["game_format"] = [fmt, ABSENT] if fmt == "legacy" else [fmt]
     expect["n_players"] = [players(args)] if placed(args) else [ABSENT]
+    # A match's game lines carry match="bo3"; a single game's carry none (combo_status also wants the match line).
+    expect["match"] = [args.match] if is_match(args) else [ABSENT]
     for field, val in (("controller_a", args.controller_a), ("controller_b", args.controller_b),
                        ("smart_a", args.smart_a), ("smart_b", args.smart_b),
                        ("fast_a", args.fast_a), ("fast_b", args.fast_b)):
@@ -865,21 +924,61 @@ def has_game_line(out_dir, seed, swap, expect=None):
     return combo_status(out_dir, seed, swap, expect) == "ok"
 
 
+def expects_match(expect):
+    """True when `expect` (resume_expectation) is a match batch's: its game lines must carry a match value."""
+    return ABSENT not in (expect or {}).get("match", [ABSENT])
+
+
+def match_file_incomplete(path, n_game_lines):
+    """True when a match file is not whole: no {"t":"match"} line (an interrupted match), or a match line whose
+    `games` is not the number of game lines the file holds (a game line cut from the write)."""
+    lines = list(iter_game_lines_of(path, "match"))
+    if not lines:
+        return True
+    games = lines[-1].get("games")
+    return isinstance(games, int) and games != n_game_lines
+
+
 def combo_status(out_dir, seed, swap, expect=None):
     """What out_dir holds for (seed, swap): "ok" (a game under `expect` the model played), "dead" (one under `expect`
     the model did not fully play, aggregate.unscorable: a dead bridge or a cut log; and none ok), "foreign" (lines
-    only under another condition), or "missing"."""
+    only under another condition), or "missing". Under a match `expect` the unit is the match file: "ok" only when it
+    holds its match line and every game in it was fully played, "dead" when one was not, and "incomplete" when it has
+    game lines but no match line, or a match line whose `games` is not its number of game lines (an interrupted or
+    cut match: never half-counted, set aside and replayed on --resume)."""
     status = "missing"
-    for rec in iter_game_lines(out_dir, seed):
-        if rec.get("seed") != seed or bool(rec.get("swap", False)) != swap:
+    match = expects_match(expect)
+    for path in sorted(Path(out_dir).glob("game-%d-*.jsonl" % seed)):
+        recs = [r for r in iter_game_lines_of(path) if r.get("seed") == seed and bool(r.get("swap", False)) == swap]
+        if not recs:
             continue
-        if not game_line_matches(rec, expect):
+        if not all(game_line_matches(r, expect) for r in recs):
             status = "foreign" if status == "missing" else status
-        elif unscorable(rec, out_dir):
+        elif match and match_file_incomplete(path, len(recs)):
+            status = "incomplete" if status in ("missing", "foreign") else status
+        elif any(unscorable(r, out_dir) for r in recs):
             status = "dead"
         else:
             return "ok"
     return status
+
+
+def set_aside_incomplete_match(out_dir, seed, swap, expect=None):
+    """Move each match file of (seed, swap) under `expect` that has game lines but no match line (an interrupted
+    match) or a match line counting other than its game lines (match_file_incomplete), and the log it pairs with, under crashed/ (incomplete-), so the replay is the match scored while the cut
+    one is kept and still priced. Returns the moved names."""
+    if not expects_match(expect):
+        return []
+    out_dir = Path(out_dir)
+    tag = "incomplete-swap%d-" % (1 if swap else 0)
+    moved = []
+    for path in sorted(out_dir.glob("game-%d-*.jsonl" % seed)):
+        recs = [r for r in iter_game_lines_of(path) if bool(r.get("swap", False)) == swap]
+        if recs and all(game_line_matches(r, expect) for r in recs) and match_file_incomplete(path, len(recs)):
+            log_path = paired_log(recs[-1], out_dir)
+            moved += _move_to_crashed(out_dir, [(path, tag + path.name)]
+                                      + ([(log_path, tag + path.stem + ".log")] if log_path else []))
+    return moved
 
 
 DEAD_AS = {"bridge-down": "a dead model bridge", "context-limit": "the model's context limit"}
@@ -980,6 +1079,8 @@ def batch_condition(args, cited):
         "propose_notebook": bool(getattr(args, "propose_notebook", False)),
         "tier_fast_types": normalize_tier_fast_types(getattr(args, "tier_fast_types", None)),
         "reasoning_effort": getattr(args, "reasoning_effort", None) or NO_EFFORT,
+        # One game per seed and seating, or a match (--match bo3).
+        "match": getattr(args, "match", None) or "single",
         "ai_profile_a": ai_profile(args, "a"),
         "ai_profile_b": ai_profile(args, "b"),
         # A claude-cli: seat's pinned CLI settings ("cli-default" when unset); absent for every other batch.
@@ -1143,10 +1244,30 @@ def propose_refusal(args):
 def spent_usd(out_dir):
     """Estimated spend recorded in a batch directory so far (cost_report: finished and unfinished games),
     crashed attempts set aside under crashed/ included: they were billed all the same."""
+    return spent_and_started(out_dir)[0]
+
+
+def spent_and_started(out_dir):
+    """(spent_usd(out_dir), the games started there: finished plus unfinished, crashed/ included), the measure a
+    match's budget check divides (match_budget_refusal)."""
     prices = cost_report.budget_prices(cost_report.load_prices())
     crashed = Path(out_dir) / CRASHED_DIR
-    return (_dir_usd(Path(out_dir), prices)
-            + (_dir_usd(crashed, prices) if crashed.is_dir() else 0.0))
+    parts = [_dir_cost(Path(out_dir), prices)] + ([_dir_cost(crashed, prices)] if crashed.is_dir() else [])
+    return sum(p[0] for p in parts), sum(p[1] for p in parts)
+
+
+def match_budget_refusal(budget, spent, started, n_games):
+    """Why a match of up to n_games games may not start under `budget`, or None. Spent at or past the budget stops
+    it as it stops a game; past that, the rest must cover one whole match at the measured cost per game started
+    (spent / started). Until a game has been measured (started 0) only the spent check applies."""
+    if spent >= budget:
+        return "$%.2f spent of $%.2f" % (spent, budget)
+    if started:
+        estimate = n_games * spent / started
+        if budget - spent < estimate:
+            return ("$%.2f left of $%.2f does not cover one whole match, estimated $%.2f (%d games at the measured "
+                    "$%.3f per game started)" % (budget - spent, budget, estimate, n_games, spent / started))
+    return None
 
 
 # The budget is checked before every game, over every directory of a panel: a directory none of whose files changed
@@ -1159,6 +1280,12 @@ _USD_LOCK = threading.Lock()
 
 def _dir_usd(d, prices):
     """cost_report.report_dir(d)["usd"], memoized on the directory's file signatures and the prices."""
+    return _dir_cost(d, prices)[0]
+
+
+def _dir_cost(d, prices):
+    """(usd, games started: games plus unfinished) of cost_report.report_dir(d), memoized on the directory's file
+    signatures and the prices."""
     sig = []
     for p in sorted(d.glob("*.jsonl")) + [d / "batch-manifest.json"]:
         try:
@@ -1171,10 +1298,11 @@ def _dir_usd(d, prices):
         hit = _USD_CACHE.get(str(d))
         if hit and hit[0] == key:
             return hit[1]
-    usd = cost_report.report_dir(str(d), prices)["usd"]
+    r = cost_report.report_dir(str(d), prices)
+    cost = (r["usd"], r["games"] + r["unfinished"])
     with _USD_LOCK:
-        _USD_CACHE[str(d)] = (key, usd)       # one entry per directory: its latest signature
-    return usd
+        _USD_CACHE[str(d)] = (key, cost)      # one entry per directory: its latest signature
+    return cost
 
 
 # A crashed attempt's files go here before its game is played again, so aggregate.py (which reads the
@@ -1316,6 +1444,8 @@ def condition_diff_norm(m, k):
         return bool(m.get(k))
     if k in ("ai_profile_a", "ai_profile_b"):
         return m.get(k) or ""        # a manifest from before the switch ran the compiled defaults
+    if k == "match":
+        return m.get(k) or "single"   # a manifest from before the flag played one game per seed and seating
     if k == "reasoning_effort":
         return m.get(k) or NO_EFFORT  # a manifest from before the flag sent none (a batch scrubbed the shell's)
     if k == "lookahead":
@@ -1555,7 +1685,7 @@ def env_refusal(k):
         return ("--env %s is not allowed in any mode; use --context-profile / --memory-tools / --rules-tool / "
                 "--text-tools / --text-answers / --answer-tool-strict / --lookahead / --one-tier / --two-tier / "
                 "--no-coaching / --turn-chat / --tier-fast-types / --format / "
-                "--ai-profile-a / --ai-profile-b / --reasoning-effort so the condition is recorded and guarded." % k)
+                "--ai-profile-a / --ai-profile-b / --reasoning-effort / --match so the condition is recorded and guarded." % k)
     if k in ("OPENROUTER_MAX_PRICE", "OPENROUTER_QUANTIZATIONS"):
         return ("--env %s is not allowed: a batch sends no price ceiling or precision filter (a puzzle run has "
                 "puzzle_solve.py --max-price-at-list / --quantizations)" % k)
@@ -1990,7 +2120,8 @@ def build_parser():
                          "must live in their own --out.")
     ap.add_argument("--budget-usd", type=float, default=None, metavar="USD",
                     help="stop starting games once this directory's estimated spend (eval/cost_report.py) "
-                         "reaches USD. Games in flight finish, so the overshoot is at most --jobs games. "
+                         "reaches USD. Games in flight finish, so the overshoot is at most --jobs games (--jobs "
+                         "matches under --match, each up to three games). "
                          "Rerun with a larger value to resume. Refuses a model with no price on file. Required "
                          "whenever a seat names a paid openrouter:/jev: model (free seats and claude-cli: need none).")
     ap.add_argument("--retries", type=int, default=1, metavar="N",
@@ -2031,6 +2162,11 @@ def build_parser():
     ap.add_argument("--claude-cli-effort", choices=("low", "medium", "high", "xhigh", "max"), default=None,
                     help="a claude-cli: seat only: the CLI's --effort (CLAUDE_BRIDGE_EFFORT); unset is the CLI's "
                          "default. Pinned, never inherited from the shell")
+    ap.add_argument("--match", choices=sorted(MATCH_GAMES), default=None,
+                    help="MATCH=bo3: each seed and seating is a best-of-three match with sideboarding (one JVM, one "
+                         "game file, the match line after the last game; MATCH_CAP_MS = three --cap-minutes). A "
+                         "condition (stamped match): its own --out. Exploratory and two-seat only, and every model "
+                         "seat's deck needs a sideboard. Default: one game")
     ap.add_argument("--reasoning-effort", choices=EFFORTS, default=None,
                     help="SMART_REASONING_EFFORT: the reasoning effort every openrouter: seat's smart tier sends; "
                          "unset sends none (the provider's default). A named condition (stamped "
@@ -2107,7 +2243,7 @@ def main(argv=None):
                                            args.claude_cli_thinking_tokens)
     if refusal:
         raise SystemExit("run_batch: " + refusal)
-    refusal = reasoning_effort_refusal(args)
+    refusal = reasoning_effort_refusal(args) or match_refusal(args)
     if refusal:
         raise SystemExit("run_batch: " + refusal)
     refused = lane_refusals(args)
@@ -2292,6 +2428,10 @@ def run_block(args):
             % (len(foreign), ", ".join("%d/swap%d" % (s, w) for s, w in foreign)))
     todo, held = hold_live(out_dir, todo)
     for seed, swap in todo:
+        moved = set_aside_incomplete_match(out_dir, seed, swap, resume_expectation(args))
+        if moved:
+            log("[resume] seed=%d swap=%d: an interrupted match (game lines and no match line, or one counting other "
+                "games); set aside %s and playing the match again" % (seed, swap, ", ".join(moved)))
         reason = dead_reason(out_dir, seed, swap, resume_expectation(args))
         moved = set_aside_dead_bridge(out_dir, seed, swap, resume_expectation(args))
         if moved:
@@ -2315,14 +2455,23 @@ def run_block(args):
     spent = (lambda: spent_usd_tree(budget_root)) if budget_root else (lambda: spent_usd(out_dir))
     if budget is not None:
         log("[budget] %s may spend up to $%.2f (already $%.2f); a game is not started past that, "
-            "so the overshoot is at most the %d games in flight"
-            % ("this panel" if budget_root else "this directory", budget, spent(), args.jobs))
+            "so the overshoot is at most the %d %s in flight"
+            % ("this panel" if budget_root else "this directory", budget, spent(), args.jobs,
+               "matches (up to %d games each)" % MATCH_GAMES[args.match] if is_match(args) else "games"))
         stale = stale_price_line(args)
         if stale:
             log("[budget] " + stale)
 
     def over_budget(seed, swap):
-        # Checked when a worker picks the game up, not when it is queued, and before every retry.
+        # Checked when a worker picks the game up, not when it is queued, and before every retry. A match must also
+        # fit whole in what is left: up to three games at the measured cost per game started.
+        if budget is not None and is_match(args):
+            measured = spent_and_started_tree(budget_root) if budget_root else spent_and_started(out_dir)
+            why = match_budget_refusal(budget, measured[0], measured[1], MATCH_GAMES[args.match])
+            if why:
+                log("[budget] match not started: seed=%d swap=%d (%s)" % (seed, swap, why))
+                return True
+            return False
         if budget is not None and spent() >= budget:
             log("[budget] not started: seed=%d swap=%d ($%.2f spent of $%.2f)" % (seed, swap, spent(), budget))
             return True
@@ -2483,6 +2632,14 @@ def spent_usd_tree(root):
     # game file of that run directory was set aside.
     dirs = sorted({p.parent.parent if p.parent.name == CRASHED_DIR else p.parent for p in root.rglob("*.jsonl")})
     return sum(spent_usd(d) for d in dirs)
+
+
+def spent_and_started_tree(root):
+    """spent_and_started summed over every directory under root, as spent_usd_tree sums spend."""
+    root = Path(root)
+    dirs = sorted({p.parent.parent if p.parent.name == CRASHED_DIR else p.parent for p in root.rglob("*.jsonl")})
+    parts = [spent_and_started(d) for d in dirs]
+    return sum(p[0] for p in parts), sum(p[1] for p in parts)
 
 
 def _panel_refuse(msg):

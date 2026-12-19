@@ -102,7 +102,11 @@ final class DecisionsBridge implements LLMBridge {
     private static final long TIMEOUT_MS = LlmSpikeGui.OpenRouterBridge.TIMEOUT_MS_ENV != null
             ? LlmSpikeGui.OpenRouterBridge.TIMEOUT_MS_ENV : 120000L;
 
-    private final String label, model, preamble, endpoint, apiKey;
+    private final String label, model, endpoint, apiKey;
+    private volatile String preamble;
+    @Override public void setPreamble(String preamble) { this.preamble = preamble; }
+    /** The framing the next ask sends (tests read it to see a match's reframe arrive). */
+    String preamble() { return preamble; }
     private String variant = variantFromEnv();
     private JevAsk.Config config = JevAsk.Config.fromEnv();
     private final JevState.Memory memory = new JevState.Memory();

@@ -257,6 +257,43 @@ public class RepeatTest {
         Assert.assertNull(at.get(ctrl), "the marker is spent by the row it was meant for");
     }
 
+    /** Review of 0629ff7d: an automatic row of another decision written between a reused answer and its own row does
+     *  not spend the marker; once a real ask starts, a marker left pending is not inherited by its row. */
+    @Test
+    public void anUnmarkedRowBetweenDoesNotSpendTheMarkerAndALaterAskDoesNotInheritIt() throws Exception {
+        game = bareGame(PhaseType.MAIN1);
+        me = game.getPlayers().get(0);
+        Script model = new Script(p -> "{\"option\":1}");
+        seat(model);
+        java.lang.reflect.Field at = LlmSpikeGui.PlayerControllerLLM.class.getDeclaredField("repeatRow");
+        at.setAccessible(true);
+        java.lang.reflect.Method row = LlmSpikeGui.PlayerControllerLLM.class.getDeclaredMethod("evalDec",
+                String.class, int.class, int.class, String.class, long.class, String.class, List.class);
+        row.setAccessible(true);
+        java.lang.reflect.Method ask = LlmSpikeGui.PlayerControllerLLM.class.getDeclaredMethod("ask", LLMBridge.class, String.class);
+        ask.setAccessible(true);
+        logged(() -> {
+            try {
+                at.set(ctrl, "2/3");
+                row.invoke(ctrl, "split", -1, -1, "auto", 0L, "split(unanswered)->even", null);
+                row.invoke(ctrl, "target", 2, 0, "smart", 0L, null, null);
+                at.set(ctrl, "3/3");
+                row.invoke(ctrl, "split", -1, -1, "auto", 0L, "split(unanswered)->even", null);
+                Assert.assertEquals(at.get(ctrl), "3/3", "an automatic row of another decision leaves the marker pending");
+                ask.invoke(ctrl, new LineFindingProbeTest.Recorder("CHOICE: 1"), "DECISION: which blockers?");
+                row.invoke(ctrl, "blockers", 2, 0, "smart", 0L, null, null);
+            } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+        });
+        List<String> between = rowsWith("split(unanswered)->even");
+        Assert.assertEquals(between.size(), 2, rows.toString());
+        for (String r : between) Assert.assertFalse(r.contains("\"repeat\":"), "no marker on the row between: " + r);
+        List<String> reused = rowsWith("\"repeat\":\"2/3\"");
+        Assert.assertEquals(reused.size(), 1, rows.toString());
+        Assert.assertTrue(reused.get(0).contains("\"type\":\"target\"") && reused.get(0).contains("target(repeat 2/3)"), reused.get(0));
+        Assert.assertTrue(rowsWith("\"repeat\":\"3/3\"").isEmpty(), "the later ask's row is not marked: " + rows);
+        Assert.assertNull(at.get(ctrl));
+    }
+
     /** Warrior en-Kor's target: the same two creatures are answered as last time; a third creature ends the repeat before
      *  the target question, which the seat is then asked. */
     @Test

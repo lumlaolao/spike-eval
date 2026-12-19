@@ -102,6 +102,19 @@ class InvalidGameError(Exception):
     """A game whose llm seat lost decisions to a dead model bridge: no flag pools it (issue #369)."""
 
 
+# A best-of-three match (MATCH=bo3, run_batch.py --match bo3) is exploratory: no match score family is frozen, and its
+# games are not independent (game 2 follows game 1's result and sideboarding), so no rating or panel counts them.
+MATCH_REFUSAL = ("%d game(s) of a best-of-three match (match=%s); no match score is frozen, and a match's games are not "
+                 "independent games, so they are never rated or scored on a panel (aggregate.py reports the match)")
+
+
+def match_problems(games):
+    """[the refusal] when any game is a best-of-three match's (its line carries `match`), else []."""
+    kinds = sorted({str(g.get("match")) for g in games if g.get("match")})
+    n = sum(1 for g in games if g.get("match"))
+    return [MATCH_REFUSAL % (n, ", ".join(kinds))] if n else []
+
+
 def bridge_down_problems(games):
     """One refusal per game that lost a decision to a dead model bridge (aggregate.bridge_down_decisions): those
     decisions were the bridge's fixed fallbacks, not the model's. A sanity arm on the fake model counts none: its
@@ -212,7 +225,8 @@ def load_games(dirs):
     for d in dirs:
         da, db = manifest_decks(d)
         for e in aggregate.parse_dir_full(d)["experiments"]:
-            for g in tag_fake_policy(e["games"], d):
+            # A match that is not scored leaves aggregate's games; it is still a match's and match_problems refuses it.
+            for g in tag_fake_policy(e["games"] + e.get("unscored_match_games", []), d):
                 g["_dir"] = str(d)
                 g["_deck_a"], g["_deck_b"] = da, db
                 out.append(g)
@@ -553,9 +567,9 @@ def rate(dirs, resamples=DEFAULT_RESAMPLES, bootstrap_seed=DEFAULT_BOOTSTRAP_SEE
          allow_mixed=False, panels_path=None, games=None):
     """The full rating report as a dict. Raises MixedConditionError (or benchmark_version.VersionError)
     when the games are not one measurement and allow_mixed is false, and InvalidGameError, whatever allow_mixed, when
-    a game lost a decision to a dead model bridge."""
+    a game lost a decision to a dead model bridge or is a best-of-three match's (match_problems)."""
     games = load_games(dirs) if games is None else games
-    lost = bridge_down_problems(games)
+    lost = match_problems(games) + bridge_down_problems(games)
     if lost:
         raise InvalidGameError("; ".join(lost))
     problems = check_conditions(games)

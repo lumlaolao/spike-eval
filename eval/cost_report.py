@@ -199,7 +199,7 @@ def game_usage(path):
     reported_usd, unreported]}} for one file. `seat` is the row's player name (None on a row that has none);
     `reported_usd` sums the rows' own `cost_usd`, and `unreported` is [prompt, completion, cached, cache_write] of the
     rows that carry none; 'unreadable' counts the rows that do not parse (a log cut mid-write)."""
-    ctx, dec, game = {}, {}, None
+    ctx, dec, game, games, match = {}, {}, None, 0, None
 
     def add(bucket, tier, r):
         b = bucket.setdefault((r.get("seat"), tier), [0, 0, 0, 0, 0, 0.0, [0, 0, 0, 0]])
@@ -215,11 +215,14 @@ def game_usage(path):
         t = r.get("t")
         if t == "game":
             game = r
+            games += 1              # a best-of-three match file holds one per game
+        elif t == "match":
+            match = r
         elif t == "context_call":
             add(ctx, r.get("tier") or "?", r)
         elif t == "decision" and r.get("tier") in ("smart", "fast"):
             add(dec, r["tier"], r)
-    return {"game": game, "tiers": ctx or dec, "unreadable": unreadable}
+    return {"game": game, "tiers": ctx or dec, "unreadable": unreadable, "games": games, "match": match}
 
 
 # The four parts of a bill, in the order a report prints them. `output` includes reasoning tokens: a provider bills
@@ -291,9 +294,13 @@ def report_dir(run_dir, prices):
     for path in sorted(glob.glob(os.path.join(run_dir, "*.jsonl"))):
         u = game_usage(path)
         g = u["game"] or manifest
-        out["games"] += 1 if u["game"] else 0
+        out["games"] += u["games"]      # a match file's games each count; its tokens below sum over all of them
+        if u["match"]:
+            out["matches"] = out.get("matches", 0) + 1     # absent for single games: their report is unchanged
         out["unreadable"] += u["unreadable"]
         out["unfinished"] += 0 if u["game"] or not u["tiers"] else 1
+        # An interrupted match (game lines of a match, no match line) was cut in a game beyond its game lines.
+        out["unfinished"] += 1 if u["game"] and u["game"].get("match") and not u["match"] else 0
         for (seat, tier), (calls, pin, pout, cached, written, reported, unreported) in u["tiers"].items():
             out["calls"] += calls
             out["prompt_tokens"] += pin
@@ -428,13 +435,14 @@ def decision_split(run_dir, prices, stall_s=STALL_S):
         read, unreadable = read_rows(path)
         rows = [r for _, r in read]
         out["unreadable"] += unreadable
-        game = next((r for r in rows if r.get("t") == "game"), None)
+        lines = [r for r in rows if r.get("t") == "game"]      # one per game of a best-of-three match
+        game = lines[0] if lines else None
         g = game or manifest
-        if game:
+        for line in lines:
             out["games"] += 1
-            out["turns"] += game.get("turns") or 0
-            out["unscorable"] += 1 if unscorable(dict(game, _file=os.path.basename(path)), run_dir) else 0
-            out["bridge_down_decisions"] += sum(game.get(k) or 0 for k in ("bridge_down_decisions_a",
+            out["turns"] += line.get("turns") or 0
+            out["unscorable"] += 1 if unscorable(dict(line, _file=os.path.basename(path)), run_dir) else 0
+            out["bridge_down_decisions"] += sum(line.get(k) or 0 for k in ("bridge_down_decisions_a",
                                                                                "bridge_down_decisions_b"))
         out["windows_yield_skipped"] += sum(1 for r in rows if r.get("t") == "window"
                                             and str(r.get("reason", "")).startswith("yield"))
@@ -546,8 +554,9 @@ def fmt_split(r):
 def fmt(r):
     n = r["games"] + r["unfinished"]
     per = r["usd"] / n if n else 0.0
-    line = "%s: %d games%s, %d model calls, %.2fM prompt + %.2fM completion tokens -> $%.2f ($%.3f per game started)" % (
-        r["dir"].rstrip("/"), r["games"], (" + %d unfinished" % r["unfinished"]) if r["unfinished"] else "", r["calls"], r["prompt_tokens"] / 1e6, r["completion_tokens"] / 1e6, r["usd"], per)
+    line = "%s: %d games%s%s, %d model calls, %.2fM prompt + %.2fM completion tokens -> $%.2f ($%.3f per game started)" % (
+        r["dir"].rstrip("/"), r["games"], " (in %d best-of-three match%s)" % (r["matches"], "" if r["matches"] == 1 else "es")
+        if r.get("matches") else "", (" + %d unfinished" % r["unfinished"]) if r["unfinished"] else "", r["calls"], r["prompt_tokens"] / 1e6, r["completion_tokens"] / 1e6, r["usd"], per)
     if r["unpriced"]:
         line += "  [NOT PRICED: %s -- add to eval/pricing/prices.json]" % ", ".join(sorted(r["unpriced"]))
     if r.get("cached_tokens"):
@@ -578,6 +587,8 @@ def summed(rows):
         for k in ("games", "unfinished", "calls", "prompt_tokens", "completion_tokens", "cached_tokens",
                   "cache_write_tokens", "usd", "row_cost_usd"):
             t[k] = t.get(k, 0) + r.get(k, 0)
+        if r.get("matches"):
+            t["matches"] = t.get("matches", 0) + r["matches"]
         for k, v in r["usd_parts"].items():
             t["usd_parts"][k] += v
     return t
@@ -620,6 +631,9 @@ def main(argv=None):
         print(fmt(r))
         if a.plan and r["games"] + r["unfinished"]:
             print("    %d more games like these: about $%.2f" % (a.plan, a.plan * r["usd"] / (r["games"] + r["unfinished"])))
+            if r.get("matches"):
+                print("    (these games were played in matches of up to three games: %d more matches cost up to "
+                      "three times that)" % a.plan)
     if len(rows) > 1:
         t = summed(rows)
         print("TOTAL: %d games + %d unfinished, $%.2f" % (t["games"], t["unfinished"], t["usd"]))

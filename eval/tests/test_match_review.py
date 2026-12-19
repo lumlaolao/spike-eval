@@ -11,6 +11,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # eval/
 import evalpath  # noqa: E402,F401  (every eval script folder on sys.path)
 import match_review as mr
+from match_fixture import write_match
 
 
 def dec(dtype, tier, fallback=None, **kw):
@@ -306,6 +307,69 @@ class MatchReviewTest(unittest.TestCase):
             text = mr.render(mr.review(p))
         self.assertIn("1 unreadable row(s): the log is cut or corrupt", text)
         self.assertNotIn("unreadable", self.review()[1], "a clean log says nothing new")
+
+
+class MatchFileTest(unittest.TestCase):
+    """A best-of-three match file (MATCH=bo3): one sheet per game under a match header, the sideboard ask a normal
+    model decision, and the log read once for the match (a controller per seat per game is not a preview copy)."""
+
+    def test_a_match_file_is_reviewed_per_game(self):
+        g = {"t": "game", "turns": 9, "win_condition": "AllOpponentsLost"}
+        games = [([dec("play", "smart"), dec("play", "auto", "play(bridge-down)->PASS", attempts=5)], dict(g, winner="A")),
+                 ([dec("sideboard", "smart"), dec("play", "smart")], dict(g, winner="B")),
+                 ([dec("sideboard", "smart"), dec("play", "smart")], dict(g, winner="A"))]
+        with tempfile.TemporaryDirectory() as d:
+            p = write_match(d, games, seed=50, swap=True, sideboarded_a=[0, 2, 0])
+            with open(os.path.join(d, "game-50-1.log"), "w") as f:
+                f.write("[Seat] [OBSERVATION] x\n" * 3 + "[Seat] [FALLBACK->AI] x\n")
+            m = mr.review_match(p)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = mr.main([d, "--fail-on-defect"])
+        text = out.getvalue()
+        self.assertEqual(len(m["games"]), 3)
+        self.assertEqual([r["counts"]["model decisions"] for r in m["games"]], [1, 2, 2])
+        self.assertEqual([r["counts"]["LOST"] for r in m["games"]], [1, 0, 0])
+        self.assertEqual([r["game"]["game_no"] for r in m["games"]], [1, 2, 3])
+        self.assertIn("MATCH seed 50 swap True  winner A  games 3 (A B A)", text)
+        self.assertIn("sideboarded A [0, 2, 0]", text)
+        for n in (1, 2, 3):
+            self.assertIn("-- game %d of 3" % n, text)
+        self.assertEqual(text.count("AI fallback x1"), 1, "the match's one log is read once")
+        self.assertNotIn("preview copies", text, "one controller per seat per game is the engine's, not a copy")
+        self.assertEqual(rc, 1)
+
+    def test_an_interrupted_match_says_so(self):
+        g = {"t": "game", "turns": 9, "winner": "A"}
+        with tempfile.TemporaryDirectory() as d:
+            p = write_match(d, [([dec("play", "smart")], g)], line=False)
+            text = mr.render_match(mr.review_match(p))
+        self.assertIn("no match line: interrupted", text)
+
+    def test_rows_after_the_last_game_of_a_whole_match_are_counted_not_a_game(self):
+        g = {"t": "game", "turns": 9}
+        with tempfile.TemporaryDirectory() as d:
+            p = write_match(d, [([dec("play", "smart")], dict(g, winner="A")),
+                                ([dec("play", "smart")], dict(g, winner="A"))])
+            with open(p) as f:
+                rows = f.read().splitlines()
+            with open(p, "w") as f:         # two rows written after game 2's line, before the match line
+                f.write("\n".join(rows[:-1] + [json.dumps(dec("play", "smart"))] * 2 + rows[-1:]) + "\n")
+            m = mr.review_match(p)
+            text = mr.render_match(m)
+        self.assertEqual(len(m["games"]), 2)
+        self.assertEqual(m["rows_after_last_game"], 2)
+        self.assertNotIn("game 3 of", text)
+        self.assertNotIn("(unfinished)", text)
+        self.assertEqual(text.count("rows after the last game: 2"), 1)
+
+    def test_a_single_game_file_is_not_a_match(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "game-50-1.jsonl")
+            with open(p, "w") as f:
+                for r in ROWS:
+                    f.write(json.dumps(r) + "\n")
+            self.assertIsNone(mr.review_match(p))
 
 
 class TimeSplitTest(unittest.TestCase):

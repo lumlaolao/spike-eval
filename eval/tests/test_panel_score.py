@@ -600,5 +600,34 @@ class TestScorerArithmetic(unittest.TestCase):
             self.assertTrue(0.3 < lo <= 0.5 <= hi < 0.7, m["ci95_bootstrap"])
 
 
+class TestMatchGamesRefused(unittest.TestCase):
+    """A panel cell is single games: a best-of-three match's games (or an interrupted match's) are refused with a plain
+    message, never counted as independent games."""
+
+    def test_a_cell_of_match_games_is_refused(self):
+        for line in (True, False):
+            with tempfile.TemporaryDirectory() as d, self.subTest(match_line=line):
+                write_block(d, "d" * 12, {7800: ("A", "B")}, match="bo3", game_no=1, match_id="7800-0")
+                if line:
+                    with open(Path(d) / "game-7800-1000.jsonl", "a") as f:
+                        f.write(json.dumps({"t": "match", "match": "bo3", "seed": 7800, "swap": False}) + "\n")
+                with self.assertRaises(ps.PanelError) as cm:
+                    ps.read_block(d)
+                self.assertIn("best-of-three", str(cm.exception))
+                self.assertIn("no match score is frozen", str(cm.exception))
+
+    def test_a_cell_of_one_unscored_match_is_refused(self):
+        # A capped match leaves aggregate's per-game games (set apart as unscored); the panel still refuses it.
+        with tempfile.TemporaryDirectory() as d:
+            write_block(d, "d" * 12, {7800: ("A", "B")}, match="bo3", game_no=1, match_id="7800-0")
+            for f in sorted(Path(d).glob("game-*.jsonl")):
+                with open(f, "a") as fh:
+                    fh.write(json.dumps({"t": "match", "match": "bo3", "match_id": "7800-0", "seed": 7800,
+                                         "games": 1, "winner": None, "capped": True}) + "\n")
+            with self.assertRaises(ps.PanelError) as cm:
+                ps.read_block(d)
+            self.assertIn("best-of-three", str(cm.exception))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

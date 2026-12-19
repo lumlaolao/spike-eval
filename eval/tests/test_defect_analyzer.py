@@ -14,6 +14,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # eval/
 import evalpath  # noqa: E402,F401  (every eval script folder on sys.path)
 import defect_analyzer as da  # noqa: E402
+from match_fixture import write_match  # noqa: E402
 
 FAILURES = []
 
@@ -579,6 +580,52 @@ def test_a_repeat_is_not_listed_as_a_fallback():
         check("repeat rows counted apart", c.get("repeat_rows") == 19, str(c.get("repeat_rows")))
 
 
+def test_a_match_file_is_judged_per_game():
+    """A best-of-three match file: three game lines whose counters each cover their own game (MatchMemory resets them).
+    Every game's line is read, a defect is named by its game, and the games are counted as games."""
+    line = {k: v for k, v in game_line().items() if k not in ("seed", "swap")}
+    mull = dec(seat="model-a", dtype="mulligan", n_options=2, choice=0, raw_reply="KEEP")
+    games = [([mull, dec()], dict(line, swallowed_sites={"x.y (expected)": 1})),
+             ([dec(dtype="sideboard", n_options=1, choice=0, raw_reply="{}"), mull, dec()],
+              dict(line, winner="B", bridge_down_decisions_a=2, bridge_down_decisions_b=0)),
+             ([mull, dec()], dict(line, context_limit_decisions_a=1))]
+    with tempfile.TemporaryDirectory() as d:
+        write_match(d, games, seed=3, name="game-3-1000.jsonl")
+        write_text(Path(d) / "game-3-0.log", "[model-a] [ROUTER] play(main): 2 castable -> asking x\n" * 6)
+        r = da.build_report([Path(d)])
+    c = r["combined"]
+    f = str(Path(d) / "game-3-1000.jsonl")
+    check("a match's games are counted as games", c["n_games"] == 3, str(c["n_games"]))
+    check("game 2's lost decisions are read, named by its game",
+          c["bridge_down_files"] == {f + " game 2": 2}, str(c["bridge_down_files"]))
+    check("game 3's context limit too", c["context_limit_files"] == {f + " game 3": 1}, str(c["context_limit_files"]))
+    check("game 1's swallowed exceptions are summed", c["swallowed_sites"] == {"x.y (expected)": 1},
+          str(c["swallowed_sites"]))
+    check("the match's one log reconciles over its games", c["silent_drop_total"] == 0, str(c["silent_drop_total"]))
+    check("the sideboard ask is not a forced-pick mislabel (the engine checks its answer: one option is a form)",
+          not any(m.get("type") == "sideboard" for m in c["forced_pick_mislabels"]["examples"]),
+          str(c["forced_pick_mislabels"]))
+
+
+def test_a_match_log_is_reconciled_per_game():
+    """A match's log marks where each game starts ([MATCH] game N of 3 starts, LlmSpikeHeadless.playGames), so its asks
+    are reconciled with each game's rows: game 1's shortfall is not paid for by game 2's surplus, and it is named by
+    its game. Over the whole file the two cancel (6 asks, 6 rows), which is what the check used to see."""
+    line = {k: v for k, v in game_line().items() if k not in ("seed", "swap")}
+    games = [([dec(), dec()], dict(line)), ([dec(), dec(), dec(), dec()], dict(line, winner="B"))]
+    ask = "[model-a] [ROUTER] play(main): 2 castable -> asking x\n"
+    with tempfile.TemporaryDirectory() as d:
+        write_match(d, games, seed=3, name="game-3-1000.jsonl")
+        write_text(Path(d) / "game-3-0.log", "[HEADLESS] initializing\n[MATCH] game 1 of 3 starts (match 3-0)\n"
+                   + ask * 3 + "[MATCH] game 2 of 3 starts (match 3-0)\n" + ask * 3)
+        c = da.build_report([Path(d)])["combined"]
+        f = str(Path(d) / "game-3-1000.jsonl")
+    check("game 1's shortfall is a silent drop", c["silent_drop_total"] == 1, str(c["silent_drop_by_seat"]))
+    files = c["silent_drop_by_seat"].get("model-a", {}).get("files", [])
+    check("named by its game", [x["file"] for x in files] == [f + " game 1"], str(files))
+    check("the per-game counts", files and files[0]["log_asks"] == 3 and files[0]["jsonl_rows"] == 2, str(files))
+
+
 def main():
     test_the_standards_name_every_hard_invariant()
     test_decisions_lost_to_a_dead_bridge_fail_the_invariants()
@@ -600,6 +647,8 @@ def main():
     test_a_crash_is_listed_under_the_one_file_that_owns_its_log()
     test_a_block_set_that_stood_illegal_is_counted()
     test_decisions_lost_to_the_context_limit_fail_the_invariants_under_their_own_count()
+    test_a_match_file_is_judged_per_game()
+    test_a_match_log_is_reconciled_per_game()
     print()
     if FAILURES:
         print("FAILED: %s" % ", ".join(FAILURES))

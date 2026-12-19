@@ -93,8 +93,14 @@ final class AnswerTool {
      *  v29 (2026-12-19, review B2): `pay_with`'s description says a source's own cost or damage is paid even if the
      *  play then fails (a painland's damage, a Treasure's sacrifice: not undone with the failed cast).
      *  v30 (2026-12-19, CR 732.2a): `repeat`'s description says a question asked before with the same options is
-     *  answered the same way each time though life and the board changed, and that a changed cost stops it. */
-    static final String VERSION = "answer-tool-v30";
+     *  answered the same way each time though life and the board changed, and that a changed cost stops it.
+     *  v31 (2026-12-19, design full-play #5): a best-of-three match (MATCH=bo3) asks a `sideboard` decision before
+     *  games 2 and 3, answered with a new `swaps` field (Sideboard.RULE), declared only in a match (the fixed
+     *  schema of every ask of a match, and the sideboard ask's own): a single game's requests are v30's byte for byte.
+     *  In a match the seat's text changed with it (no further stamp: the mode is new here): the sideboard ask lists
+     *  each sideboard card's rules text, the framing of games 2 and 3 is rebuilt from that game's deck with the match
+     *  so far first, and after a drawn game the play-or-draw ask says the previous game was a draw. */
+    static final String VERSION = "answer-tool-v31";
     static final String NAME = "answer";
     static final String SET_PLAN = "set_plan";
     /** Model rounds one answer ask may take: the lookup rounds, the answer, one correction, one reminder. */
@@ -309,7 +315,7 @@ final class AnswerTool {
             + "that the rules engine refused in an earlier decision of this game, each with what you were told then.\n";
 
 
-    enum Kind { ONE, MANY, MANY_REPEAT, ALLOC, KEEP, BLOCKS, NUMBER, CARD, ACTION, ATTACK_PROPOSAL, BLOCK_PROPOSAL }
+    enum Kind { ONE, MANY, MANY_REPEAT, ALLOC, KEEP, BLOCKS, NUMBER, CARD, ACTION, ATTACK_PROPOSAL, BLOCK_PROPOSAL, SWAPS }
 
     /** The kinds a PROPOSE_ACTIONS seat answers by proposing: the play, the attack and the blocks. */
     static boolean proposes(Kind k) { return k == Kind.ACTION || k == Kind.ATTACK_PROPOSAL || k == Kind.BLOCK_PROPOSAL; }
@@ -357,6 +363,8 @@ final class AnswerTool {
         int blockSlots() { int t = 0; for (int b = 1; b <= n; b++) t += Math.min(blockLimit(b), Math.max(1, m)); return t; }
         static Spec number(int min, int max) { return new Spec(Kind.NUMBER, 0, min, max, 0); }
         static Spec card() { return new Spec(Kind.CARD, 0, 0, 0, 0); }
+        /** The sideboard ask of a match (Sideboard): answered with `swaps`; absent or empty keeps the deck. */
+        static Spec swaps() { return new Spec(Kind.SWAPS, 0, 0, 0, 0); }
         /** A play decision under PROPOSE_ACTIONS: answered with `action`. {@code n} is the hidden menu's size; the
          *  site's {@link #check} names the option a proposal matches (sets {@link Answer#option}) or rejects it. */
         static Spec action(int n) { return new Spec(Kind.ACTION, n, 1, 1, 0); }
@@ -414,6 +422,7 @@ final class AnswerTool {
         List<int[]> blocks;        // BLOCKS: {blocker, attacker}, 1-based
         Integer number;            // NUMBER
         String card;               // CARD
+        Sideboard.Swaps swaps;     // SWAPS (never null on a SWAPS answer: empty is no change)
         String yieldUntil, profile, lines;
         /** `concede: true` on the play ask: the seat concedes the game ({@link #option} is then the pass). */
         boolean concede;
@@ -565,7 +574,10 @@ final class AnswerTool {
     /** The one `answer` function every decision is answered with. Every field is optional in the
      *  schema; which one a decision needs is said in the decision itself, and {@link #validate} checks
      *  the call against that decision and explains any mistake. */
-    static JsonObject fixedDefinition() {
+    /** The fixed `answer` function as the current run declares it (with `swaps` only in a match). */
+    static JsonObject fixedDefinition() { return fixedDefinition(LlmSpikeGui.MatchMemory.gameNo > 0); }
+
+    static JsonObject fixedDefinition(boolean match) {
         JsonObject props = new JsonObject();
         props.add("option", obj("type", "integer", "description", "For a decision that asks for ONE option from a numbered "
                 + "list: that option's number. A decline/none/PASS option, when listed, is just another number."));
@@ -639,6 +651,8 @@ final class AnswerTool {
         payItem.addProperty("additionalProperties", false);
         pay.add("items", payItem);
         props.add("pay_with", pay);
+        // Declared only in a best-of-three match (MATCH=bo3), so a single game's schema is v30's byte for byte.
+        if (match) props.add("swaps", swapsProperty());
         props.add("why", obj("type", "string", "description", "Optional: one sentence on why you chose this, kept in the "
                 + "game record for the people reviewing it. It does not change the answer."));
         JsonObject params = new JsonObject();
@@ -662,6 +676,31 @@ final class AnswerTool {
         return tool;
     }
 
+    /** The `swaps` field (the sideboard ask, Sideboard): {out: [{name, count}], in: [{name, count}]}. */
+    static JsonObject swapsProperty() {
+        JsonObject itemProps = new JsonObject();
+        itemProps.add("name", obj("type", "string"));
+        itemProps.add("count", obj("type", "integer"));
+        JsonObject item = new JsonObject();
+        item.addProperty("type", "object");
+        item.add("properties", itemProps);
+        JsonArray req = new JsonArray();
+        req.add("name"); req.add("count");
+        item.add("required", req);
+        item.addProperty("additionalProperties", false);
+        JsonObject sides = new JsonObject();
+        for (String k : new String[] {"out", "in"}) {
+            JsonObject arr = obj("type", "array");
+            arr.add("items", item.deepCopy());
+            sides.add(k, arr);
+        }
+        JsonObject swaps = obj("type", "object", "description", Sideboard.RULE);
+        swaps.add("properties", sides);
+        swaps.add("required", new JsonArray());
+        swaps.addProperty("additionalProperties", false);
+        return swaps;
+    }
+
     /** The field each kind of decision is answered with. */
     static String fieldOf(Kind k) {
         switch (k) {
@@ -672,6 +711,7 @@ final class AnswerTool {
             case BLOCKS: return "blocks";
             case NUMBER: return "number";
             case CARD: return "card";
+            case SWAPS: return "swaps";
             case ACTION: return "action";
             case ATTACK_PROPOSAL: return DECLARE_ATTACKERS;
             case BLOCK_PROPOSAL: return DECLARE_BLOCKERS;
@@ -757,6 +797,10 @@ final class AnswerTool {
                 props.add("card", text("The exact English name of the card you name.", 200));
                 required.add("card");
                 what = "the card you name";
+                break;
+            case SWAPS:
+                props.add("swaps", swapsProperty());
+                what = "your sideboard swaps";
                 break;
             case ACTION:
                 props.add("action", actionProperty());
@@ -945,7 +989,7 @@ final class AnswerTool {
                     + declareExample(s.kind == Kind.ATTACK_PROPOSAL) + "]"
                     + ", or [] for none; there is no numbered list to pick from"
                     + (a.keySet().isEmpty() ? "" : " (you gave " + String.join(", ", a.keySet()) + ")") + ".");
-        if (field != null && absent(a, field))
+        if (field != null && absent(a, field) && s.kind != Kind.SWAPS)
             return Result.bad("this decision is answered with `" + field + "`" + (a.keySet().isEmpty() ? "" : "; you gave "
                     + String.join(", ", a.keySet())) + ".");
         Answer out = new Answer();
@@ -1018,6 +1062,13 @@ final class AnswerTool {
                 String c = str(a, "card");
                 if (c == null) return Result.bad("the `card` value must be a card name.");
                 out.card = c.replace("\"", "").replace("`", "").trim();
+                break;
+            }
+            case SWAPS: {
+                Sideboard.Swaps sw = new Sideboard.Swaps();
+                String err = Sideboard.parse(a.get("swaps"), sw);
+                if (err != null) return Result.bad(err);
+                out.swaps = sw;
                 break;
             }
             case ACTION: {
@@ -1189,6 +1240,7 @@ final class AnswerTool {
             }
             case NUMBER: b.append("NUMBER: ").append(a.number); break;
             case CARD: b.append("CARD: ").append(a.card); break;
+            case SWAPS: b.append("SWAPS: ").append(a.swaps.render()); break;
             // The matched option last, as a CHOICE line: every reader of a play row keeps working.
             case ACTION: b.append("PROPOSED: ").append(a.action.render()).append("\nCHOICE: ").append(a.option); break;
             // The declared set last in the menu's words (PICKS / BLOCKS over the hidden lists), as for a play.
@@ -1273,7 +1325,8 @@ final class AnswerTool {
 
     // ------------------------------------------------------------------ the ask
 
-    private static final JsonObject FIXED = fixedDefinition();
+    /** The fixed function of a single game, and of a match (with `swaps`): built once each. */
+    private static final JsonObject FIXED = fixedDefinition(false), FIXED_MATCH = fixedDefinition(true);
     private static final JsonObject SET_PLAN_FIXED = setPlanDefinition();
 
     /** The per-ask line that tells the model how to answer. */
@@ -1287,6 +1340,8 @@ final class AnswerTool {
             case BLOCKS: how = "`blocks`: pairs of a blocker number and an attacker number (an empty list for no blocks)"; break;
             case NUMBER: how = "`number`: an integer from " + s.min + " through " + s.max; break;
             case CARD: how = "`card`: the exact card name"; break;
+            case SWAPS: how = "`swaps`: the cards out of your main deck and in from your sideboard, by name and count, the "
+                    + "same total each way (omit it, or leave both lists empty, to keep your deck)"; break;
             case ACTION: how = "`action`: the play you propose (`verb`, and `card` unless you pass)"; break;
             case ATTACK_PROPOSAL: how = "`declare_attackers`: the attack you propose, each attacker by handle and its `defender` "
                     + "(an empty list attacks with none)"; break;
@@ -1392,7 +1447,7 @@ final class AnswerTool {
         JsonArray definitions() {
             JsonArray a = new JsonArray();
             if (!perDecision()) {
-                a.add(FIXED);
+                a.add(LlmSpikeGui.MatchMemory.gameNo > 0 ? FIXED_MATCH : FIXED);
                 a.add(SET_PLAN_FIXED);
                 return a;
             }

@@ -19,7 +19,11 @@ line for `seed`/`swap` and matches it to `game-<seed>-<0|1>.log` (the naming
 from the filename and claim whichever matching log is still unclaimed.
 Files that can't be paired are still scored on their jsonl-only metrics
 (fallbacks, tier=ai, latency, forced-pick, mulligan coverage); only the
-silent-drop reconciliation requires a paired log.
+silent-drop reconciliation requires a paired log. A best-of-three match file
+(MATCH=bo3) holds a game line per game: each counts as a game and each line's
+per-game counters are judged and named by its game (judged_games); its one log
+is reconciled game by game against each game's rows, split at its "[MATCH] game N
+of 3 starts" lines (over all its games when the log has none).
 
 Usage:
   python3 eval/defect_analyzer.py <dir> [<dir> ...] [--json PATH] [--summary PATH]
@@ -51,6 +55,8 @@ from aggregate import bridge_down_decisions, context_limit_decisions, log_game_f
 # jsonl `type` values we reconcile the ask-count against.
 ASK_TYPES = ("mulligan", "attackers", "blockers", "play")
 
+# The line a match's log prints as each game starts (LlmSpikeHeadless.playGames; never in a single game's log).
+_MATCH_GAME_RE = re.compile(r'^\[MATCH\] game (\d+) of \d+ starts')
 _ASK_RE = re.compile(r'^\[([^\]]+)\]\s*\[ROUTER\]\s*([A-Za-z][A-Za-z_-]*)\S*.*-> asking')
 _NON_ANSWER_RE = re.compile(r'^\[OPENROUTER ([^/\]]+)/(\w+)\]\s*non-answer')
 _BRIDGE_NO_REPLY_RE = re.compile(r'^\[BRIDGE ([^\]]+)\]\s*no reply')
@@ -64,7 +70,8 @@ _ILLEGAL_BLOCKS_RE = re.compile(
 
 # Decision types whose answer is a SUBSET of the options (zero to all of them), so one option still
 # leaves a choice. Every other type picks exactly one, and one option there is a forced pick.
-SUBSET_TYPES = frozenset(("attackers", "blockers", "scry", "surveil"))
+# The sideboard ask of a best-of-three match answers a set of swaps (none to many), so it is one of them.
+SUBSET_TYPES = frozenset(("attackers", "blockers", "scry", "surveil", "sideboard"))
 
 # A fallback the harness took because its own code failed: a hook threw ("play(err:NullPointerException)->PASS",
 # "attackers(err)->none") or the state did not render ("play(render-failed)->PASS"). Each is a harness defect, never a
@@ -81,6 +88,8 @@ def parse_log_text(text):
 
     Keys: asks, non_answers, passes, auto_legal — each a Counter keyed by
     seat name (asks additionally keeps a per-type breakdown for context).
+    A match's log (its [MATCH] game-start lines) adds asks_by_game: game number to
+    that game's asks per seat (asks before the first marker count for game 1).
     """
     asks = Counter()
     ask_types = defaultdict(Counter)
@@ -88,7 +97,13 @@ def parse_log_text(text):
     passes = Counter()
     auto_legal = Counter()
     illegal_blocks = Counter()
+    asks_by_game, game = {}, 1
     for line in text.splitlines():
+        m = _MATCH_GAME_RE.match(line)
+        if m:
+            game = int(m.group(1))
+            asks_by_game.setdefault(game, Counter())
+            continue
         m = _ILLEGAL_BLOCKS_RE.match(line)
         if m:
             illegal_blocks[m.group(1)] += 1
@@ -98,6 +113,7 @@ def parse_log_text(text):
             seat, ty = m.group(1), m.group(2)
             asks[seat] += 1
             ask_types[seat][ty] += 1
+            asks_by_game.setdefault(game, Counter())[seat] += 1
             continue
         m = _NON_ANSWER_RE.match(line)
         if m:
@@ -115,9 +131,12 @@ def parse_log_text(text):
         if m:
             auto_legal[m.group(1)] += 1
             continue
-    return {"asks": asks, "ask_types": {k: dict(v) for k, v in ask_types.items()},
-            "non_answers": non_answers, "passes": passes, "auto_legal": auto_legal,
-            "illegal_blocks": illegal_blocks}
+    out = {"asks": asks, "ask_types": {k: dict(v) for k, v in ask_types.items()},
+           "non_answers": non_answers, "passes": passes, "auto_legal": auto_legal,
+           "illegal_blocks": illegal_blocks}
+    if any(_MATCH_GAME_RE.match(line) for line in text.splitlines()):
+        out["asks_by_game"] = asks_by_game
+    return out
 
 
 # ------------------------------------------------------------ jsonl parsing
@@ -322,11 +341,30 @@ def puzzle_rows(dir_path):
     return rows
 
 
+def is_match(pair):
+    """True for a best-of-three match file (MATCH=bo3): its game lines carry game_no."""
+    return any(g.get("game_no") is not None for g in pair.get("games") or [])
+
+
+def judged_games(pair):
+    """[(key, game line)] whose per-game counters a file's invariants read: a single game's trailing line, keyed by
+    its file as before; every game line of a match (MatchMemory resets the counters between games), keyed
+    "<file> game N" so a defect names its game. The silent-drop reconciliation goes game by game too when the match's
+    one log marks where each game starts ([MATCH] lines; summarize), and over the whole file when it does not."""
+    games = pair.get("games") or []
+    if not games:
+        return []
+    if not is_match(pair):
+        return [(str(pair["jsonl"]), games[-1])]
+    return [("%s game %s" % (pair["jsonl"], g.get("game_no")), g) for g in games]
+
+
 def summarize(pairs, label, puzzles=()):
     """Build the full metrics dict for one directory's (already-paired) list
     of game dicts, as returned by pair_dir(), and its puzzle result rows (puzzle_rows())."""
     decisions = [d for p in pairs for d in p["decisions"]]
-    n_games = len(pairs)
+    # A best-of-three match file holds a game line per game: each is a game (a file with none is one crashed game).
+    n_games = sum(len(p["games"]) if is_match(p) else 1 for p in pairs)
     n_skipped = sum(p["n_skipped"] for p in pairs)
 
     # --- fallback count by kind
@@ -368,25 +406,34 @@ def summarize(pairs, label, puzzles=()):
         if p["log_events"] is None:
             unpaired_files.append(p["jsonl"])
             continue
-        asks = p["log_events"]["asks"]
-        jsonl_consulted = Counter()
-        for d in p["decisions"]:
-            if d.get("type") in ASK_TYPES and model_consulted(d):
-                jsonl_consulted[d.get("seat")] += 1
-        seats = set(asks) | set(jsonl_consulted)
-        for seat in seats:
-            entry = silent_drop.setdefault(seat, {"log_asks": 0,
-                                                  "jsonl_model_consulted": 0,
-                                                  "gap": 0, "files": []})
-            a = asks.get(seat, 0)
-            j = jsonl_consulted.get(seat, 0)
-            entry["log_asks"] += a
-            entry["jsonl_model_consulted"] += j
-            gap = a - j
-            entry["gap"] += gap
-            if gap > 0:
-                entry["files"].append({"file": p["jsonl"], "log": p["log"],
-                                       "log_asks": a, "jsonl_rows": j, "gap": gap})
+        # A match whose log marks its games is reconciled game by game: a shortfall in one game is not paid for by a
+        # surplus in another, and is named "<file> game N". A single game, or a log with no marker, is one unit.
+        by_game = p["log_events"].get("asks_by_game") if is_match(p) else None
+        if by_game:
+            units = [("%s game %s" % (p["jsonl"], n), by_game.get(n, Counter()), n)
+                     for n in sorted(set(by_game) | {d.get("game_no") for d in p["decisions"]
+                                                     if isinstance(d.get("game_no"), int)})]
+        else:
+            units = [(p["jsonl"], p["log_events"]["asks"], None)]
+        for name, asks, game_no in units:
+            jsonl_consulted = Counter()
+            for d in p["decisions"]:
+                if (game_no is None or d.get("game_no") == game_no) and d.get("type") in ASK_TYPES \
+                        and model_consulted(d):
+                    jsonl_consulted[d.get("seat")] += 1
+            for seat in set(asks) | set(jsonl_consulted):
+                entry = silent_drop.setdefault(seat, {"log_asks": 0,
+                                                      "jsonl_model_consulted": 0,
+                                                      "gap": 0, "files": []})
+                a = asks.get(seat, 0)
+                j = jsonl_consulted.get(seat, 0)
+                entry["log_asks"] += a
+                entry["jsonl_model_consulted"] += j
+                gap = a - j
+                entry["gap"] += gap if game_no is None else max(0, gap)
+                if gap > 0:
+                    entry["files"].append({"file": name, "log": p["log"],
+                                           "log_asks": a, "jsonl_rows": j, "gap": gap})
     silent_drop_seats = sorted(s for s, v in silent_drop.items() if v["gap"] > 0)
     total_silent_drops = sum(max(0, v["gap"]) for v in silent_drop.values())
 
@@ -455,20 +502,20 @@ def summarize(pairs, label, puzzles=()):
     # failures in its paired log (aggregate.bridge_down_decisions, the one reader)
     bridge_down = {}
     for p in pairs:
-        if p.get("games"):
+        for key, g in judged_games(p):
             # The game's own file, so paired_log judges it by the log that names it, as aggregate.py does.
-            n = bridge_down_decisions(dict(p["games"][-1], _file=Path(p["jsonl"]).name), Path(p["jsonl"]).parent)
+            n = bridge_down_decisions(dict(g, _file=Path(p["jsonl"]).name), Path(p["jsonl"]).parent)
             if n:
-                bridge_down[str(p["jsonl"])] = n
+                bridge_down[key] = n
     for r in puzzles:   # a puzzle attempt's own count (issue #378)
         if r.get("bridge_down_decisions"):
             bridge_down["%s %s seed %s" % (r["_file"], r.get("id"), r.get("seed"))] = r["bridge_down_decisions"]
     # --- decisions lost to the model's context window (defect D2): refused as a dead bridge's are, counted apart
     context_limit = {}
     for p in pairs:
-        n = context_limit_decisions(p["games"][-1]) if p.get("games") else 0
-        if n:
-            context_limit[str(p["jsonl"])] = n
+        for key, g in judged_games(p):
+            if context_limit_decisions(g):
+                context_limit[key] = context_limit_decisions(g)
     for r in puzzles:
         if context_limit_decisions(r):
             context_limit["%s %s seed %s" % (r["_file"], r.get("id"), r.get("seed"))] = context_limit_decisions(r)
@@ -476,8 +523,9 @@ def summarize(pairs, label, puzzles=()):
     # --- a game or puzzle attempt whose log failed to write (issue #427): the jsonl may be cut
     log_cut = {}
     for p in pairs:
-        if p.get("games") and log_write_failed(p["games"][-1]):
-            log_cut[str(p["jsonl"])] = 1
+        for key, g in judged_games(p):
+            if log_write_failed(g):
+                log_cut[key] = 1
     for r in puzzles:
         if log_write_failed(r):
             log_cut["%s %s seed %s" % (r["_file"], r.get("id"), r.get("seed"))] = 1
@@ -485,8 +533,9 @@ def summarize(pairs, label, puzzles=()):
     # --- exceptions the harness caught and reported nowhere else (Swallow; CENSUS.md): reported, not yet a gate
     swallowed = {}
     for p in pairs:
-        for site, n in ((p["games"][-1].get("swallowed_sites") or {}) if p.get("games") else {}).items():
-            swallowed[site] = swallowed.get(site, 0) + n
+        for _, g in judged_games(p):
+            for site, n in (g.get("swallowed_sites") or {}).items():
+                swallowed[site] = swallowed.get(site, 0) + n
 
     return {
         "label": label,

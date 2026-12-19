@@ -56,6 +56,8 @@ final class HybridBridge implements LLMBridge {
     String stamp() { return stamp(mode, t, partnerSpec); }
 
     @Override public boolean supportsNativeTools() { return true; }
+    /** A match's reframe (games 2 and 3) reaches both: jev's state and the partner's framing name the sideboarded deck. */
+    @Override public void setPreamble(String preamble) { jev.setPreamble(preamble); partner.setPreamble(preamble); }
     @Override public String ask(String prompt) { return partner.ask(prompt); }
     @Override public String getLabel() { return jev.getLabel(); }
     @Override public String getModel() { return jev.getModel() + "+" + partner.getModel(); }

@@ -329,6 +329,19 @@ final class SeatObservation {
     /** The seat's own deck text (already in its framing); a card printed there is not repeated. */
     private String ownDeckText = "";
 
+    /** Every opponent card name this seat identified, basic lands and its own deck's names too, in first-seen order:
+     *  the match memory's "opponent cards you saw" (LlmSpikeGui.MatchMemory; only what {@link #noteOpponentCards}
+     *  can identify, never a hidden zone's unknown card). */
+    private final java.util.LinkedHashSet<String> oppSeenNames = new java.util.LinkedHashSet<>();
+
+    private void seen(String name) { if (name != null && !name.isEmpty()) oppSeenNames.add(name); }
+
+    /** {@link #oppSeenNames}, brought up to date with what the seat can identify now. */
+    List<String> seenOpponentNames() {
+        noteOpponentCards();
+        return new ArrayList<>(oppSeenNames);
+    }
+
     void setOwnDeckText(String t) { this.ownDeckText = t == null ? "" : t; }
 
     /** A puzzle's solver: its system prompt lists only the cards it held at setup (LlmSpikePuzzle.solverPlan), so an
@@ -387,12 +400,15 @@ final class SeatObservation {
     private void noteOpponentCards() {
         try {
             for (Player opp : game.getPlayers()) {
-                if (opp == viewer) continue;
                 for (ZoneType z : PUBLIC_ZONES)
-                    for (Card c : opp.getCardsIn(z)) noteText(oppCardText, ownNewCardText, c);
+                    for (Card c : opp.getCardsIn(z)) {
+                        if (opp != viewer) noteText(oppCardText, ownNewCardText, c);
+                        // The opponent cards seen (a match's memory) go by owner: a stolen card is its owner's.
+                        if (c.getOwner() != viewer && !c.isToken() && identityKnown(c)) seen(safeName(c));
+                    }
             }
             for (KnownLoc k : knownHidden.values())
-                if (k.owner != viewer) noteText(oppCardText, ownNewCardText, k.name);
+                if (k.owner != viewer) { noteText(oppCardText, ownNewCardText, k.name); seen(k.name); }
         } catch (Exception ignore) { Swallow.note("SeatObservation.noteOpponentCards#1", ignore); }
     }
 

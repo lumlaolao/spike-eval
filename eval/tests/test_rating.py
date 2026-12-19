@@ -346,5 +346,19 @@ class TestMatchupTerm(unittest.TestCase):
             self.assertEqual(rating.manifest_decks(d), ("burn", "ur-delver"))
 
 
+class TestMatchGamesRefused(unittest.TestCase):
+    """No match score family is frozen: a best-of-three match's games are refused, never rated as independent games,
+    whatever --allow-mixed says."""
+
+    def test_match_games_are_refused_with_a_plain_message(self):
+        games = [game(s, w, "llm:m", "ai", "A", match="bo3", match_id="%d-%d" % (s, w), game_no=1)
+                 for s in range(1, 5) for w in (False, True)]
+        for mixed in (False, True):
+            with self.assertRaises(rating.InvalidGameError) as cm:
+                rating.rate([], resamples=0, games=games, allow_mixed=mixed)
+            self.assertIn("best-of-three", str(cm.exception))
+            self.assertIn("no match score is frozen", str(cm.exception))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

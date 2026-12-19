@@ -94,7 +94,9 @@ def audit(paths):
         for n, r in rows:
             t = r.get("t")
             if t == "game":
-                out["games"] += 1
+                out["games"] += 1          # each game of a best-of-three match too: the counts are over its games
+            elif t == "match":
+                out["matches"] = out.get("matches", 0) + 1      # absent for single games: their output is unchanged
             elif t == "context_call":
                 out["model_calls"] += 1
                 out["protocols"][r.get("protocol") or "text"] += 1
@@ -122,8 +124,9 @@ def pct(a, b):
 
 
 def report(name, a):
-    print("%s: %d games, %d model calls (%s), %d tool requests (%.1f per 100 model calls)" % (
-        name, a["games"], a["model_calls"], ", ".join("%s %d" % kv for kv in sorted(a["protocols"].items())) or "none",
+    print("%s: %d games%s, %d model calls (%s), %d tool requests (%.1f per 100 model calls)" % (
+        name, a["games"], " (in %d best-of-three match%s)" % (a["matches"], "" if a["matches"] == 1 else "es")
+        if a.get("matches") else "", a["model_calls"], ", ".join("%s %d" % kv for kv in sorted(a["protocols"].items())) or "none",
         a["requests"], 100.0 * a["requests"] / max(1, a["model_calls"])))
     for kind in OUTCOMES:
         n = a["by_outcome"].get(kind, 0)

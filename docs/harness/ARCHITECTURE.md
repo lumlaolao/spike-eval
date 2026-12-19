@@ -649,7 +649,7 @@ was text that only grows, written again on every decision because the first byte
 ## 6. The answer: a tool call, nothing else
 
 **`AnswerTool`: one fixed `answer` function for every decision.** All its fields are optional:
-- the answer fields: `option`, `options`, `blocks`, `amounts`, `keep`, `number`, `card`;
+- the answer fields: `option`, `options`, `blocks`, `amounts`, `keep`, `number`, `card`, `swaps`;
 - the play extras: `yield`, `concede`, `repeat`, `profile`, `lines`, `keep_untapped`, `pay_with` (`steps` went with `PLAN_EXECUTE`,
   2026-12-17);
 - `why`, one sentence for the record.
@@ -661,11 +661,59 @@ option given with it, if any, is ignored (the log line names it: "the concession
 `checkGameOverCondition()` as `PlayerControllerHuman.concede` does, and returns a pass (null), so the engine's loop
 finds the game over. The game line has `conceded_a` / `conceded_b`; `winner` already scores a concession as the
 conceder's loss, `aggregate.py` counts concessions per arm (`conceded`), and `match_review.py` prints a line.
+In a pod of three or four the game goes on for the others (rule 800.4a: the engine removes the conceder and its
+cards and gives priority only to players still in the game); the pod line's `players[]` entry for that seat has
+`reason` "Conceded" (the engine's loss reason) and its place, so no extra field is written. The play hook of a
+player who has lost passes with no model ask (a guard at its top; `ConcedeTest` plays the three-seat case).
 - *Why a field, not a numbered option:* the random arm picks uniformly among the numbered options and the floor arm
   never builds the menu, so the zero-model arms never concede and the canaries do not move.
 - *Why the model may:* a player facing a lost game concedes; the seat had to play out every lost turn at full cost.
   A seat that concedes winnable games scores lower, which is a faithful measure.
 - *Not on the text lane:* a backend without function calling gets no concession option (no tool answer, no text tag).
+
+**Best of three with sideboarding** (opt-in `MATCH=bo3`, answer-tool-v31, harness-epoch-109; design full-play #5).
+`LlmSpikeHeadless.playGames` plays games until `Match.isMatchOver()` (`GameRules.setGamesPerMatch(3)`: first to two
+wins; draws count for no one, so three games with no player at two wins end the match with no winner) under one
+wall-clock cap (`MATCH_CAP_MS`, default three `GAME_CAP_MS`), and each game also stops at `GAME_CAP_MS` (whichever
+comes first); a capped or crashed game ends the match, which is then invalid. `MATCH` other than `bo3`, or `bo3` with
+`PUZZLE`, `PLAYERS` > 2 or `DECK_A_NAME` equal to `DECK_B_NAME` (the match memory and the game line tell the seats
+apart by name: `LlmSpikeHeadless.matchRefusal`), refuses to start. Unset, the runner plays
+one game exactly as before: no new field on any line (`MatchTest.aSingleGameWritesNoMatchField`).
+- *Per game:* the engine builds new controllers for each game (`LobbyPlayerLLM.createIngamePlayer`), so the plan,
+  yield, history, budgets, the breaker's streak and the repeat state start fresh. The statics the game line reports
+  are reset between games (`MatchMemory.resetForNextGame`: `Swallow`, the served-model records, the bridge-down,
+  breaker-trip, context-limit, unpayable, `pay_with` and repeat counters, `NativeTools.DOWNGRADED`, the decision
+  index, `gameError`). The JSONL and the log stay one file per match; the log marks each game's start with
+  `[MATCH] game N of 3 starts (match <match_id>)` (never in a single game), by which `eval/defect_analyzer.py`
+  reconciles the log's asks with each game's rows.
+- *What carries on purpose* (`MatchMemory`): each earlier game's result (who won, on which turn, how the loser lost)
+  and the opponent cards each seat saw (`SeatObservation.seenOpponentNames`: only what that seat could identify, by
+  owner, so its own card the opponent stole is not one and a face-down permanent is not named).
+  From game 2 the seat's deck framing opens with `MATCH SO FAR`; nothing else carries.
+- *The framing of games 2 and 3* (`PlayerControllerLLM.reframe`): once the game's deck is known (after the sideboard
+  ask, asked or not), the seat's `YOUR DECKLIST` and `YOUR CARDS` are rebuilt from that deck (`withDecklist`, the
+  builder `buildPlayers` uses for game 1), the match so far is put first, and both bridges get the new framing
+  (`LLMBridge.setPreamble`) before the game's first decision. The game line's `plan_a` / `plan_b` are the rebuilt plan,
+  so a swapped-in card has its rules text and a swapped-out one is gone (`MatchTest`).
+- *The sideboard ask* (`sideboard`, `PlayerControllerLLM.sideboard`): before games 2 and 3 a model seat with a
+  sideboard is shown the match so far, its main deck and sideboard as counted names and the rules text of each
+  sideboard card (`YOUR SIDEBOARD CARDS`, rendered as `YOUR CARDS` is), and answers `swaps`
+  (`{"out": [{"name", "count"}], "in": [...]}`, `Sideboard.RULE`). The `swaps` field is declared only in a match
+  (every ask's fixed schema there, and the sideboard ask's own): a single game's requests are answer-tool-v30's byte
+  for byte, and `eval/tooluse/answer_tools.json` mirrors that single-game form (`SideboardTest.swapsIsDeclaredOnlyInAMatch`). Every name must be in that zone with that count and
+  the totals out and in must be equal, so the deck keeps its size (a name is one card in any case: its counts are
+  summed before the check); absent or empty keeps the deck. An invalid answer
+  gets the tool's correction; a lost one keeps the deck (`[AUTO-LEGAL] sideboard(default)->no change`). The engine
+  puts the swapped-out cards in the sideboard, so game 3 starts from game 2's deck. Zero-model seats never sideboard,
+  and Forge's AI sideboarding is off (`setAISideboardingEnabled(false)`, `setSideboardForAI(false)`).
+- *Play or draw:* the engine asks the loser of the previous game (`GameAction.determineFirstTurnPlayer`); the seat's
+  ask then reads "You lost the previous game, so you choose.", or after a drawn game (the engine asks the first player
+  who did not win) "The previous game was a draw; you choose." (`startingPlayerQuestion`).
+- *The record:* each game line adds `match_id` ("<seed>-<swap>"), `game_no`, `match` ("bo3") and `match_cap_ms` (the
+  match's cap; `game_cap_ms` stays the per-game cap, `GAME_CAP_MS`), and decision rows
+  add `game_no`; after the last game one `{"t":"match"}` line: `games`, `winner` (A, B or null), `wins_a`, `wins_b`,
+  `game_winners`, `capped`, `sideboarded_a` / `sideboarded_b` (cards swapped in before each game), then the last game
+  line's condition fields without its per-game outcome keys (`MatchMemory.matchLine`).
 
 Each call is validated against the decision it answers. A reply's answer is its first `answer` call that
 validates, so an incomplete call before a legal one does no harm (answer-tool-v12, harness-epoch-73). A reply
@@ -1580,6 +1628,39 @@ lists for six formats (Legacy, Modern, Pioneer, Standard, Pauper, Vintage; `eval
   blank line anywhere sent the rest of the list to the JVM's sideboard while the check still counted it as main.
 - A deck with no `.plan` gets no plan text, only its decklist and card texts. *Why:* the fallback used to be
   the default decks' plan, so a Standard deck was told it was Grixis Reanimator.
+
+**Best-of-three matches in the eval** (`run_batch.py --match bo3`; the JVM side: section 6, "Best of three with
+sideboarding"). Exploratory only: no frozen panel has sideboards or a match score, so the flag is refused without
+`--exploratory`, with `--panel`, with `--players` above 2, and when a model seat's deck has no sideboard (the deck
+grammar `LlmSpikeGui.deckEntries` reads, `deck_legality.parse_deck`: a "Sideboard" line or the first blank line after
+a card starts it; 42 of the 72 decks in `eval/decks` have one by that grammar, 2026-12-19).
+- *Launched:* one JVM per seed and seating plays the whole match, `MATCH=bo3` set only by the flag (`MATCH` and
+  `MATCH_CAP_MS` are condition env keys: the shell's are scrubbed, `--env` refuses them). Each game keeps its cap;
+  `MATCH_CAP_MS` and the process backstop are three game caps. `--budget-usd` is checked before each match: one
+  starts only when what is left covers a whole match, three games at the cost per game started measured so far in
+  the budget's directories (`match_budget_refusal`; before any game is measured, only spent under the budget), so
+  the overshoot is at most the `--jobs` matches in flight.
+- *Recorded and resumed:* the manifest's `match` (`single` when absent, an older manifest) refuses a resume under the
+  other value, and a game line must carry `match` exactly when the batch plays matches (`resume_expectation`). A
+  match is complete only when its file holds the match line and as many game lines as its `games` (`combo_status`): a
+  file with game lines and no match line, or a count that differs, is an interrupted match (`incomplete-match`), set aside under `crashed/` (`incomplete-`, still priced) and played
+  again by `--resume`, never half-counted. A dead-bridge or context-limit game sets the whole match file aside.
+- *Scored:* `aggregate.py` joins `match` to the condition only when the line has it (a single game keeps its
+  experiment id; `match_id` and `game_no` are identity), so match games never pool with single games. A rerun match
+  replaces the old one whole: the latest file per match_id holds every game kept of it. The match block, read from
+  the `t:"match"` lines, is the score: matches played and scored, wins per identity, identity A's match win rate with
+  its Wilson interval (the only interval of a match experiment), the unscored by reason (the file's game lines are
+  not its `games`, a game of it lost decisions to a dead bridge or the context limit or its log, the match was
+  capped, or nobody reached two wins: the JVM's null winner), interrupted matches (their game lines are removed from
+  scoring and warned), games per match and how many matches each seat sideboarded in. The per-game table of a match
+  experiment is a description, not a score (games 2 and 3 follow sideboarding and depend on game 1): counts and the
+  raw win share of the scored matches' games, no interval and no paired bootstrap; the games of an unscored match are
+  left out of it, as an interrupted match's are, and counted in one line ("games of unscored matches"). `rating.py` and `panel_score.py` refuse match games (no match score family is frozen). The review
+  sheet reads a match file per game: `match_review.py` (a sheet per game under the match header, the log once),
+  `plan_audit.py` (a plan governs its own game only), `defect_analyzer.py` (each game line's counters judged, named
+  "<file> game N"; the one log reconciled game by game at its `[MATCH]` lines, over all its games without them), `tool_audit.py` and `cost_report.py` (each game counts,
+  costs sum over the match, the report names the matches, an interrupted match counts its game in progress as
+  unfinished). A match is one seed: the seed checks read file names.
 
 **Commander and more seats** (`MultiSeat.java`; the plan: the Commander study, Part E). `GAME_FORMAT=commander` plays
 Forge's Commander game (`GameType.Commander` with its variant applied: the command zone, 40 life, commander damage and
