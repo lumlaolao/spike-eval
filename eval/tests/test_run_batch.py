@@ -65,6 +65,124 @@ def write_game(d, name, *lines):
             f.write(json.dumps(ln) + "\n")
 
 
+def match_line(seed, swap, winners=("A", "A"), **kw):
+    """The {"t":"match"} line the JVM writes after a best-of-three match's last game (MatchMemory.matchLine)."""
+    m = {"t": "match", "match": "bo3", "match_id": "%d-%d" % (seed, 1 if swap else 0), "seed": seed, "swap": swap,
+         "games": len(winners), "game_winners": list(winners), "wins_a": list(winners).count("A"),
+         "wins_b": list(winners).count("B"), "capped": False, "sideboarded_a": [0] * len(winners),
+         "sideboarded_b": [0] * len(winners), "deck_a": "Identity-A", "deck_b": "Identity-B",
+         "controller_a": "llm", "controller_b": "random",
+         "context_profile": run_batch.DEFAULT_CONTEXT_PROFILE}
+    m["winner"] = "A" if m["wins_a"] >= 2 else "B" if m["wins_b"] >= 2 else None
+    m.update(kw)
+    return m
+
+
+def match_games(seed, swap, winners=("A", "A"), **kw):
+    """The game lines of one best-of-three match, each with its match fields."""
+    return [game_line(seed, swap, winner=w, match="bo3", match_id="%d-%d" % (seed, 1 if swap else 0), game_no=i + 1,
+                      **kw) for i, w in enumerate(winners)]
+
+
+class TestMatch(unittest.TestCase):
+    """--match bo3 (a best-of-three match per seed and seating, MATCH=bo3) is a condition: set only by the flag,
+    recorded in the manifest, never resumed into a single-game directory, complete only with its match line."""
+
+    def side_deck(self, d, side=True):
+        p = Path(d) / ("side.txt" if side else "plain.txt")
+        p.write_text("20 Mountain\n40 Lightning Bolt\n" + ("\nSideboard\n3 Pyroblast\n" if side else ""))
+        return str(p)
+
+    def test_only_the_flag_sets_it_with_a_match_cap_three_times_the_game_cap(self):
+        with mock.patch.dict(os.environ, {"MATCH": "bo3", "MATCH_CAP_MS": "5"}, clear=False), \
+                tempfile.TemporaryDirectory() as d:
+            single = run_batch.build_env(make_args(), 7100, False, Path(d))
+            self.assertNotIn("MATCH", single)
+            self.assertNotIn("MATCH_CAP_MS", single)
+            bo3 = run_batch.build_env(make_args(match="bo3"), 7100, False, Path(d))
+            self.assertEqual(bo3["MATCH"], "bo3")
+            self.assertEqual(bo3["MATCH_CAP_MS"], str(3 * 15 * 60_000))
+        self.assertEqual(run_batch.backstop_s(run_batch.process_cap_minutes(make_args(match="bo3"))),
+                         3 * 15 * 60 + run_batch.GRACE_S + run_batch.STARTUP_SHUTDOWN_S)
+        self.assertEqual(run_batch.process_cap_minutes(make_args()), 15.0)
+        for key in ("MATCH", "MATCH_CAP_MS"):
+            p = subprocess.run([sys.executable, str(RUN_BATCH), "--seeds", "7100", "--exploratory",
+                                "--env", key + "=bo3", "--forge-home", "/nonexistent"], capture_output=True, text=True)
+            self.assertNotEqual(p.returncode, 0)
+            self.assertIn("--env %s is not allowed in any mode" % key, p.stderr)
+            self.assertIn("--match", p.stderr)
+
+    def test_the_manifest_keeps_matches_and_single_games_apart(self):
+        base = run_batch.batch_condition(make_args(), cited=False)
+        bo3 = run_batch.batch_condition(make_args(match="bo3"), cited=False)
+        self.assertEqual(base["match"], "single")
+        self.assertEqual(run_batch.condition_diff(base, bo3), [("match", "single", "bo3")])
+        old = dict(base); del old["match"]                       # a manifest from before the flag: single games
+        self.assertEqual(run_batch.condition_diff(old, base), [])
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(run_batch, "log"):
+            run_batch.write_manifest(Path(d), old, [7100], True, 1)
+            self.assertIn("match", run_batch.check_resume_condition(Path(d), bo3, cited=False) or "")
+            self.assertIsNone(run_batch.check_resume_condition(Path(d), base, cited=False))
+
+    def test_a_match_is_complete_only_with_its_match_line(self):
+        on = run_batch.resume_expectation(make_args(match="bo3"))
+        off = run_batch.resume_expectation(make_args())
+        with tempfile.TemporaryDirectory() as d:
+            write_game(d, "game-7100-a.jsonl", *match_games(7100, False, ("A", "B")))       # cut after game 2
+            self.assertEqual(run_batch.combo_status(d, 7100, False, on), "incomplete")
+            self.assertEqual(run_batch.plan_combos(d, [(7100, False)], on)[0], [(7100, False)])
+            # A single-game batch never reads a match game as its own.
+            self.assertEqual(run_batch.combo_status(d, 7100, False, off), "foreign")
+            with mock.patch.object(run_batch, "log"):
+                moved = run_batch.set_aside_incomplete_match(d, 7100, False, on)
+            self.assertEqual(moved, ["incomplete-swap0-game-7100-a.jsonl"])
+            self.assertEqual(run_batch.combo_status(d, 7100, False, on), "missing")
+            write_game(d, "game-7100-b.jsonl", *match_games(7100, False, ("A", "B", "A")),
+                       match_line(7100, False, ("A", "B", "A")))
+            self.assertEqual(run_batch.combo_status(d, 7100, False, on), "ok")
+            self.assertEqual(run_batch.combo_status(d, 7100, False, off), "foreign")
+            # A single game is never a match's.
+            write_game(d, "game-7101-a.jsonl", game_line(7101, False))
+            self.assertEqual(run_batch.combo_status(d, 7101, False, on), "foreign")
+            self.assertEqual(run_batch.combo_status(d, 7101, False, off), "ok")
+
+    def test_the_refusals(self):
+        with tempfile.TemporaryDirectory() as d:
+            side, plain = self.side_deck(d), self.side_deck(d, side=False)
+            self.assertIsNone(run_batch.match_refusal(make_args(match="bo3", deck_a=side, deck_b=plain)))
+            self.assertIsNone(run_batch.match_refusal(make_args(deck_a=plain, deck_b=plain)))
+            why = run_batch.match_refusal(make_args(match="bo3", exploratory=False, deck_a=side, deck_b=side))
+            self.assertIn("--exploratory", why)
+            self.assertIn("no frozen panel", why)
+            self.assertIn("--players 2", run_batch.match_refusal(make_args(match="bo3", deck_a=side, players=3)))
+            why = run_batch.match_refusal(make_args(match="bo3", deck_a=plain, deck_b=side))
+            self.assertIn("no sideboard", why)
+            self.assertIn("plain.txt", why)
+            # Seat B is random: its deck needs none; a model seat B does.
+            self.assertIn("seat B", run_batch.match_refusal(make_args(match="bo3", deck_a=side, deck_b=plain,
+                                                                      controller_b="llm", smart_b="haiku",
+                                                                      fast_b="haiku")))
+            self.assertIn("panel", run_batch.match_refusal(make_args(match="bo3", deck_a=side, panel="mirror")))
+            # A blank line after the first card starts the sideboard, as LlmSpikeGui.deckEntries reads it.
+            blank = Path(d) / "blank.txt"
+            blank.write_text("# c\n\n20 Mountain\n40 Lightning Bolt\n\n3 Pyroblast\n")
+            self.assertIsNone(run_batch.match_refusal(make_args(match="bo3", deck_a=str(blank))))
+        p = subprocess.run([sys.executable, str(RUN_BATCH), "--seeds", "7100", "--match", "bo3", "--controller-a",
+                            "random", "--controller-b", "random", "--forge-home", "/nonexistent"],
+                           capture_output=True, text=True)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("--match bo3", p.stderr)
+
+    def test_the_run_reports_an_interrupted_match(self):
+        on = make_args(match="bo3")
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(run_batch, "log"), \
+                mock.patch.object(run_batch.subprocess, "run") as run:
+            run.return_value = mock.Mock(returncode=0)
+            write_game(d, "game-7100-a.jsonl", *match_games(7100, False, ("A",)))
+            self.assertEqual(run_batch.run_one(on, 7100, False, Path(d))[2], "incomplete-match")
+            self.assertEqual(run.call_args.kwargs["timeout"], run_batch.backstop_s(45.0))
+
+
 class TestForgeHome(unittest.TestCase):
     def test_the_forge_checkout_comes_from_forge_home_as_the_launchers_take_it(self):
         # CLAUDE.md's paid-game command passes no --forge-home: the default must follow $FORGE_HOME (a checkout at
