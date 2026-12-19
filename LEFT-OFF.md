@@ -55,9 +55,18 @@ Ten of the eleven stale forge-builtin reference lines re-recorded (random-arm ta
 forge-PS_WAR1 is not a hidden action: the random arm splits combat damage evenly and the answer is 1/2/4.
 WORK-PLAN.md on main is rewritten with this and with the stale random baseline (its item 7).
 
-## In progress: test/gauntlet-fuzz (worktree /home/user/wt-fz, from main 005a00f2)
-A wider free sweep: random decks from the whole card pool through the gauntlet machinery (GAUNTLET_DECKS), read
-with gauntlet_scan. One lean worker builds it and runs a first block; fixes follow from what it finds.
+## In progress: test/gauntlet-fuzz (worktree /home/user/wt-fz, from main 005a00f2; not merged)
+The wider free sweep: `eval/gauntlet_decks.py` + `GAUNTLET_DECKS` (random decks from 29,778 eligible cards).
+Scratch: /tmp/claude-0/s/443346542116/scratchpad/wt-fz/ (fuzz.sh <seeds>, fuzz.status, r-fzN/f-fzN run dirs).
+On the branch so far (harness epoch 112): the sweep itself (028f2783); an X paid by a non-mana cost is asked among
+payable values, an X that counts targets is capped (745973cb, 390c1948; reviewed LOW at 390c1948); the review's low
+notes and the `untested_held_asks_a/_b` game-line counter (25763d24, d500cc0a; unit-tested, no acceptance yet).
+A worker is on: casts with a later target group that has no legal target (Animist's Might, Felling Blow, Stolen
+Uniform, Plow Through: offered, paid, refused, up to 1,470 times a game), the scan listing the Forge AI opponent's
+own exceptions apart, and classifying the "decision lost" kinds (some-type, split, cards-for-effect).
+To land: full acceptance on the final head, the three sweep blocks rerun, puzzle lines replayed at epoch 112
+(five suites, 45 min), one review of the last fix, PR text in prs/, fresh helper, merge.
+Known and open: GoldenChecksTest.disciplesExileModeMakesThatPlayerLoseOneLife fails when its class runs alone.
 
 ## What is left needs the owner
 - The two paid blocks (about $3); a paid read of the new play surface (one game, one match, one pod).
