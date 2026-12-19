@@ -23,7 +23,8 @@ are for the GUI, `play-vs-llm.sh` and one checkstyle build per landing). Engine 
 - **Paid runs:** say the cost first (about $0.09 and 18 minutes a Luna game: mean $0.094 (median $0.067, range $0.02
   to $0.38), measured on 32 games; the `game-loop` skill has the detail) and always pass `run_batch.py --budget-usd`.
 - **Merging:** once a PR's acceptance run and review are recorded, merge it; do not ask (standing permission, owner,
-  2026-12-19). A session that cannot reach the GitHub API pushes the merge commit to main itself.
+  2026-12-19). `main` takes only a pull request's commits: with no GitHub API, a helper session opens the PR and you
+  push the merge commit (`docs/STANDARDS.md` section 1).
 
 ## Commands
 Set `FORGE_HOME=/root/forge` in the cloud (the session's own value may be the unexpanded `$HOME/forge`).
@@ -37,8 +38,9 @@ Zero-model canaries: seed 42 floor mirror wins A in 108 turns, random mirror A i
 green gate, say what would have made it fail.
 
 ## Where things are
-- `forge-overlay/.../spike/LlmSpikeGui.java` (`PlayerControllerLLM`, the bridges, `EvalLog`), `SeatObservation.java`,
-  `AnswerTool.java`, `NativeTools.java`, `PlayerLookahead.java`; `LlmSpikeHeadless.java` plays a game headless.
+- `forge-overlay/.../spike/`: `PlayerControllerLLM.java` (every hook), `SeatObservation.java`, `AnswerTool.java`,
+  `NativeTools.java`, `PlayerLookahead.java`, `OpenRouterBridge.java`; `LlmSpikeGui.java` (the game line, `main`);
+  `LlmSpikeHeadless.java` plays a game headless.
 - `eval/`: `run_batch.py`, the scorers (`aggregate.py`, `panel_score.py`, `puzzles/puzzle_score.py`), the review sheet
   (`match_review.py`, `tool_audit.py`, `plan_audit.py`, `defect_analyzer.py`, `cost_report.py`).
 - `docs/harness/SETTINGS.md` (env vars), `docs/harness/ACCEPTANCE.md` (stages, tiers), `docs/harness/VERSIONS.md`.

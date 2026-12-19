@@ -137,17 +137,17 @@ public class KeywordSurfaceSweepTest {
             sa.setActivatingPlayer(me);
             if (sa.isLandAbility()) { if (sa.canPlay() && me.canPlayLand(c, false, sa)) out.put(key(sa), sa); continue; }
             if (sa.isManaAbility()) {
-                if (LlmSpikeGui.PlayerControllerLLM.costlyManaAbility(sa, me) || LlmSpikeGui.PlayerControllerLLM.floatableMana(sa, me))
+                if (PlayerControllerLLM.costlyManaAbility(sa, me) || PlayerControllerLLM.floatableMana(sa, me))
                     out.put(key(sa), sa);
                 continue;
             }
             try {
-                if (LlmSpikeGui.PlayerControllerLLM.offerable(sa, me, true) && payableAtLeastX(sa)) { out.put(key(sa), sa); continue; }
+                if (PlayerControllerLLM.offerable(sa, me, true) && payableAtLeastX(sa)) { out.put(key(sa), sa); continue; }
                 if (!sa.isSpell()) continue;
                 for (OptionalCostValue v : GameActionUtil.getOptionalCostValues(sa)) {
-                    SpellAbility with = LlmSpikeGui.PlayerControllerLLM.withOptional(sa, List.of(v));
+                    SpellAbility with = PlayerControllerLLM.withOptional(sa, List.of(v));
                     with.setActivatingPlayer(me);
-                    if (LlmSpikeGui.PlayerControllerLLM.offerable(with, me, true)) { out.put(key(sa), sa); break; }
+                    if (PlayerControllerLLM.offerable(with, me, true)) { out.put(key(sa), sa); break; }
                 }
             } catch (Exception ignore) { }
         }
@@ -166,11 +166,11 @@ public class KeywordSurfaceSweepTest {
     }
 
     static Map<String, SpellAbility> menuOptions(Card c, Player me, boolean ownMain) {
-        return menuOptions(c, LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, ownMain, true));
+        return menuOptions(c, PlayerControllerLLM.enumeratePlayOptions(me, ownMain, true));
     }
 
     /** {@code c}'s plays on a menu already enumerated. */
-    static Map<String, SpellAbility> menuOptions(Card c, LlmSpikeGui.PlayerControllerLLM.PlayOptions po) {
+    static Map<String, SpellAbility> menuOptions(Card c, PlayerControllerLLM.PlayOptions po) {
         Map<String, SpellAbility> menu = new TreeMap<>();
         for (SpellAbility sa : po.spells) if (sa.getHostCard().getId() == c.getId()) menu.put(key(sa), sa);
         for (SpellAbility sa : po.landPlays) if (sa.getHostCard().getId() == c.getId()) menu.put(key(sa), sa);
@@ -225,7 +225,7 @@ public class KeywordSurfaceSweepTest {
     /** What went wrong with one play the seat was handed: {@code notMadeBefore} is its {@code playsNotMade()} before
      *  the play, {@code log} what the play printed. Empty when the play was made cleanly. A cancel is not counted in
      *  {@code playsNotMade()}, so it is read from the log. */
-    static List<String> playVerdict(LlmSpikeGui.PlayerControllerLLM ctrl, int notMadeBefore, String log) {
+    static List<String> playVerdict(PlayerControllerLLM ctrl, int notMadeBefore, String log) {
         List<String> bad = new ArrayList<>();
         if (ctrl.playsNotMade() > notMadeBefore) bad.add("not played");
         if (ctrl.aiDelegationsCount() > 0) bad.add("Forge AI chose " + ctrl.aiDelegationsCount() + "x");
@@ -247,7 +247,7 @@ public class KeywordSurfaceSweepTest {
         SpellAbility cast = card("Dismember", me, ZoneType.Hand).getFirstSpellAbility();
         cast.setActivatingPlayer(me);
         cast.getTargets().add(bears);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder(PLAY), new Recorder(PLAY));
+        PlayerControllerLLM ctrl = seat(g, new Recorder(PLAY), new Recorder(PLAY));
         int notMade = ctrl.playsNotMade();
         String out = logOf(() -> ctrl.playChosenSpellAbility(cast));
         Assert.assertTrue(out.contains("FAILED to pay for"), out);
@@ -265,7 +265,7 @@ public class KeywordSurfaceSweepTest {
         for (int i = 0; i < 3; i++) card("Swamp", me, ZoneType.Battlefield);
         SpellAbility cast = card("Murder", me, ZoneType.Hand).getFirstSpellAbility();
         cast.setActivatingPlayer(me);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder(PLAY), new Recorder(PLAY));
+        PlayerControllerLLM ctrl = seat(g, new Recorder(PLAY), new Recorder(PLAY));
         int notMade = ctrl.playsNotMade();
         String out = logOf(() -> ctrl.playChosenSpellAbility(cast));
         Assert.assertTrue(out.contains("the stack refused it"), out);
@@ -293,22 +293,22 @@ public class KeywordSurfaceSweepTest {
             }
         };
         // The faithful profile is the model seat's, which offers the cancel.
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
-        LlmSpikeGui.PlayerControllerLLM ctrl;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM ctrl;
         int notMade;
         String out;
         try {
             ctrl = seat(g, model, model);
             notMade = ctrl.playsNotMade();
             out = logOf(() -> Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "after cancelling, the model passed"));
-        } finally { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+        } finally { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
         Assert.assertEquals(ctrl.playsNotMade(), notMade, "fixture: a cancel is not counted");
         Assert.assertFalse(playVerdict(ctrl, notMade, out).isEmpty(), "a cancelled play passed the verdict");
     }
 
     /** The play {@code sa} names, chosen by the seat from its own menu (the fork forcer picks its index): the menu
      *  sets its X, modes and targets. Null when the menu did not hand back that play. */
-    static SpellAbility chooseFromMenu(LlmSpikeGui.PlayerControllerLLM ctrl, Player me, List<SpellAbility> menu, SpellAbility sa) {
+    static SpellAbility chooseFromMenu(PlayerControllerLLM ctrl, Player me, List<SpellAbility> menu, SpellAbility sa) {
         String want = key(sa);
         int pick = menu.stream().map(KeywordSurfaceSweepTest::key).toList().indexOf(want);
         if (pick < 0) return null;
@@ -326,18 +326,18 @@ public class KeywordSurfaceSweepTest {
         PrintStream was = System.out;
         ByteArrayOutputStream log = new ByteArrayOutputStream();
         List<String> asked = java.util.Collections.synchronizedList(new ArrayList<>());
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
-        LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = asked::add;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM.TEST_ASK_TAP = asked::add;
         try {
             Game g = board(m);
             Player me = g.getPlayers().get(0);
             FormatAnswerer model = new FormatAnswerer();
-            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+            PlayerControllerLLM ctrl = seat(g, model, model);
             Card c = card(name, me, zone);
             // One enumeration serves both the lookup of the play and the index the seat is forced to pick: nothing
             // changes the game between them.
-            LlmSpikeGui.PlayerControllerLLM.PlayOptions po =
-                    LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, m.mine && m.phase.isMain(), true);
+            PlayerControllerLLM.PlayOptions po =
+                    PlayerControllerLLM.enumeratePlayOptions(me, m.mine && m.phase.isMain(), true);
             SpellAbility sa = menuOptions(c, po).get(optKey);
             if (sa == null) return bad; // a parity gap, reported there
             System.setOut(new PrintStream(log, true, StandardCharsets.UTF_8));
@@ -369,8 +369,8 @@ public class KeywordSurfaceSweepTest {
             bad.add("threw " + t.getClass().getSimpleName() + ": " + oneLine(String.valueOf(t.getMessage())) + " at " + at);
         } finally {
             System.setOut(was);
-            LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
-            LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = null;
+            PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+            PlayerControllerLLM.TEST_ASK_TAP = null;
         }
         return bad;
     }

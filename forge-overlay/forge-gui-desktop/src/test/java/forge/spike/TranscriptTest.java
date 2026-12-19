@@ -128,8 +128,8 @@ public class TranscriptTest {
         try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
     }
 
-    private LlmSpikeGui.OpenRouterBridge chatBridge(String url, long timeoutMs) {
-        return new LlmSpikeGui.OpenRouterBridge("Solver/smart", "openai/gpt-6-luna",
+    private OpenRouterBridge chatBridge(String url, long timeoutMs) {
+        return new OpenRouterBridge("Solver/smart", "openai/gpt-6-luna",
                 "SYSTEM: you pilot the seat \u2014 \u00e9t\u00e9.", url, timeoutMs);
     }
 
@@ -218,7 +218,7 @@ public class TranscriptTest {
     @Test
     public void aRetryAndAnErrorAreEachTheirOwnWholeRows() throws IOException {
         reply = "{\"choices\":[{\"message\":{\"content\":\"\"},\"finish_reason\":\"length\"}]}";
-        LlmSpikeGui.OpenRouterBridge b = chatBridge(base, 5000);
+        OpenRouterBridge b = chatBridge(base, 5000);
         b.ask("play");
         Assert.assertEquals(rows("response").size(), 2, "the cut-off completion and its retry");
         status = 400;
@@ -250,7 +250,7 @@ public class TranscriptTest {
      *  loses one time in a few shows up here and not only under load. */
     @Test(timeOut = 20000)
     public void everyTimedOutCallRecordsTheDeadlineNeverTheRequestsOwnTimeout() throws IOException {
-        LlmSpikeGui.OpenRouterBridge b = chatBridge(base.replace("/api/v1", "/slow/api/v1"), 100);
+        OpenRouterBridge b = chatBridge(base.replace("/api/v1", "/slow/api/v1"), 100);
         int calls = 40;
         for (int i = 0; i < calls; i++) b.chat(MESSAGES, TOOLS, true);
         List<JsonObject> r = rows("response");
@@ -313,7 +313,7 @@ public class TranscriptTest {
         JsonObject h = Transcript.safeHeaders(withKey.headers());
         Assert.assertFalse(h.toString().contains(KEY), h.toString());
         Assert.assertTrue(h.has("Content-Type") || h.has("content-type"), h.toString());
-        LlmSpikeGui.OpenRouterBridge b = chatBridge(base, 5000);
+        OpenRouterBridge b = chatBridge(base, 5000);
         b.chat(MESSAGES, TOOLS, true);
         String text = allText();
         Assert.assertFalse(text.contains("s3cr3t-cookie"), "a Set-Cookie was written");

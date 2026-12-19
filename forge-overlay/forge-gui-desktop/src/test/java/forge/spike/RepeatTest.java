@@ -32,10 +32,10 @@ public class RepeatTest {
     public void init() { new LineFindingProbeTest().initializeModel(); }
 
     @BeforeMethod
-    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL; }
+    public void faithful() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
 
     @AfterMethod(alwaysRun = true)
-    public void legacy() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+    public void legacy() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
 
     @BeforeMethod
     public void firstAsk() { first = true; rows.getBuffer().setLength(0); }
@@ -71,11 +71,11 @@ public class RepeatTest {
 
     private Game game;
     private Player me;
-    private LlmSpikeGui.PlayerControllerLLM ctrl;
+    private PlayerControllerLLM ctrl;
     private final StringWriter rows = new StringWriter();
 
     private void seat(Script model) {
-        ctrl = new LlmSpikeGui.PlayerControllerLLM(game, me, new LobbyPlayerAi("Seat", null), "Seat", "", model, model, "llm");
+        ctrl = new PlayerControllerLLM(game, me, new LobbyPlayerAi("Seat", null), "Seat", "", model, model, "llm");
         me.dangerouslySetController(ctrl);
     }
 
@@ -91,8 +91,8 @@ public class RepeatTest {
         Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "the repeat passes while its own ability is on the stack");
         while (!game.getStack().isEmpty()) game.getStack().resolveStack();
     }
-    private static int repeats() { return LlmSpikeGui.PlayerControllerLLM.repeats.getOrDefault("Seat", 0); }
-    private static int stops() { return LlmSpikeGui.PlayerControllerLLM.repeatStops.getOrDefault("Seat", 0); }
+    private static int repeats() { return PlayerControllerLLM.repeats.getOrDefault("Seat", 0); }
+    private static int stops() { return PlayerControllerLLM.repeatStops.getOrDefault("Seat", 0); }
     private List<String> rowsWith(String s) {
         List<String> out = new ArrayList<>();
         for (String l : rows.toString().split("\n")) if (l.contains(s)) out.add(l);
@@ -100,11 +100,11 @@ public class RepeatTest {
     }
 
     private void logged(Runnable r) {
-        LlmSpikeGui.EvalLog.closeForTest();
+        EvalLog.closeForTest();
         try {
-            LlmSpikeGui.EvalLog.initToWriter(rows, "repeat.jsonl");
+            EvalLog.initToWriter(rows, "repeat.jsonl");
             r.run();
-        } finally { LlmSpikeGui.EvalLog.closeForTest(); }
+        } finally { EvalLog.closeForTest(); }
     }
 
     /** Mist Dragon's free "gains flying", repeat 5: one ask, five activations, rows 1/5..5/5, then asked again. */
@@ -234,9 +234,9 @@ public class RepeatTest {
         game = bareGame(PhaseType.MAIN1);
         me = game.getPlayers().get(0);
         seat(new Script(p -> "{\"option\":1}"));
-        java.lang.reflect.Field at = LlmSpikeGui.PlayerControllerLLM.class.getDeclaredField("repeatRow");
+        java.lang.reflect.Field at = PlayerControllerLLM.class.getDeclaredField("repeatRow");
         at.setAccessible(true);
-        java.lang.reflect.Method row = LlmSpikeGui.PlayerControllerLLM.class.getDeclaredMethod("evalDec",
+        java.lang.reflect.Method row = PlayerControllerLLM.class.getDeclaredMethod("evalDec",
                 String.class, int.class, int.class, String.class, long.class, String.class, List.class);
         row.setAccessible(true);
         logged(() -> {
@@ -265,12 +265,12 @@ public class RepeatTest {
         me = game.getPlayers().get(0);
         Script model = new Script(p -> "{\"option\":1}");
         seat(model);
-        java.lang.reflect.Field at = LlmSpikeGui.PlayerControllerLLM.class.getDeclaredField("repeatRow");
+        java.lang.reflect.Field at = PlayerControllerLLM.class.getDeclaredField("repeatRow");
         at.setAccessible(true);
-        java.lang.reflect.Method row = LlmSpikeGui.PlayerControllerLLM.class.getDeclaredMethod("evalDec",
+        java.lang.reflect.Method row = PlayerControllerLLM.class.getDeclaredMethod("evalDec",
                 String.class, int.class, int.class, String.class, long.class, String.class, List.class);
         row.setAccessible(true);
-        java.lang.reflect.Method ask = LlmSpikeGui.PlayerControllerLLM.class.getDeclaredMethod("ask", LLMBridge.class, String.class);
+        java.lang.reflect.Method ask = PlayerControllerLLM.class.getDeclaredMethod("ask", LLMBridge.class, String.class);
         ask.setAccessible(true);
         logged(() -> {
             try {
@@ -334,21 +334,21 @@ public class RepeatTest {
         a.spec.labels.add("Don't pay");
         String q2 = "\nDECISION: Kjeldoran Outpost asks: pay 2 life?\n1) Pay\n2) Don't pay";
         String q3 = "\nDECISION: Kjeldoran Outpost asks: pay 3 life?\n1) Pay\n2) Don't pay";
-        String h = LlmSpikeGui.PlayerControllerLLM.askHash(a, "LIFE: you 20\nSINCE YOUR LAST DECISION:\n- x" + q2);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.askHash(a, "LIFE: you 3\nSINCE YOUR LAST DECISION:\n- y" + q2), h,
+        String h = PlayerControllerLLM.askHash(a, "LIFE: you 20\nSINCE YOUR LAST DECISION:\n- x" + q2);
+        Assert.assertEquals(PlayerControllerLLM.askHash(a, "LIFE: you 3\nSINCE YOUR LAST DECISION:\n- y" + q2), h,
                 "the state around the question was compared");
-        Assert.assertNotEquals(LlmSpikeGui.PlayerControllerLLM.askHash(a, "LIFE: you 20\nSINCE YOUR LAST DECISION:\n- x" + q3), h,
+        Assert.assertNotEquals(PlayerControllerLLM.askHash(a, "LIFE: you 20\nSINCE YOUR LAST DECISION:\n- x" + q3), h,
                 "a number inside the question was not compared");
         AnswerTool.Ask b = new AnswerTool.Ask(AnswerTool.Spec.one(3), false);
         b.spec.labels.add("Pay");
         b.spec.labels.add("Don't pay");
         b.spec.labels.add("Pay twice");
-        Assert.assertNotEquals(LlmSpikeGui.PlayerControllerLLM.askHash(b, "LIFE: you 20" + q2 + "\n3) Pay twice"), h);
+        Assert.assertNotEquals(PlayerControllerLLM.askHash(b, "LIFE: you 20" + q2 + "\n3) Pay twice"), h);
         AnswerTool.Ask c = new AnswerTool.Ask(AnswerTool.Spec.one(2), false);
         c.spec.labels.add("Grizzly Bears");
         c.spec.labels.add("Grizzly Bears");
         String qc = "\nDECISION: Choose a target\n1) Grizzly Bears\n2) Grizzly Bears";
-        Assert.assertNotEquals(LlmSpikeGui.PlayerControllerLLM.askHash(c, qc), LlmSpikeGui.PlayerControllerLLM.askHash(c, qc),
+        Assert.assertNotEquals(PlayerControllerLLM.askHash(c, qc), PlayerControllerLLM.askHash(c, qc),
                 "a question with two identical options was reused");
     }
 

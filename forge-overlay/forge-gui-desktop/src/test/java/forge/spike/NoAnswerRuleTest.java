@@ -41,25 +41,25 @@ public class NoAnswerRuleTest {
     public void init() { new LineFindingProbeTest().initializeModel(); }
 
     @BeforeMethod
-    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL; }
+    public void faithful() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
 
     @AfterMethod(alwaysRun = true)
-    public void legacy() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+    public void legacy() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
 
-    private static LlmSpikeGui.PlayerControllerLLM seat(Game g, LineFindingProbeTest.Recorder model, String mode) {
+    private static PlayerControllerLLM seat(Game g, LineFindingProbeTest.Recorder model, String mode) {
         Player me = g.getPlayers().get(0);
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new LobbyPlayerAi("Seat", null), "Seat", "", model, model, mode);
         me.dangerouslySetController(ctrl);
         return ctrl;
     }
 
     /** The seat's call budget spent, as at the end of a long game. */
-    private static void spend(LlmSpikeGui.PlayerControllerLLM ctrl) throws Exception {
+    private static void spend(PlayerControllerLLM ctrl) throws Exception {
         for (String f : new String[] {"smartCalls", "fastCalls"}) {
-            java.lang.reflect.Field calls = LlmSpikeGui.PlayerControllerLLM.class.getDeclaredField(f);
+            java.lang.reflect.Field calls = PlayerControllerLLM.class.getDeclaredField(f);
             calls.setAccessible(true);
-            calls.setInt(ctrl, LlmSpikeGui.PlayerControllerLLM.SMART_BUDGET);
+            calls.setInt(ctrl, PlayerControllerLLM.SMART_BUDGET);
         }
     }
 
@@ -71,7 +71,7 @@ public class NoAnswerRuleTest {
         Player me = g.getPlayers().get(0);
         card("Mountain", me, ZoneType.Hand);
         LineFindingProbeTest.Recorder model = new LineFindingProbeTest.Recorder("CHOICE: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, "llm");
+        PlayerControllerLLM ctrl = seat(g, model, "llm");
         spend(ctrl);
         String log = logOf(() -> Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "no answer is a pass, never a land"));
         Assert.assertTrue(log.contains("play(no-budget)->PASS"), log);
@@ -79,7 +79,7 @@ public class NoAnswerRuleTest {
 
         Game g2 = bareGame(PhaseType.MAIN1);
         card("Mountain", g2.getPlayers().get(0), ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM floor = seat(g2, new LineFindingProbeTest.Recorder(null), "floor");
+        PlayerControllerLLM floor = seat(g2, new LineFindingProbeTest.Recorder(null), "floor");
         List<SpellAbility> land = floor.chooseSpellAbilityToPlay();
         Assert.assertNotNull(land, "the floor arm plays its land");
         Assert.assertTrue(land.get(0).isLandAbility());
@@ -94,7 +94,7 @@ public class NoAnswerRuleTest {
             Player me = g.getPlayers().get(0);
             card("Elite Vanguard", me, ZoneType.Battlefield);
             card("Savannah Lions", me, ZoneType.Battlefield);
-            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new LineFindingProbeTest.Recorder("PICKS: 1,2"), mode);
+            PlayerControllerLLM ctrl = seat(g, new LineFindingProbeTest.Recorder("PICKS: 1,2"), mode);
             spend(ctrl);
             Combat combat = new Combat(me);
             String log = logOf(() -> ctrl.declareAttackers(me, combat));
@@ -120,7 +120,7 @@ public class NoAnswerRuleTest {
         card("Swords to Plowshares", me, ZoneType.Hand);
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("no idea")
                 .on("You have priority", GoldenChecksTest.choice("CAST Swords to Plowshares"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, "llm");
+        PlayerControllerLLM ctrl = seat(g, model, "llm");
         String log = logOf(() -> Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "no target answer: the window passes"));
         Assert.assertTrue(model.prompts.stream().anyMatch(p -> p.contains("Choose the TARGET")), "the target was asked");
         Assert.assertTrue(log.contains("target(unparsed)->cancel play"), log);
@@ -142,7 +142,7 @@ public class NoAnswerRuleTest {
         card("Forked Bolt", me, ZoneType.Hand);
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("no idea")
                 .on("You have priority", GoldenChecksTest.choice("CAST Forked Bolt"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, "llm");
+        PlayerControllerLLM ctrl = seat(g, model, "llm");
         String log = logOf(() -> Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "no target answer: the window passes"));
         Assert.assertTrue(log.contains("targets(multi,unparsed)->cancel play"), log);
         Assert.assertEquals(g.getStack().size(), 0, "nothing was cast");
@@ -160,7 +160,7 @@ public class NoAnswerRuleTest {
         LineFindingProbeTest.Recorder broken = new LineFindingProbeTest.Recorder("CHOICE: 1") {
             @Override public String ask(String prompt) { throw new IllegalStateException("broken bridge code"); }
         };
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, broken, "llm");
+        PlayerControllerLLM ctrl = seat(g, broken, "llm");
         String log = logOf(() -> Assert.assertNull(ctrl.chooseSpellAbilityToPlay()));
         Assert.assertTrue(log.contains("[AUTO-LEGAL] play(err:IllegalStateException)->PASS"), log);
     }
@@ -174,9 +174,9 @@ public class NoAnswerRuleTest {
         card("Mountain", me, ZoneType.Battlefield);
         card("Lightning Bolt", me, ZoneType.Hand);
         LineFindingProbeTest.Recorder model = new LineFindingProbeTest.Recorder("CHOICE: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new LobbyPlayerAi("Seat", null), "Seat", "", model, model, "llm") {
-            @Override String snapshot() { return LlmSpikeGui.PlayerControllerLLM.STATE_UNAVAILABLE + ": boom) =="; }
+            @Override String snapshot() { return PlayerControllerLLM.STATE_UNAVAILABLE + ": boom) =="; }
         };
         me.dangerouslySetController(ctrl);
         String log = logOf(() -> Assert.assertNull(ctrl.chooseSpellAbilityToPlay()));
@@ -191,7 +191,7 @@ public class NoAnswerRuleTest {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0);
         Card src = card("Pithing Needle", me, ZoneType.Battlefield);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new LineFindingProbeTest.Recorder("no idea"), "llm");
+        PlayerControllerLLM ctrl = seat(g, new LineFindingProbeTest.Recorder("no idea"), "llm");
         String log = logOf(() -> Assert.assertFalse(ctrl.confirmStaticApplication(src,
                 forge.game.player.PlayerActionConfirmMode.Random, "Apply this optional effect?", null), "not applied"));
         Assert.assertTrue(log.contains("confirm-static(unparsed)->No"), log);
@@ -201,7 +201,7 @@ public class NoAnswerRuleTest {
     @Test
     public void anEmptyNumericRangeIsAnsweredNotThrown() {
         Game g = bareGame(PhaseType.MAIN1);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new LineFindingProbeTest.Recorder("CHOICE: 1"), "llm");
+        PlayerControllerLLM ctrl = seat(g, new LineFindingProbeTest.Recorder("CHOICE: 1"), "llm");
         String log = logOf(() -> {
             Assert.assertEquals(ctrl.chooseNumber(null, "How many?", 3, 2), 3);
             Assert.assertEquals(ctrl.chooseNumber(null, "How many?", new java.util.ArrayList<>(), null), 0);
@@ -238,7 +238,7 @@ public class NoAnswerRuleTest {
         Player me = g.getPlayers().get(0);
         Card bolt = card("Lightning Bolt", me, ZoneType.Library), bears = card("Grizzly Bears", me, ZoneType.Library);
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, "llm");
+        PlayerControllerLLM ctrl = seat(g, model, "llm");
         SpellAbility sa = card("Fact or Fiction", me, ZoneType.Hand).getFirstSpellAbility();
         ctrl.chooseCardsPile(sa, new forge.game.card.CardCollection(bolt), new forge.game.card.CardCollection(bears), "One");
         ctrl.chooseCardsPile(sa, new forge.game.card.CardCollection(bolt), new forge.game.card.CardCollection(bears), "True");
@@ -258,14 +258,14 @@ public class NoAnswerRuleTest {
         Card found = card("Lightning Bolt", me, ZoneType.Exile);
         SpellAbility sa = card("Geological Appraiser", me, ZoneType.Battlefield).getFirstSpellAbility();
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("no idea").on("Choose one", GoldenChecksTest.choice("Cast"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, "llm");
+        PlayerControllerLLM ctrl = seat(g, model, "llm");
         String q = "Do you want to cast Lightning Bolt without paying its mana cost or put it into your hand?";
         Assert.assertTrue(ctrl.confirmAction(sa, null, q, java.util.Arrays.asList("Cast", "Hand"), found, null));
         String asked = model.prompts.get(0);
         asked = asked.substring(asked.lastIndexOf("DECISION"));
         Assert.assertTrue(asked.contains("Cast") && asked.contains("Hand") && !asked.contains("YES"), asked);
         GoldenChecksTest.Script lost = new GoldenChecksTest.Script("no idea");
-        LlmSpikeGui.PlayerControllerLLM ctrl2 = seat(g, lost, "llm");
+        PlayerControllerLLM ctrl2 = seat(g, lost, "llm");
         String log = logOf(() -> Assert.assertFalse(ctrl2.confirmAction(sa, null, q, java.util.Arrays.asList("Cast", "Hand"), found, null)));
         Assert.assertTrue(log.contains("without paying its mana cost or put it into your hand?): Hand"), log);
     }
@@ -276,7 +276,7 @@ public class NoAnswerRuleTest {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0);
         Card a = card("Grizzly Bears", me, ZoneType.Battlefield), b = card("Savannah Lions", me, ZoneType.Battlefield);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new LineFindingProbeTest.Recorder("CHOICE: 1"), "llm");
+        PlayerControllerLLM ctrl = seat(g, new LineFindingProbeTest.Recorder("CHOICE: 1"), "llm");
         spend(ctrl);
         FCollection<Card> opts = new FCollection<>();
         opts.add(a);

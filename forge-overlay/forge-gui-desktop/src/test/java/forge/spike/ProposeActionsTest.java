@@ -42,13 +42,13 @@ public class ProposeActionsTest {
 
     @BeforeMethod
     public void on() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         AnswerTool.PROPOSE_FOR_TEST = true;
     }
 
     @AfterMethod(alwaysRun = true)
     public void off() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
         AnswerTool.PROPOSE_FOR_TEST = null;
         AnswerTool.TERSE_FOR_TEST = null;
         AnswerTool.NOTEBOOK_FOR_TEST = null;
@@ -56,7 +56,7 @@ public class ProposeActionsTest {
 
     // ------------------------------------------------------------------ helpers
 
-    private static int handle(LlmSpikeGui.PlayerControllerLLM ctrl, Card c) {
+    private static int handle(PlayerControllerLLM ctrl, Card c) {
         ctrl.observer().describe(c, false);
         return ctrl.observer().handleOf(c);
     }
@@ -68,13 +68,13 @@ public class ProposeActionsTest {
     }
 
     /** The verdict on {@code p} at this priority, against the menu the seat would be shown. */
-    private static String verdict(LlmSpikeGui.PlayerControllerLLM ctrl, Player me, boolean ownMain, AnswerTool.Proposal p, int[] hit) {
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, ownMain, true);
+    private static String verdict(PlayerControllerLLM ctrl, Player me, boolean ownMain, AnswerTool.Proposal p, int[] hit) {
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, ownMain, true);
         int passIdx = 1 + po.spells.size() + po.landPlays.size();
         return ctrl.matchProposal(p, po.spells, po.landPlays, po.landCards, passIdx, me, ownMain, hit);
     }
 
-    private static String reject(LlmSpikeGui.PlayerControllerLLM ctrl, Player me, boolean ownMain, AnswerTool.Proposal p) {
+    private static String reject(PlayerControllerLLM ctrl, Player me, boolean ownMain, AnswerTool.Proposal p) {
         String err = verdict(ctrl, me, ownMain, p, new int[] {-1});
         Assert.assertNotNull(err, "accepted: " + p.render());
         return err;
@@ -134,7 +134,7 @@ public class ProposeActionsTest {
         calls.add(new String[] {"{\"action\":{\"verb\":\"cast\",\"card\":\"@99\"}}", "FORMAT: no object @99 is in view now."});
         calls.add(new String[] {"{\"action\":{\"verb\":\"cast\",\"card\":\"@4\"}}", "ILLEGAL (timing): a sorcery."});
         calls.add(new String[] {"{\"action\":{\"verb\":\"pass\"}}", null});
-        JsonObject row = JsonParser.parseString("{\"x\":1" + LlmSpikeGui.PlayerControllerLLM.proposalRecord(calls, "action") + "}").getAsJsonObject();
+        JsonObject row = JsonParser.parseString("{\"x\":1" + PlayerControllerLLM.proposalRecord(calls, "action") + "}").getAsJsonObject();
         JsonArray ps = row.getAsJsonArray("proposals");
         Assert.assertEquals(ps.size(), 3);
         Assert.assertEquals(ps.get(0).getAsJsonObject().get("verdict").getAsString(), "format");
@@ -145,7 +145,7 @@ public class ProposeActionsTest {
         List<String[]> combat = new ArrayList<>();
         combat.add(new String[] {"{\"declare_blockers\":[{\"blocker\":\"@3\",\"attacker\":\"@7\"}]}", "ILLEGAL (evasion): flying."});
         combat.add(new String[] {"{\"declare_blockers\":[]}", null});
-        JsonObject crow = JsonParser.parseString("{\"x\":1" + LlmSpikeGui.PlayerControllerLLM.proposalRecord(combat, "declare_blockers") + "}").getAsJsonObject();
+        JsonObject crow = JsonParser.parseString("{\"x\":1" + PlayerControllerLLM.proposalRecord(combat, "declare_blockers") + "}").getAsJsonObject();
         JsonArray cps = crow.getAsJsonArray("proposals");
         Assert.assertEquals(cps.get(0).getAsJsonObject().getAsJsonArray("declare_blockers").size(), 1);
         Assert.assertEquals(cps.get(0).getAsJsonObject().get("category").getAsString(), "evasion");
@@ -167,8 +167,8 @@ public class ProposeActionsTest {
         card("Lightning Bolt", me, ZoneType.Hand);
         card("Faithless Looting", me, ZoneType.Graveyard);
         card("Forest", me, ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
         int passIdx = 1 + po.spells.size() + po.landPlays.size();
         Assert.assertTrue(po.spells.size() >= 3, "the position offers a spell, a flashback and an ability: " + po.spells);
         for (int i = 0; i < po.spells.size(); i++) {
@@ -201,11 +201,11 @@ public class ProposeActionsTest {
         Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
         Card bearer = card("Lantern Bearer", me, ZoneType.Graveyard);
         seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
         SpellAbility disturb = po.spells.stream().filter(sa -> sa.getHostCard() == bearer
-                && "Disturb".equals(LlmSpikeGui.PlayerControllerLLM.castWay(sa))).findFirst().orElse(null);
+                && "Disturb".equals(PlayerControllerLLM.castWay(sa))).findFirst().orElse(null);
         Assert.assertNotNull(disturb, "the Disturb cast is not on the menu: " + po.spells);
-        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.targetCandidates(disturb, disturb.getTargetRestrictions())
+        Assert.assertTrue(PlayerControllerLLM.targetCandidates(disturb, disturb.getTargetRestrictions())
                 .contains(bears), "the Aura's target ask must list Grizzly Bears");
         Assert.assertEquals(bearer.getCurrentStateName(), forge.card.CardStateName.Original,
                 "counting the targets must leave the card its front face in the graveyard");
@@ -220,8 +220,8 @@ public class ProposeActionsTest {
         // The last play audited is a targeted one (a mana ability audited after it would clear the target by chance).
         card("Prodigal Pyromancer", me, ZoneType.Battlefield);
         card("Grizzly Bears", rival, ZoneType.Battlefield);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
         Assert.assertEquals(po.spells.size(), 1, "the position offers only the pinger's ability: " + po.spells);
         ctrl.auditProposals(po.spells, po.landPlays, po.landCards, me, true);
         Assert.assertEquals(ctrl.auditMissed, 0, "the ability is proposable");
@@ -243,7 +243,7 @@ public class ProposeActionsTest {
         card("Forest", me, ZoneType.Battlefield);
         card("Forest", me, ZoneType.Battlefield);
         Card bears = card("Grizzly Bears", me, ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         String err = reject(ctrl, me, false, prop("cast", handle(ctrl, bears), null, null, null));
         Assert.assertTrue(err.startsWith("ILLEGAL (timing)"), err);
     }
@@ -256,7 +256,7 @@ public class ProposeActionsTest {
         Player me = g.getPlayers().get(0);
         card("Mountain", me, ZoneType.Battlefield);
         Card burst = card("Burst Lightning", me, ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         for (String cost : List.of("Kicker", "normal")) {
             AnswerTool.Proposal p = prop("cast", handle(ctrl, burst), null, null, cost);
             p.targets = List.of("opponent");
@@ -277,7 +277,7 @@ public class ProposeActionsTest {
         Player me = g.getPlayers().get(0);
         for (int i = 0; i < 3; i++) card("Island", me, ZoneType.Battlefield);
         Card drifter = card("Mulldrifter", me, ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         for (String cost : java.util.Arrays.asList(null, "normal")) {
             String err = reject(ctrl, me, true, prop("cast", handle(ctrl, drifter), null, null, cost));
             // A form error, not a rules error: the cast is legal once named, so it must not count against legality.
@@ -293,7 +293,7 @@ public class ProposeActionsTest {
         Player me = g.getPlayers().get(0);
         for (int i = 0; i < 3; i++) card("Mountain", me, ZoneType.Battlefield);
         Card looting = card("Faithless Looting", me, ZoneType.Graveyard);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         Assert.assertNull(verdict(ctrl, me, true, prop("cast", handle(ctrl, looting), null, null, "Flashback"), new int[] {-1}));
         Assert.assertTrue(reject(ctrl, me, true, prop("cast", handle(ctrl, looting), null, null, "flash")).startsWith("ILLEGAL (cost)"));
     }
@@ -304,7 +304,7 @@ public class ProposeActionsTest {
         Player me = g.getPlayers().get(0);
         card("Forest", me, ZoneType.Battlefield);
         Card bears = card("Grizzly Bears", me, ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         String err = reject(ctrl, me, true, prop("cast", handle(ctrl, bears), null, null, null));
         Assert.assertTrue(err.startsWith("ILLEGAL (cost)"), err);
         Assert.assertFalse(err.contains("Forest"), "a rejection names the rule, not what to do instead: " + err);
@@ -322,8 +322,8 @@ public class ProposeActionsTest {
         for (String elf : List.of("Heritage Druid", "Nettle Sentinel", "Fyndhorn Elves", "Priest of Titania"))
             card(elf, me, ZoneType.Battlefield);
         Card hoof = card("Craterhoof Behemoth", me, ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
         Assert.assertTrue(po.spells.stream().anyMatch(sa -> sa.getHostCard() == hoof), "the board pays 8: " + po.spells);
         Assert.assertNull(verdict(ctrl, me, true, prop("cast", handle(ctrl, hoof), null, null, null), new int[] {-1}));
         // The cast the menu offers is one the seat's payment makes: the Druid taps itself, Nettle and Fyndhorn.
@@ -345,7 +345,7 @@ public class ProposeActionsTest {
             card(elf, me, ZoneType.Battlefield);
         Card hoof = card("Craterhoof Behemoth", me, ZoneType.Hand);
         seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
         Assert.assertFalse(po.spells.stream().anyMatch(sa -> sa.getHostCard() == hoof), "the board pays 7 of 8: " + po.spells);
     }
 
@@ -361,7 +361,7 @@ public class ProposeActionsTest {
         Card lyrist = card("Elvish Lyrist", me, ZoneType.Battlefield);
         card("Glorious Anthem", g.getPlayers().get(1), ZoneType.Battlefield);
         seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
         Assert.assertFalse(po.spells.stream().anyMatch(sa -> sa.getHostCard() == lyrist && !sa.isManaAbility()),
                 "the Lyrist's ability needs a {G} no other Elf can make: " + po.spells);
     }
@@ -378,8 +378,8 @@ public class ProposeActionsTest {
         Card hunter = card("Elvish Hunter", me, ZoneType.Battlefield);
         for (String elf : List.of("Heritage Druid", "Nettle Sentinel", "Fyndhorn Elves")) card(elf, me, ZoneType.Battlefield);
         Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
         SpellAbility hold = po.spells.stream().filter(sa -> sa.getHostCard() == hunter).findFirst().orElse(null);
         Assert.assertNotNull(hold, "the Druid's GGG pays the Hunter's {1}{G}: " + po.spells);
         hold.setActivatingPlayer(me);
@@ -403,7 +403,7 @@ public class ProposeActionsTest {
         for (String elf : List.of("Heritage Druid", "Nettle Sentinel", "Fyndhorn Elves")) card(elf, me, ZoneType.Battlefield);
         Card fear = card("Fear of Exposure", me, ZoneType.Hand);
         seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
         Assert.assertFalse(po.spells.stream().anyMatch(sa -> sa.getHostCard() == fear),
                 "the Druid's three Elves leave no two to tap for Fear of Exposure: " + po.spells);
     }
@@ -414,7 +414,7 @@ public class ProposeActionsTest {
         Player me = g.getPlayers().get(0);
         Card forest = card("Forest", me, ZoneType.Hand);
         me.setLandsPlayedThisTurn(1);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         Assert.assertTrue(reject(ctrl, me, true, prop("play_land", handle(ctrl, forest), null, null, null)).startsWith("ILLEGAL (land drop)"));
     }
 
@@ -423,7 +423,7 @@ public class ProposeActionsTest {
         Game g = bareGame(PhaseType.COMBAT_BEGIN);
         Player me = g.getPlayers().get(0);
         Card forest = card("Forest", me, ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         Assert.assertTrue(reject(ctrl, me, false, prop("play_land", handle(ctrl, forest), null, null, null)).startsWith("ILLEGAL (timing)"));
         Assert.assertTrue(reject(ctrl, me, false, prop("cast", handle(ctrl, forest), null, null, null)).startsWith("ILLEGAL (type)"));
     }
@@ -437,7 +437,7 @@ public class ProposeActionsTest {
         tapped.setTapped(true);
         Card sick = card("Prodigal Pyromancer", me, ZoneType.Battlefield);
         sick.setSickness(true);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         Assert.assertTrue(reject(ctrl, me, true, prop("activate", handle(ctrl, tapped), 1, null, null)).contains("is tapped"));
         Assert.assertTrue(reject(ctrl, me, true, prop("activate", handle(ctrl, sick), 1, null, null)).contains("summoning sickness"));
     }
@@ -453,12 +453,12 @@ public class ProposeActionsTest {
         Card tapped = card("Mountain", me, ZoneType.Battlefield);
         tapped.setTapped(true);
         Card inHand = card("Mountain", me, ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         assertCategory(verdict(ctrl, me, true, prop("activate", handle(ctrl, tapped), 1, null, null), new int[] {-1}), "cost");
         assertCategory(verdict(ctrl, me, true, prop("activate", handle(ctrl, inHand), 1, null, null), new int[] {-1}), "zone");
         int[] hit = {-1};
         Assert.assertNull(verdict(ctrl, me, true, prop("activate", handle(ctrl, untapped), 1, null, null), hit), "the untapped Mountain's mana");
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
         SpellAbility got = po.spells.get(hit[0] - 1);
         Assert.assertTrue(got.isManaAbility() && got.getHostCard() == untapped, "the untapped Mountain is the one tapped: " + got);
     }
@@ -476,8 +476,8 @@ public class ProposeActionsTest {
         sprawl.setChosenColors(List.of("green"));
         sprawl.attachToEntity(sprawled, null, true);
         g.getTriggerHandler().resetActiveTriggers();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
         int passIdx = 1 + po.spells.size() + po.landPlays.size();
         int[] hit = {-1};
         Assert.assertNull(ctrl.matchProposal(prop("activate", handle(ctrl, sprawled), 1, null, null), po.spells, po.landPlays,
@@ -502,7 +502,7 @@ public class ProposeActionsTest {
         Card evolution = card("Eldritch Evolution", me, ZoneType.Hand);
         Card dread = card("Dread Return", me, ZoneType.Graveyard);
         card("Grizzly Bears", me, ZoneType.Graveyard);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         AnswerTool.Proposal p = prop("cast", handle(ctrl, fling), null, null, null);
         p.targets = List.of("opponent");
         assertCategory(verdict(ctrl, me, true, p, new int[] {-1}), "cost");
@@ -525,7 +525,7 @@ public class ProposeActionsTest {
         card("Grizzly Bears", me, ZoneType.Graveyard);
         card("Forest", me, ZoneType.Graveyard);
         g.getAction().checkStaticAbilities();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         AnswerTool.Proposal p = prop("cast", handle(ctrl, bolt), null, null, "Escape");
         p.targets = List.of("opponent");
         assertCategory(verdict(ctrl, me, true, p, new int[] {-1}), "cost");
@@ -541,7 +541,7 @@ public class ProposeActionsTest {
         Player me = g.getPlayers().get(0);
         Card jace = card("Jace Beleren", me, ZoneType.Battlefield);
         jace.addCounterInternal(forge.game.card.CounterEnumType.LOYALTY, 3, me, false, null, null);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         assertCategory(verdict(ctrl, me, false, prop("activate", handle(ctrl, jace), 1, null, null), new int[] {-1}), "timing");
     }
 
@@ -554,15 +554,15 @@ public class ProposeActionsTest {
         for (int i = 0; i < 3; i++) card("Swamp", me, ZoneType.Battlefield);
         Card skeleton = card("Reassembling Skeleton", rival, ZoneType.Graveyard);
         Card looting = card("Faithless Looting", rival, ZoneType.Graveyard);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         assertCategory(verdict(ctrl, me, true, prop("activate", handle(ctrl, skeleton), 1, null, null), new int[] {-1}), "control");
         assertCategory(verdict(ctrl, me, true, prop("cast", handle(ctrl, looting), null, null, "flash"), new int[] {-1}), "control");
         // Checking an opponent's ability leaves its activator as it was (pr-review of #360). The menu's enumeration
         // (Forge's getSpellAbilities over every available card) sets it on its own, so it runs first here.
         Card pyro = card("Prodigal Pyromancer", rival, ZoneType.Battlefield);
         int h = handle(ctrl, pyro);
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true);
-        SpellAbility ping = LlmSpikeGui.PlayerControllerLLM.proposalAbilities(pyro).get(0);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        SpellAbility ping = PlayerControllerLLM.proposalAbilities(pyro).get(0);
         ping.setActivatingPlayer(rival);
         assertCategory(ctrl.matchProposal(prop("activate", h, 1, null, null), po.spells, po.landPlays, po.landCards,
                 1 + po.spells.size() + po.landPlays.size(), me, true, new int[] {-1}), "control");
@@ -581,8 +581,8 @@ public class ProposeActionsTest {
         card("Mountain", me, ZoneType.Hand);
         card("Fling", me, ZoneType.Hand);
         ProposalModel model = new ProposalModel();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
         List<SpellAbility> played = ctrl.chooseSpellAbilityToPlay();
         Assert.assertEquals(model.plays, 0, "a proposal was asked off the arm");
         Assert.assertFalse(model.results.stream().anyMatch(r -> r.contains("ILLEGAL")), String.valueOf(model.results));
@@ -598,7 +598,7 @@ public class ProposeActionsTest {
         card("Swamp", me, ZoneType.Battlefield);
         card("Swamp", me, ZoneType.Battlefield);
         Card blade = card("Doom Blade", me, ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         Assert.assertTrue(reject(ctrl, me, true, prop("cast", handle(ctrl, blade), null, null, null)).startsWith("ILLEGAL (target)"));
     }
 
@@ -607,7 +607,7 @@ public class ProposeActionsTest {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0);
         Card pyro = card("Prodigal Pyromancer", me, ZoneType.Battlefield);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         Assert.assertTrue(reject(ctrl, me, true, prop("cast", 987, null, null, null)).startsWith("FORMAT:"));
         Assert.assertTrue(reject(ctrl, me, true, prop("activate", handle(ctrl, pyro), 5, null, null)).startsWith("FORMAT:"));
     }
@@ -621,7 +621,7 @@ public class ProposeActionsTest {
         card("Mountain", me, ZoneType.Battlefield);
         card("Goblin Bombardment", me, ZoneType.Battlefield);
         card("Lightning Bolt", me, ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         String state = ctrl.snapshot();
         Assert.assertFalse(state.contains("(castable"), "a hand tag is the hand half of the hidden list: " + state);
         Assert.assertTrue(state.contains("YOUR ACTIVATED ABILITIES"), state);
@@ -644,8 +644,8 @@ public class ProposeActionsTest {
         for (int i = 0; i < 6; i++) card("Plains", me, ZoneType.Battlefield);
         Card proc = card("Proclamation of Rebirth", me, ZoneType.Hand);
         Card lions = card("Savannah Lions", me, ZoneType.Graveyard);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, false, true);
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, false, true);
         SpellAbility forecast = po.spells.stream().filter(sa -> sa.getHostCard() == proc && !sa.isSpell()).findFirst().orElse(null);
         Assert.assertNotNull(forecast, "the forecast ability is on the upkeep menu: " + po.spells);
         Assert.assertTrue(po.spells.stream().noneMatch(sa -> sa.getHostCard() == proc && sa.isSpell()), "the sorcery is not castable in the upkeep");
@@ -674,7 +674,7 @@ public class ProposeActionsTest {
         for (int i = 0; i < 2; i++) card("Island", me, ZoneType.Battlefield);
         Card govern = card("Govern the Guildless", me, ZoneType.Hand);
         seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
-        java.util.function.BooleanSupplier offered = () -> LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, false, true)
+        java.util.function.BooleanSupplier offered = () -> PlayerControllerLLM.enumeratePlayOptions(me, false, true)
                 .spells.stream().anyMatch(sa -> sa.getHostCard() == govern && !sa.isSpell());
         Assert.assertFalse(offered.getAsBoolean(), "no creature in play: the forecast has no target");
         card("Grizzly Bears", rival, ZoneType.Battlefield);
@@ -696,7 +696,7 @@ public class ProposeActionsTest {
         card("Ornithopter", rival, ZoneType.Battlefield);
         card("Millstone", rival, ZoneType.Graveyard);
         seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
-        List<SpellAbility> menu = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells;
+        List<SpellAbility> menu = PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells;
         Assert.assertTrue(menu.stream().anyMatch(sa -> sa.getHostCard() == blaze && sa.isSpell()), "Searing Blaze is legal: " + menu);
         Assert.assertTrue(menu.stream().anyMatch(sa -> sa.getHostCard() == welder && !sa.isManaAbility()), "Goblin Welder's ability is legal: " + menu);
     }
@@ -747,7 +747,7 @@ public class ProposeActionsTest {
         Card bears = card("Grizzly Bears", me, ZoneType.Hand);
         Card bolt = card("Lightning Bolt", me, ZoneType.Hand);
         ProposalModel model = new ProposalModel();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         model.actions.add("{\"verb\":\"cast\",\"card\":\"@" + handle(ctrl, bears) + "\"}");
         model.actions.add("{\"verb\":\"cast\",\"card\":\"@" + handle(ctrl, bolt) + "\",\"targets\":[\"opponent\"]}");
         List<SpellAbility> played = ctrl.chooseSpellAbilityToPlay();
@@ -772,7 +772,7 @@ public class ProposeActionsTest {
         Card vampire = card("Vampire Nighthawk", rival, ZoneType.Battlefield);
         Card scout = card("Gladecover Scout", rival, ZoneType.Battlefield);
         Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         int b = handle(ctrl, blade);
         AnswerTool.Proposal none = prop("cast", b, null, null, null);
         Assert.assertTrue(reject(ctrl, me, true, none).startsWith("FORMAT: this play targets"), "a target is required");
@@ -799,7 +799,7 @@ public class ProposeActionsTest {
         Card bears = card("Grizzly Bears", me, ZoneType.Hand);
         card("Lightning Bolt", me, ZoneType.Hand);
         ProposalModel model = new ProposalModel();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         String bad = "{\"verb\":\"cast\",\"card\":\"@" + handle(ctrl, bears) + "\"}";
         for (int i = 0; i < 6; i++) model.actions.add(bad);
         Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "a lost proposal passes");
@@ -810,16 +810,16 @@ public class ProposeActionsTest {
 
     // ------------------------------------------------------------------ combat: the attack and the blocks
 
-    private static String[] pair(LlmSpikeGui.PlayerControllerLLM ctrl, Card first, Object second) {
+    private static String[] pair(PlayerControllerLLM ctrl, Card first, Object second) {
         String s = second == null ? null : second instanceof Card ? String.valueOf(handle(ctrl, (Card) second)) : (String) second;
         return new String[] {String.valueOf(handle(ctrl, first)), s};
     }
 
-    private static String attackError(LlmSpikeGui.PlayerControllerLLM ctrl, Player me, Combat combat, String[]... decl) {
+    private static String attackError(PlayerControllerLLM ctrl, Player me, Combat combat, String[]... decl) {
         return ctrl.attackProposalError(java.util.Arrays.asList(decl), me, combat, new java.util.LinkedHashMap<>());
     }
 
-    private static String blockError(LlmSpikeGui.PlayerControllerLLM ctrl, Player me, Combat combat, String[]... decl) {
+    private static String blockError(PlayerControllerLLM ctrl, Player me, Combat combat, String[]... decl) {
         return ctrl.blockProposalError(java.util.Arrays.asList(decl), me, combat, new ArrayList<>());
     }
 
@@ -840,7 +840,7 @@ public class ProposeActionsTest {
         tapped.setTapped(true);
         Card wall = card("Wall of Stone", me, ZoneType.Battlefield);
         Card mine = card("Llanowar Elves", me, ZoneType.Battlefield);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         Combat combat = new Combat(me);
         assertCategory(attackError(ctrl, me, combat, pair(ctrl, sick, null)), "summoning sickness");
         assertCategory(attackError(ctrl, me, combat, pair(ctrl, tapped, null)), "tapped");
@@ -900,7 +900,7 @@ public class ProposeActionsTest {
         Card hasty = card("Raging Goblin", me, ZoneType.Battlefield);
         hasty.setSickness(true);
         card("Jace, the Mind Sculptor", rival, ZoneType.Battlefield);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         Combat combat = new Combat(me);
         int checked = 0;
         for (Card c : me.getCreaturesInPlay())
@@ -929,7 +929,7 @@ public class ProposeActionsTest {
         Card tapped = card("Savannah Lions", me, ZoneType.Battlefield);
         tapped.setTapped(true);
         Card ghast = card("Bloodghast", me, ZoneType.Battlefield);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         Combat combat = new Combat(rival);
         combat.addAttacker(angel, me);
         combat.addAttacker(brute, me);
@@ -976,7 +976,7 @@ public class ProposeActionsTest {
         card("Grizzly Bears", me, ZoneType.Battlefield);
         card("Giant Spider", me, ZoneType.Battlefield);
         card("Wall of Stone", me, ZoneType.Battlefield);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         Combat combat = new Combat(rival);
         combat.addAttacker(angel, me);
         combat.addAttacker(bears, me);
@@ -1022,7 +1022,7 @@ public class ProposeActionsTest {
         sick.setSickness(true);
         Card giant = card("Hill Giant", me, ZoneType.Battlefield);
         CombatModel model = new CombatModel();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         model.declarations.add("[{\"attacker\":\"@" + handle(ctrl, sick) + "\"},{\"attacker\":\"@" + handle(ctrl, giant) + "\"}]");
         model.declarations.add("[{\"attacker\":\"@" + handle(ctrl, giant) + "\",\"defender\":\"opponent\"}]");
         Combat combat = new Combat(me);
@@ -1044,7 +1044,7 @@ public class ProposeActionsTest {
         Card wall = card("Wall of Stone", me, ZoneType.Battlefield);
         card("Hill Giant", me, ZoneType.Battlefield);
         CombatModel model = new CombatModel();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         for (int i = 0; i < 6; i++) model.declarations.add("[{\"attacker\":\"@" + handle(ctrl, wall) + "\"}]");
         Combat combat = new Combat(me);
         ctrl.declareAttackers(me, combat);
@@ -1063,7 +1063,7 @@ public class ProposeActionsTest {
         Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
         Card mine = card("Hill Giant", me, ZoneType.Battlefield);
         CombatModel model = new CombatModel();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Combat combat = new Combat(rival);
         combat.addAttacker(angel, me);
         combat.addAttacker(bears, me);
@@ -1087,7 +1087,7 @@ public class ProposeActionsTest {
         Card angel = card("Serra Angel", rival, ZoneType.Battlefield);
         Card mine = card("Grizzly Bears", me, ZoneType.Battlefield);
         CombatModel model = new CombatModel();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Combat combat = new Combat(rival);
         combat.addAttacker(angel, me);
         // The Bears cannot block the flyer, yet ableBlockers is empty, so give the seat a legal blocker to be asked at all.
@@ -1122,7 +1122,7 @@ public class ProposeActionsTest {
         final Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
         final Card wall = card("Wall of Stone", me, ZoneType.Battlefield);
         final Card giant = card("Hill Giant", me, ZoneType.Battlefield);
-        final LlmSpikeGui.PlayerControllerLLM ctrl;
+        final PlayerControllerLLM ctrl;
         final Combat combat = new Combat(rival);
         MustBeBlocked(Recorder model) {
             ctrl = seat(g, model, model);
@@ -1152,7 +1152,7 @@ public class ProposeActionsTest {
         CombatModel model = new CombatModel();
         MustBeBlocked t = new MustBeBlocked(model);
         // The menu numbers blockers in ableBlockers order (the seat's creatures as listed) and attackers as declared.
-        List<Card> able = LlmSpikeGui.PlayerControllerLLM.ableBlockers(t.me, t.combat);
+        List<Card> able = PlayerControllerLLM.ableBlockers(t.me, t.combat);
         model.declarations.add("[{\"blocker\":" + (able.indexOf(t.wall) + 1) + ",\"attacker\":1},{\"blocker\":"
                 + (able.indexOf(t.giant) + 1) + ",\"attacker\":2}]");
         t.ctrl.declareBlockers(t.me, t.combat);
@@ -1173,7 +1173,7 @@ public class ProposeActionsTest {
         card("Savannah Lions", me, ZoneType.Battlefield);
         Recorder model = new Recorder("BLOCKS: Grizzly Bears->Hill Giant, Savannah Lions->Hill Giant");
         Assert.assertFalse(model.supportsNativeTools(), "the text path: a bridge without function calling");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Combat combat = new Combat(rival);
         combat.addAttacker(giant, me);
         ctrl.declareBlockers(me, combat);
@@ -1197,7 +1197,7 @@ public class ProposeActionsTest {
         Card raider = card("Goblin Raider", rival, ZoneType.Battlefield);
         Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
         Recorder model = new Recorder("BLOCKS: Grizzly Bears->Serra Angel, Grizzly Bears->Goblin Raider");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Combat combat = new Combat(rival);
         combat.addAttacker(angel, me);
         combat.addAttacker(raider, me);
@@ -1216,7 +1216,7 @@ public class ProposeActionsTest {
         Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
         Card giant = card("Hill Giant", rival, ZoneType.Battlefield);
         g.getAction().checkStateEffects(true);   // the Guard's CanBlockAmount is a continuous effect
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         Combat combat = new Combat(rival);
         combat.addAttacker(lions, me);
         combat.addAttacker(bears, me);
@@ -1233,7 +1233,7 @@ public class ProposeActionsTest {
         Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
         card("Juggernaut", me, ZoneType.Battlefield);
         card("Propaganda", rival, ZoneType.Battlefield);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         Combat c = new Combat(me);
         g.getPhaseHandler().setCombat(c);
         Assert.assertNull(attackError(ctrl, me, c), "an empty attack is legal when the requirement's attack costs");
@@ -1247,7 +1247,7 @@ public class ProposeActionsTest {
         Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
         Card giant = card("Hill Giant", me, ZoneType.Battlefield);
         Card jace = card("Jace, the Mind Sculptor", rival, ZoneType.Battlefield);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
+        PlayerControllerLLM ctrl = seat(g, new Recorder("CHOICE: 1"), new Recorder("CHOICE: 1"));
         Combat combat = new Combat(me);
         java.util.Map<Card, GameEntity> out = new java.util.LinkedHashMap<>();
         Assert.assertNull(ctrl.attackProposalError(java.util.Collections.singletonList(
@@ -1268,7 +1268,7 @@ public class ProposeActionsTest {
         Card giant = card("Hill Giant", me, ZoneType.Battlefield);
         Card jace = card("Jace, the Mind Sculptor", rival, ZoneType.Battlefield);
         CombatModel model = new CombatModel();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         model.declarations.add("[{\"attacker\":\"@" + handle(ctrl, giant) + "\",\"defender\":\"@" + handle(ctrl, jace) + "\"}]");
         Combat combat = new Combat(me);
         ctrl.declareAttackers(me, combat);
@@ -1284,7 +1284,7 @@ public class ProposeActionsTest {
         Player me = g.getPlayers().get(0);
         card("Hill Giant", me, ZoneType.Battlefield);
         CombatModel model = new CombatModel();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         ctrl.declareAttackers(me, new Combat(me));
         Assert.assertFalse(model.prompts.stream().anyMatch(p -> p.contains("declare_attackers")), "a combat proposal off the arm");
         Assert.assertTrue(model.prompts.stream().anyMatch(p -> p.contains(") Hill Giant 3/3 [untapped] @")), "the menu lists the attackers");
@@ -1307,7 +1307,7 @@ public class ProposeActionsTest {
         Card bears = card("Grizzly Bears", me, ZoneType.Hand);
         Card bolt = card("Lightning Bolt", me, ZoneType.Hand);
         ProposalModel model = new ProposalModel();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         model.actions.add("{\"verb\":\"cast\",\"card\":\"@99\"}");
         model.actions.add("{\"verb\":\"cast\",\"card\":\"@" + handle(ctrl, bears) + "\"}");
         model.actions.add("{\"verb\":\"cast\",\"card\":\"@" + handle(ctrl, bolt) + "\",\"targets\":[\"opponent\"]}");
@@ -1321,7 +1321,7 @@ public class ProposeActionsTest {
         List<String[]> calls = new ArrayList<>();
         calls.add(new String[] {"{\"action\":{\"verb\":\"cast\",\"card\":\"@4\"}}", "ILLEGAL (timing): a sorcery."});
         calls.add(new String[] {"{\"action\":{\"verb\":\"pass\"}}", null});
-        JsonObject row = JsonParser.parseString("{\"x\":1" + LlmSpikeGui.PlayerControllerLLM.proposalRecord(calls, "action") + "}").getAsJsonObject();
+        JsonObject row = JsonParser.parseString("{\"x\":1" + PlayerControllerLLM.proposalRecord(calls, "action") + "}").getAsJsonObject();
         JsonObject refused = row.getAsJsonArray("proposals").get(0).getAsJsonObject();
         Assert.assertEquals(refused.get("verdict").getAsString(), "illegal");
         Assert.assertEquals(refused.get("category").getAsString(), "timing", "the diagnosis is kept for the count");
@@ -1330,7 +1330,7 @@ public class ProposeActionsTest {
         Assert.assertFalse(schema.contains("which rule"), "the schema promises the rule: " + schema);
 
         AnswerTool.TERSE_FOR_TEST = false;
-        Assert.assertFalse(LlmSpikeGui.PlayerControllerLLM.proposalRecord(calls, "action").contains("error_shown"), "the detailed arm's row moved");
+        Assert.assertFalse(PlayerControllerLLM.proposalRecord(calls, "action").contains("error_shown"), "the detailed arm's row moved");
         Assert.assertTrue(AnswerTool.instructions().contains("which rule it breaks"));
         // The detailed arm's promises, byte for byte as before the terse arm (pr-review of #353): the shared constants
         // must not move them.
@@ -1354,7 +1354,7 @@ public class ProposeActionsTest {
         sick.setSickness(true);
         Card giant = card("Hill Giant", me, ZoneType.Battlefield);
         CombatModel model = new CombatModel();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         model.declarations.add("[{\"attacker\":\"@" + handle(ctrl, sick) + "\"}]");
         model.declarations.add("[{\"attacker\":\"@" + handle(ctrl, giant) + "\",\"defender\":\"opponent\"}]");
         Combat combat = new Combat(me);
@@ -1365,7 +1365,7 @@ public class ProposeActionsTest {
         Assert.assertFalse(AnswerTool.instructions().contains("which rule"), "the COMBAT paragraph promises the rule");
         List<String[]> calls = new ArrayList<>();
         calls.add(new String[] {"{\"declare_attackers\":[{\"attacker\":\"@3\"}]}", "ILLEGAL (tapped): it is tapped."});
-        String rec = LlmSpikeGui.PlayerControllerLLM.proposalRecord(calls, AnswerTool.DECLARE_ATTACKERS);
+        String rec = PlayerControllerLLM.proposalRecord(calls, AnswerTool.DECLARE_ATTACKERS);
         Assert.assertTrue(rec.contains("\"category\":\"tapped\"") && rec.contains(AnswerTool.TERSE_COMBAT_REJECTION), rec);
     }
 
@@ -1381,7 +1381,7 @@ public class ProposeActionsTest {
         Card bears = card("Grizzly Bears", me, ZoneType.Hand);
         Card bolt = card("Lightning Bolt", me, ZoneType.Hand);
         ProposalModel model = new ProposalModel();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         String refused = "{\"verb\":\"cast\",\"card\":\"@" + handle(ctrl, bears) + "\"}";
         String ok = "{\"verb\":\"cast\",\"card\":\"@" + handle(ctrl, bolt) + "\",\"targets\":[\"opponent\"]}";
         for (int i = 0; i < 2; i++) {
@@ -1489,7 +1489,7 @@ public class ProposeActionsTest {
         sick.setSickness(true);
         Card giant = card("Hill Giant", me, ZoneType.Battlefield);
         CombatModel model = new CombatModel();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         for (int i = 0; i < 2; i++) {
             model.declarations.add("[{\"attacker\":\"@" + handle(ctrl, sick) + "\"}]");
             model.declarations.add("[{\"attacker\":\"@" + handle(ctrl, giant) + "\",\"defender\":\"opponent\"}]");
@@ -1511,7 +1511,7 @@ public class ProposeActionsTest {
         Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
         Card mine = card("Hill Giant", me, ZoneType.Battlefield);
         CombatModel model = new CombatModel();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         String blocker = "@" + handle(ctrl, mine), flyer = "@" + handle(ctrl, angel);
         for (int i = 0; i < 2; i++) {
             Combat combat = new Combat(rival);
@@ -1539,7 +1539,7 @@ public class ProposeActionsTest {
         Card bears = card("Grizzly Bears", me, ZoneType.Hand);
         Card bolt = card("Lightning Bolt", me, ZoneType.Hand);
         ProposalModel model = new ProposalModel();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         for (int i = 0; i < AnswerTool.MAX_INVALID_PROPOSALS; i++) model.actions.add("{\"verb\":\"cast\",\"card\":\"@" + handle(ctrl, bears) + "\"}");
         Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "four refusals pass");
         Assert.assertEquals(model.results.stream().filter(r -> r.contains("ILLEGAL (cost)")).count(), 3L, "three were sent");
@@ -1561,7 +1561,7 @@ public class ProposeActionsTest {
         Card bears = card("Grizzly Bears", me, ZoneType.Hand);
         Card bolt = card("Lightning Bolt", me, ZoneType.Hand);
         ProposalModel model = new ProposalModel();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         String refused = "{\"verb\":\"cast\",\"card\":\"@" + handle(ctrl, bears) + "\"}";
         String ok = "{\"verb\":\"cast\",\"card\":\"@" + handle(ctrl, bolt) + "\",\"targets\":[\"opponent\"]}";
         model.actions.add(refused + "||" + ok);
@@ -1586,7 +1586,7 @@ public class ProposeActionsTest {
         Card giant = card("Hill Giant", me, ZoneType.Hand);
         Card bolt = card("Lightning Bolt", me, ZoneType.Hand);
         ProposalModel model = new ProposalModel();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         String read = "{\"verb\":\"cast\",\"card\":\"@" + handle(ctrl, bears) + "\"}";
         String unread = "{\"verb\":\"cast\",\"card\":\"@" + handle(ctrl, giant) + "\"}";
         String ok = "{\"verb\":\"cast\",\"card\":\"@" + handle(ctrl, bolt) + "\",\"targets\":[\"opponent\"]}";

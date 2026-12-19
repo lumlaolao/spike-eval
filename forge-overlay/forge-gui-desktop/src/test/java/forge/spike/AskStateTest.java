@@ -24,10 +24,10 @@ public class AskStateTest {
     public void init() { new LineFindingProbeTest().initializeModel(); }
 
     @BeforeMethod
-    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL; }
+    public void faithful() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
 
     @AfterMethod(alwaysRun = true)
-    public void legacy() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+    public void legacy() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
 
     /** The attackers site sets the decision type for the next Spec; a decideMany that returns before offering
      *  `answer` (the random arm) left it set for whatever Spec came next. */
@@ -38,11 +38,11 @@ public class AskStateTest {
         card("Grizzly Bears", me, ZoneType.Battlefield);
         card("Llanowar Elves", me, ZoneType.Battlefield);
         LineFindingProbeTest.Recorder model = new LineFindingProbeTest.Recorder("PICKS: NONE");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new LobbyPlayerAi("Seat", null), "Seat", "", model, model, "random");
         me.dangerouslySetController(ctrl);
         ctrl.declareAttackers(me, new forge.game.combat.Combat(me));
-        java.lang.reflect.Field f = LlmSpikeGui.PlayerControllerLLM.class.getDeclaredField("askingWhat");
+        java.lang.reflect.Field f = PlayerControllerLLM.class.getDeclaredField("askingWhat");
         f.setAccessible(true);
         Assert.assertNull(f.get(ctrl), "the attackers type leaked past its ask");
     }
@@ -59,7 +59,7 @@ public class AskStateTest {
         forge.game.spellability.SpellAbility sa = bolt.getFirstSpellAbility();
         sa.setActivatingPlayer(rival);
         LineFindingProbeTest.Recorder model = new LineFindingProbeTest.Recorder("CHOICE: 2");
-        LlmSpikeGui.PlayerControllerLLM ctrl = LineFindingProbeTest.seat(g, model, model);
+        PlayerControllerLLM ctrl = LineFindingProbeTest.seat(g, model, model);
         int asked = model.prompts.size();
         Assert.assertFalse(ctrl.payCostToPreventEffect(new Cost("1", false), sa, true, null), "declined, as answered");
         Assert.assertEquals(model.prompts.size(), asked + 1, "the seat was asked");

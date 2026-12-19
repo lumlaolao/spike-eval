@@ -152,7 +152,7 @@ final class ClaudeCliBridge implements LLMBridge {
 
     /** A call's deadline for {@code model}: CLAUDE_DEADLINE_MS when an operator pins one, else ModelCfg's. */
     static long deadlineFor(String model) {
-        return (DEADLINE_ENV != null && !DEADLINE_ENV.isEmpty()) ? DEADLINE_MS : LlmSpikeGui.ModelCfg.forModel(model).timeoutMs;
+        return (DEADLINE_ENV != null && !DEADLINE_ENV.isEmpty()) ? DEADLINE_MS : ModelCfg.forModel(model).timeoutMs;
     }
 
     /**

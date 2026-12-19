@@ -84,12 +84,12 @@ public class RulesProbeLabelExport {
 
     /** The propose seat's statics, as ProposeActionsTest sets them. */
     static void arm() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         AnswerTool.PROPOSE_FOR_TEST = true;
     }
 
     static void disarm() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
         AnswerTool.PROPOSE_FOR_TEST = null;
         LlmSpikeGui.puzzleSolverSeat = null;
         LlmSpikeGui.puzzleBrief = null;
@@ -124,7 +124,7 @@ public class RulesProbeLabelExport {
 
     /** A board put down: the game, the solver's seat on it and the solver. */
     static final class Board {
-        Game game; Player me; LlmSpikeGui.PlayerControllerLLM ctrl; boolean ownMain; String state;
+        Game game; Player me; PlayerControllerLLM ctrl; boolean ownMain; String state;
     }
 
     /** The board of {@code sections} (PuzzleSetupTest.gameOf) with a propose seat for the solver (p0) holding priority. */
@@ -135,7 +135,7 @@ public class RulesProbeLabelExport {
         // The seat is named as its player, as in a game: the state's header names the active player and its YOU line
         // the seat, and a reader of the state (rules_probe.parse_window) tells whose turn it is by comparing them.
         Recorder model = new Recorder("CHOICE: 1");
-        b.ctrl = new LlmSpikeGui.PlayerControllerLLM(b.game, b.me, new LobbyPlayerAi(b.me.getName(), null),
+        b.ctrl = new PlayerControllerLLM(b.game, b.me, new LobbyPlayerAi(b.me.getName(), null),
                 b.me.getName(), "", model, model, "llm");
         b.me.dangerouslySetController(b.ctrl);
         PhaseHandler phh = b.game.getPhaseHandler();
@@ -172,7 +172,7 @@ public class RulesProbeLabelExport {
      *  so a test can see them. */
     static List<Labelled> label(Board b) {
         List<Card> cards = visible(b);
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(b.me, b.ownMain, true);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(b.me, b.ownMain, true);
         int passIdx = 1 + po.spells.size() + po.landPlays.size();
         SeatObservation obs = b.ctrl.observer();
         List<Labelled> out = new ArrayList<>();
@@ -186,7 +186,7 @@ public class RulesProbeLabelExport {
                 for (String way : castWays(c, b.me)) { base.add(prop("cast", h, null, null, way)); mana.add(false); }
                 for (String face : faces(c)) { base.add(prop("cast", h, null, face, null)); mana.add(false); }
             }
-            List<SpellAbility> abs = LlmSpikeGui.PlayerControllerLLM.proposalAbilities(c);
+            List<SpellAbility> abs = PlayerControllerLLM.proposalAbilities(c);
             if (abs.isEmpty()) { base.add(prop("activate", h, null, null, null)); mana.add(false); }
             for (int i = 0; i < abs.size(); i++) { base.add(prop("activate", h, i + 1, null, null)); mana.add(abs.get(i).isManaAbility()); }
             for (int i = 0; i < base.size(); i++) {
@@ -214,7 +214,7 @@ public class RulesProbeLabelExport {
         return out;
     }
 
-    private static Labelled check(Board b, LlmSpikeGui.PlayerControllerLLM.PlayOptions po, int passIdx,
+    private static Labelled check(Board b, PlayerControllerLLM.PlayOptions po, int passIdx,
                                   AnswerTool.Proposal p, Card c, String targetName, String targetWhere, boolean manaAbility) {
         Labelled l = new Labelled();
         l.p = p; l.name = c.getName(); l.where = where(c, b.me); l.targetName = targetName; l.targetWhere = targetWhere;
@@ -243,7 +243,7 @@ public class RulesProbeLabelExport {
                 all.add(o);
                 try { all.addAll(GameActionUtil.getAlternativeCosts(o, me, false)); } catch (Exception ignore) { }
                 for (SpellAbility s : all) {
-                    String w = LlmSpikeGui.PlayerControllerLLM.castWay(s);
+                    String w = PlayerControllerLLM.castWay(s);
                     if (w != null) ways.addAll(Arrays.asList(w.split(", ")));
                 }
             }
@@ -257,7 +257,7 @@ public class RulesProbeLabelExport {
         Set<String> out = new LinkedHashSet<>();
         try {
             for (SpellAbility o : c.getAllSpellAbilities()) {
-                String f = LlmSpikeGui.PlayerControllerLLM.faceOf(o);
+                String f = PlayerControllerLLM.faceOf(o);
                 if (o.isSpell() && f != null && !f.equals(c.getName())) out.add(f);
             }
         } catch (Exception ignore) { }

@@ -6,6 +6,8 @@ paths:
   - "forge-overlay/**/spike/PlayerLookahead.java"
   - "forge-overlay/**/spike/GameHistory.java"
   - "forge-overlay/**/spike/LlmSpikeGui.java"
+  - "forge-overlay/**/spike/PlayerControllerLLM.java"
+  - "forge-overlay/**/spike/ContextProfile.java"
   - "forge-overlay/**/spike/ContextMemory.java"
   - "forge-overlay/**/spike/RulesTool.java"
   - "forge-overlay/**/spike/ChatSessionBridge.java"

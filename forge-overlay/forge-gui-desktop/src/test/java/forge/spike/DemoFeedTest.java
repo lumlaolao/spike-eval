@@ -32,19 +32,19 @@ public class DemoFeedTest {
 
     /** The seat the demo shows plays the faithful profile, so its observation (and handle map) exists. */
     @BeforeClass
-    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL; }
+    public void faithful() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
 
     @AfterClass
-    public void legacy() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+    public void legacy() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
 
     /** One fixed game: the seat holds Lightning Bolt, the rival holds Counterspell (hidden from the seat). The seat
      *  is asked, a card moves (a zone-change event the feed answers), and the seat is asked again. */
     private static int boltId;
 
     private static List<String> play(boolean feed, Path dir) throws Exception {
-        LlmSpikeGui.EvalLog.closeForTest();
+        EvalLog.closeForTest();
         DemoFeed.closeForTest();
-        LlmSpikeGui.EvalLog.initToDir(dir.toString(), 7);
+        EvalLog.initToDir(dir.toString(), 7);
         try {
             Game g = LineFindingProbeTest.bareGame(PhaseType.MAIN1);
             Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
@@ -53,16 +53,16 @@ public class DemoFeedTest {
             LineFindingProbeTest.card("Counterspell", rival, ZoneType.Hand);
             Card bears = LineFindingProbeTest.card("Grizzly Bears", rival, ZoneType.Library);
             LineFindingProbeTest.Recorder model = new LineFindingProbeTest.Recorder("CHOICE: 99");
-            LlmSpikeGui.PlayerControllerLLM ctrl = LineFindingProbeTest.seat(g, model, model);
+            PlayerControllerLLM ctrl = LineFindingProbeTest.seat(g, model, model);
             Assert.assertNotNull(ctrl.observer(), "the faithful seat has an observation");
-            if (feed) Assert.assertNotNull(DemoFeed.attachTo(g, "Seat", ctrl.observer(), LlmSpikeGui.EvalLog.currentFile()));
+            if (feed) Assert.assertNotNull(DemoFeed.attachTo(g, "Seat", ctrl.observer(), EvalLog.currentFile()));
             ctrl.chooseSpellAbilityToPlay();
             g.getAction().moveToHand(bears, null);
             ctrl.chooseSpellAbilityToPlay();
             return new ArrayList<>(model.prompts);
         } finally {
             DemoFeed.closeForTest();
-            LlmSpikeGui.EvalLog.closeForTest();
+            EvalLog.closeForTest();
         }
     }
 

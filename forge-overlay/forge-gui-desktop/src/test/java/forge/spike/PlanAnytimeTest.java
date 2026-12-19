@@ -24,20 +24,20 @@ public class PlanAnytimeTest {
     public void init() { new LineFindingProbeTest().initializeModel(); }
 
     @BeforeMethod
-    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL; }
+    public void faithful() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
 
     @AfterMethod(alwaysRun = true)
-    public void legacy() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+    public void legacy() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
 
     @Test
     public void aPlanIsALineThatStartsWithPlan() {
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.planStatement("think\nPLAN: GOAL: race NEXT: bolt face\nCHOICE: 2"),
+        Assert.assertEquals(PlayerControllerLLM.planStatement("think\nPLAN: GOAL: race NEXT: bolt face\nCHOICE: 2"),
                 "GOAL: race NEXT: bolt face");
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.planStatement("**PLAN:** GOAL: hold up Force CHOICE: 3"),
+        Assert.assertEquals(PlayerControllerLLM.planStatement("**PLAN:** GOAL: hold up Force CHOICE: 3"),
                 "GOAL: hold up Force");
-        Assert.assertNull(LlmSpikeGui.PlayerControllerLLM.planStatement("My game plan: race them.\nCHOICE: 1"),
+        Assert.assertNull(PlayerControllerLLM.planStatement("My game plan: race them.\nCHOICE: 1"),
                 "a line mentioning a plan is not a plan statement");
-        Assert.assertNull(LlmSpikeGui.PlayerControllerLLM.planStatement("PLAN:\nCHOICE: 1"));
+        Assert.assertNull(PlayerControllerLLM.planStatement("PLAN:\nCHOICE: 1"));
     }
 
     /** Answers by question: the play with one plan, the target with a changed one. */
@@ -67,7 +67,7 @@ public class PlanAnytimeTest {
         card("Lightning Bolt", me, ZoneType.Hand);
         card("Savannah Lions", rival, ZoneType.Battlefield);
         Scripted b = new Scripted();
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new LobbyPlayerAi("Seat", null), "Seat", "", b, b, "llm");
         me.dangerouslySetController(ctrl);
         ctrl.chooseSpellAbilityToPlay();
@@ -88,14 +88,14 @@ public class PlanAnytimeTest {
      *  profile may be revised at any time. */
     @Test
     public void aProfileOrLinesLineAtAnyDecisionReplacesThatNote() {
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.tagStatement("x\n**PROFILE:** Burn: bolts CHOICE: 2",
+        Assert.assertEquals(PlayerControllerLLM.tagStatement("x\n**PROFILE:** Burn: bolts CHOICE: 2",
                 java.util.regex.Pattern.compile("(?i)^[\\s*_>#`-]*PROFILE\\s*:(.*)$")), "Burn: bolts");
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0);
         card("Mountain", me, ZoneType.Battlefield);
         card("Lightning Bolt", me, ZoneType.Hand);
         Scripted b = new Scripted();
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new LobbyPlayerAi("Seat", null), "Seat", "", b, b, "llm");
         me.dangerouslySetController(ctrl);
         Assert.assertTrue(ctrl.adoptNotes("They block with everything.\nPROFILE: Burn: bolts and Price of Progress\n"

@@ -135,8 +135,8 @@ public class PuzzleSetupTest {
         Map<String, List<String>> sections = FileSection.parseSections(
                 FileUtil.readFile(new File(REPO, "eval/puzzles/hard/gen2/splice2_325cd33e0a57.pzl")));
         LlmSpikePuzzle.briefSolver(sections, new Puzzle(sections, "splice2_325cd33e0a57", false));
-        String plan = ((LlmSpikeGui.LobbyPlayerLLM) LlmSpikePuzzle.solverSeat(sections, "llm", NO_MODEL, NO_MODEL)).plan();
-        String system = LlmSpikeGui.PlayerControllerLLM.seatFraming("Solver", plan, true, false, true);
+        String plan = ((LobbyPlayerLLM) LlmSpikePuzzle.solverSeat(sections, "llm", NO_MODEL, NO_MODEL)).plan();
+        String system = PlayerControllerLLM.seatFraming("Solver", plan, true, false, true);
         Assert.assertTrue(system.contains("<your_deck>\nYOUR CARDS"), system);
         Assert.assertTrue(system.contains("Glacial Ray deals 2 damage to any target. Splice onto Arcane {1}{R}"), system);
         String spike = system.lines().filter(l -> l.startsWith("  Lava Spike ")).findFirst().orElse("");
@@ -203,14 +203,14 @@ public class PuzzleSetupTest {
         Game game = boardOf("../hard/h_0.pzl");
         Player solver = game.getPlayers().get(0);
         List<String> offered = new ArrayList<>();
-        for (SpellAbility sa : LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(solver, true, true).spells)
+        for (SpellAbility sa : PlayerControllerLLM.enumeratePlayOptions(solver, true, true).spells)
             offered.add(sa.getHostCard().getName());
         Assert.assertTrue(offered.contains("Mutagenic Growth"), "the control: " + offered);
         Assert.assertTrue(offered.contains("Gitaxian Probe"), "Probe is payable with 2 life: " + offered);
         Card probe = null;
         for (Card c : solver.getZone(ZoneType.Hand)) if ("Gitaxian Probe".equals(c.getName())) probe = c;
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.castTag(solver, probe,
-                LlmSpikeGui.PlayerControllerLLM.untappedManaTally(solver)), "(castable)");
+        Assert.assertEquals(PlayerControllerLLM.castTag(solver, probe,
+                PlayerControllerLLM.untappedManaTally(solver)), "(castable)");
         Assert.assertEquals(probe.getFirstSpellAbility().getParam("AIPhyrexianPayment"), "Never",
                 "the hint is the AI's to keep: the check hides it, never deletes it");
     }
@@ -284,11 +284,11 @@ public class PuzzleSetupTest {
             if (sa.isActivatedAbility() && !sa.isManaAbility() && sa.getPayCosts().getCostMana() == null) ping = sa;
         Assert.assertNotNull(ping, "Endbringer's {T} ping");
         ping.setActivatingPlayer(me);
-        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.offerable(ping, me, false), "control: no Needle, offered");
+        Assert.assertTrue(PlayerControllerLLM.offerable(ping, me, false), "control: no Needle, offered");
         Card needle = SeatObservationTest.card("Pithing Needle", rival, ZoneType.Battlefield);
         needle.addNamedCard("Endbringer");
         Assert.assertFalse(ping.checkRestrictions(me), "fixture: the Needle forbids the ping");
-        Assert.assertFalse(LlmSpikeGui.PlayerControllerLLM.offerable(ping, me, false),
+        Assert.assertFalse(PlayerControllerLLM.offerable(ping, me, false),
                 "the seat is offered an activation Pithing Needle forbids");
     }
 
@@ -303,7 +303,7 @@ public class PuzzleSetupTest {
         SpellAbility cast = fireball.getFirstSpellAbility();
         cast.setActivatingPlayer(me);
         Assert.assertFalse(cast.checkRestrictions(me), "fixture: Gaddock Teeg forbids Fireball");
-        Assert.assertFalse(LlmSpikeGui.PlayerControllerLLM.offerable(cast, me, false),
+        Assert.assertFalse(PlayerControllerLLM.offerable(cast, me, false),
                 "the seat is offered a spell Gaddock Teeg forbids");
     }
 
@@ -354,7 +354,7 @@ public class PuzzleSetupTest {
         SeatObservationTest.card("Drannith Magistrate", rival, ZoneType.Battlefield);
         SpellAbility bolt = SeatObservationTest.card("Lightning Bolt", me, ZoneType.Hand).getFirstSpellAbility();
         bolt.setActivatingPlayer(me);
-        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.offerable(bolt, me, false),
+        Assert.assertTrue(PlayerControllerLLM.offerable(bolt, me, false),
                 "a legal cast from hand is hidden under the opponent's Drannith Magistrate");
     }
 
@@ -371,9 +371,9 @@ public class PuzzleSetupTest {
         for (SpellAbility sa : dart.getAllPossibleAbilities(me, false)) if (sa.isFlashback()) flashback = sa;
         Assert.assertNotNull(flashback, "Lava Dart's flashback");
         flashback.setActivatingPlayer(me);
-        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.offerable(flashback, me, true), "control: no Cage, offered");
+        Assert.assertTrue(PlayerControllerLLM.offerable(flashback, me, true), "control: no Cage, offered");
         SeatObservationTest.card("Grafdigger's Cage", rival, ZoneType.Battlefield);
-        Assert.assertFalse(LlmSpikeGui.PlayerControllerLLM.offerable(flashback, me, true),
+        Assert.assertFalse(PlayerControllerLLM.offerable(flashback, me, true),
                 "a flashback cast Grafdigger's Cage forbids is offered");
     }
 }

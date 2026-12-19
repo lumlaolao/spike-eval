@@ -33,14 +33,14 @@ public class MenuTruthTest {
     public void init() { new LineFindingProbeTest().initializeModel(); }
 
     @BeforeMethod
-    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL; }
+    public void faithful() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
 
     @AfterMethod(alwaysRun = true)
-    public void legacy() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+    public void legacy() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
 
-    private static LlmSpikeGui.PlayerControllerLLM seat(Game g, LineFindingProbeTest.Recorder model) {
+    private static PlayerControllerLLM seat(Game g, LineFindingProbeTest.Recorder model) {
         Player me = g.getPlayers().get(0);
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new LobbyPlayerAi("Seat", null), "Seat", "", model, model, "llm");
         me.dangerouslySetController(ctrl);
         return ctrl;
@@ -88,7 +88,7 @@ public class MenuTruthTest {
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99")
                 .on("You have priority", p -> p.contains("cancelled") ? "CHOICE: 99" : GoldenChecksTest.choice("CAST Forked Bolt").apply(p))
                 .on("Choose TARGETS", p -> "PICKS: " + GoldenChecksTest.opt(p, "CANCEL"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        PlayerControllerLLM ctrl = seat(g, model);
         ctrl.chooseSpellAbilityToPlay();
         Assert.assertTrue(model.prompts.stream().anyMatch(p -> p.contains("Choose TARGETS") && p.contains("CANCEL")), "offered");
         Assert.assertEquals(g.getStack().size(), 0, "nothing was cast");
@@ -104,7 +104,7 @@ public class MenuTruthTest {
         Card elf = card("Llanowar Elves", me, ZoneType.Battlefield);          // green
         List<Card> opts = Arrays.asList(selesnya, elf);
         List<forge.card.mana.ManaCostShard> shards = Arrays.asList(forge.card.mana.ManaCostShard.GREEN, forge.card.mana.ManaCostShard.WHITE);
-        java.util.Map<Card, forge.card.mana.ManaCostShard> got = LlmSpikeGui.PlayerControllerLLM.assignConvoke(opts, Arrays.asList(0, 1), shards, true);
+        java.util.Map<Card, forge.card.mana.ManaCostShard> got = PlayerControllerLLM.assignConvoke(opts, Arrays.asList(0, 1), shards, true);
         Assert.assertEquals(got.size(), 2, "both pay: " + got);
         Assert.assertEquals(got.get(elf), forge.card.mana.ManaCostShard.GREEN);
         Assert.assertEquals(got.get(selesnya), forge.card.mana.ManaCostShard.WHITE);
@@ -123,7 +123,7 @@ public class MenuTruthTest {
         card("Brightclimb Pathway", me, ZoneType.Hand);
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99")
                 .on("You have priority", GoldenChecksTest.choice("PLAY LAND Grimclimb Pathway"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        PlayerControllerLLM ctrl = seat(g, model);
         List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         String m = menu(model);
         Assert.assertTrue(m.contains("PLAY LAND Brightclimb Pathway"), "the front face: " + m);
@@ -183,7 +183,7 @@ public class MenuTruthTest {
                 .on("You have priority", GoldenChecksTest.choice("CAST Evangelize"))
                 .on("Choose the TARGET", GoldenChecksTest.choice("Grizzly Bears"))
                 .on("opponent chooses", GoldenChecksTest.choice("opponent (Third)"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        PlayerControllerLLM ctrl = seat(g, model);
         List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "Evangelize was chosen: " + PromptFidelityTest.decisions(model));
         ctrl.playChosenSpellAbility(r.get(0));
@@ -212,7 +212,7 @@ public class MenuTruthTest {
                 .on("You have priority", GoldenChecksTest.choice("CAST Volcanic Offering"))
                 .on("nonbasic land", GoldenChecksTest.choice("Volcanic Island"))
                 .on("creature", GoldenChecksTest.choice("Grizzly Bears"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        PlayerControllerLLM ctrl = seat(g, model);
         List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, PromptFidelityTest.decisions(model));
         ctrl.playChosenSpellAbility(r.get(0));
@@ -248,7 +248,7 @@ public class MenuTruthTest {
         mine.setTargetingPlayer(me);
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
                 .on("TARGET", GoldenChecksTest.choice("Tropical Island"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        PlayerControllerLLM ctrl = seat(g, model);
         ctrl.chooseTargetsFor(mine);
         Assert.assertEquals(mine.getTargets().getFirstTargetedCard().getName(), "Tropical Island", PromptFidelityTest.decisions(model));
         Assert.assertTrue(later.getTargets() == null || later.getTargets().isEmpty(), "the caster's own part was not targeted");
@@ -276,12 +276,12 @@ public class MenuTruthTest {
         Player me = g.getPlayers().get(0);
         card("Plains", me, ZoneType.Battlefield);
         card("Serra Angel", me, ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
         Assert.assertTrue(po.spells.stream().noneMatch(sa -> sa.getHostCard().getName().equals("Serra Angel")), "on the menu");
         Assert.assertTrue(po.unpayable.stream().anyMatch(sa -> sa.getHostCard().getName().equals("Serra Angel")), "not seen");
         int before = LlmSpikeGui.menuUnpayable("Seat");
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        PlayerControllerLLM ctrl = seat(g, model);
         String log = LineFindingProbeTest.logOf(() -> { ctrl.chooseSpellAbilityToPlay(); ctrl.chooseSpellAbilityToPlay(); });
         Assert.assertFalse(log.contains("unpayable by test"), log);
         Assert.assertEquals(LlmSpikeGui.menuUnpayable("Seat") - before, 0);
@@ -293,9 +293,9 @@ public class MenuTruthTest {
     public void anAssistSpellSpendsBeforeThePayment() {
         Game g = bareGame(PhaseType.MAIN1);
         Card down = card("Bring Down", g.getPlayers().get(0), ZoneType.Hand);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.spendsBeforePayment(down.getFirstSpellAbility()), "assist");
+        Assert.assertEquals(PlayerControllerLLM.spendsBeforePayment(down.getFirstSpellAbility()), "assist");
         Card bears = card("Grizzly Bears", g.getPlayers().get(0), ZoneType.Hand);
-        Assert.assertNull(LlmSpikeGui.PlayerControllerLLM.spendsBeforePayment(bears.getFirstSpellAbility()));
+        Assert.assertNull(PlayerControllerLLM.spendsBeforePayment(bears.getFirstSpellAbility()));
     }
 
     /** Review A1: the real payment exiles delved cards before it taps a mana source, and a failed try does not
@@ -308,17 +308,17 @@ public class MenuTruthTest {
         card("Island", me, ZoneType.Battlefield);
         for (int i = 0; i < 7; i++) card("Grizzly Bears", me, ZoneType.Graveyard);
         Card cruise = card("Treasure Cruise", me, ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == cruise;
+        PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == cruise;
         try {
             int before = LlmSpikeGui.menuUnpayable("Seat");
             GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99");
-            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
-            LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+            PlayerControllerLLM ctrl = seat(g, model);
+            PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
             Assert.assertTrue(named(po.unpayable, "Treasure Cruise"), "the seam did not apply");
             Assert.assertFalse(named(po.mightPay, "Treasure Cruise"), "offered untested");
             Assert.assertFalse(named(modelMenu(ctrl, me), "Treasure Cruise"));
-            Assert.assertNotEquals(LlmSpikeGui.PlayerControllerLLM.castTag(me, cruise, LlmSpikeGui.PlayerControllerLLM.untappedManaTally(me)),
-                    LlmSpikeGui.PlayerControllerLLM.UNTESTED_PAY_TAG);
+            Assert.assertNotEquals(PlayerControllerLLM.castTag(me, cruise, PlayerControllerLLM.untappedManaTally(me)),
+                    PlayerControllerLLM.UNTESTED_PAY_TAG);
             String log = LineFindingProbeTest.logOf(() -> {
                 List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
                 if (r != null) ctrl.playChosenSpellAbility(r.get(0));
@@ -330,7 +330,7 @@ public class MenuTruthTest {
             Assert.assertEquals(me.getCardsIn(ZoneType.Graveyard).size(), 7, "delved");
             Assert.assertTrue(cruise.isInZone(ZoneType.Hand), "" + cruise.getZone());
         } finally {
-            LlmSpikeGui.PlayerControllerLLM.TEST_UNPAYABLE = null;
+            PlayerControllerLLM.TEST_UNPAYABLE = null;
         }
     }
 
@@ -338,8 +338,8 @@ public class MenuTruthTest {
         return l.stream().anyMatch(sa -> sa.getHostCard().getName().equals(name));
     }
 
-    private static List<forge.game.spellability.SpellAbility> modelMenu(LlmSpikeGui.PlayerControllerLLM ctrl, Player me) {
-        return ctrl.menuSpells(LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true));
+    private static List<forge.game.spellability.SpellAbility> modelMenu(PlayerControllerLLM ctrl, Player me) {
+        return ctrl.menuSpells(PlayerControllerLLM.enumeratePlayOptions(me, true, true));
     }
 
     /** Full-play #2 (offer): the test payment says no, the mana is there. Plains feeds Mystic Gate's filter ({W/U},
@@ -354,20 +354,20 @@ public class MenuTruthTest {
         card("Plains", me, ZoneType.Battlefield);
         card("Mystic Gate", me, ZoneType.Battlefield);
         Card looter = card("Merfolk Looter", me, ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
         Assert.assertFalse(named(po.spells, "Merfolk Looter"), "the greedy test paid it: not a false negative");
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
                 .on("You have priority", GoldenChecksTest.choiceWith("Merfolk Looter"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        PlayerControllerLLM ctrl = seat(g, model);
         Assert.assertTrue(named(modelMenu(ctrl, me), "Merfolk Looter"), "not offered");
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.castTag(me, looter, LlmSpikeGui.PlayerControllerLLM.untappedManaTally(me)),
-                LlmSpikeGui.PlayerControllerLLM.UNTESTED_PAY_TAG);
+        Assert.assertEquals(PlayerControllerLLM.castTag(me, looter, PlayerControllerLLM.untappedManaTally(me)),
+                PlayerControllerLLM.UNTESTED_PAY_TAG);
         List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "passed");
         ctrl.playChosenSpellAbility(r.get(0));
         String m = menu(model);
-        Assert.assertTrue(m.contains("Merfolk Looter") && m.contains(LlmSpikeGui.PlayerControllerLLM.UNTESTED_PAY_NOTE), m);
-        Assert.assertTrue(m.indexOf(LlmSpikeGui.PlayerControllerLLM.UNTESTED_PAY_NOTE) < m.indexOf("PASS"), m);
+        Assert.assertTrue(m.contains("Merfolk Looter") && m.contains(PlayerControllerLLM.UNTESTED_PAY_NOTE), m);
+        Assert.assertTrue(m.indexOf(PlayerControllerLLM.UNTESTED_PAY_NOTE) < m.indexOf("PASS"), m);
         Assert.assertTrue(looter.isInZone(ZoneType.Hand), "the greedy payment paid it: " + looter.getZone());
         Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().noneMatch(Card::isTapped), "a land stayed tapped");
     }
@@ -381,20 +381,20 @@ public class MenuTruthTest {
         card("Forest", me, ZoneType.Battlefield);
         card("Forest", me, ZoneType.Battlefield);
         Card bears = card("Grizzly Bears", me, ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == bears;
+        PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == bears;
         try {
             GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
                     .on("You have priority", GoldenChecksTest.choiceWith("Grizzly Bears"));
-            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
-            Assert.assertFalse(named(LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Grizzly Bears"));
+            PlayerControllerLLM ctrl = seat(g, model);
+            Assert.assertFalse(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Grizzly Bears"));
             List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
             String m = menu(model);
-            Assert.assertTrue(m.contains("Grizzly Bears") && m.contains(LlmSpikeGui.PlayerControllerLLM.UNTESTED_PAY_NOTE), m);
+            Assert.assertTrue(m.contains("Grizzly Bears") && m.contains(PlayerControllerLLM.UNTESTED_PAY_NOTE), m);
             Assert.assertNotNull(r, "passed");
             ctrl.playChosenSpellAbility(r.get(0));
             Assert.assertTrue(bears.isInZone(ZoneType.Stack), "not cast: " + bears.getZone());
         } finally {
-            LlmSpikeGui.PlayerControllerLLM.TEST_UNPAYABLE = null;
+            PlayerControllerLLM.TEST_UNPAYABLE = null;
         }
     }
 
@@ -406,10 +406,10 @@ public class MenuTruthTest {
         Player me = g.getPlayers().get(0);
         card("Plains", me, ZoneType.Battlefield);
         Card angel = card("Serra Angel", me, ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 99"));
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 99"));
         Assert.assertFalse(named(modelMenu(ctrl, me), "Serra Angel"));
-        Assert.assertNotEquals(LlmSpikeGui.PlayerControllerLLM.castTag(me, angel, LlmSpikeGui.PlayerControllerLLM.untappedManaTally(me)),
-                LlmSpikeGui.PlayerControllerLLM.UNTESTED_PAY_TAG);
+        Assert.assertNotEquals(PlayerControllerLLM.castTag(me, angel, PlayerControllerLLM.untappedManaTally(me)),
+                PlayerControllerLLM.UNTESTED_PAY_TAG);
     }
 
     /** Full-play #2 (offer), colour: two Mountains make two mana but no blue, so Merfolk Looter ({1}{U}) cannot be
@@ -421,13 +421,13 @@ public class MenuTruthTest {
         card("Mountain", me, ZoneType.Battlefield);
         card("Mountain", me, ZoneType.Battlefield);
         Card looter = card("Merfolk Looter", me, ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
         Assert.assertTrue(named(po.unpayable, "Merfolk Looter"), "not counted as unpayable by test");
         Assert.assertFalse(named(po.mightPay, "Merfolk Looter"), "no source makes blue");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 99"));
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 99"));
         Assert.assertFalse(named(modelMenu(ctrl, me), "Merfolk Looter"));
-        Assert.assertNotEquals(LlmSpikeGui.PlayerControllerLLM.castTag(me, looter, LlmSpikeGui.PlayerControllerLLM.untappedManaTally(me)),
-                LlmSpikeGui.PlayerControllerLLM.UNTESTED_PAY_TAG);
+        Assert.assertNotEquals(PlayerControllerLLM.castTag(me, looter, PlayerControllerLLM.untappedManaTally(me)),
+                PlayerControllerLLM.UNTESTED_PAY_TAG);
     }
 
     /** Full-play #2 (offer), colour: a source of any colour (City of Brass) puts the blue card within the bound; a
@@ -447,7 +447,7 @@ public class MenuTruthTest {
         Card c = card(inHand, me, ZoneType.Hand);
         forge.game.spellability.SpellAbility sa = c.getFirstSpellAbility();
         sa.setActivatingPlayer(me);
-        return LlmSpikeGui.PlayerControllerLLM.withinManaBound(sa, me);
+        return PlayerControllerLLM.withinManaBound(sa, me);
     }
 
     /** Full-play #2 (offer): the random arm picks uniformly among its options, so an untested play is never on its
@@ -459,15 +459,15 @@ public class MenuTruthTest {
         card("Forest", me, ZoneType.Battlefield);
         card("Forest", me, ZoneType.Battlefield);
         Card bears = card("Grizzly Bears", me, ZoneType.Hand);
-        LlmSpikeGui.PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == bears;
+        PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == bears;
         try {
             LineFindingProbeTest.Recorder r = new LineFindingProbeTest.Recorder("CHOICE: 1");
-            LlmSpikeGui.PlayerControllerLLM rnd = new LlmSpikeGui.PlayerControllerLLM(g, me,
+            PlayerControllerLLM rnd = new PlayerControllerLLM(g, me,
                     new LobbyPlayerAi("Seat", null), "Seat", "", r, r, "random");
             Assert.assertFalse(named(modelMenu(rnd, me), "Grizzly Bears"), "on the random arm's menu");
             Assert.assertTrue(named(modelMenu(seat(g, new GoldenChecksTest.Script("CHOICE: 99")), me), "Grizzly Bears"));
         } finally {
-            LlmSpikeGui.PlayerControllerLLM.TEST_UNPAYABLE = null;
+            PlayerControllerLLM.TEST_UNPAYABLE = null;
         }
     }
 
@@ -484,7 +484,7 @@ public class MenuTruthTest {
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99")
                 .on("You have priority", p -> p.contains("failed a moment ago") ? "CHOICE: 99"
                         : GoldenChecksTest.choiceWith("Merfolk Looter").apply(p));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        PlayerControllerLLM ctrl = seat(g, model);
         List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "passed");
         Assert.assertEquals(r.get(0).getHostCard(), looter);

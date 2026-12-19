@@ -39,21 +39,21 @@ public class AskTruthTest {
 
     @BeforeMethod
     public void faithful() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         asked.clear();
-        LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = asked::add;
+        PlayerControllerLLM.TEST_ASK_TAP = asked::add;
     }
 
     @AfterMethod(alwaysRun = true)
     public void legacy() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
-        LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = null;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        PlayerControllerLLM.TEST_ASK_TAP = null;
         AskContract.check("AskTruthTest", asked);
     }
 
-    private static LlmSpikeGui.PlayerControllerLLM seat(Game g, LineFindingProbeTest.Recorder model) {
+    private static PlayerControllerLLM seat(Game g, LineFindingProbeTest.Recorder model) {
         Player me = g.getPlayers().get(0);
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new LobbyPlayerAi("Seat", null), "Seat", "", model, model, "llm");
         me.dangerouslySetController(ctrl);
         return ctrl;
@@ -71,7 +71,7 @@ public class AskTruthTest {
         card("Ajani, Nacatl Pariah", me, ZoneType.Hand);
         for (int i = 0; i < 6; i++) card("Plains", me, ZoneType.Hand);
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("MULLIGAN");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        PlayerControllerLLM ctrl = seat(g, model);
         Assert.assertFalse(ctrl.mulliganKeepHand(me, 0), "the answer is taken");
         String first = decision(model.prompts.get(0));
         Assert.assertFalse(first.contains("below 5"), first);
@@ -89,7 +89,7 @@ public class AskTruthTest {
         Player me = g.getPlayers().get(0);
         card("Grizzly Bears", me, ZoneType.Battlefield).setSickness(false);
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("PICKS: none");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        PlayerControllerLLM ctrl = seat(g, model);
         ctrl.declareAttackers(me, new forge.game.combat.Combat(me));
         String d = decision(model.prompts.get(0));
         Assert.assertFalse(d.contains("LETHAL"), d);
@@ -105,12 +105,12 @@ public class AskTruthTest {
         card("Mountain", me, ZoneType.Battlefield);
         card("Lightning Bolt", me, ZoneType.Hand);
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        PlayerControllerLLM ctrl = seat(g, model);
         ctrl.chooseSpellAbilityToPlay();
         Assert.assertTrue(decision(model.prompts.get(0)).contains("PASS (do nothing now: the game moves on to the next step)"),
                 decision(model.prompts.get(0)));
-        String system = LlmSpikeGui.PlayerControllerLLM.seatFraming("Seat", "", true, false, true);
-        Assert.assertTrue(system.contains(LlmSpikeGui.PlayerControllerLLM.PRIORITY_RULES), "the step order is in the system prompt");
+        String system = PlayerControllerLLM.seatFraming("Seat", "", true, false, true);
+        Assert.assertTrue(system.contains(PlayerControllerLLM.PRIORITY_RULES), "the step order is in the system prompt");
         Assert.assertTrue(system.contains("to attack, you pass in your first main phase"), system);
     }
 
@@ -128,8 +128,8 @@ public class AskTruthTest {
     public void theYieldSaysWhatWakesIt() {
         Assert.assertTrue(AnswerTool.YIELD_RULE.contains("attackers declared against you"), AnswerTool.YIELD_RULE);
         Assert.assertTrue(AnswerTool.YIELD_RULE.contains("yours or another player's"), AnswerTool.YIELD_RULE);
-        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.YIELD_TOOL_HINT.contains(AnswerTool.YIELD_RULE));
-        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.YIELD_HINT.contains(AnswerTool.YIELD_RULE));
+        Assert.assertTrue(PlayerControllerLLM.YIELD_TOOL_HINT.contains(AnswerTool.YIELD_RULE));
+        Assert.assertTrue(PlayerControllerLLM.YIELD_HINT.contains(AnswerTool.YIELD_RULE));
         Assert.assertTrue(new AnswerTool.Ask(AnswerTool.Spec.one(2), false).definitions().toString()
                 .contains(AnswerTool.YIELD_RULE));
     }
@@ -143,7 +143,7 @@ public class AskTruthTest {
         two.add(card("Lightning Bolt", me, ZoneType.Hand));
         two.add(card("Grizzly Bears", me, ZoneType.Hand));
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("PICKS: 1,2");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        PlayerControllerLLM ctrl = seat(g, model);
         ctrl.orderMoveToZoneList(two, ZoneType.Library, null);   // not to the top: the order the cards go in
         Assert.assertTrue(decision(model.prompts.get(0)).contains("the last card you list ends on top"), model.prompts.get(0));
     }

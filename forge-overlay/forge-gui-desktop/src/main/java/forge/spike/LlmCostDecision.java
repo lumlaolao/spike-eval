@@ -99,7 +99,7 @@ final class LlmCostDecision extends AiCostDecision {
         super(ai0, sa, effect);
         // A new payment of this ability: what an earlier one held for its tap part (a payment that never
         // reached its mana) must not hold anything now. Forge reuses an ability's SpellAbility object.
-        LlmSpikeGui.PlayerControllerLLM seat = seat();
+        PlayerControllerLLM seat = seat();
         if (seat != null) seat.clearTapPartHolds(sa);
     }
 
@@ -553,7 +553,7 @@ final class LlmCostDecision extends AiCostDecision {
     /** A route of the seat's that threw: the part is not paid (the play is not made), logged and counted as a lost
      *  decision. Never Forge's AI (review M2: the catch handed the choice to {@code super.visit}). */
     private PaymentDecision failed(String kind, Exception e) {
-        LlmSpikeGui.PlayerControllerLLM seat = seat();
+        PlayerControllerLLM seat = seat();
         if (seat != null) seat.costDecisionDefault(kind + "(err:" + e.getClass().getSimpleName() + ")->not paid");
         return null;
     }
@@ -696,7 +696,7 @@ final class LlmCostDecision extends AiCostDecision {
         if (total == n) {
             for (Map.Entry<Card, Multiset<CounterType>> e : left.entrySet())
                 for (Multiset.Entry<CounterType> k : e.getValue().entrySet()) t.put(null, e.getKey(), k.getElement(), k.getCount());
-            LlmSpikeGui.PlayerControllerLLM seat = seat();
+            PlayerControllerLLM seat = seat();
             if (seat != null) seat.costDecisionDefault("remove-counters-cost(forced-only-legal)->" + n);
             return PaymentDecision.counters(t);
         }
@@ -743,7 +743,7 @@ final class LlmCostDecision extends AiCostDecision {
     private CardCollectionView askValid(CardCollection list, int min, int max, String kind, String question,
             Predicate<CardCollectionView> ok, String rule,
             Supplier<CardCollection> fallback) {
-        LlmSpikeGui.PlayerControllerLLM seat = seat();
+        PlayerControllerLLM seat = seat();
         for (int attempt = 0; attempt < 2; attempt++) {
             offer();
             CardCollectionView pick = player.getController().chooseCardsForEffect(list, ability,
@@ -769,7 +769,7 @@ final class LlmCostDecision extends AiCostDecision {
         Integer i = askOption(kind, question, labels);
         if (cancelled) return null;
         if (i != null) return players.get(i);
-        LlmSpikeGui.PlayerControllerLLM seat = seat();
+        PlayerControllerLLM seat = seat();
         if (cancellable && manaFor == null && !isEffect()) {
             if (seat != null) seat.costDecisionDefault(kind + "-cost(lost)->not paid");
             return null;
@@ -781,7 +781,7 @@ final class LlmCostDecision extends AiCostDecision {
     /** One of {@code labels} through the seat's cost ask, CANCEL offered when this payment may still be cancelled; null
      *  for a lost decision or a cancel ({@link #cancelled} says which). The engine's own entity hooks carry no cancel. */
     private Integer askOption(String kind, String question, List<String> labels) {
-        LlmSpikeGui.PlayerControllerLLM seat = seat();
+        PlayerControllerLLM seat = seat();
         if (seat == null) return 0;
         offer();
         Integer i = seat.askCostOption(kind, question, labels, ability);
@@ -903,7 +903,7 @@ final class LlmCostDecision extends AiCostDecision {
      *  part named makes the tap a no-op. Held, the payment finds another source or fails. */
     private PaymentDecision reserve(CardCollectionView pick) {
         tapped.addAll(pick);
-        LlmSpikeGui.PlayerControllerLLM seat = seat();
+        PlayerControllerLLM seat = seat();
         if (seat != null && manaFor == null) seat.holdForTapPart(ability, pick);
         return PaymentDecision.card(pick);
     }
@@ -937,7 +937,7 @@ final class LlmCostDecision extends AiCostDecision {
      *  (Suppression Field: {2} more) gives it one, and the test payment computes the cost with raises
      *  (issue #110); with no mana to pay, the refreshed set is empty. */
     private Set<Card> manaSources() {
-        LlmSpikeGui.PlayerControllerLLM.seatCanPay(ability, player, 0, isEffect());
+        PlayerControllerLLM.seatCanPay(ability, player, 0, isEffect());
         Set<Card> reserved = AiCardMemory.getMemorySet(player, AiCardMemory.MemorySet.PAYS_TAP_COST);
         return reserved == null ? Collections.emptySet() : reserved;
     }
@@ -971,7 +971,7 @@ final class LlmCostDecision extends AiCostDecision {
             if (pick != null && CardLists.getTotalPower(new CardCollection(pick), ability) >= need) return reserve(pick);
             // Short of the power: asked once more with the reason, then the cost is not paid (the play is not made). The
             // harness tapped "the largest powers first" for the seat, with no reason given (critique A22).
-            LlmSpikeGui.PlayerControllerLLM seat = seat();
+            PlayerControllerLLM seat = seat();
             if (seat == null || seat.zeroModelArm()) {   // a preview's copy and the floor/random arms keep their fixed fill
                 CardCollection byPower = new CardCollection(list);
                 byPower.sort((a, b) -> Integer.compare(b.getNetPower(), a.getNetPower()));
@@ -1004,7 +1004,7 @@ final class LlmCostDecision extends AiCostDecision {
         for (Card a : sharing) {
             CardCollection pair = new CardCollection(CardLists.filter(sharing, CardPredicates.sharesCreatureTypeWith(a)));
             if (pair.size() >= amount) {
-                LlmSpikeGui.PlayerControllerLLM seat = seat();
+                PlayerControllerLLM seat = seat();
                 if (seat != null) seat.costDecisionDefault("tap-cost(no shared type)->first sharing set");
                 return reserve(new CardCollection(pair.subList(0, amount)));
             }
@@ -1035,7 +1035,7 @@ final class LlmCostDecision extends AiCostDecision {
      *  refused (it declines to exile a permanent it values: Braided Net's craft with Altar of the Wretched the
      *  only other artifact failed to pay, and was chosen again 999 times in the keyword gauntlet). */
     private PaymentDecision forced(CardCollection candidates, String kind) {
-        LlmSpikeGui.PlayerControllerLLM seat = seat();
+        PlayerControllerLLM seat = seat();
         if (seat != null) seat.costDecisionDefault(kind + "-cost(forced-only-legal)->" + candidates.size());
         return PaymentDecision.card(candidates);
     }
@@ -1043,7 +1043,7 @@ final class LlmCostDecision extends AiCostDecision {
     /** The first {@code amount} legal candidates, recorded as a fixed fallback: never Forge's AI. */
     private PaymentDecision firstLegal(CardCollection candidates, int amount, String kind, String why) {
         CardCollection pick = new CardCollection(candidates.subList(0, Math.min(amount, candidates.size())));
-        LlmSpikeGui.PlayerControllerLLM seat = seat();
+        PlayerControllerLLM seat = seat();
         if (seat != null) seat.costDecisionDefault(kind + "-cost(" + why + ")->first " + pick.size());
         return PaymentDecision.card(pick);
     }
@@ -1052,13 +1052,13 @@ final class LlmCostDecision extends AiCostDecision {
      *  ability's tap part ({@link #forPayment}) is paid while the parent payment is under way, so it
      *  never offers it. */
     private void offer() {
-        LlmSpikeGui.PlayerControllerLLM seat = seat();
+        PlayerControllerLLM seat = seat();
         if (seat != null) { seat.offerCostCancel = cancellable && manaFor == null && !isEffect(); seat.costCancelled = false; }
     }
 
     /** Whether the ask just made was answered "cancel"; it stays recorded on this decision. */
     private boolean tookCancel() {
-        LlmSpikeGui.PlayerControllerLLM seat = seat();
+        PlayerControllerLLM seat = seat();
         if (seat != null) seat.offerCostCancel = false;
         if (seat != null && seat.costCancelled) cancelled = true;
         return cancelled;
@@ -1067,21 +1067,21 @@ final class LlmCostDecision extends AiCostDecision {
     /** What the cost is paid for: the ability as the seat's other asks name it (its handle and text), not the card's
      *  name, which does not tell two abilities or two copies apart (critique P39). */
     private String costFor() {
-        LlmSpikeGui.PlayerControllerLLM seat = seat();
+        PlayerControllerLLM seat = seat();
         try { if (seat != null && ability != null) return seat.labelOf(ability); } catch (RuntimeException ignore) { Swallow.note("LlmCostDecision.costFor#1", ignore); }
         return source.getName();
     }
 
-    private LlmSpikeGui.PlayerControllerLLM seat() {
-        return player.getController() instanceof LlmSpikeGui.PlayerControllerLLM
-                ? (LlmSpikeGui.PlayerControllerLLM) player.getController() : null;
+    private PlayerControllerLLM seat() {
+        return player.getController() instanceof PlayerControllerLLM
+                ? (PlayerControllerLLM) player.getController() : null;
     }
 
     /** The model-owned route failed and the engine's AI is about to choose. Never silent. */
     private void fellBack(String kind, String why) {
         try {
-            if (player.getController() instanceof LlmSpikeGui.PlayerControllerLLM)
-                ((LlmSpikeGui.PlayerControllerLLM) player.getController()).costDecisionFellBack(kind, why);
+            if (player.getController() instanceof PlayerControllerLLM)
+                ((PlayerControllerLLM) player.getController()).costDecisionFellBack(kind, why);
         } catch (Exception ignore) { Swallow.note("LlmCostDecision.fellBack#1", ignore); }
     }
 }

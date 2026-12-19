@@ -91,20 +91,20 @@ public class GoldenChecksTest {
 
     @BeforeMethod
     public void faithful() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         asked.clear();
         sourceName = null; sourceText = null;
-        LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = asked::add;
-        LlmSpikeGui.PlayerControllerLLM.TEST_DECISION_TAP = (type, tier) -> {
+        PlayerControllerLLM.TEST_ASK_TAP = asked::add;
+        PlayerControllerLLM.TEST_DECISION_TAP = (type, tier) -> {
             if ("smart".equals(tier) || "fast".equals(tier)) ANSWERED.add(type);
         };
     }
 
     @AfterMethod(alwaysRun = true)
     public void everyAskKeepsTheContract(ITestResult result) {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
-        LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = null;
-        LlmSpikeGui.PlayerControllerLLM.TEST_DECISION_TAP = null;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        PlayerControllerLLM.TEST_ASK_TAP = null;
+        PlayerControllerLLM.TEST_DECISION_TAP = null;
         if (!result.isSuccess()) return;
         AskContract.check(result.getName(), asked);
         if (sourceName != null) AskContract.namesSource(result.getName(), asked, sourceName, sourceText);
@@ -137,7 +137,7 @@ public class GoldenChecksTest {
 
     /** Hands {@code sa} to the seat's play path and asserts it was made: read from playsNotMade(), never from the
      *  path's return (docs/STANDARDS.md section 5). */
-    static void playMade(LlmSpikeGui.PlayerControllerLLM ctrl, SpellAbility sa, String what) {
+    static void playMade(PlayerControllerLLM ctrl, SpellAbility sa, String what) {
         int notMade = ctrl.playsNotMade();
         ctrl.playChosenSpellAbility(sa);
         Assert.assertEquals(ctrl.playsNotMade(), notMade, what + " was not made");
@@ -175,7 +175,7 @@ public class GoldenChecksTest {
         Script model = new Script("CHOICE: 1")
                 .on("You have priority", choice("CAST Sol Ring"))
                 .on("Choose a color", choice("black"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "the seat cast Sol Ring");
         ctrl.playChosenSpellAbility(r.get(0));
@@ -199,7 +199,7 @@ public class GoldenChecksTest {
         card("Forest", me, ZoneType.Battlefield);
         card("Llanowar Elves", me, ZoneType.Hand);
         Script model = new Script("CHOICE: 99");   // never a legal option: the decision is lost
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         String log = LineFindingProbeTest.logOf(() -> Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "a lost play passes"));
         Assert.assertTrue(log.contains("play: no usable CHOICE in the reply -> PASS (unparsed)"), log);
         Assert.assertFalse(log.contains("[TEXT-PARSE]"), log);
@@ -218,7 +218,7 @@ public class GoldenChecksTest {
         card("City of Brass", me, ZoneType.Battlefield);
         card("Angel's Grace", me, ZoneType.Hand);
         Script model = new Script("CHOICE: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         ctrl.chooseSpellAbilityToPlay();
         String ask = PromptFidelityTest.promptWith(model, "You have priority");
         Assert.assertTrue(ask.contains("CAST Angel's Grace"), "Angel's Grace is on the menu:\n" + ask);
@@ -237,7 +237,7 @@ public class GoldenChecksTest {
         Script model = new Script("CHOICE: 1")
                 .on("You have priority", choice("CAST Time Walk"))
                 .on("Choose a color", choice("blue"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         String ask = PromptFidelityTest.promptWith(model, "You have priority");
         Assert.assertTrue(ask.contains("CAST Time Walk"), "Time Walk is on the menu:\n" + ask);
@@ -262,7 +262,7 @@ public class GoldenChecksTest {
         card("Giant Growth", me, ZoneType.Hand);
         Script model = new Script("CHOICE: 1")
                 .on("You have priority", choice("CAST Giant Growth"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         String ask = PromptFidelityTest.promptWith(model, "You have priority");
         Assert.assertTrue(ask.contains("CAST Giant Growth"), "Giant Growth is on the menu:\n" + ask);
@@ -300,7 +300,7 @@ public class GoldenChecksTest {
         second.setTapped(true);
         card("Forest", me, ZoneType.Hand);   // a land drop on the menu, so the seat is asked
         Script model = new Script("CHOICE: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         forge.ai.AiCardMemory.rememberCard(me, first, forge.ai.AiCardMemory.MemorySet.ANIMATED_THIS_TURN);
         ctrl.chooseSpellAbilityToPlay();
         String ask = PromptFidelityTest.promptWith(model, "You have priority");
@@ -319,7 +319,7 @@ public class GoldenChecksTest {
         card("Court Hussar", me, ZoneType.Hand);
         Script model = new Script("CHOICE: 1")
                 .on("You have priority", choice("CAST Court Hussar"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         String ask = PromptFidelityTest.promptWith(model, "You have priority");
         Assert.assertTrue(ask.contains("CAST Court Hussar"), "Court Hussar is on the menu:\n" + ask);
@@ -339,7 +339,7 @@ public class GoldenChecksTest {
         card("Gut Shot", me, ZoneType.Hand);
         Script model = new Script("CHOICE: 1")
                 .on("You have priority", choice("CAST Gut Shot"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         String ask = PromptFidelityTest.promptWith(model, "You have priority");
         Assert.assertTrue(ask.contains("CAST Gut Shot"), "Gut Shot is on the menu:\n" + ask);
@@ -361,7 +361,7 @@ public class GoldenChecksTest {
         card("Court Hussar", me, ZoneType.Hand);
         Script model = new Script("CHOICE: 1")
                 .on("You have priority", choice("CAST Court Hussar"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "the seat cast Court Hussar");
         ctrl.playChosenSpellAbility(r.get(0));
@@ -385,7 +385,7 @@ public class GoldenChecksTest {
         card("Court Hussar", me, ZoneType.Hand);
         Script model = new Script("CHOICE: 1")
                 .on("You have priority", choice("CAST Court Hussar"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "the seat cast Court Hussar");
         ctrl.playChosenSpellAbility(r.get(0));
@@ -406,7 +406,7 @@ public class GoldenChecksTest {
         card("Disenchant", me, ZoneType.Hand);
         Script model = new Script("CHOICE: 1")
                 .on("You have priority", choice("CAST Disenchant"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         String ask = PromptFidelityTest.promptWith(model, "You have priority");
         Assert.assertTrue(ask.contains("CAST Disenchant"), "Disenchant is on the menu:\n" + ask);
@@ -463,7 +463,7 @@ public class GoldenChecksTest {
         card("Mountain", me, ZoneType.Battlefield);
         card("Finale of Promise", me, ZoneType.Hand);
         Script model = new Script("CHOICE: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         ctrl.chooseSpellAbilityToPlay();
         String ask = PromptFidelityTest.promptWith(model, "You have priority");
         Assert.assertTrue(ask.contains("CAST Finale of Promise"), "Finale of Promise is on the menu:\n" + ask);
@@ -491,7 +491,7 @@ public class GoldenChecksTest {
                     .on("You have priority", choice("CAST Ad Nauseam"))
                     .on("Choose a color", choice("black"))
                     .on("MANA:", p -> "PICKS: NONE");
-            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+            PlayerControllerLLM ctrl = seat(g, model, model);
             List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
             Assert.assertNotNull(r, "Ad Nauseam is offered and chosen (floating=" + floating + ")");
             ctrl.playChosenSpellAbility(r.get(0));
@@ -522,7 +522,7 @@ public class GoldenChecksTest {
                 .on("You have priority", p -> choice(next[0]).apply(p))
                 .on("Choose a color", choice("black"))
                 .on("MANA:", picks("Lotus Petal"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         for (String play : new String[] {"CAST Dark Ritual", "CAST Lotus Petal", "CAST Ad Nauseam"}) {
             next[0] = play;
             List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
@@ -550,7 +550,7 @@ public class GoldenChecksTest {
                 .on("You have priority", choiceWith("Disturb"))
                 .on("MANA:", p -> "PICKS: NONE")
                 .on("DECISION:", choiceWith("Grizzly Bears"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "the Disturb cast is offered");
         ctrl.playChosenSpellAbility(r.get(0));
@@ -589,7 +589,7 @@ public class GoldenChecksTest {
                     }
                     return "CHOICE: 1";
                 });
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "Doomsday offered");
         ctrl.playChosenSpellAbility(r.get(0));
@@ -626,7 +626,7 @@ public class GoldenChecksTest {
                 .on("You have priority", choice("CAST Ad Nauseam"))
                 .on("MANA:", p -> "PICKS: NONE")
                 .on("Ad Nauseam", p -> ++repeats[0] <= 2 ? "CHOICE: 1" : "CHOICE: 2");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         int hand0 = me.getCardsIn(ZoneType.Hand).size();
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r);
@@ -656,7 +656,7 @@ public class GoldenChecksTest {
                 .on("Choose the TARGET", choice("opponent"))
                 .on("MANA:", p -> "PICKS: NONE")
                 .on("go on the stack at the same time", p -> "PICKS: 1,2");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         String[] stackLine = {""};
         for (String play : new String[] {"CAST Lotus Petal", "CAST Lotus Petal", "CAST Tendrils of Agony"}) {
             next[0] = play;
@@ -693,7 +693,7 @@ public class GoldenChecksTest {
 
     /** The STACK line the seat's faithful state shows now. */
     static String stackLineFor(Game g, Player viewer) {
-        String r = new SeatObservation(g, viewer).render("seat", LlmSpikeGui.ContextProfile.V4_FAITHFUL, "", null, 0);
+        String r = new SeatObservation(g, viewer).render("seat", ContextProfile.V4_FAITHFUL, "", null, 0);
         int at = r.indexOf("STACK (engine, top first): ");
         return r.substring(at, r.indexOf('\n', at));
     }
@@ -710,7 +710,7 @@ public class GoldenChecksTest {
         card("Counterspell", me, ZoneType.Hand);
         LineFindingProbeTest.rivalCasts(g, "Ponder", null);
         Script model = new Script("CHOICE: 1").on("You have priority", choice("CAST Counterspell"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "Counterspell was offered");
         playMade(ctrl, r.get(0), "Counterspell");
@@ -735,7 +735,7 @@ public class GoldenChecksTest {
         forge.ai.ComputerUtil.playStack(fetch, rival, g);
         Assert.assertEquals(g.getStack().size(), 1, "fixture: the fetch ability is on the stack");
         Script model = new Script("CHOICE: 1").on("You have priority", choice("CAST Stifle"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "Stifle was offered");
         playMade(ctrl, r.get(0), "Stifle");
@@ -764,7 +764,7 @@ public class GoldenChecksTest {
         Script model = new Script("CHOICE: 1")
                 .on("You have priority", choice("ACTIVATE Rot-Curse Rakshasa"))
                 .on("Every integer", p -> "NUMBER: 0");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "the renew was offered");
         playMade(ctrl, r.get(0), "the renew at X=0");
@@ -785,7 +785,7 @@ public class GoldenChecksTest {
         Script model = new Script("CHOICE: 1")
                 .on("You have priority", choice("CAST Banefire"))
                 .on("Every integer", p -> "NUMBER: 0");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "Banefire was offered");
         playMade(ctrl, r.get(0), "Banefire at X=0");
@@ -807,7 +807,7 @@ public class GoldenChecksTest {
                 .on("You have priority", choice("CAST Disrupting Shoal"))
                 .on("Every integer", p -> "NUMBER: 1")
                 .on("Choose the TARGET", choice("Ponder"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "the pitch was offered");
         playMade(ctrl, r.get(0), "the Shoal");
@@ -831,7 +831,7 @@ public class GoldenChecksTest {
         card("Grizzly Bears", rival, ZoneType.Battlefield);
         Script model = new Script("CHOICE: 1").on("You have priority", choice("CAST Toxic Deluge"))
                 .on("Choose X for CAST Toxic Deluge", p -> p.contains("Every integer") ? "NUMBER: 2" : "CHOICE: " + opt(p, "2"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "Toxic Deluge was offered");
         playMade(ctrl, r.get(0), "Toxic Deluge");
@@ -857,7 +857,7 @@ public class GoldenChecksTest {
     }
 
     /** Plays what the seat picks from its menu, then resolves the stack and its triggers and checks state. */
-    static void playAndResolve(LlmSpikeGui.PlayerControllerLLM ctrl, Game g, String what) {
+    static void playAndResolve(PlayerControllerLLM ctrl, Game g, String what) {
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, what + " was offered");
         playMade(ctrl, r.get(0), what);
@@ -1177,7 +1177,7 @@ public class GoldenChecksTest {
         Card net = card("Braided Net", me, ZoneType.Battlefield);
         card("Altar of the Wretched", me, ZoneType.Battlefield);
         seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
-        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true).spells.stream()
+        Assert.assertTrue(PlayerControllerLLM.enumeratePlayOptions(me, true).spells.stream()
                 .noneMatch(sa -> sa.getHostCard() == net && String.valueOf(sa).contains("Craft")), "craft offered with no mana");
         // With mana but no other artifact to exile the craft cannot be paid, so it is not offered.
         g = bareGame(PhaseType.MAIN1);
@@ -1185,7 +1185,7 @@ public class GoldenChecksTest {
         lands(me, "Island", "Island");
         Card lone = card("Braided Net", me, ZoneType.Battlefield);
         seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
-        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true).spells.stream()
+        Assert.assertTrue(PlayerControllerLLM.enumeratePlayOptions(me, true).spells.stream()
                 .noneMatch(sa -> sa.getHostCard() == lone && String.valueOf(sa).contains("Craft")), "craft offered with nothing to exile");
         // The gauntlet's board: the last lands spent on Altar of the Wretched, its enter trigger on the stack.
         g = bareGame(PhaseType.MAIN1);
@@ -1194,16 +1194,16 @@ public class GoldenChecksTest {
         Card net2 = card("Braided Net", me, ZoneType.Battlefield);
         card("Altar of the Wretched", me, ZoneType.Hand);
         card("Island", me, ZoneType.Library);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new Script("CHOICE: 1").on("You have priority", choiceWith("Altar")),
+        PlayerControllerLLM ctrl = seat(g, new Script("CHOICE: 1").on("You have priority", choiceWith("Altar")),
                 new Script("CHOICE: 1"));
         playMade(ctrl, ctrl.chooseSpellAbilityToPlay().get(0), "the Altar");
         g.getStack().resolveStack();
         g.getTriggerHandler().runWaitingTriggers();
         g.getStack().addAllTriggeredAbilitiesToStack();
         Assert.assertFalse(g.getStack().isEmpty(), "Altar's trigger is on the stack");
-        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, false).spells.stream()
+        Assert.assertTrue(PlayerControllerLLM.enumeratePlayOptions(me, false).spells.stream()
                 .noneMatch(sa -> sa.getHostCard() == net2 && String.valueOf(sa).contains("Craft")),
-                "craft offered with a trigger on the stack and no mana: " + LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, false).spells);
+                "craft offered with a trigger on the stack and no mana: " + PlayerControllerLLM.enumeratePlayOptions(me, false).spells);
     }
 
     /** Floating mana of two kinds (Lukka's +1: {R}{G}, creature spells only) and a creature in hand: pricing the hand
@@ -1224,7 +1224,7 @@ public class GoldenChecksTest {
             once[0] = true;
             return choiceWith("+1: Add").apply(p);
         });
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         playMade(ctrl, ctrl.chooseSpellAbilityToPlay().get(0), "Lukka's +1");
         resolveAll(g);
         Assert.assertEquals(me.getManaPool().totalMana(), 2, "{R}{G} floats");
@@ -1247,7 +1247,7 @@ public class GoldenChecksTest {
             if (!floated[0]) { floated[0] = true; return choiceWith("ACTIVATE Forest").apply(p); }
             return choiceWith("CAST Changeling Berserker").apply(p);
         }).on("MANA: you are paying", picks("Island"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         playMade(ctrl, ctrl.chooseSpellAbilityToPlay().get(0), "the Forest's mana");
         Assert.assertEquals(me.getManaPool().totalMana(), 1, "{G} floats");
         playAndResolve(ctrl, g, "Changeling Berserker with the floating {G}");
@@ -1271,7 +1271,7 @@ public class GoldenChecksTest {
             cast[0] = true;
             return choiceWith("Explosive Derailment").apply(p);
         }).on("MODAL SPELL", p -> "PICKS: 1,2").on("TARGET", choiceWith("CANCEL"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         ctrl.chooseSpellAbilityToPlay();
         Assert.assertTrue(model.prompts.stream().anyMatch(p -> p.contains("MODAL SPELL")), "modes were asked");
         Assert.assertEquals(ctrl.playsNotMade(), 0, "a cancel at the target is the seat's own choice");
@@ -1288,11 +1288,11 @@ public class GoldenChecksTest {
         lands(me, "Forest");
         Card bears = card("Grizzly Bears", me, ZoneType.Hand);
         seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
-        java.lang.reflect.Field f = LlmSpikeGui.PlayerControllerLLM.class.getDeclaredField("PRICING_FOR_SNAPSHOT");
+        java.lang.reflect.Field f = PlayerControllerLLM.class.getDeclaredField("PRICING_FOR_SNAPSHOT");
         f.setAccessible(true);
         f.setBoolean(null, true);   // an outer pricing is running
         try {
-            LlmSpikeGui.PlayerControllerLLM.castTag(me, bears, LlmSpikeGui.PlayerControllerLLM.untappedManaTally(me));
+            PlayerControllerLLM.castTag(me, bears, PlayerControllerLLM.untappedManaTally(me));
             Assert.assertTrue(f.getBoolean(null), "the hand tag switched the pricing guard off under an outer pricing");
         } finally { f.setBoolean(null, false); }
     }
@@ -1307,7 +1307,7 @@ public class GoldenChecksTest {
         Card arcee = card("Arcee, Sharpshooter", me, ZoneType.Battlefield);
         card("Hill Giant", g.getPlayers().get(1), ZoneType.Battlefield);
         seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
-        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true).spells.stream()
+        Assert.assertTrue(PlayerControllerLLM.enumeratePlayOptions(me, true).spells.stream()
                 .noneMatch(sa -> sa.getHostCard() == arcee && !sa.isSpell()), "offered with no counter to remove");
         arcee.addCounterInternal(forge.game.card.CounterEnumType.P1P1, 2, me, false, null, null);
         String[] xAsk = new String[1];
@@ -1329,7 +1329,7 @@ public class GoldenChecksTest {
         Card dance = card("Dance of the Tumbleweeds", me, ZoneType.Hand);
         card("Forest", me, ZoneType.Library);
         seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
-        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true).spells.stream()
+        Assert.assertTrue(PlayerControllerLLM.enumeratePlayOptions(me, true).spells.stream()
                 .noneMatch(sa -> sa.getHostCard() == dance), "offered with no payable mode");
         card("Forest", me, ZoneType.Battlefield);
         String[] modes = new String[1];
@@ -1371,7 +1371,7 @@ public class GoldenChecksTest {
     public void theModesSpecCarriesAPawprintBudget() {
         List<String> labels = List.of("{P} — sacrifice", "{P}{P} — draw", "{P}{P}{P} — lose life");
         boolean[] refused = {false};
-        AnswerTool.Spec spec = LlmSpikeGui.PlayerControllerLLM.modesSpec(labels, 0, 5, new int[] {1, 2, 3}, 5,
+        AnswerTool.Spec spec = PlayerControllerLLM.modesSpec(labels, 0, 5, new int[] {1, 2, 3}, 5,
                 () -> refused[0] = true);
         Assert.assertEquals(spec.limit, "the picked options' {P} total at most 5");
         Assert.assertEquals(spec.weights, new int[] {1, 2, 3});
@@ -1379,7 +1379,7 @@ public class GoldenChecksTest {
         Assert.assertNotNull(AnswerTool.validate(spec, "{\"options\":[3,3]}").error, "6 {P} of 5");
         Assert.assertTrue(refused[0], "the refusal is noted for the log reason");
         Assert.assertNull(AnswerTool.validate(spec, "{\"options\":[3,2]}").error, "5 {P} of 5");
-        AnswerTool.Spec plain = LlmSpikeGui.PlayerControllerLLM.modesSpec(labels, 3, 3, null, -1, () -> { });
+        AnswerTool.Spec plain = PlayerControllerLLM.modesSpec(labels, 3, 3, null, -1, () -> { });
         Assert.assertNull(plain.limit);
         Assert.assertNull(plain.weights);
         Assert.assertNull(plain.check);
@@ -1394,13 +1394,13 @@ public class GoldenChecksTest {
         SpellAbility sa = card("Season of Loss", me, ZoneType.Hand).getFirstSpellAbility();
         List<AbilitySub> possible = forge.game.ability.effects.CharmEffect.makePossibleOptions(sa);
         Assert.assertEquals(possible.size(), 3);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.budgetSafeDefault(sa, possible, 0, 5, true),
+        Assert.assertEquals(PlayerControllerLLM.budgetSafeDefault(sa, possible, 0, 5, true),
                 Collections.emptyList(), "the hook-failure default, with readable {P} values");
         Script model = new Script("PICKS: 3,3,3,3,3");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
-        java.lang.reflect.Field calls = LlmSpikeGui.PlayerControllerLLM.class.getDeclaredField("smartCalls");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        java.lang.reflect.Field calls = PlayerControllerLLM.class.getDeclaredField("smartCalls");
         calls.setAccessible(true);
-        calls.setInt(ctrl, LlmSpikeGui.PlayerControllerLLM.SMART_BUDGET);   // the seat's call budget is spent
+        calls.setInt(ctrl, PlayerControllerLLM.SMART_BUDGET);   // the seat's call budget is spent
         Assert.assertEquals(ctrl.chooseModeForAbility(sa, possible, 0, 5, true), Collections.emptyList(),
                 "the no-budget default");
         Assert.assertTrue(model.prompts.isEmpty(), "no model call once the budget is spent");
@@ -1417,7 +1417,7 @@ public class GoldenChecksTest {
         sa.setActivatingPlayer(me);   // its modes have targets, which need a caster to count
         List<AbilitySub> possible = forge.game.ability.effects.CharmEffect.makePossibleOptions(sa);
         Script model = new Script("PICKS: 1,1,2");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<AbilitySub>[] got = new List[1];
         String log = LineFindingProbeTest.logOf(() -> got[0] = ctrl.chooseModeForAbility(sa, possible, 3, 3, true));
         Assert.assertEquals(got[0], List.of(possible.get(0), possible.get(0), possible.get(1)), log);
@@ -1434,7 +1434,7 @@ public class GoldenChecksTest {
         SpellAbility sa = card("Season of Loss", me, ZoneType.Hand).getFirstSpellAbility();
         List<AbilitySub> possible = forge.game.ability.effects.CharmEffect.makePossibleOptions(sa);
         Script model = new Script("PICKS: 3,3,3,3,3");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         String log = LineFindingProbeTest.logOf(() -> Assert.assertEquals(
                 ctrl.chooseModeForAbility(sa, possible, 0, 5, true), Collections.emptyList()));
         Assert.assertTrue(log.contains("[AUTO-LEGAL] modes(repeat,over-budget)->0"), log);
@@ -1485,9 +1485,9 @@ public class GoldenChecksTest {
      *  decision row cleared the cancel before it was returned. So the log is on here, as in a game. */
     @Test
     public void aCancelledTapCostTapsNothing() throws Exception {
-        boolean mine = !LlmSpikeGui.EvalLog.on();   // GoldenChecksToolTest keeps the log on for every check
-        if (mine) LlmSpikeGui.EvalLog.initToDir(TestTmp.dir("cancel-log").toString(), 7);
-        try { cancelledTapCost(); } finally { if (mine) LlmSpikeGui.EvalLog.closeForTest(); }
+        boolean mine = !EvalLog.on();   // GoldenChecksToolTest keeps the log on for every check
+        if (mine) EvalLog.initToDir(TestTmp.dir("cancel-log").toString(), 7);
+        try { cancelledTapCost(); } finally { if (mine) EvalLog.closeForTest(); }
     }
 
     private void cancelledTapCost() {
@@ -1498,7 +1498,7 @@ public class GoldenChecksTest {
         card("Hill Giant", me, ZoneType.Battlefield);
         Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Station"))
                 .on("you must TAP", picks("CANCEL"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "Station offered");
         ctrl.playChosenSpellAbility(r.get(0));   // true: the seat is asked again, with the play unpaid
@@ -1526,12 +1526,12 @@ public class GoldenChecksTest {
         Script model = new Script("CHOICE: 1")
                 .on("You have priority", p -> choiceWith(++menus[0] == 1 ? "Village Rites" : "Duress").apply(p))
                 .on("Choose the TARGET", choiceWith("Rival"))
-                .on(LlmSpikeGui.PlayerControllerLLM.COST_CANCEL_LABEL, picks(LlmSpikeGui.PlayerControllerLLM.COST_CANCEL_LABEL));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+                .on(PlayerControllerLLM.COST_CANCEL_LABEL, picks(PlayerControllerLLM.COST_CANCEL_LABEL));
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "Village Rites offered");
         ctrl.playChosenSpellAbility(r.get(0));
-        Assert.assertTrue(model.asked(LlmSpikeGui.PlayerControllerLLM.COST_CANCEL_LABEL), "the cost ask offered CANCEL");
+        Assert.assertTrue(model.asked(PlayerControllerLLM.COST_CANCEL_LABEL), "the cost ask offered CANCEL");
         Assert.assertEquals(g.getCardState(rites).getZone().getZoneType(), ZoneType.Hand, "the cancelled cast's card");
         Assert.assertEquals(me.getCardsIn(ZoneType.Hand).indexOf(g.getCardState(rites)), 1, "at its old place in hand");
         Assert.assertTrue(g.getStackZone().isEmpty(), "a card left in the Stack zone");
@@ -1557,7 +1557,7 @@ public class GoldenChecksTest {
         card("Swamp", me, ZoneType.Hand);
         Card murder = card("Murder", me, ZoneType.Hand);
         Script model = new Script("CHOICE: 1").on("You have priority", choice("PASS"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "the seat passed");
         Assert.assertTrue(lastDecision(model).contains("Murder"), "Murder on the first menu");
         SpellAbility cast = murder.getFirstSpellAbility();   // no target set: the stack refuses it, as from a stale menu
@@ -1575,7 +1575,7 @@ public class GoldenChecksTest {
         // Item 7 (owner: a legal action is never hidden): refused twice it stays on the menu, labelled.
         Assert.assertTrue(lastDecision(model).contains(") CAST Murder"), "refused twice, still offered: " + lastDecision(model));
         // The loop guard, far above any recorded game: past it the window ends with a logged reason, unasked.
-        for (int i = 2; i < LlmSpikeGui.PlayerControllerLLM.WINDOW_LOOP_GUARD; i++) ctrl.playChosenSpellAbility(cast);
+        for (int i = 2; i < PlayerControllerLLM.WINDOW_LOOP_GUARD; i++) ctrl.playChosenSpellAbility(cast);
         int before = model.prompts.size();
         Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "the window passes at the guard");
         Assert.assertEquals(model.prompts.size(), before, "not asked again past the guard");
@@ -1600,9 +1600,9 @@ public class GoldenChecksTest {
         int[] costAsks = {0};
         Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("ACTIVATE Siege-Gang Commander"))
                 .on("Choose the TARGET", choiceWith("Rival"))
-                .on(LlmSpikeGui.PlayerControllerLLM.COST_CANCEL_LABEL, p -> ++costAsks[0] == 1
-                        ? picks("Goblin Piker").apply(p) : picks(LlmSpikeGui.PlayerControllerLLM.COST_CANCEL_LABEL).apply(p));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+                .on(PlayerControllerLLM.COST_CANCEL_LABEL, p -> ++costAsks[0] == 1
+                        ? picks("Goblin Piker").apply(p) : picks(PlayerControllerLLM.COST_CANCEL_LABEL).apply(p));
+        PlayerControllerLLM ctrl = seat(g, model, model);
         playAndResolve(ctrl, g, "Siege-Gang Commander's first activation");
         Assert.assertEquals(rival.getLife(), 18, "the first activation resolved");
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
@@ -1778,7 +1778,7 @@ public class GoldenChecksTest {
         card("Lightning Bolt", me, ZoneType.Hand);
         String[] menu = new String[1];
         Script model = new Script("CHOICE: 1").on("You have priority", p -> { menu[0] = p; return choiceWith("ACTIVATE Mountain").apply(p); });
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r);
         playMade(ctrl, r.get(0), "the Mountain's mana");
@@ -1954,7 +1954,7 @@ public class GoldenChecksTest {
         Script model = new Script("CHOICE: 1").on("You have priority", p -> choiceWith(next[0]).apply(p))
                 .on("Choose the TARGET for Lightning Bolt", choiceWith("Grizzly Bears"))
                 .on("Choose the TARGET for Boulder Salvo", choiceWith("Craw Wurm"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         playAndResolve(ctrl, g, "Lightning Bolt");
         next[0] = "(Surge)";
         playAndResolve(ctrl, g, "Boulder Salvo's surge");
@@ -2016,7 +2016,7 @@ public class GoldenChecksTest {
         lands(me, "Island", "Island", "Island", "Island");
         card("Saw It Coming", me, ZoneType.Hand);
         Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Saw It Coming"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         playAndResolve(ctrl, g, "foretelling Saw It Coming");
         Card foretold = me.getCardsIn(ZoneType.Exile).stream().filter(Card::isForetold).findFirst().orElse(null);
         Assert.assertNotNull(foretold, "foretold: exiled face down");
@@ -2024,7 +2024,7 @@ public class GoldenChecksTest {
         foretold.setTurnInZone(g.getPhaseHandler().getTurn() - 1);
         LineFindingProbeTest.rivalCasts(g, "Ponder", null);
         Script cast = new Script("CHOICE: 1").on("You have priority", choiceWith("(Foretold)"));
-        LlmSpikeGui.PlayerControllerLLM ctrl2 = seat(g, cast, cast);
+        PlayerControllerLLM ctrl2 = seat(g, cast, cast);
         playAndResolve(ctrl2, g, "the foretold Saw It Coming");
         Assert.assertTrue(cast.prompts.stream().noneMatch(q -> q.contains("Saw It Coming 2/2")), "a face-down counterspell named as a 2/2");
         Assert.assertTrue(has(rival, ZoneType.Graveyard, "Ponder"), "Ponder was countered");
@@ -2039,7 +2039,7 @@ public class GoldenChecksTest {
         lands(me, "Forest", "Forest");
         card("Aloe Alchemist", me, ZoneType.Hand);
         Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("ACTIVATE Aloe Alchemist"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         playAndResolve(ctrl, g, "plotting Aloe Alchemist");
         Card plotted = me.getCardsIn(ZoneType.Exile).stream().filter(c -> c.getName().equals("Aloe Alchemist")).findFirst().orElse(null);
         Assert.assertNotNull(plotted, "plotted: exiled");
@@ -2062,7 +2062,7 @@ public class GoldenChecksTest {
         for (int i = 0; i < 5; i++) card("Island", me, ZoneType.Library);
         Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Fact or Fiction"))
                 .on("reduce the cost by", choice("2"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "Fact or Fiction was offered at the reduced cost");
         Assert.assertTrue(model.prompts.stream().noneMatch(q -> q.contains("reduce the cost by")), "a reduction was asked while pricing");
@@ -2081,7 +2081,7 @@ public class GoldenChecksTest {
         Card attacker = card("Craw Wurm", me, ZoneType.Battlefield);
         Card first = card("Grizzly Bears", rival, ZoneType.Battlefield), second = card("Llanowar Elves", rival, ZoneType.Battlefield);
         Script model = new Script("CHOICE: 1").on("COMBAT DAMAGE ASSIGNMENT", p -> "PICKS: 2,1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Map<Card, Integer> r = ctrl.assignCombatDamage(attacker, new CardCollection(java.util.Arrays.asList(first, second)), null, 6, rival, false);
         Assert.assertTrue(model.prompts.stream().noneMatch(q -> q.contains("COMBAT DAMAGE ASSIGNMENT")), "the declared order was asked again");
         Assert.assertTrue(r.get(first) >= 2, "lethal to the first in the declared order: " + r);
@@ -2194,7 +2194,7 @@ public class GoldenChecksTest {
             card(pr[0], me, ZoneType.Battlefield);
             card(pr[1], me, ZoneType.Hand);
             for (int pass = 0; pass < 2; pass++) {
-                long offers = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true).spells.stream()
+                long offers = PlayerControllerLLM.enumeratePlayOptions(me, true).spells.stream()
                         .filter(sa -> sa.getHostCard().getName().equals(pr[1])).count();
                 Assert.assertEquals(offers, 1L, pr[1] + ": only the cast with the life payment is offered (pass " + pass + ")");
             }
@@ -2293,7 +2293,7 @@ public class GoldenChecksTest {
                     Matcher m = Pattern.compile("(?m)^\\s*(\\d+)\\) Tendrils of Agony").matcher(p.substring(p.lastIndexOf("DECISION:")));
                     return m.find() ? "CHOICE: " + m.group(1) : "CHOICE: 1";
                 });
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "Infernal Tutor offered");
         ctrl.playChosenSpellAbility(r.get(0));
@@ -2323,7 +2323,7 @@ public class GoldenChecksTest {
                 .on("You have priority", choice("CAST Lightning Bolt"))
                 .on("Choose the TARGET", choice("Savannah Lions"))
                 .on("MANA:", picks("Volcanic Island"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r);
         Assert.assertTrue(r.get(0).getTargets().contains(lions), "the target the model named");
@@ -2348,7 +2348,7 @@ public class GoldenChecksTest {
                 .on("You have priority", choice("CAST Lightning Bolt"))
                 .on("Choose the TARGET", choice("Savannah Lions"))
                 .on("MANA:", p -> ++manaAsks[0] == 1 ? picks("Volcanic Island", "Mountain").apply(p) : picks("Mountain").apply(p));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         ctrl.playChosenSpellAbility(r.get(0));
         Assert.assertEquals(manaAsks[0], 2, "the unpayable keep set was not asked again");
@@ -2410,7 +2410,7 @@ public class GoldenChecksTest {
         Script model = new Script("CHOICE: 1")
                 .on("You have priority", choice("CAST Gitaxian Probe"))
                 .on("Each Phyrexian symbol", choice("pay 1 Phyrexian symbol with 2 life"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r);
         ctrl.playChosenSpellAbility(r.get(0));
@@ -2427,7 +2427,7 @@ public class GoldenChecksTest {
         card("Mountain", me, ZoneType.Battlefield);
         card("Gitaxian Probe", me, ZoneType.Hand);
         Script model = new Script("CHOICE: 1").on("You have priority", choice("CAST Gitaxian Probe"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "the Probe was not on the menu: " + PromptFidelityTest.promptWith(model, "DECISION:"));
         Assert.assertEquals(r.get(0).getHostCard().getName(), "Gitaxian Probe");
@@ -2442,9 +2442,9 @@ public class GoldenChecksTest {
      *  offers it, and the stamp said rules_tool=true for those games (pr-review of PR #272). */
     @Test
     public void theRulesToolIsStampedOnlyWhenTheSeatIsOfferedIt() {
-        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.rulesToolWired(true, true));
-        Assert.assertFalse(LlmSpikeGui.PlayerControllerLLM.rulesToolWired(false, true));
-        Assert.assertFalse(LlmSpikeGui.PlayerControllerLLM.rulesToolWired(true, false));
+        Assert.assertTrue(PlayerControllerLLM.rulesToolWired(true, true));
+        Assert.assertFalse(PlayerControllerLLM.rulesToolWired(false, true));
+        Assert.assertFalse(PlayerControllerLLM.rulesToolWired(true, false));
     }
 
     /** What one attempt spent, for its puzzle result row (BENCHMARK-V2 section 3: the budget recorded per attempt):
@@ -2465,7 +2465,7 @@ public class GoldenChecksTest {
             @Override public int getLastCompletionTokens() { return 7; }
         };
         model.on("You have priority", choice("PASS"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertEquals(ctrl.budget().get("model_calls"), 0);
         ctrl.chooseSpellAbilityToPlay();
         java.util.Map<String, Object> b = ctrl.budget();
@@ -2498,12 +2498,12 @@ public class GoldenChecksTest {
             @Override public Integer getRoutingRefusals() { return refusals.get(); }
         };
         model.on("You have priority", choice("PASS"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         ctrl.chooseSpellAbilityToPlay();
-        String wasQ = LlmSpikeGui.OpenRouterBridge.quantizationsEnv;
-        LlmSpikeGui.OpenRouterBridge.quantizationsEnv = "{\"fake\":[\"fp8\"]}";
+        String wasQ = OpenRouterBridge.quantizationsEnv;
+        OpenRouterBridge.quantizationsEnv = "{\"fake\":[\"fp8\"]}";
         java.util.Map<String, Object> b;
-        try { b = ctrl.budget(); } finally { LlmSpikeGui.OpenRouterBridge.quantizationsEnv = wasQ; }
+        try { b = ctrl.budget(); } finally { OpenRouterBridge.quantizationsEnv = wasQ; }
         // pr-review of #327: the row names the filter it ran under, so puzzle_score never pools two filters.
         Assert.assertEquals(b.get("openrouter_quantizations"), "{\"fake\":[\"fp8\"]}", String.valueOf(b));
         Assert.assertFalse(b.containsKey("openrouter_max_price"), "no ceiling was set: " + b);
@@ -2537,14 +2537,14 @@ public class GoldenChecksTest {
             @Override public String ask(String prompt) { return null; }   // no reply on every retry
             @Override public boolean lastFailureWasTransport() { return transport.get(); }
         };
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertEquals(ctrl.budget().get("bridge_down_decisions"), 0, "the row always carries the count");
-        LlmSpikeGui.EvalLog.closeForTest();
-        LlmSpikeGui.EvalLog.initToWriter(new java.io.StringWriter(), "budget.jsonl");   // a clean flag, whatever ran before
+        EvalLog.closeForTest();
+        EvalLog.initToWriter(new java.io.StringWriter(), "budget.jsonl");   // a clean flag, whatever ran before
         try {
             Assert.assertEquals(ctrl.budget().get("eval_log_write_failed"), false, "the row always says whether its log was whole (#427)");
         } finally {
-            LlmSpikeGui.EvalLog.closeForTest();
+            EvalLog.closeForTest();
         }
         ctrl.chooseSpellAbilityToPlay();
         Assert.assertEquals(ctrl.budget().get("bridge_down_decisions"), 0,
@@ -2570,7 +2570,7 @@ public class GoldenChecksTest {
             @Override public int getLastCompletionTokens() { return 7; }
         };
         model.on("You have priority", choice("PASS"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         ctrl.chooseSpellAbilityToPlay();
         down.set(true);
         card("Shock", me, ZoneType.Hand);   // a new spot, so the seat is asked again rather than passing it
@@ -2605,7 +2605,7 @@ public class GoldenChecksTest {
             @Override public long getBilledCompletionTokens() { return bill[1]; }
         };
         model.on("You have priority", choice("PASS"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         ctrl.chooseSpellAbilityToPlay();
         down.set(true);
         card("Shock", me, ZoneType.Hand);   // a new spot, so the seat is asked again
@@ -2671,7 +2671,7 @@ public class GoldenChecksTest {
                 // Six NOs at most, then YES: the loop the grader saw would otherwise hang the test.
                 .on("Cancel Search?", p -> "CHOICE: " + opt(p, ++cancels[0] > 6 ? "YES" : "NO"))
                 .on("Choose a card", choice("Decline / none"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "the seat cast Green Sun's Zenith");
         playMade(ctrl, r.get(0), "Green Sun's Zenith");
@@ -2709,7 +2709,7 @@ public class GoldenChecksTest {
                 .on("Choose a card", choice("Decline / none"))
                 .on("Cancel Search?", p -> { cancels[0]++; return "CHOICE: " + opt(p, "NO"); })
                 .on("Search your library?", p -> "CHOICE: " + opt(p, "NO"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertFalse(ctrl.confirmAction(plus, PlayerActionConfirmMode.ChangeZoneGeneral, "Search your library?", null, null, null));
         // A later activation searches: the pick is its first, and a decline asks "Cancel Search?".
         Assert.assertNull(ctrl.chooseSingleCardForZoneChange(ZoneType.Hand, Arrays.asList(ZoneType.Library), plus,
@@ -2740,7 +2740,7 @@ public class GoldenChecksTest {
                 .on("Choose X for", choice("1"))
                 .on("Cancel Search?", p -> { cancels[0]++; return "CHOICE: " + opt(p, "NO"); })
                 .on("Choose a card", p -> "CHOICE: " + opt(p, ++picks[0] == 2 ? "Llanowar Elves" : "Decline / none"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "the seat cast Green Sun's Zenith");
         playMade(ctrl, r.get(0), "Green Sun's Zenith");
@@ -2806,7 +2806,7 @@ public class GoldenChecksTest {
                 return "CHOICE: " + opt(prompt, "Decline / none");
             }
         };
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         me.assignCompanion(g, ctrl);
         Assert.assertEquals(model.prompts.size(), 1, "the seat was asked");
         Assert.assertTrue(me.getCardsIn(ZoneType.Command).isEmpty(), "no companion");
@@ -2846,7 +2846,7 @@ public class GoldenChecksTest {
         for (String n : new String[] {"Mountain", "Lightning Bolt", "Ponder", "Brainstorm", "Counterspell"})
             card(n, me, ZoneType.Hand);
         Script model = new Script("MULLIGAN");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertFalse(ctrl.mulliganKeepHand(me, 2), "the model's MULLIGAN at five cards");
         Assert.assertEquals(model.prompts.size(), 1, "the five-card hand was asked");
     }
@@ -2866,7 +2866,7 @@ public class GoldenChecksTest {
                 return "PICKS: " + opt(prompt, "Counterspell");
             }
         };
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertFalse(ctrl.mulliganKeepHand(me, 0), "the model's MULLIGAN");
         Assert.assertEquals(model.prompts.size(), 2, "one retry");
         CardCollection hand = new CardCollection(me.getCardsIn(ZoneType.Hand));
@@ -2898,7 +2898,7 @@ public class GoldenChecksTest {
         card("Grizzly Bears", me, ZoneType.Battlefield);
         card("Llanowar Elves", me, ZoneType.Battlefield);
         Script model = new Script("CHOICE: 1").on("declare attackers", picks("Grizzly Bears"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         ctrl.chooseStartingPlayer(true);
         ctrl.declareAttackers(me, new Combat(me));
         Assert.assertEquals(model.prompts.size(), 2);
@@ -3015,7 +3015,7 @@ public class GoldenChecksTest {
         Script model = new Script("CHOICE: 1").on("declare attackers", p -> p.contains("not a legal attack")
                 ? picks("Hill Giant").apply(p) : picks("Grizzly Bears", "Hill Giant").apply(p));
         Combat combat = new Combat(me);
-        LlmSpikeGui.PlayerControllerLLM first = seat(g, model, model);
+        PlayerControllerLLM first = seat(g, model, model);
         Player seatPlayer = me;
         String log = LineFindingProbeTest.logOf(() -> first.declareAttackers(seatPlayer, combat));
         Assert.assertEquals(combat.getAttackers(), java.util.Collections.singletonList(giant), "the second answer is used");
@@ -3051,7 +3051,7 @@ public class GoldenChecksTest {
                 new PuzzleArms.Step("Solver", 2, 1), new PuzzleArms.Step("Solver", 2, 1), new PuzzleArms.Step("Solver", 2, 0)), 5L);
         try {
             Script model = new Script("CHOICE: 1");
-            LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+            PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                     new forge.ai.LobbyPlayerAi("Solver", null), "Solver", "", model, model, "search");
             me.dangerouslySetController(ctrl);
             Combat combat = new Combat(me);
@@ -3072,7 +3072,7 @@ public class GoldenChecksTest {
         Card glory = card("Glorybringer", me, ZoneType.Battlefield);
         Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
         Script model = new Script("CHOICE: 1").on("EXERT:", picks("Glorybringer")).on("ENLIST:", picks("Grizzly Bears"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertEquals(ctrl.exertAttackers(List.of(glory, bears)), List.of(glory), "exerted");
         Assert.assertEquals(ctrl.enlistAttackers(List.of(glory, bears)), List.of(bears), "enlisted");
     }
@@ -3135,7 +3135,7 @@ public class GoldenChecksTest {
         Card lions = card("Savannah Lions", me, ZoneType.Battlefield);
         Script model = new Script("CHOICE: 1").on("call it", choice("Tails")).on("result you keep", choice("Lose the flip"))
                 .on("SHIELD:", p -> "ALLOC: 0, 2");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertFalse(ctrl.chooseFlipResult(clash.getFirstSpellAbility(), me, true), "called tails");
         Assert.assertFalse(ctrl.chooseFlipResult(clash.getFirstSpellAbility(), me, false), "kept the lost flip");
         Map<GameEntity, Integer> affected = new LinkedHashMap<>();
@@ -3156,7 +3156,7 @@ public class GoldenChecksTest {
         Script model = new Script("CHOICE: 1").on("roll to ignore", choice("3")).on("dice to reroll", picks("3"))
                 .on("raise or lower", choice("15")).on("exchange with power", choice("15"))
                 .on("exchange the roll", choice("Toughness"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertEquals(ctrl.chooseRollToIgnore(List.of(3, 15)), Integer.valueOf(3));
         Assert.assertEquals(ctrl.chooseDiceToReroll(List.of(3, 15)), List.of(3));
         Assert.assertEquals(ctrl.chooseRollToModify(List.of(3, 15)), Integer.valueOf(15));
@@ -3187,7 +3187,7 @@ public class GoldenChecksTest {
                 .on("keeps its stickers", choiceWith("Savannah Lions")).on("CRANK:", picks("Savannah Lions"))
                 .on("SPROCKET:", choice("3")).on("SECTOR:", choice("Blue")).on("PLANAR DIE", choice("Chaos")).on("opening hand you keep", choice("Island"))
                 .on("ask a player", choice("Rival")).on("How much generic mana", choice("1"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertSame(ctrl.chooseSticker(List.of(word, pt), bears, null, true), pt, "the P/T sticker");
         Assert.assertEquals(ctrl.chooseStickerNamePosition(word, bears), 1, "between the two words");
         Assert.assertSame(ctrl.chooseCardToKeepStickers(new CardCollection(List.of(bears, lions))), lions);
@@ -3257,7 +3257,7 @@ public class GoldenChecksTest {
         card("Grizzly Bears", me, ZoneType.Battlefield);
         g.getAction().checkStaticAbilities();
         Script model = new Script("CHOICE: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         ctrl.chooseSpellAbilityToPlay();
         String ask = PromptFidelityTest.promptWith(model, "You have priority");
         Assert.assertTrue(ask.contains("Bonesplitter") && ask.contains("Equip"), "equip for {0} is on the menu:\n" + ask);
@@ -3326,7 +3326,7 @@ public class GoldenChecksTest {
         Card terminus = card("Terminus", me, ZoneType.Exile);
         g.getAction().checkStaticAbilities();
         Script model = new Script("CHOICE: 2");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         SpellAbility free = terminus.getFirstSpellAbility().copyWithNoManaCost(me);
         free.getPayCosts().setMandatory(true);
         Assert.assertFalse(ctrl.playSaFromPlayEffect(free), "the seat declined the {1}: nothing is cast");
@@ -3346,7 +3346,7 @@ public class GoldenChecksTest {
         Card heist = card("Arcane Heist", me, ZoneType.Hand);
         Card spike = card("Divination", me, ZoneType.Exile);   // no target, no mode: nothing else to ask
         Script model = new Script("CHOICE: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         SpellAbility play = heist.getFirstSpellAbility();
         play.setActivatingPlayer(me);
         Assert.assertTrue(ctrl.confirmAction(play, null, "Do you want to play Divination?", null, spike, null));
@@ -3366,7 +3366,7 @@ public class GoldenChecksTest {
         Card concentrate = card("Concentrate", me, ZoneType.Exile);
         g.getAction().checkStaticAbilities();
         Script model = new Script("CHOICE: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         SpellAbility free = concentrate.getFirstSpellAbility().copyWithNoManaCost(me);
         free.getPayCosts().setMandatory(true);
         Assert.assertFalse(ctrl.playSaFromPlayEffect(free), "Gaddock Teeg forbids it");
@@ -3383,7 +3383,7 @@ public class GoldenChecksTest {
         card("Mountain", me, ZoneType.Battlefield);
         Card probe = card("Gitaxian Probe", me, ZoneType.Exile);
         Script model = new Script("CHOICE: 1").on("An effect lets you", choice("Cast it"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         SpellAbility play = probe.getFirstSpellAbility();
         play.setActivatingPlayer(me);
         Assert.assertTrue(ctrl.playSaFromPlayEffect(play), "the Probe was refused by the AI's cost check");
@@ -3405,7 +3405,7 @@ public class GoldenChecksTest {
             first[0] = false;
             return choiceWith(land).apply(p);
         });
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> playForest = ctrl.chooseSpellAbilityToPlay(), playIsland = ctrl.chooseSpellAbilityToPlay();
         Assert.assertEquals(playForest.get(0).getHostCard(), forest, "fixture: the Forest first");
         Assert.assertEquals(playIsland.get(0).getHostCard(), island, "fixture: then the Island");
@@ -3444,7 +3444,7 @@ public class GoldenChecksTest {
         for (int i = 0; i < 10; i++) mine.add(card("Grizzly Bears", me, ZoneType.Battlefield));
         Card unicorn = card("Prized Unicorn", rival, ZoneType.Battlefield);
         Script model = new Script("CHOICE: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new forge.ai.LobbyPlayerAi("Seat", null), "Seat", "", model, model, "random");
         me.dangerouslySetController(ctrl);
         Combat combat = new Combat(rival);
@@ -3511,7 +3511,7 @@ public class GoldenChecksTest {
         Combat combat = new Combat(rival);
         combat.addAttacker(unicorn, me);
         g.getAction().checkStaticAbilities();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         String log = LineFindingProbeTest.logOf(() -> ctrl.declareBlockers(me, combat));
         Assert.assertTrue(asks.size() >= 2 && asks.get(asks.size() - 1).contains("must"), "told the requirement first: " + asks);
         Assert.assertNull(forge.game.combat.CombatUtil.validateBlocks(combat, me), "the declared blocks are legal");
@@ -3536,7 +3536,7 @@ public class GoldenChecksTest {
         combat.addAttacker(lions, me);
         combat.addAttacker(unicorn, me);
         g.getAction().checkStaticAbilities();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         ctrl.declareBlockers(me, combat);
         Assert.assertNull(forge.game.combat.CombatUtil.validateBlocks(combat, me), "the declared blocks are legal");
         Assert.assertEquals(combat.getBlockers(unicorn).size(), 13, "every Bear blocks the Unicorn");
@@ -3563,16 +3563,16 @@ public class GoldenChecksTest {
         Combat combat = new Combat(rival);
         combat.addAttacker(unicorn, me);
         g.getAction().checkStaticAbilities();
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         ctrl.declareBlockers(me, combat);
         Assert.assertEquals(combat.getBlockers(unicorn).size(), 1, "one creature blocks under Silent Arbiter");
         // Not CombatUtil.validateBlocks: its requirement test ignores the cap, so here it refuses every block set.
-        Assert.assertNull(LlmSpikeGui.PlayerControllerLLM.blocksError(combat, me, new ArrayList<>()), "the block is legal");
+        Assert.assertNull(PlayerControllerLLM.blocksError(combat, me, new ArrayList<>()), "the block is legal");
         // The answer tool's check is blocksError, so the two-creature set is sent back with the cap; the text path
         // drops the pair past the cap (CombatUtil.canBlock against the combat so far).
         List<Card[]> both = new ArrayList<>();
         for (Card c : me.getCreaturesInPlay()) both.add(new Card[] {c, unicorn});
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.blocksError(combat, me, both),
+        Assert.assertEquals(PlayerControllerLLM.blocksError(combat, me, both),
                 "no more than 1 creature can block each combat.");
         Assert.assertEquals(ctrl.aiDelegationsCount(), 0, "Forge's AI is never asked");
     }
@@ -3603,8 +3603,8 @@ public class GoldenChecksTest {
         g.getAction().checkStaticAbilities();
         List<Card[]> swap = new ArrayList<>();
         swap.add(new Card[] {elves, lions});
-        Assert.assertNotNull(LlmSpikeGui.PlayerControllerLLM.blocksError(combat, me, swap), "Elves on the Lions is refused");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        Assert.assertNotNull(PlayerControllerLLM.blocksError(combat, me, swap), "Elves on the Lions is refused");
+        PlayerControllerLLM ctrl = seat(g, model, model);
         String log = LineFindingProbeTest.logOf(() -> ctrl.declareBlockers(me, combat));
         Assert.assertEquals(combat.getBlockers(bears), Arrays.asList(giant), "the Giant blocks the Bears");
         Assert.assertTrue(combat.getBlockers(lions).isEmpty(), "nothing blocks the Lions");
@@ -3631,9 +3631,9 @@ public class GoldenChecksTest {
         g.getAction().checkStaticAbilities();
         List<Card[]> alone = new ArrayList<>();
         alone.add(new Card[] {flunkies, unicorn});
-        String err = LlmSpikeGui.PlayerControllerLLM.blocksError(combat, me, alone);
+        String err = PlayerControllerLLM.blocksError(combat, me, alone);
         Assert.assertTrue(err != null && err.contains("can't block alone"), "the Flunkies alone is refused: " + err);
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         String log = LineFindingProbeTest.logOf(() -> ctrl.declareBlockers(me, combat));
         Assert.assertEquals(combat.getBlockers(unicorn), Arrays.asList(bears), "the Bears block the Unicorn");
         Assert.assertTrue(log.contains("->legal 1"), "the fallback took it: " + log);
@@ -3653,10 +3653,10 @@ public class GoldenChecksTest {
         Combat combat = new Combat(rival);
         combat.addAttacker(unicorn, me);
         g.getAction().checkStaticAbilities();
-        List<Card[]> set = LlmSpikeGui.PlayerControllerLLM.legalBlockSet(combat, me);
+        List<Card[]> set = PlayerControllerLLM.legalBlockSet(combat, me);
         Assert.assertNotNull(set, "a legal set is found");
         Assert.assertEquals(set.size(), 1, "the one-Bear block");
-        Assert.assertNull(LlmSpikeGui.PlayerControllerLLM.blocksError(combat, me, set), "and it is legal");
+        Assert.assertNull(PlayerControllerLLM.blocksError(combat, me, set), "and it is legal");
     }
 
     /** restrictionError is a copy of the restriction half of CombatUtil.validateBlocks (follow-up to #314). With no
@@ -3704,7 +3704,7 @@ public class GoldenChecksTest {
             for (Card[] pr : set) combat.addBlocker(pr[1], pr[0]);
             try {
                 CardCollection blocking = new CardCollection(combat.getAllBlockers());
-                String copy = LlmSpikeGui.PlayerControllerLLM.restrictionError(combat, blocking);
+                String copy = PlayerControllerLLM.restrictionError(combat, blocking);
                 String engine = CombatUtil.validateBlocks(combat, me);
                 Assert.assertEquals(copy, engine, "set " + Arrays.deepToString(set));
                 if (engine != null) objected++;
@@ -3725,7 +3725,7 @@ public class GoldenChecksTest {
         Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
         Card unicorn = card("Prized Unicorn", rival, ZoneType.Battlefield);
         Script model = new Script("CHOICE: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new forge.ai.LobbyPlayerAi("Seat", null), "Seat", "", model, model, "floor");
         me.dangerouslySetController(ctrl);
         Combat combat = new Combat(rival);
@@ -3771,7 +3771,7 @@ public class GoldenChecksTest {
         Script model = new Script("CHOICE: 1")
                 .on("has trample), single blocker", choice("ALL TO BLOCKER"))
                 .on("is blocked by 2 creatures", picks("Savannah Lions", "Grizzly Bears"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Map<Card, Integer> one = ctrl.assignCombatDamage(wurm, new CardCollection(bears), new CardCollection(), 6, rival, false);
         Assert.assertEquals(one.get(bears), Integer.valueOf(6), "all to the blocker: " + one);
         Map<Card, Integer> two = ctrl.assignCombatDamage(wurm, new CardCollection(Arrays.asList(bears, lions)), new CardCollection(), 6, rival, false);
@@ -3839,7 +3839,7 @@ public class GoldenChecksTest {
         Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
         Card lions = card("Savannah Lions", rival, ZoneType.Battlefield);
         Script model = new Script("CHOICE: 1").on("COMBAT DAMAGE ORDER", picks("Grizzly Bears", "Savannah Lions"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         CardCollection order = ctrl.orderBlockers(wurm, new CardCollection(Arrays.asList(lions, bears)));
         Assert.assertTrue(model.asked("COMBAT DAMAGE ORDER"), "the damage order was not asked");
         Assert.assertEquals(order.get(0), bears, "the model's order: " + order);
@@ -3854,7 +3854,7 @@ public class GoldenChecksTest {
         Player me = g.getPlayers().get(0);
         Card src = card("Pithing Needle", me, ZoneType.Battlefield);
         Script model = new Script("PICKS: NONE");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertEquals(ctrl.chooseCardName(spell(src, me), new ArrayList<>(), "Choose a card name."), "");
         Assert.assertTrue(ctrl.chooseModeForAbility(spell(src, me), new ArrayList<>(), 1, 1, false).isEmpty());
         Assert.assertEquals(ctrl.aiDelegationsCount(), 0, "a no-answer path reached Forge's AI");
@@ -3886,7 +3886,7 @@ public class GoldenChecksTest {
         FCollection<GameEntity> opts = new FCollection<>();
         opts.add(a); opts.add(b);
         Script model = new Script("CHOICE: 1").on("Choose a creature", choice("Grizzly Bears"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         GameEntity got = ctrl.chooseSingleEntityForEffect(opts, null, spell(src, me), "Choose a creature", false, null, null);
         Assert.assertEquals(got, b);
         // The engine names the seat by its label (Thassa's Oracle: "put on top of Seat library", runs/loop/g08).
@@ -4018,7 +4018,7 @@ public class GoldenChecksTest {
         Card cs = card("Counterspell", me, ZoneType.Graveyard);
         Script model = new Script("PICKS: 1").on("DELVE", picks("Counterspell"));
         CardCollection grave = new CardCollection(me.getCardsIn(ZoneType.Graveyard));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertEquals(ctrl.inRealPaymentForTest(() -> ctrl.chooseCardsToDelve(1, grave)).getFirst(), cs);
     }
 
@@ -4034,7 +4034,7 @@ public class GoldenChecksTest {
         for (String n : new String[] {"Flooded Strand", "Lightning Bolt", "Ponder", "Brainstorm", "Lightning Bolt", "Ponder"})
             card(n, me, ZoneType.Graveyard);
         Script model = new Script("PICKS: 1,2,3,4,5");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         CardCollection grave = new CardCollection(me.getCardsIn(ZoneType.Graveyard));
         Assert.assertEquals(ctrl.chooseCardsToDelve(5, grave).size(), 5);
         Assert.assertTrue(model.prompts.isEmpty(), "an affordability test asks nothing");
@@ -4057,13 +4057,13 @@ public class GoldenChecksTest {
         for (boolean capped : new boolean[] {true, false}) {
             Game g = bareGame(PhaseType.MAIN1);
             java.nio.file.Path dir = TestTmp.dir("capped-line");
-            LlmSpikeGui.EvalLog.closeForTest();
-            LlmSpikeGui.EvalLog.initToDir(dir.toString(), 7);
-            java.io.File file = LlmSpikeGui.EvalLog.currentFile();
+            EvalLog.closeForTest();
+            EvalLog.initToDir(dir.toString(), 7);
+            java.io.File file = EvalLog.currentFile();
             try {
                 LlmSpikeGui.writeGameSummary(g, 7, 1000, 60000, capped);
             } finally {
-                LlmSpikeGui.EvalLog.closeForTest();
+                EvalLog.closeForTest();
             }
             String line = java.nio.file.Files.readAllLines(file.toPath()).stream()
                     .filter(l -> l.startsWith("{\"t\":\"game\"")).findFirst().orElse("");
@@ -4084,7 +4084,7 @@ public class GoldenChecksTest {
         card("Ponder", me, ZoneType.Graveyard);
         card("Flooded Strand", me, ZoneType.Graveyard);
         Script model = new Script("PICKS: NONE").on("DELVE", picks("Lightning Bolt"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         CardCollection grave = new CardCollection(me.getCardsIn(ZoneType.Graveyard));
         Assert.assertEquals(ctrl.chooseCardsToDelve(3, grave).size(), 3, "a test counts every card that could pay");
         Assert.assertTrue(model.prompts.isEmpty(), "and asks nothing");
@@ -4243,7 +4243,7 @@ public class GoldenChecksTest {
         Card a = card("Lightning Bolt", me, ZoneType.Library);
         Card b = card("Counterspell", me, ZoneType.Library);
         Script model = new Script("PICKS: NONE").on("(scry)", picks("Counterspell")).on("(surveil)", picks("Lightning Bolt"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         org.apache.commons.lang3.tuple.ImmutablePair<CardCollection, CardCollection> scry = ctrl.arrangeForScry(new CardCollection(Arrays.asList(a, b)));
         Assert.assertEquals(new ArrayList<>(scry.getLeft()), Collections.singletonList(b));
         Assert.assertEquals(new ArrayList<>(scry.getRight()), Collections.singletonList(a));
@@ -4323,7 +4323,7 @@ public class GoldenChecksTest {
         Player me = g.getPlayers().get(0);
         Card src = card("Galvanic Discharge", me, ZoneType.Hand);
         Script model = new Script("CHOICE: 1").on("amount of energy", choice("2")).on("Every integer", p -> "NUMBER: 17");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertEquals(ctrl.chooseNumber(spell(src, me), "amount of energy to pay", 0, 3), 2);
         Assert.assertEquals(ctrl.chooseNumber(spell(src, me), "Choose a number", 0, 40), 17);
         source(src);
@@ -4346,7 +4346,7 @@ public class GoldenChecksTest {
         Card src = card("Painter's Servant", me, ZoneType.Battlefield);
         ColorSet three = ColorSet.fromEnums(MagicColor.Color.WHITE, MagicColor.Color.BLUE, MagicColor.Color.RED);
         Script model = new Script("CHOICE: 1").on("Choose a color", choice("red"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertEquals(ctrl.chooseColor("Choose a color", spell(src, me), three), MagicColor.RED);
         // The colourless-allowed ask named no source (the engine hands it a card, not an ability).
         Assert.assertEquals(ctrl.chooseColorAllowColorless("Choose a color", src, three), MagicColor.RED);
@@ -4392,7 +4392,7 @@ public class GoldenChecksTest {
                 return "CHOICE: " + opt(prompt, "Thoughtseize");
             }
         };
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertEquals(ctrl.chooseCardName(spell(src, me), faces, "Choose a card name."), "Thoughtseize");
         Assert.assertEquals(ctrl.chooseCardName(spell(src, me), f -> true, "Card.nonLand", "Choose a nonland card name."), "Grim Lavamancer");
         Assert.assertEquals(model.prompts.size(), 3, "the list ask, the free ask and its retry");
@@ -4408,7 +4408,7 @@ public class GoldenChecksTest {
         Player me = g.getPlayers().get(0);
         Card src = card("Pithing Needle", me, ZoneType.Battlefield);
         Script model = new Script("CARD: Goblin Token");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         String named = ctrl.chooseCardName(spell(src, me), f -> true, "Card", "Choose a card name.");
         Assert.assertNotEquals(named, "Goblin Token");
         Assert.assertNotEquals(named, "Goblin");
@@ -4419,11 +4419,11 @@ public class GoldenChecksTest {
      *  control" on the ACTIVATE option (runs/loop/g10 turn 6). */
     @Test
     public void aTypeIsSaidInItsOwnPlural() {
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.typePlurals("Tap three untapped Elfs you control: Add {G}{G}{G}."),
+        Assert.assertEquals(PlayerControllerLLM.typePlurals("Tap three untapped Elfs you control: Add {G}{G}{G}."),
                 "Tap three untapped Elves you control: Add {G}{G}{G}.");
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.typePlurals("Sacrifice two Goblins and three Wolfs."),
+        Assert.assertEquals(PlayerControllerLLM.typePlurals("Sacrifice two Goblins and three Wolfs."),
                 "Sacrifice two Goblins and three Wolves.");
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.typePlurals("Elves and Clues stay as they are."),
+        Assert.assertEquals(PlayerControllerLLM.typePlurals("Elves and Clues stay as they are."),
                 "Elves and Clues stay as they are.");
     }
 
@@ -4431,8 +4431,8 @@ public class GoldenChecksTest {
      *  (runs/loop/g05: "(must match: Card.nonLand)" beside Cabal Therapy's own "Choose a nonland card name"). */
     @Test
     public void aNameFilterIsSaidInWords() {
-        java.util.function.Function<String, String> name = LlmSpikeGui.PlayerControllerLLM::nameConstraint;
-        java.util.function.Function<String, String> cost = LlmSpikeGui.PlayerControllerLLM::plainFilters;
+        java.util.function.Function<String, String> name = PlayerControllerLLM::nameConstraint;
+        java.util.function.Function<String, String> cost = PlayerControllerLLM::plainFilters;
         Assert.assertEquals(name.apply("Card.nonLand"), "a nonland card");
         Assert.assertEquals(name.apply("Creature"), "a creature card");
         Assert.assertEquals(name.apply("Card.Land+nonBasic"), "a nonbasic land card");
@@ -4496,7 +4496,7 @@ public class GoldenChecksTest {
                 .on("Choose a card face", choice("Thoughtseize"))
                 .on("How many times", choice("1"))
                 .on("reduce the cost", choice("1"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         SpellAbility sa = spell(src, me);
         Assert.assertFalse(ctrl.chooseCardsPile(sa, new CardCollection(bolt), new CardCollection(bears), "True"), "pile 2");
         Assert.assertTrue(ctrl.chooseSaToActivateFromOpeningHand(new ArrayList<>(Arrays.asList(spell(bolt, me)))).isEmpty());
@@ -4534,7 +4534,7 @@ public class GoldenChecksTest {
                 .on("DESTROY", picks("Savannah Lions"))
                 .on("Choose a spell", choice("Lightning Bolt"))
                 .on("DISCARD", picks("Lotus Petal"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         SpellAbility sa = spell(src, rival);
         Assert.assertEquals(ctrl.choosePermanentsToDestroy(sa, 1, 1, new CardCollection(Arrays.asList(bears, lions)), "Choose a creature to DESTROY").getFirst(), lions);
         SpellAbility boltSa = spell(bolt, me), petalSa = spell(petal, me);
@@ -4560,7 +4560,7 @@ public class GoldenChecksTest {
         Script model = new Script("CHOICE: 1")
                 .on("CONVOKE", picks("Goblin Guide", "Grizzly Bears"))
                 .on("CHANGE TARGET", choice("Tarmogoyf"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         SpellAbility sa = spell(stoke, me);
         Map<Card, forge.card.mana.ManaCostShard> paid = ctrl.inRealPaymentForTest(() -> ctrl.chooseCardsForConvokeOrImprovise(sa,
                 stoke.getManaCost(), me.getCreaturesInPlay(), false, true, null));
@@ -4584,7 +4584,7 @@ public class GoldenChecksTest {
         Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
         Card lions = card("Savannah Lions", me, ZoneType.Battlefield);
         Script model = new Script("CHOICE: 1").on("CHANGE TARGETS", picks("Grizzly Bears", "Savannah Lions"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         SpellAbility sa = spell(flicker, me);
         sa.getTargets().add(goblin);
         sa.getTargets().add(bears);
@@ -4594,7 +4594,7 @@ public class GoldenChecksTest {
 
         // One target where the spell needs two: the old targets stay.
         Script one = new Script("CHOICE: 1").on("CHANGE TARGETS", picks("Savannah Lions"));
-        LlmSpikeGui.PlayerControllerLLM ctrl1 = seat(g, one, one);
+        PlayerControllerLLM ctrl1 = seat(g, one, one);
         SpellAbility sa1 = spell(flicker, me);
         sa1.getTargets().add(goblin);
         sa1.getTargets().add(bears);
@@ -4612,7 +4612,7 @@ public class GoldenChecksTest {
         Card goyf = card("Tarmogoyf", rival, ZoneType.Battlefield);
         card("Mountain", me, ZoneType.Battlefield);                     // Bolt's {R}
         Script model = new Script("CHOICE: 1").on("Lightning Bolt", choice("Tarmogoyf"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         SpellAbility sa = spell(bolt, me);
         ctrl.playSpellAbilityNoStack(sa, true);
         Card now = g.getCardState(goyf);
@@ -4633,7 +4633,7 @@ public class GoldenChecksTest {
         Script model = new Script("CHOICE: 1")
                 .on("CHANGE TARGETS", picks("Savannah Lions", "Tarmogoyf"))
                 .on("DIVIDE: which portion goes to Savannah Lions", choice("1"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         SpellAbility sa = spell(arc, me);
         sa.getTargets().add(goblin);
         sa.addDividedAllocation(goblin, 2);
@@ -4647,7 +4647,7 @@ public class GoldenChecksTest {
 
         // One target holding the whole division (Forked Bolt, up to two): the new target takes all of it.
         Script one = new Script("CHOICE: 1").on("CHANGE TARGETS", picks("Tarmogoyf"));
-        LlmSpikeGui.PlayerControllerLLM ctrl1 = seat(g, one, one);
+        PlayerControllerLLM ctrl1 = seat(g, one, one);
         Card fork = card("Forked Bolt", me, ZoneType.Hand);
         SpellAbility sa1 = spell(fork, me);
         sa1.getTargets().add(goblin);

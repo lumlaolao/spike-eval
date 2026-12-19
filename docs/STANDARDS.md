@@ -30,6 +30,13 @@ A PR is merged only with `bash scripts/pr_merge.sh <number>`, which refuses unle
 It merges exactly the commit it checked, with a merge commit. Never squash: the commit list is the
 record of what was reviewed. Merging your own PR is fine once the gate passes.
 
+**Merging needs no approval** (standing permission, owner, 2026-12-19): once the acceptance run and the review are
+recorded, merge. **A session with no GitHub API access** (it cannot run `pr_merge.sh`) merges this way: push the
+branch; put the PR text where another session can read it; have a helper session, which has the API, open the pull
+request and nothing else; then `git merge --no-ff` the PR's head into `main` locally and `git push origin main`.
+The branch protection accepts that push only while an open pull request holds the pushed commits, so GitHub records
+the PR as merged. Check the text with `pr_format.pr_problems` first, since the script's gate did not run.
+
 The gate is a record, not a proof. Verdict and acceptance lines are written by the author's
 session, and GitHub does not enforce the script: branch protection on `main` (since 2026-11-09) requires a pull
 request and refuses force pushes and deletion, for admins too, but requires no check and no approval. CI is two

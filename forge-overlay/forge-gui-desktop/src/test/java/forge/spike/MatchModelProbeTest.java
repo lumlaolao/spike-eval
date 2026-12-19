@@ -9,7 +9,6 @@ import forge.game.Game;
 import forge.game.card.Card;
 import forge.game.player.Player;
 import forge.game.zone.ZoneType;
-import forge.spike.LlmSpikeGui.ContextProfile;
 
 /**
  * M2 — the MATCH MODEL's capability probes.

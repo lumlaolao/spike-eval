@@ -868,7 +868,7 @@ class TestReasoningEffort(unittest.TestCase):
         self.assertIn("needs an llm seat", why)
 
     def test_the_effort_tables_match_the_bridge(self):
-        src = (evalpath.REPO / "forge-overlay/forge-gui-desktop/src/main/java/forge/spike/LlmSpikeGui.java").read_text()
+        src = (evalpath.REPO / "forge-overlay/forge-gui-desktop/src/main/java/forge/spike/OpenRouterBridge.java").read_text()
         efforts = re.search(r"Set<String> EFFORTS = java\.util\.Set\.of\(([^)]*)\)", src).group(1)
         self.assertEqual(sorted(re.findall(r'"([^"]+)"', efforts)), sorted(run_batch.EFFORTS))
         # The Java table, entry by entry: each model key and its allowed efforts, compared as sets with the mirror.
@@ -2180,7 +2180,7 @@ class TestUnfinishedSetAside(unittest.TestCase):
             self.assertIsNone(run_batch.recently_written(out, 3, False, now=now), "quiet, and the future file ignored")
 
     def test_the_live_window_is_twice_the_default_model_call_deadline(self):
-        src = (evalpath.REPO / "forge-overlay/forge-gui-desktop/src/main/java/forge/spike/LlmSpikeGui.java").read_text()
+        src = (evalpath.REPO / "forge-overlay/forge-gui-desktop/src/main/java/forge/spike/ModelCfg.java").read_text()
         deadline_ms = int(re.search(r"ModelCfg uniform = new ModelCfg\(\d+, (\d+),", src).group(1))
         self.assertEqual(run_batch.LIVE_WRITE_S, 2 * deadline_ms // 1000)
 

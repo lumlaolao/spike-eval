@@ -25,7 +25,7 @@ public class MultiOpponentTest {
     public void model() { new LineFindingProbeTest().initializeModel(); }
 
     private static String state(Game g, Player viewer) {
-        return new SeatObservation(g, viewer).render("Seat", LlmSpikeGui.ContextProfile.V4_FAITHFUL, "", null, 0);
+        return new SeatObservation(g, viewer).render("Seat", ContextProfile.V4_FAITHFUL, "", null, 0);
     }
 
     @Test
@@ -75,13 +75,13 @@ public class MultiOpponentTest {
         env.put("PLAYERS", "4");
         LlmSpikeGui.envOverride = env;
         try {
-            String sys = LlmSpikeGui.PlayerControllerLLM.seatFraming("commander", "Seat", "", false, false, true);
+            String sys = PlayerControllerLLM.seatFraming("commander", "Seat", "", false, false, true);
             Assert.assertTrue(sys.startsWith("You are playing Magic: The Gathering, Commander format, as the player \"Seat\" "
                     + "against 3 opponents"), sys.substring(0, 200));
         } finally {
             LlmSpikeGui.envOverride = null;
         }
-        String two = LlmSpikeGui.PlayerControllerLLM.seatFraming("legacy", "Seat", "", false, false, true);
+        String two = PlayerControllerLLM.seatFraming("legacy", "Seat", "", false, false, true);
         Assert.assertTrue(two.startsWith("You are playing Magic: The Gathering, Legacy format, as the player \"Seat\" against "
                 + "one opponent. Your goal is to win the game.\n\n"), two.substring(0, 200));
     }
@@ -101,18 +101,18 @@ public class MultiOpponentTest {
 
     @Test
     public void anOpponentsCardIsLabelledWithItsOwner() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
-        try { labels(); } finally { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        try { labels(); } finally { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
     }
 
     private void labels() {
         Game g = bareGame(PhaseType.MAIN1, 3);
         Script model = new Script();
-        LlmSpikeGui.PlayerControllerLLM ctrl = LineFindingProbeTest.seat(g, model, model);
+        PlayerControllerLLM ctrl = LineFindingProbeTest.seat(g, model, model);
         Card bears = card("Grizzly Bears", g.getPlayers().get(2), ZoneType.Battlefield);
         Assert.assertTrue(ctrl.labelOf(bears).endsWith("[Battlefield, Third's]"), ctrl.labelOf(bears));
         Game two = bareGame(PhaseType.MAIN1);
-        LlmSpikeGui.PlayerControllerLLM c2 = LineFindingProbeTest.seat(two, model, model);
+        PlayerControllerLLM c2 = LineFindingProbeTest.seat(two, model, model);
         Card b2 = card("Grizzly Bears", two.getPlayers().get(1), ZoneType.Battlefield);
         Assert.assertTrue(c2.labelOf(b2).endsWith("[Battlefield, opponent's]"), c2.labelOf(b2));
     }

@@ -35,16 +35,16 @@ public final class HarnessEnvOurs {
     private HarnessEnvOurs() { }
 
     static LLMBridge bridge(ModelEndpoint m) {
-        return new LlmSpikeGui.OpenRouterBridge("Seat/smart", m.model, "", m.baseUrl, 60_000);
+        return new OpenRouterBridge("Seat/smart", m.model, "", m.baseUrl, 60_000);
     }
 
-    private static void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL; }
+    private static void faithful() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
 
     public static final class Ours implements SeatFactory {
         @Override public PlayerController create(Game g, Player p, LobbyPlayer lp, ModelEndpoint m) {
             faithful();
             LLMBridge b = bridge(m);
-            return new LlmSpikeGui.PlayerControllerLLM(g, p, lp, "Seat", "", b, b, "llm");
+            return new PlayerControllerLLM(g, p, lp, "Seat", "", b, b, "llm");
         }
     }
 
@@ -62,7 +62,7 @@ public final class HarnessEnvOurs {
         }
     }
 
-    static final class OursMinusCombat extends LlmSpikeGui.PlayerControllerLLM {
+    static final class OursMinusCombat extends PlayerControllerLLM {
         private PlayerControllerAi ai;
         OursMinusCombat(Game g, Player p, LobbyPlayer lp, LLMBridge b) { super(g, p, lp, "Seat", "", b, b, "llm"); }
         private PlayerControllerAi ai() { if (ai == null) ai = new PlayerControllerAi(getGame(), getPlayer(), getLobbyPlayer()); return ai; }
@@ -77,7 +77,7 @@ public final class HarnessEnvOurs {
         @Override public boolean payCombatCost(Card card, Cost cost, SpellAbility sa, String prompt) { return ai().payCombatCost(card, cost, sa, prompt); }
     }
 
-    static final class OursMinusCosts extends LlmSpikeGui.PlayerControllerLLM {
+    static final class OursMinusCosts extends PlayerControllerLLM {
         private PlayerControllerAi ai;
         OursMinusCosts(Game g, Player p, LobbyPlayer lp, LLMBridge b) { super(g, p, lp, "Seat", "", b, b, "llm"); }
         private PlayerControllerAi ai() { if (ai == null) ai = new PlayerControllerAi(getGame(), getPlayer(), getLobbyPlayer()); return ai; }

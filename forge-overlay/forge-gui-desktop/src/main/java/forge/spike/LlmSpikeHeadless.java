@@ -73,7 +73,7 @@ public final class LlmSpikeHeadless {
         }
 
         long seed = LlmSpikeGui.applySeed(); // AFTER model init so nothing reseeds behind us
-        LlmSpikeGui.EvalLog.init(seed);
+        EvalLog.init(seed);
         List<RegisteredPlayer> players = LlmSpikeGui.buildPlayers();
 
         // Constructed as before, or Commander (GAME_FORMAT=commander); more seats with PLAYERS (MultiSeat).
@@ -123,7 +123,7 @@ public final class LlmSpikeHeadless {
 
     /** Plays one game, or (bo3) games until the match is over, under one wall-clock cap of {@code capMs} (a match's
      *  game also stops at {@code gameCapMs}, the game line's game_cap_ms; the match line's match_cap_ms is capMs). Each game
-     *  writes its game line; a match then writes its match line (LlmSpikeGui.MatchMemory.matchLine). A capped or
+     *  writes its game line; a match then writes its match line (MatchMemory.matchLine). A capped or
      *  crashed game ends the match (INVALID, as a capped game is). Draws count for no one: after three games with no
      *  player at two wins the match ends with no winner. */
     static Played playGames(Match match, long seed, long capMs, boolean bo3, boolean swap) throws InterruptedException {
@@ -133,16 +133,16 @@ public final class LlmSpikeHeadless {
     static Played playGames(Match match, long seed, long capMs, long gameCapMs, boolean bo3, boolean swap) throws InterruptedException {
         Played r = new Played();
         long matchStart = System.currentTimeMillis();
-        if (bo3) LlmSpikeGui.MatchMemory.start(seed + "-" + (swap ? 1 : 0), capMs);
+        if (bo3) MatchMemory.start(seed + "-" + (swap ? 1 : 0), capMs);
         try {
             while (true) {
                 if (bo3) {
-                    if (!r.games.isEmpty()) LlmSpikeGui.MatchMemory.resetForNextGame();
-                    LlmSpikeGui.MatchMemory.gameNo = r.games.size() + 1;
+                    if (!r.games.isEmpty()) MatchMemory.resetForNextGame();
+                    MatchMemory.gameNo = r.games.size() + 1;
                     // Where each game of the match starts in its one log, before the game's first ask (its sideboard
                     // ask included): defect_analyzer reconciles the log's asks with each game's rows by it.
-                    System.out.println("[MATCH] game " + LlmSpikeGui.MatchMemory.gameNo + " of "
-                            + match.getRules().getGamesPerMatch() + " starts (match " + LlmSpikeGui.MatchMemory.matchId + ")");
+                    System.out.println("[MATCH] game " + MatchMemory.gameNo + " of "
+                            + match.getRules().getGamesPerMatch() + " starts (match " + MatchMemory.matchId + ")");
                 }
                 final Game game = match.createGame();
                 if (!bo3 && MultiSeat.placed(System.getenv())) MultiSeat.places = new MultiSeat.Places(game);
@@ -174,7 +174,7 @@ public final class LlmSpikeHeadless {
                     LlmSpikeGui.markCapped(game);
                     game.setGameOver(GameEndReason.Draw);
             // Grace must outlast the slowest configured model's own per-request HTTP timeout
-            // (LlmSpikeGui.ModelCfg.maxConfiguredTimeoutMs(), e.g. 150s for kimi's smart tier), not
+            // (ModelCfg.maxConfiguredTimeoutMs(), e.g. 150s for kimi's smart tier), not
             // a flat guess: the router logs "[ROUTER] ... -> asking ..." BEFORE the blocking call, so
             // if the cap fires mid-call and this join returns too soon, System.exit() below kills the
             // JVM before the reply lands and the decision's jsonl row (written after the reply, in
@@ -188,7 +188,7 @@ public final class LlmSpikeHeadless {
             // its retry loop, where each further attempt gets a FULL fresh timeout. Budgeting
             // for one timeout meant a game capped on attempt 2 or 3 was killed with the ask
             // still in flight -- the silent drop this grace exists to prevent.
-                    worker.join(LlmSpikeGui.ModelCfg.maxDecisionMs() + 10_000L);
+                    worker.join(ModelCfg.maxDecisionMs() + 10_000L);
                 }
                 long durMs = System.currentTimeMillis() - t0;
 
@@ -198,19 +198,19 @@ public final class LlmSpikeHeadless {
                 r.games.add(game);
                 r.capped |= capped;
                 if (!bo3 || capped || LlmSpikeGui.gameError != null) break;
-                LlmSpikeGui.MatchMemory.recordGame(game);
+                MatchMemory.recordGame(game);
                 if (match.isMatchOver() || r.games.size() >= match.getRules().getGamesPerMatch()) break;
             }
             if (bo3) {
                 String a = System.getenv().getOrDefault("DECK_A_NAME", "Grixis Reanimator");
                 String b = System.getenv().getOrDefault("DECK_B_NAME", "Mardu Energy");
                 int n = r.games.size();
-                LlmSpikeGui.EvalLog.write(LlmSpikeGui.MatchMemory.matchLine(LlmSpikeGui.EvalLog.lastGameLine, seed, swap,
-                        r.winners, r.capped, LlmSpikeGui.MatchMemory.swapsOf(a, n), LlmSpikeGui.MatchMemory.swapsOf(b, n)));
+                EvalLog.write(MatchMemory.matchLine(EvalLog.lastGameLine, seed, swap,
+                        r.winners, r.capped, MatchMemory.swapsOf(a, n), MatchMemory.swapsOf(b, n)));
                 System.out.println("[HEADLESS] match over: " + r.winners);
             }
         } finally {
-            if (bo3) LlmSpikeGui.MatchMemory.clear();
+            if (bo3) MatchMemory.clear();
         }
         return r;
     }

@@ -145,7 +145,7 @@ For every candidate, before you write anything:
 3. **Find where the harness made it happen.** The method or branch in `forge-overlay/` that built
    the menu, wrote the prompt, parsed the reply or paid the cost, as `path:line` at the sha you
    built. Grep the `fallback` string or the log line; most decisions route through
-   `PlayerControllerLLM` in `LlmSpikeGui.java` or `LlmCostDecision.java`. If you cannot find it
+   `PlayerControllerLLM.java` or `LlmCostDecision.java`. If you cannot find it
    in a reasonable search, say so under **Where** rather than guess.
 4. **Check it is new.** Search the backlog (open and closed), `GAME-LOOP-LOG.md` OPEN lines, and
    the "Not done" section of recent PRs. If it is already filed, add a comment to that issue with
@@ -202,7 +202,7 @@ What a correct harness does here, and why: quote the card text and cite the engi
 Log lines around it, verbatim (`game-S-swap.log:N-M`).
 
 ## Where
-`forge-overlay/.../LlmSpikeGui.java:1234` `methodName`: what it does that causes this.
+`forge-overlay/.../PlayerControllerLLM.java:1234` `methodName`: what it does that causes this.
 Or: "Not located. Searched for <strings>."
 
 ## Reproduce without the game

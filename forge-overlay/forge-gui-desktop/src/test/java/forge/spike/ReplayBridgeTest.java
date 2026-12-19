@@ -52,12 +52,12 @@ public class ReplayBridgeTest {
     /** The recorded attempts are faithful-profile games (CONTEXT_PROFILE=v4-faithful): the labels the replay matches
      *  are that profile's. */
     @BeforeMethod
-    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL; }
+    public void faithful() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
 
     @AfterMethod(alwaysRun = true)
     public void clearStatics() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
-        LlmSpikeGui.EvalLog.closeForTest();
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        EvalLog.closeForTest();
         LlmSpikeGui.puzzleSolverSeat = null;
         LlmSpikeGui.puzzleBrief = null;
         LlmSpikeGui.puzzleLastTurn = -1;
@@ -71,17 +71,17 @@ public class ReplayBridgeTest {
     }
 
     private static Game1 play(Map<String, List<String>> sections, String spec, File dir) throws Exception {
-        LlmSpikeGui.EvalLog.closeForTest();
-        LlmSpikeGui.EvalLog.initToDir(dir.getPath(), SEED);
+        EvalLog.closeForTest();
+        EvalLog.initToDir(dir.getPath(), SEED);
         MyRandom.setRandom(new java.util.Random(SEED));
         LlmSpikeGui.SEED_USED = SEED;
         Game1 g = new Game1();
         try {
             g.played = LlmSpikePuzzle.playOnce(SPLICE, "splice_06dad20af5b3", sections, "llm", "ai", spec, spec, SEED,
                     120_000L, 0, true, true);
-            g.log = LlmSpikeGui.EvalLog.currentFile();
+            g.log = EvalLog.currentFile();
         } finally {
-            LlmSpikeGui.EvalLog.closeForTest();
+            EvalLog.closeForTest();
         }
         return g;
     }
@@ -187,7 +187,7 @@ public class ReplayBridgeTest {
     @Test
     public void aReplayWithTheGameLogOffIsRefused() throws Exception {
         Game1 rec = play(board(), "script:" + SPLICE.getPath(), tempDir("rec4"));
-        LlmSpikeGui.EvalLog.closeForTest();
+        EvalLog.closeForTest();
         MyRandom.setRandom(new java.util.Random(SEED));
         LlmSpikeGui.SEED_USED = SEED;
         String spec = ReplayBridge.PREFIX + rec.log.getPath();
@@ -210,7 +210,7 @@ public class ReplayBridgeTest {
         forge.ai.LobbyPlayerAi lp = new forge.ai.LobbyPlayerAi("Solver", null);
         String rec = recording(callRow(1, MENU, "TOOL CALL answer {\"option\":1}")).getPath();
         try {
-            new LlmSpikeGui.PlayerControllerLLM(g, me, lp, "Solver", "", ReplayBridge.PREFIX + rec, "openrouter:zero-model/none", "llm");
+            new PlayerControllerLLM(g, me, lp, "Solver", "", ReplayBridge.PREFIX + rec, "openrouter:zero-model/none", "llm");
             Assert.fail("a seat replaying on its smart tier only was built");
         } catch (IllegalArgumentException expected) {
             Assert.assertTrue(expected.getMessage().contains("both tiers"), expected.getMessage());
@@ -460,7 +460,7 @@ public class ReplayBridgeTest {
             Assert.assertTrue(expected.getMessage().contains("seed 3"), expected.getMessage());
         }
         LlmSpikeGui.SEED_USED = 2L;
-        LLMBridge b = LlmSpikeGui.LLMBridgeFactory.create("Solver/smart", ReplayBridge.PREFIX + dir.getPath(), "");
+        LLMBridge b = LLMBridgeFactory.create("Solver/smart", ReplayBridge.PREFIX + dir.getPath(), "");
         Assert.assertTrue(b instanceof ReplayBridge, String.valueOf(b));
         Assert.assertTrue(b.supportsNativeTools());
     }

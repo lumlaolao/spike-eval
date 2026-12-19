@@ -452,7 +452,7 @@ public class OpenRouterTimeoutTest {
     @Test
     public void theTruncationRetrySharesTheAsksDeadlineRatherThanDoublingIt() {
         completionCalls.set(0);
-        LlmSpikeGui.OpenRouterBridge bridge = new LlmSpikeGui.OpenRouterBridge(
+        OpenRouterBridge bridge = new OpenRouterBridge(
                 "test/smart", "deepseek/deepseek-v4-flash", null, loopbackBase, BUDGET_MS);
 
         long t0 = System.currentTimeMillis();
@@ -481,7 +481,7 @@ public class OpenRouterTimeoutTest {
     @Test
     public void everySendThatCameBackIsBilledAndAFailedAskAddsNothing() {
         billedCalls.set(0);
-        LlmSpikeGui.OpenRouterBridge bridge = new LlmSpikeGui.OpenRouterBridge(
+        OpenRouterBridge bridge = new OpenRouterBridge(
                 "test/smart", "deepseek/deepseek-v4-flash", null, billedBase, BUDGET_MS);
         Assert.assertEquals(bridge.ask("what is the play?"), "CHOICE: 1");
         Assert.assertEquals(bridge.getBilledPromptTokens(), 80L, "50 for the truncated reply, 30 for its retry");
@@ -495,20 +495,20 @@ public class OpenRouterTimeoutTest {
      *  deadline that ran out while the model reasoned are the model's, and the game stays scored. */
     @Test
     public void onlyATransportFailureIsADeadBridge() {
-        LlmSpikeGui.OpenRouterBridge credits = new LlmSpikeGui.OpenRouterBridge(
+        OpenRouterBridge credits = new OpenRouterBridge(
                 "test/smart", "deepseek/deepseek-v4-flash", null, creditsBase, BUDGET_MS);
         Assert.assertNull(credits.ask("what is the play?"));
         Assert.assertTrue(credits.lastFailureWasTransport(), "a 402 is the transport failing");
-        LlmSpikeGui.OpenRouterBridge empty = new LlmSpikeGui.OpenRouterBridge(
+        OpenRouterBridge empty = new OpenRouterBridge(
                 "test/smart", "deepseek/deepseek-v4-flash", null, emptyBase, BUDGET_MS);
         Assert.assertNull(empty.ask("what is the play?"));
         Assert.assertFalse(empty.lastFailureWasTransport(), "an empty answer is the model's");
-        LlmSpikeGui.OpenRouterBridge slow = new LlmSpikeGui.OpenRouterBridge(
+        OpenRouterBridge slow = new OpenRouterBridge(
                 "test/smart", "deepseek/deepseek-v4-flash", null, slowBase, BUDGET_MS);
         Assert.assertNull(slow.ask("what is the play?"));
         Assert.assertFalse(slow.lastFailureWasTransport(), "the deadline running out is the model's time");
         billedCalls.set(2);
-        LlmSpikeGui.OpenRouterBridge failing = new LlmSpikeGui.OpenRouterBridge(
+        OpenRouterBridge failing = new OpenRouterBridge(
                 "test/smart", "deepseek/deepseek-v4-flash", null, billedBase, BUDGET_MS);
         Assert.assertNull(failing.ask("again?"));
         Assert.assertTrue(failing.lastFailureWasTransport(), "a 500 is the transport failing");
@@ -522,7 +522,7 @@ public class OpenRouterTimeoutTest {
     @Test
     public void aRefusedKeyOrNoCreditsIsAFinalFailureAndA500IsNot() {
         for (String base : new String[] {creditsBase, unauthorizedBase}) {
-            LlmSpikeGui.OpenRouterBridge b = new LlmSpikeGui.OpenRouterBridge(
+            OpenRouterBridge b = new OpenRouterBridge(
                     "test/smart", "deepseek/deepseek-v4-flash", null, base, BUDGET_MS);
             Assert.assertNull(b.ask("what is the play?"));
             Assert.assertTrue(b.lastFailureWasTransport(), base);
@@ -530,7 +530,7 @@ public class OpenRouterTimeoutTest {
             Assert.assertEquals(b.lastSendCount(), 1, base);
         }
         billedCalls.set(2);
-        LlmSpikeGui.OpenRouterBridge failing = new LlmSpikeGui.OpenRouterBridge(
+        OpenRouterBridge failing = new OpenRouterBridge(
                 "test/smart", "deepseek/deepseek-v4-flash", null, billedBase, BUDGET_MS);
         Assert.assertNull(failing.ask("again?"));
         Assert.assertTrue(failing.lastFailureWasTransport(), "a 500 is the transport failing");
@@ -542,7 +542,7 @@ public class OpenRouterTimeoutTest {
     @Test
     public void aRateLimitIsWaitedOutWithinTheCallsDeadlineAndNotBeyondIt() {
         rateLimitCalls.set(0);
-        LlmSpikeGui.OpenRouterBridge b = new LlmSpikeGui.OpenRouterBridge(
+        OpenRouterBridge b = new OpenRouterBridge(
                 "test/smart", "deepseek/deepseek-v4-flash", null, rateLimitBase, 3000);
         long t0 = System.currentTimeMillis();
         Assert.assertEquals(b.ask("what is the play?"), "CHOICE: 1");
@@ -550,7 +550,7 @@ public class OpenRouterTimeoutTest {
         Assert.assertEquals(b.lastSendCount(), 2, "sent again after the Retry-After");
         Assert.assertTrue(took >= 1000 && took < 3000, "waited the second it named, within the deadline: " + took);
         rateLimitCalls.set(0);
-        LlmSpikeGui.OpenRouterBridge late = new LlmSpikeGui.OpenRouterBridge(
+        OpenRouterBridge late = new OpenRouterBridge(
                 "test/smart", "deepseek/deepseek-v4-flash", null, rateLimitLongBase, BUDGET_MS);
         t0 = System.currentTimeMillis();
         Assert.assertNull(late.ask("what is the play?"));
@@ -565,7 +565,7 @@ public class OpenRouterTimeoutTest {
     @Test
     public void aCutOffToolTurnIsRetriedWhateverItsProseSays() {
         lengthChoiceCalls.set(0);
-        LlmSpikeGui.OpenRouterBridge b = new LlmSpikeGui.OpenRouterBridge(
+        OpenRouterBridge b = new OpenRouterBridge(
                 "test/smart", "deepseek/deepseek-v4-flash", null, lengthChoiceBase, BUDGET_MS);
         String tools = new AnswerTool.Ask(AnswerTool.Spec.one(3), false).definitions().toString();
         JsonArray msgs = new JsonArray();
@@ -585,13 +585,13 @@ public class OpenRouterTimeoutTest {
     @Test
     public void aTruncationRetryThatFailsInTransportLeavesTheModelsOwnLoss() {
         truncatedCalls.set(0);
-        LlmSpikeGui.OpenRouterBridge bridge = new LlmSpikeGui.OpenRouterBridge(
+        OpenRouterBridge bridge = new OpenRouterBridge(
                 "test/smart", "deepseek/deepseek-v4-flash", null, truncatedBase, BUDGET_MS);
         Assert.assertNull(bridge.ask("what is the play?"));
         Assert.assertEquals(bridge.lastSendCount(), 2, "the truncated reply was retried");
         Assert.assertFalse(bridge.lastFailureWasTransport(), "the answer that was kept is the model's");
         truncatedCalls.set(0);
-        LlmSpikeGui.OpenRouterBridge reset = new LlmSpikeGui.OpenRouterBridge(
+        OpenRouterBridge reset = new OpenRouterBridge(
                 "test/smart", "deepseek/deepseek-v4-flash", null, truncatedResetBase, BUDGET_MS);
         Assert.assertNull(reset.ask("what is the play?"));
         Assert.assertEquals(truncatedCalls.get(), 2, "the truncated reply was retried");
@@ -615,7 +615,7 @@ public class OpenRouterTimeoutTest {
         long idle = HttpDeadline.IDLE_MS;
         HttpDeadline.IDLE_MS = IDLE;
         try {
-            LlmSpikeGui.OpenRouterBridge silent = new LlmSpikeGui.OpenRouterBridge(
+            OpenRouterBridge silent = new OpenRouterBridge(
                     "test/smart", "deepseek/deepseek-v4-flash", null, noHeadersBase, LONG_DEADLINE);
             Assert.assertNull(silent.ask("what is the play?"));
             Assert.assertTrue(silent.lastFailureWasTransport(), "the bridge took no headers as no reply");
@@ -627,7 +627,7 @@ public class OpenRouterTimeoutTest {
         try (java.net.ServerSocket ss = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
             closed = ss.getLocalPort();
         }
-        LlmSpikeGui.OpenRouterBridge refused = new LlmSpikeGui.OpenRouterBridge(
+        OpenRouterBridge refused = new OpenRouterBridge(
                 "test/smart", "deepseek/deepseek-v4-flash", null, "http://127.0.0.1:" + closed + "/v1", BUDGET_MS);
         Assert.assertNull(refused.ask("what is the play?"));
         Assert.assertTrue(refused.lastFailureWasTransport(), "connection refused is an IO error");
@@ -636,7 +636,7 @@ public class OpenRouterTimeoutTest {
     /** A bridge pointed at a loopback endpoint needs no API key, and the deadline still applies. */
     @Test
     public void aLoopbackBridgeNeedsNoKeyAndStillHonoursItsDeadline() {
-        LlmSpikeGui.OpenRouterBridge bridge = new LlmSpikeGui.OpenRouterBridge(
+        OpenRouterBridge bridge = new OpenRouterBridge(
                 "test/smart", "deepseek/deepseek-v4-flash", null, slowBase, BUDGET_MS);
         long t0 = System.currentTimeMillis();
         String reply = bridge.ask("what is the play?");

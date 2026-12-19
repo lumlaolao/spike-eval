@@ -50,12 +50,12 @@ public class StepRegretTest {
     }
 
     @BeforeMethod
-    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL; }
+    public void faithful() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
 
     @AfterMethod(alwaysRun = true)
     public void clearStatics() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
-        LlmSpikeGui.EvalLog.closeForTest();
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        EvalLog.closeForTest();
         LlmSpikeGui.puzzleSolverSeat = null;
         LlmSpikeGui.puzzleBrief = null;
         LlmSpikeGui.SEED_USED = 0L;
@@ -66,8 +66,8 @@ public class StepRegretTest {
     /** A game of the written {@code script} played by the model seat with the game log on: the recording. */
     private static File record(String script, String expectStatus) throws Exception {
         File dir = TestTmp.dir("step-regret-rec").toFile();
-        LlmSpikeGui.EvalLog.closeForTest();
-        LlmSpikeGui.EvalLog.initToDir(dir.getPath(), SEED);
+        EvalLog.closeForTest();
+        EvalLog.initToDir(dir.getPath(), SEED);
         MyRandom.setRandom(new java.util.Random(SEED));
         LlmSpikeGui.SEED_USED = SEED;
         String spec = ScriptBridge.PREFIX + script;
@@ -76,9 +76,9 @@ public class StepRegretTest {
             LlmSpikePuzzle.Played p = LlmSpikePuzzle.playOnce(SPLICE, ID, board(), "llm", "ai", spec, spec, SEED, 120_000L, 0,
                     true, true);
             Assert.assertEquals(p.status, expectStatus, "the recording: " + p.logLines);
-            log = LlmSpikeGui.EvalLog.currentFile();
+            log = EvalLog.currentFile();
         } finally {
-            LlmSpikeGui.EvalLog.closeForTest();
+            EvalLog.closeForTest();
         }
         return log;
     }
@@ -296,7 +296,7 @@ public class StepRegretTest {
     private static long nextAfterSeat(String mode, LLMBridge bridge) {
         forge.game.Game g = SeatObservationTest.bareGame();
         MyRandom.setRandom(new java.util.Random(7L));
-        LlmSpikeGui.PlayerControllerLLM c = new LlmSpikeGui.PlayerControllerLLM(g, g.getPlayers().get(0),
+        PlayerControllerLLM c = new PlayerControllerLLM(g, g.getPlayers().get(0),
                 new forge.ai.LobbyPlayerAi("Solver", null), "Solver", "", bridge, bridge, mode);
         Assert.assertNotNull(c);
         return MyRandom.getRandom().nextLong();

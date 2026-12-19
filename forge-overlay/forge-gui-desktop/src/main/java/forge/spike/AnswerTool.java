@@ -575,7 +575,7 @@ final class AnswerTool {
      *  schema; which one a decision needs is said in the decision itself, and {@link #validate} checks
      *  the call against that decision and explains any mistake. */
     /** The fixed `answer` function as the current run declares it (with `swaps` only in a match). */
-    static JsonObject fixedDefinition() { return fixedDefinition(LlmSpikeGui.MatchMemory.gameNo > 0); }
+    static JsonObject fixedDefinition() { return fixedDefinition(MatchMemory.gameNo > 0); }
 
     static JsonObject fixedDefinition(boolean match) {
         JsonObject props = new JsonObject();
@@ -1447,7 +1447,7 @@ final class AnswerTool {
         JsonArray definitions() {
             JsonArray a = new JsonArray();
             if (!perDecision()) {
-                a.add(LlmSpikeGui.MatchMemory.gameNo > 0 ? FIXED_MATCH : FIXED);
+                a.add(MatchMemory.gameNo > 0 ? FIXED_MATCH : FIXED);
                 a.add(SET_PLAN_FIXED);
                 return a;
             }

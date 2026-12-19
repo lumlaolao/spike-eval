@@ -335,10 +335,10 @@ public class DecisionsV4Test {
 
     @Test
     public void lookaheadMakesAJevSeatThePreviewsLane() {
-        LLMBridge b = LlmSpikeGui.LLMBridgeFactory.decisions("Seat/smart", DecisionsBridge.PREFIX + "typesafe/jev-1.14", "p",
+        LLMBridge b = LLMBridgeFactory.decisions("Seat/smart", DecisionsBridge.PREFIX + "typesafe/jev-1.14", "p",
                 base, null, null, false, true, true);
         Assert.assertTrue(((DecisionsBridge) b).previews);
-        Assert.assertFalse(((DecisionsBridge) LlmSpikeGui.LLMBridgeFactory.decisions("Seat/smart",
+        Assert.assertFalse(((DecisionsBridge) LLMBridgeFactory.decisions("Seat/smart",
                 DecisionsBridge.PREFIX + "typesafe/jev-1.14", "p", base, null, null, false, false, true)).previews);
     }
 

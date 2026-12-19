@@ -173,7 +173,7 @@ final class Transcript {
         r.addProperty("seq", n);
         r.addProperty("bridge", bridge);
         r.addProperty("label", label);
-        File game = LlmSpikeGui.EvalLog.currentFile();
+        File game = EvalLog.currentFile();
         if (game != null) r.addProperty("game_file", game.getName());
         return r;
     }

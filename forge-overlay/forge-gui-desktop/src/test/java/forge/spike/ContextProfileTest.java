@@ -3,7 +3,6 @@ package forge.spike;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
-import forge.spike.LlmSpikeGui.ContextProfile;
 
 /**
  * Guards the context profile as a MEASUREMENT IDENTITY, not just a config struct.
@@ -149,7 +148,7 @@ public class ContextProfileTest {
     public void loopbackEndpointsAreExemptFromTheEgressGate() {
         for (String local : new String[] {"http://localhost:11434/v1", "http://127.0.0.1:8080/v1",
                                           "http://[::1]:11434/v1", "HTTP://LocalHost:1234/v1"}) {
-            Assert.assertTrue(LlmSpikeGui.LLMBridgeFactory.isLoopbackEndpoint(local),
+            Assert.assertTrue(LLMBridgeFactory.isLoopbackEndpoint(local),
                     "must be recognised as loopback: " + local);
         }
     }
@@ -161,7 +160,7 @@ public class ContextProfileTest {
         for (String remote : new String[] {null, "", "   ", "https://openrouter.ai/api/v1",
                                            "http://localhost.evil.com/v1", "not a url",
                                            "http://169.254.169.254/v1"}) {
-            Assert.assertFalse(LlmSpikeGui.LLMBridgeFactory.isLoopbackEndpoint(remote),
+            Assert.assertFalse(LLMBridgeFactory.isLoopbackEndpoint(remote),
                     "must NOT be treated as loopback: " + remote);
         }
     }
@@ -172,10 +171,10 @@ public class ContextProfileTest {
     @Test
     public void theKeyRuleAndTheEgressRuleAgreeOnWhatIsLocal() {
         for (String local : new String[] {"http://localhost:11434/v1", "http://127.0.0.1:8080/v1"}) {
-            Assert.assertTrue(LlmSpikeGui.LLMBridgeFactory.isLoopbackEndpoint(local),
+            Assert.assertTrue(LLMBridgeFactory.isLoopbackEndpoint(local),
                     "one predicate governs both the egress gate and the key requirement: " + local);
         }
-        Assert.assertFalse(LlmSpikeGui.LLMBridgeFactory.isLoopbackEndpoint("https://openrouter.ai/api/v1"),
+        Assert.assertFalse(LLMBridgeFactory.isLoopbackEndpoint("https://openrouter.ai/api/v1"),
                 "the real API must require both consent and a key");
     }
 
@@ -206,7 +205,7 @@ public class ContextProfileTest {
         // maxDecisionMs(), not maxConfiguredTimeoutMs(): a decision that gets a null reply retries,
         // and every further attempt gets a FULL fresh timeout. Budgeting one timeout understated
         // the real worst case by 3x and let a capped game be killed with an ask in flight.
-        long graceMs = LlmSpikeGui.ModelCfg.maxDecisionMs() + 10_000L;
+        long graceMs = ModelCfg.maxDecisionMs() + 10_000L;
         Assert.assertTrue(graceMs <= 1_000_000L,
                 "post-cap grace " + graceMs + "ms exceeds the GRACE_S=1000s budgeted by "
                 + "run_batch.py; raise GRACE_S there in the same commit, or lower the model timeout");
@@ -215,9 +214,9 @@ public class ContextProfileTest {
     /** The grace must cover the retry loop, not just one attempt -- the arithmetic that was wrong. */
     @Test
     public void theGraceCoversEveryRetryAttemptNotJustTheFirst() {
-        long one = LlmSpikeGui.ModelCfg.maxConfiguredTimeoutMs();
-        long decision = LlmSpikeGui.ModelCfg.maxDecisionMs();
-        int attempts = LlmSpikeGui.PlayerControllerLLM.BRIDGE_RETRY_BACKOFF_MS.length + 1;
+        long one = ModelCfg.maxConfiguredTimeoutMs();
+        long decision = ModelCfg.maxDecisionMs();
+        int attempts = PlayerControllerLLM.BRIDGE_RETRY_BACKOFF_MS.length + 1;
         Assert.assertTrue(decision >= one * attempts,
                 "a decision can spend " + attempts + " full timeouts (" + (one * attempts)
                         + "ms) but maxDecisionMs() reports only " + decision + "ms");
@@ -232,10 +231,10 @@ public class ContextProfileTest {
      *  by LlmSpikeTest.modelCfg_everyRowGetsOneBudgetSoAnEvalComparesModelsUnderOneInfra). */
     @Test
     public void everyModelSpecResolvesToTheSameConfig() {
-        LlmSpikeGui.ModelCfg dflt = LlmSpikeGui.ModelCfg.forModel("some-unknown-model");
+        ModelCfg dflt = ModelCfg.forModel("some-unknown-model");
         for (String spec : new String[] {"claude-opus-4-8", "opus", "claude-sonnet-5", "haiku",
                                          "anthropic/claude-opus-4.8", "deepseek/deepseek-v4.1-flash", "kimi"}) {
-            LlmSpikeGui.ModelCfg c = LlmSpikeGui.ModelCfg.forModel(spec);
+            ModelCfg c = ModelCfg.forModel(spec);
             Assert.assertEquals(c.timeoutMs, dflt.timeoutMs, spec + " has its own smart timeout");
             Assert.assertEquals(c.maxTokens, dflt.maxTokens, spec + " has its own smart cap");
         }
@@ -269,12 +268,12 @@ public class ContextProfileTest {
      */
     @Test
     public void modelCfgCanonicalCoversEveryRowAndField() {
-        String c = LlmSpikeGui.ModelCfg.canonical();
+        String c = ModelCfg.canonical();
         Assert.assertTrue(c.startsWith("modelcfg.v1|"), "canonical form must carry its version: " + c);
         for (String key : new String[] {"opus", "sonnet", "haiku", "deepseek", "gpt", "kimi", "default"})
             Assert.assertTrue(c.contains(key + ":"), "row missing from canonical form: " + key);
         // The mandatory-reasoning floor changes what "none" sends, so model_cfg_sha must move with it.
-        for (java.util.Map.Entry<String, String> e : LlmSpikeGui.OpenRouterBridge.MANDATORY_REASONING_FLOOR.entrySet())
+        for (java.util.Map.Entry<String, String> e : OpenRouterBridge.MANDATORY_REASONING_FLOOR.entrySet())
             Assert.assertTrue(c.contains(":" + e.getKey() + "=" + e.getValue()), "floor entry missing: " + e);
         // Every row renders field-for-field. Since 2026-10-13 there is ONE uniform row, so the check
         // is that all seven fields reach the hash on a row that has a value in every slot (deepseek),
@@ -299,7 +298,7 @@ public class ContextProfileTest {
         String api = "https://openrouter.ai/api/v1";
         for (String noConsent : new String[] {null, "", "0", "true", "yes", "1 ", "01"}) {
             try {
-                LlmSpikeGui.LLMBridgeFactory.requireEgressConsent(api, noConsent, "A/smart");
+                LLMBridgeFactory.requireEgressConsent(api, noConsent, "A/smart");
                 Assert.fail("egress to " + api + " was permitted with consent=" + noConsent);
             } catch (IllegalStateException expected) {
                 Assert.assertTrue(expected.getMessage().contains("OPENROUTER_ALLOW_EGRESS"),
@@ -307,7 +306,7 @@ public class ContextProfileTest {
             }
         }
         // Exactly the literal "1" consents. Nothing else may.
-        LlmSpikeGui.LLMBridgeFactory.requireEgressConsent(api, "1", "A/smart");
+        LLMBridgeFactory.requireEgressConsent(api, "1", "A/smart");
     }
 
     /** A loopback endpoint leaves the machine's network stack, so it needs no consent -- but an
@@ -316,12 +315,12 @@ public class ContextProfileTest {
     public void loopbackNeedsNoConsentButAnUnknownEndpointFailsClosed() {
         for (String local : new String[] {"http://localhost:8080/v1", "http://127.0.0.1:1234/v1",
                                           "http://[::1]:9/v1"})
-            LlmSpikeGui.LLMBridgeFactory.requireEgressConsent(local, null, "A/smart"); // must not throw
+            LLMBridgeFactory.requireEgressConsent(local, null, "A/smart"); // must not throw
 
         for (String remote : new String[] {null, "", "   ", "not a url", "https://evil.example/v1",
                                            "http://127.0.0.2:1/v1", "http://0.0.0.0:1/v1"}) {
             try {
-                LlmSpikeGui.LLMBridgeFactory.requireEgressConsent(remote, null, "A/smart");
+                LLMBridgeFactory.requireEgressConsent(remote, null, "A/smart");
                 Assert.fail("treated as loopback and let through without consent: " + remote);
             } catch (IllegalStateException expected) { /* fail closed, as required */ }
         }
@@ -333,7 +332,7 @@ public class ContextProfileTest {
     public void theTestConstructorCannotReachARemoteEndpointWithoutConsent() {
         if ("1".equals(System.getenv("OPENROUTER_ALLOW_EGRESS"))) return; // operator has consented
         try {
-            new LlmSpikeGui.OpenRouterBridge("A/smart", "some/model", null,
+            new OpenRouterBridge("A/smart", "some/model", null,
                                              "https://openrouter.ai/api/v1", 1000L);
             Assert.fail("built a bridge pointed at the real API with no egress consent");
         } catch (IllegalStateException expected) {
@@ -367,7 +366,7 @@ public class ContextProfileTest {
      *  (2 of 170 fast calls truncated in runs/compare/two-tier). */
     @Test
     public void theFastTierAnswerIsNotCutShort() {
-        LlmSpikeGui.ModelCfg c = LlmSpikeGui.ModelCfg.forModel("deepseek/deepseek-v4.1-flash");
+        ModelCfg c = ModelCfg.forModel("deepseek/deepseek-v4.1-flash");
         Assert.assertEquals(c.fastMaxTokens, 8192);
         Assert.assertEquals(c.fastTimeoutMs, 120000L);
         Assert.assertEquals(c.fastReasoningEffort, "none", "the two-tier arm's fast tier is the no-reasoning tier");
@@ -377,9 +376,9 @@ public class ContextProfileTest {
      *  above any recorded game (at most 137 calls a game, 15 play decisions a turn). */
     @Test
     public void theCallBudgetsAndTheTurnCapAreLoopGuards() {
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.smartBudget(), 10000);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.fastBudget(), 10000);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.MAX_PLAY_DECISIONS_PER_TURN_FAITHFUL, 500);
+        Assert.assertEquals(PlayerControllerLLM.smartBudget(), 10000);
+        Assert.assertEquals(PlayerControllerLLM.fastBudget(), 10000);
+        Assert.assertEquals(PlayerControllerLLM.MAX_PLAY_DECISIONS_PER_TURN_FAITHFUL, 500);
         Assert.assertEquals(ChatSessionBridge.MAX_PAIRS, 10000);
     }
 }

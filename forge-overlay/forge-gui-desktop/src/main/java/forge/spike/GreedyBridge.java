@@ -143,8 +143,8 @@ final class GreedyBridge implements LLMBridge {
 
     private static final int OPPONENT = 0, UNSHOWN = 1, DECLINE = 2, OWN = 3, NEVER = Integer.MAX_VALUE;
     /** The menu's own rows, matched up to the colon of the labels the seat is shown, so a reworded label moves here. */
-    private static final String[] OWN_ROWS = {ownRow(LlmSpikeGui.PlayerControllerLLM.CANCEL_LABEL),
-            ownRow(LlmSpikeGui.PlayerControllerLLM.COST_CANCEL_LABEL)};
+    private static final String[] OWN_ROWS = {ownRow(PlayerControllerLLM.CANCEL_LABEL),
+            ownRow(PlayerControllerLLM.COST_CANCEL_LABEL)};
 
     static String ownRow(String label) {
         int colon = label.indexOf(':');

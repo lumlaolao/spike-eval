@@ -747,7 +747,7 @@ class PrecisionFloorTest(unittest.TestCase):
     def test_the_python_precision_names_are_the_javas(self):
         # simplify review of #327: two copies, and a name in one only passes puzzle_solve and is refused by the JVM.
         java = (evalpath.REPO / "forge-overlay/forge-gui-desktop/src/main/java/forge/spike"
-                / "LlmSpikeGui.java").read_text()
+                / "OpenRouterBridge.java").read_text()
         body = java.split("QUANTIZATIONS = java.util.Set.of(", 1)[1].split(");", 1)[0]
         self.assertEqual(set(re.findall(r'"([^"]+)"', body)), set(puzzle_solve.QUANTIZATIONS))
 
@@ -839,7 +839,7 @@ class GameCapTest(unittest.TestCase):
 
     def test_the_token_cap_keys_are_the_java_tables(self):
         src = (evalpath.REPO / "forge-overlay/forge-gui-desktop/src/main/java/forge/spike"
-               / "LlmSpikeGui.java").read_text()
+               / "ModelCfg.java").read_text()
         keys = re.search(r'for \(String key : new String\[\]\{([^}]*)\}\)\s*t\.put\(key, uniform\)', src).group(1)
         self.assertEqual(tuple(k.strip().strip('"') for k in keys.split(",")), puzzle_solve.MODEL_CFG_KEYS)
 

@@ -18,7 +18,7 @@ measured and opted into as a separate condition.
  Forge rules engine (pinned commit; four marked patches as diffs, ENGINE-PATCHES.md)
    │  asks the seat's PlayerController for every decision
    ▼
- PlayerControllerLLM  (forge-overlay/.../spike/LlmSpikeGui.java)
+ PlayerControllerLLM  (forge-overlay/.../spike/PlayerControllerLLM.java)
    │  1. builds what the seat may see        SeatObservation (faithful profile)
    │  2. builds the ask                      system prompt (fixed) + archive + state + decision
    │  3. sends it, with the tools            OpenRouterBridge (function calling, prompt cache)
@@ -30,6 +30,14 @@ measured and opted into as a separate condition.
 
 Around the seat: the eval layer (`eval/`) launches games, pins their conditions, prices them, scores
 them and refuses to pool what is not comparable.
+
+Files (`forge-overlay/forge-gui-desktop/src/main/java/forge/spike/`, one package): `PlayerControllerLLM.java` (every
+decision hook, the prompts, the menu builder) with `LobbyPlayerLLM.java`; `LlmSpikeGui.java` (the game line, the
+launch, `HARNESS_EPOCH`, the shared statics the others import); `LLMBridge.java` (the bridge interface),
+`LLMBridgeFactory.java` (a model spec to a bridge), `OpenRouterBridge.java`, `ModelCfg.java` (token caps,
+deadlines), `ContextProfile.java`, `EvalLog.java` (the JSONL rows), `MatchMemory.java` (a best-of-three's memory),
+`PlayerControllerAiLogging.java` with `LobbyPlayerAiLogging.java` (the logging Forge-AI seat), `WindowRecorder.java`.
+These were nested types of LlmSpikeGui.java until 2026-12-19, so dated notes cite `LlmSpikeGui.java:NNNN` for them.
 
 ## 2. The engine
 
@@ -1083,7 +1091,7 @@ hand plus library; every other player's hand is hidden, a teammate's too.
     6.7 s and max 28 s, `GAME-LOOP-LOG.md`, seed 86 of 2026-10-15). The time was the endpoint's, not the model's
     thinking. OpenRouter's default routing weighs price; the model is the same on every endpoint.
   - a model whose reasoning cannot be turned off (`reasoning.mandatory` on OpenRouter's model list, 2026-10-24; the
-    list is `MANDATORY_REASONING_FLOOR` in `LlmSpikeGui.java`, hashed into `model_cfg_sha`) is never sent
+    list is `MANDATORY_REASONING_FLOOR` in `OpenRouterBridge.java`, hashed into `model_cfg_sha`) is never sent
     `enabled:false`, which it refuses: wherever "none" would be sent (the fast tier, the truncation retry) it gets its
     lowest effort, and its truncation retry keeps the whole token budget, since it still reasons.
   - prices: `eval/pricing/prices.json` holds each model's list price, which reports use, and under `max` its dearest

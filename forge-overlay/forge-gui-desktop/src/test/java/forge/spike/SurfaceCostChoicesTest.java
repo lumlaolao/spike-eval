@@ -54,24 +54,24 @@ public class SurfaceCostChoicesTest {
 
     @BeforeMethod
     public void faithful() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         asked.clear();
-        LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = asked::add;
+        PlayerControllerLLM.TEST_ASK_TAP = asked::add;
         // This class owns its types the way the effects family does (the gate below): taps land
         // in this class's set only. GoldenChecksTest.ANSWERED stays untouched — the single acceptance
         // JVM runs the classes alphabetically, so golden's gate always runs BEFORE these tests and its
         // OWNED list cannot name types answered here (measured 2026-10-16: priorities do not reorder
         // across classes); golden's everyOwnedDecisionTypeIsExercisedHere guards its own class only.
-        LlmSpikeGui.PlayerControllerLLM.TEST_DECISION_TAP = (type, tier) -> {
+        PlayerControllerLLM.TEST_DECISION_TAP = (type, tier) -> {
             if ("smart".equals(tier) || "fast".equals(tier)) ANSWERED.add(type);
         };
     }
 
     @AfterMethod(alwaysRun = true)
     public void everyAskKeepsTheContract(ITestResult result) {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
-        LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = null;
-        LlmSpikeGui.PlayerControllerLLM.TEST_DECISION_TAP = null;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        PlayerControllerLLM.TEST_ASK_TAP = null;
+        PlayerControllerLLM.TEST_DECISION_TAP = null;
         if (!result.isSuccess()) return;
         AskContract.check(result.getName(), asked);
     }
@@ -94,7 +94,7 @@ public class SurfaceCostChoicesTest {
                 .on("Choose the TARGET", choice("Lantern Kami"))
                 .on("Do not pay", choice("Pay"))
                 .on("must SACRIFICE", picks("Grizzly Bears"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "Rooftop Nuisance was offered");
         ctrl.playChosenSpellAbility(r.get(0));
@@ -134,7 +134,7 @@ public class SurfaceCostChoicesTest {
                 .on("You have priority", choice("CAST Rooftop Nuisance"))
                 .on("Choose the TARGET", choice("Lantern Kami"))
                 .on("Do not pay", choice("Do not pay"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r);
         ctrl.playChosenSpellAbility(r.get(0));
@@ -176,7 +176,7 @@ public class SurfaceCostChoicesTest {
                     Assert.assertTrue(p.contains("3) 2") && !p.contains("4) 3"), "only the payable kicks are offered: " + p);
                     return choice("1").apply(p);
                 });
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "Spell Contortion was offered");
         ctrl.playChosenSpellAbility(r.get(0));
@@ -238,7 +238,7 @@ public class SurfaceCostChoicesTest {
         card("Hill Giant", me, ZoneType.Graveyard);
         Card angel = card("Serra Angel", me, ZoneType.Graveyard);
         Script model = new Script("CHOICE: 1").on("COLLECT EVIDENCE", picks("Serra Angel"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         forge.game.cost.PaymentDecision d = pay(me, sa, "CollectEvidence<4>");
         Assert.assertNotNull(d, "collect evidence 4 is payable: " + decisions(model));
         Assert.assertEquals(new ArrayList<>(d.cards), Collections.singletonList(angel), "the seat's pick: " + decisions(model));
@@ -255,7 +255,7 @@ public class SurfaceCostChoicesTest {
         Card bears = card("Grizzly Bears", me, ZoneType.Hand);
         Card angel = card("Serra Angel", me, ZoneType.Hand);
         Script model = new Script("CHOICE: 1").on("BEHOLD", picks("Grizzly Bears")).on("REVEAL", picks("Serra Angel"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertEquals(new ArrayList<>(pay(me, sa, "Behold<1/Creature>").cards), Collections.singletonList(bears),
                 "behold: " + decisions(model));
         Assert.assertEquals(new ArrayList<>(pay(me, sa, "Reveal<1/Creature>").cards), Collections.singletonList(angel),
@@ -275,7 +275,7 @@ public class SurfaceCostChoicesTest {
         bears.setCounters(forge.game.card.CounterEnumType.P1P1, 2);
         angel.setCounters(forge.game.card.CounterEnumType.P1P1, 2);
         Script model = new Script("CHOICE: 1").on("REMOVE", picks("Serra Angel"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         forge.game.cost.PaymentDecision d = pay(me, sa, "RemoveAnyCounter<2/Any/Creature.YouCtrl/among creatures you control>");
         Assert.assertNotNull(d, "payable: " + decisions(model));
         Assert.assertEquals(d.counterTable.get(null, angel, forge.game.card.CounterEnumType.P1P1), 2,
@@ -309,7 +309,7 @@ public class SurfaceCostChoicesTest {
             for (String n : names(shape[3])) card(n, rival, ZoneType.Graveyard);
             for (String n : names(shape[4])) card(n, me, ZoneType.Battlefield);
             Script model = new Script("CHOICE: 1").on("COST", shape[5].isEmpty() ? p -> "PICKS: 1" : picks(names(shape[5]).toArray(new String[0])));
-            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+            PlayerControllerLLM ctrl = seat(g, model, model);
             forge.game.cost.PaymentDecision d = pay(me, sa, shape[0]);
             List<String> paid = new ArrayList<>();
             if (d != null) for (Card c : d.cards) paid.add(c.getName());
@@ -338,7 +338,7 @@ public class SurfaceCostChoicesTest {
         Card angel = card("Serra Angel", me, ZoneType.Graveyard);
         Script model = new Script("CHOICE: 1").on("COLLECT EVIDENCE",
                 p -> p.contains("do not") ? picks("Serra Angel").apply(p) : picks("Grizzly Bears").apply(p));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         forge.game.cost.PaymentDecision d = pay(me, sa, "CollectEvidence<4>");
         Assert.assertEquals(new ArrayList<>(d.cards), Collections.singletonList(angel), decisions(model));
         Assert.assertEquals(model.prompts.stream().filter(p -> p.contains("COLLECT EVIDENCE")).count(), 2L, "asked twice");
@@ -355,7 +355,7 @@ public class SurfaceCostChoicesTest {
             SpellAbility sa = izoniAbility(me);
             for (String n : new String[] {"Grizzly Bears", "Hill Giant", "Serra Angel", "Llanowar Elves"}) card(n, me, ZoneType.Graveyard);
             Script model = new Script("CHOICE: 1").on("FORAGE", picks("Grizzly Bears", "Hill Giant"));
-            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+            PlayerControllerLLM ctrl = seat(g, model, model);
             LlmCostDecision dec = new LlmCostDecision(me, sa, effect);
             if (!effect) dec.offerCancel();
             forge.game.cost.PaymentDecision d = new forge.game.cost.Cost("Forage", true).getCostParts().get(0).accept(dec);

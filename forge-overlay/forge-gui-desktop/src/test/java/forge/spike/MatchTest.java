@@ -41,16 +41,16 @@ public class MatchTest {
 
     @BeforeMethod
     public void faithful() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         planA = LlmSpikeGui.lastPlanA;
         planB = LlmSpikeGui.lastPlanB;
     }
 
     @AfterMethod(alwaysRun = true)
     public void legacy() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
-        LlmSpikeGui.MatchMemory.clear();
-        LlmSpikeGui.EvalLog.closeForTest();
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        MatchMemory.clear();
+        EvalLog.closeForTest();
         LlmSpikeGui.lastPlanA = planA;
         LlmSpikeGui.lastPlanB = planB;
     }
@@ -74,7 +74,7 @@ public class MatchTest {
         @Override public String ask(String prompt) { return "CHOICE: 1"; }
         @Override public NativeTools.Turn chat(String messagesJson, String toolsJson, boolean allowCalls) {
             String q = lastUser(messagesJson);
-            int g = LlmSpikeGui.MatchMemory.gameNo;
+            int g = MatchMemory.gameNo;
             if (slowIn.contains(g)) {
                 try { Thread.sleep(500); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
             }
@@ -99,7 +99,7 @@ public class MatchTest {
             for (String a : asks) if (a.startsWith(game + "|") && a.contains(containing)) out.add(a);
             return out;
         }
-        @Override public void setPreamble(String p) { preambles.add(LlmSpikeGui.MatchMemory.gameNo + "|" + p); }
+        @Override public void setPreamble(String p) { preambles.add(MatchMemory.gameNo + "|" + p); }
         List<String> preamblesIn(int game) {
             List<String> out = new ArrayList<>();
             for (String p : preambles) if (p.startsWith(game + "|")) out.add(p);
@@ -116,7 +116,7 @@ public class MatchTest {
         Seat(String name, Scripted bridge) { super(name, null); this.bridge = bridge; }
         @Override public Player createIngamePlayer(Game game, int id) {
             Player p = new Player(getName(), game, id);
-            LlmSpikeGui.PlayerControllerLLM c = new LlmSpikeGui.PlayerControllerLLM(game, p, this, getName(), "", bridge, bridge, "llm");
+            PlayerControllerLLM c = new PlayerControllerLLM(game, p, this, getName(), "", bridge, bridge, "llm");
             // As buildPlayers sets it: the plan without its deck blocks, rebuilt from each game's deck (reframe).
             c.matchBase = "STRATEGY " + getName();
             c.side = A.equals(getName()) ? "A" : "B";
@@ -180,8 +180,8 @@ public class MatchTest {
                 + "\"in\":[{\"name\":\"Island\",\"count\":4}]}"));
         Scripted b = new Scripted("b", Set.of(1, 3), Map.of());
         StringWriter rows = new StringWriter();
-        LlmSpikeGui.EvalLog.closeForTest();
-        LlmSpikeGui.EvalLog.initToWriter(rows, "match.jsonl");
+        EvalLog.closeForTest();
+        EvalLog.initToWriter(rows, "match.jsonl");
         MyRandom.setRandom(new java.util.Random(7));
         LlmSpikeHeadless.Played[] got = new LlmSpikeHeadless.Played[1];
         String log = printed(() -> got[0] = LlmSpikeHeadless.playGames(match(a, b, true), 7L, 600_000L, 60_000L, true, false));
@@ -239,7 +239,7 @@ public class MatchTest {
         Assert.assertFalse(a2.contains("Plains"), a2);
         Assert.assertEquals(b.preamblesIn(2).size(), 1, b.preambles.toString());
         Assert.assertTrue(b.preamblesIn(2).get(0).contains("MATCH SO FAR") && b.preamblesIn(2).get(0).contains("40x Swamp"));
-        Assert.assertEquals(LlmSpikeGui.MatchMemory.withMemory("P", A), "P", "outside games 2 and 3 the plan is as given");
+        Assert.assertEquals(MatchMemory.withMemory("P", A), "P", "outside games 2 and 3 the plan is as given");
 
         List<JsonObject> games = lines(rows, "game");
         Assert.assertEquals(games.size(), 3);
@@ -285,7 +285,7 @@ public class MatchTest {
             }
         }
         Assert.assertEquals(sideboardRows, 2);
-        Assert.assertEquals(LlmSpikeGui.MatchMemory.gameNo, 0, "the match state is cleared after the match");
+        Assert.assertEquals(MatchMemory.gameNo, 0, "the match state is cleared after the match");
     }
 
     @Test
@@ -293,8 +293,8 @@ public class MatchTest {
         Scripted a = new Scripted("a", Set.of(), Map.of());
         Scripted b = new Scripted("b", Set.of(0), Map.of());   // gameNo is 0 outside a match: B concedes
         StringWriter rows = new StringWriter();
-        LlmSpikeGui.EvalLog.closeForTest();
-        LlmSpikeGui.EvalLog.initToWriter(rows, "single.jsonl");
+        EvalLog.closeForTest();
+        EvalLog.initToWriter(rows, "single.jsonl");
         MyRandom.setRandom(new java.util.Random(7));
         LlmSpikeHeadless.Played[] got = new LlmSpikeHeadless.Played[1];
         String log = printed(() -> got[0] = LlmSpikeHeadless.playGames(match(a, b, false), 7L, 600_000L, false, false));
@@ -319,8 +319,8 @@ public class MatchTest {
         a.slowIn = Set.of(2);
         b.slowIn = Set.of(2);
         StringWriter rows = new StringWriter();
-        LlmSpikeGui.EvalLog.closeForTest();
-        LlmSpikeGui.EvalLog.initToWriter(rows, "capped.jsonl");
+        EvalLog.closeForTest();
+        EvalLog.initToWriter(rows, "capped.jsonl");
         MyRandom.setRandom(new java.util.Random(7));
         LlmSpikeHeadless.Played r = LlmSpikeHeadless.playGames(match(a, b, true), 7L, 8_000L, 60_000L, true, false);
         Assert.assertTrue(r.capped);
@@ -349,8 +349,8 @@ public class MatchTest {
         Scripted a = new Scripted("a", Set.of(), Map.of(2, "{\"out\":[{\"name\":\"Plains\",\"count\":4}],\"in\":[]}"));
         Scripted b = new Scripted("b", Set.of(1, 2), Map.of());
         StringWriter rows = new StringWriter();
-        LlmSpikeGui.EvalLog.closeForTest();
-        LlmSpikeGui.EvalLog.initToWriter(rows, "lost.jsonl");
+        EvalLog.closeForTest();
+        EvalLog.initToWriter(rows, "lost.jsonl");
         MyRandom.setRandom(new java.util.Random(7));
         LlmSpikeHeadless.Played r = LlmSpikeHeadless.playGames(match(a, b, true), 7L, 600_000L, 60_000L, true, false);
         Assert.assertEquals(r.winners, List.of("A", "A"));
@@ -368,11 +368,11 @@ public class MatchTest {
      *  first player who did not win, who is told the game was a draw, not that they lost. */
     @Test
     public void thePlayOrDrawAskSaysWhyTheSeatChooses() {
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.startingPlayerQuestion(true, false),
+        Assert.assertEquals(PlayerControllerLLM.startingPlayerQuestion(true, false),
                 "You won the roll. Play first, or draw first?");
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.startingPlayerQuestion(false, false),
+        Assert.assertEquals(PlayerControllerLLM.startingPlayerQuestion(false, false),
                 "You lost the previous game, so you choose. Play first, or draw first?");
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.startingPlayerQuestion(false, true),
+        Assert.assertEquals(PlayerControllerLLM.startingPlayerQuestion(false, true),
                 "The previous game was a draw; you choose. Play first, or draw first?");
     }
 
@@ -389,11 +389,11 @@ public class MatchTest {
     /** The match line's winner is null when a game was capped or no player reached two wins. */
     @Test
     public void aCappedOrUndecidedMatchHasNoWinner() {
-        JsonObject capped = JsonParser.parseString(LlmSpikeGui.MatchMemory.matchLine(null, 1L, true, List.of("A", "invalid"),
+        JsonObject capped = JsonParser.parseString(MatchMemory.matchLine(null, 1L, true, List.of("A", "invalid"),
                 true, List.of(0, 0), List.of(0, 0))).getAsJsonObject();
         Assert.assertTrue(capped.get("winner").isJsonNull());
         Assert.assertTrue(capped.get("capped").getAsBoolean());
-        JsonObject drawn = JsonParser.parseString(LlmSpikeGui.MatchMemory.matchLine(null, 1L, false, List.of("A", "B", "draw"),
+        JsonObject drawn = JsonParser.parseString(MatchMemory.matchLine(null, 1L, false, List.of("A", "B", "draw"),
                 false, List.of(0, 0, 0), List.of(0, 0, 0))).getAsJsonObject();
         Assert.assertTrue(drawn.get("winner").isJsonNull());
         Assert.assertEquals(drawn.get("wins_a").getAsInt(), 1);

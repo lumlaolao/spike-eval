@@ -87,7 +87,7 @@ public class OpenRouterRequestTest {
     private List<String> twoBodies(String label, String model, boolean tools, String maxPriceEnv) {
         bodies.clear();
         calls.set(0);
-        LlmSpikeGui.OpenRouterBridge bridge = withCeiling(maxPriceEnv, () -> new LlmSpikeGui.OpenRouterBridge(label, model, null, base, 5000));
+        OpenRouterBridge bridge = withCeiling(maxPriceEnv, () -> new OpenRouterBridge(label, model, null, base, 5000));
         if (tools) bridge.chat("[{\"role\":\"user\",\"content\":\"play\"}]", ANSWER_TOOLS, true);
         else bridge.ask("play");
         Assert.assertEquals(bodies.size(), 2, "the original request and its truncation retry");
@@ -182,20 +182,20 @@ public class OpenRouterRequestTest {
                 "{\"openai/gpt-6.1-sol\":{\"prompt\":\"two\",\"completion\":10}}",
                 "{\"openai/gpt-6.1-sol\":{\"prompt\":0,\"completion\":10}}", "{\"openai/gpt-6.1-sol\":5}"}) {
             Assert.assertThrows(IllegalArgumentException.class,
-                    () -> LlmSpikeGui.OpenRouterBridge.maxPriceField(bad, "openai/gpt-6-luna"));
+                    () -> OpenRouterBridge.maxPriceField(bad, "openai/gpt-6-luna"));
         }
     }
 
     private static <T> T withCeiling(String env, java.util.function.Supplier<T> make) {
-        String was = LlmSpikeGui.OpenRouterBridge.maxPriceEnv;
-        LlmSpikeGui.OpenRouterBridge.maxPriceEnv = env;
-        try { return make.get(); } finally { LlmSpikeGui.OpenRouterBridge.maxPriceEnv = was; }
+        String was = OpenRouterBridge.maxPriceEnv;
+        OpenRouterBridge.maxPriceEnv = env;
+        try { return make.get(); } finally { OpenRouterBridge.maxPriceEnv = was; }
     }
 
     private static <T> T withPrecision(String env, java.util.function.Supplier<T> make) {
-        String was = LlmSpikeGui.OpenRouterBridge.quantizationsEnv;
-        LlmSpikeGui.OpenRouterBridge.quantizationsEnv = env;
-        try { return make.get(); } finally { LlmSpikeGui.OpenRouterBridge.quantizationsEnv = was; }
+        String was = OpenRouterBridge.quantizationsEnv;
+        OpenRouterBridge.quantizationsEnv = env;
+        try { return make.get(); } finally { OpenRouterBridge.quantizationsEnv = was; }
     }
 
     private static final String PRECISION = "{\"z-ai/glm-5.3\":[\"fp8\",\"bf16\"]}";
@@ -219,14 +219,14 @@ public class OpenRouterRequestTest {
     public void anUnreadablePrecisionListIsRefused() {
         for (String bad : new String[] {"fp8", "{\"m\":[]}", "{\"m\":[\"fp3\"]}", "{\"m\":\"fp8\"}", "{\"m\":[8]}"}) {
             Assert.assertThrows(IllegalArgumentException.class,
-                    () -> LlmSpikeGui.OpenRouterBridge.quantizationsField(bad, "other"));
+                    () -> OpenRouterBridge.quantizationsField(bad, "other"));
         }
     }
 
     /** A precision filter, like a ceiling, can leave no endpoint: its refusals are counted the same way. */
     @Test
     public void aRefusalUnderAPrecisionFilterIsCounted() {
-        LlmSpikeGui.OpenRouterBridge filtered = withPrecision(PRECISION, () -> new LlmSpikeGui.OpenRouterBridge(
+        OpenRouterBridge filtered = withPrecision(PRECISION, () -> new OpenRouterBridge(
                 "precision/smart", "z-ai/glm-5.3", null, base.replace("/v1", "/ceiling/v1"), 5000));
         filtered.chat("[{\"role\":\"user\",\"content\":\"play\"}]", ANSWER_TOOLS, true);
         Assert.assertEquals(filtered.getRoutingRefusals(), Integer.valueOf(1));
@@ -240,28 +240,28 @@ public class OpenRouterRequestTest {
     public void aRefusalUnderACeilingKeepsNativeTools() {
         String ceilingBase = base.replace("/v1", "/ceiling/v1");
         String model = "openai/gpt-6.1-sol";
-        LlmSpikeGui.OpenRouterBridge capped = cappedAt("ceiling", "ceiling/smart");
+        OpenRouterBridge capped = cappedAt("ceiling", "ceiling/smart");
         bodies.clear();
         capped.chat("[{\"role\":\"user\",\"content\":\"play\"}]", ANSWER_TOOLS, true);
         capped.chat("[{\"role\":\"user\",\"content\":\"play\"}]", ANSWER_TOOLS, true);
         Assert.assertFalse(NativeTools.DOWNGRADED.contains("ceiling/smart"));
         Assert.assertEquals(capped.getRoutingRefusals().intValue(), 2, "each refusal is counted for the attempt's row");
-        Assert.assertEquals(LlmSpikeGui.OpenRouterBridge.routingRefusals(capped, null), Integer.valueOf(2));
+        Assert.assertEquals(OpenRouterBridge.routingRefusals(capped, null), Integer.valueOf(2));
         Assert.assertTrue(bodies.size() >= 2 && bodies.get(bodies.size() - 1).contains("\"tools\""), "asked again with tools");
 
-        LlmSpikeGui.OpenRouterBridge plain = new LlmSpikeGui.OpenRouterBridge("plain/smart", model, null, ceilingBase, 5000);
+        OpenRouterBridge plain = new OpenRouterBridge("plain/smart", model, null, ceilingBase, 5000);
         plain.chat("[{\"role\":\"user\",\"content\":\"play\"}]", ANSWER_TOOLS, true);
         Assert.assertTrue(NativeTools.DOWNGRADED.remove("plain/smart"), "without a ceiling the refusal is the tools'");
         Assert.assertNull(plain.getRoutingRefusals(), "no ceiling, no key on the row");
     }
 
-    private LlmSpikeGui.OpenRouterBridge cappedAt(String context, String label) {
-        return withCeiling(CEILING, () -> new LlmSpikeGui.OpenRouterBridge(label, "openai/gpt-6.1-sol", null,
+    private OpenRouterBridge cappedAt(String context, String label) {
+        return withCeiling(CEILING, () -> new OpenRouterBridge(label, "openai/gpt-6.1-sol", null,
                 base.replace("/v1", "/" + context + "/v1"), 5000));
     }
 
     private int refusalsAt(String context) {
-        LlmSpikeGui.OpenRouterBridge b = cappedAt(context, context + "/smart");
+        OpenRouterBridge b = cappedAt(context, context + "/smart");
         b.chat("[{\"role\":\"user\",\"content\":\"play\"}]", ANSWER_TOOLS, true);
         return b.getRoutingRefusals();
     }
@@ -286,7 +286,7 @@ public class OpenRouterRequestTest {
     /** pr-review of #327: TURN_CHAT wraps the smart tier in a ChatSessionBridge; its refusals still count. */
     @Test
     public void refusalsUnderAWrappedTierAreCounted() {
-        LlmSpikeGui.OpenRouterBridge capped = cappedAt("ceiling", "wrapped/smart");
+        OpenRouterBridge capped = cappedAt("ceiling", "wrapped/smart");
         capped.chat("[{\"role\":\"user\",\"content\":\"play\"}]", ANSWER_TOOLS, true);
         Assert.assertEquals(new ChatSessionBridge(capped).getRoutingRefusals(), Integer.valueOf(1));
     }

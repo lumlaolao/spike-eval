@@ -26,10 +26,10 @@ public class ConcedeTest {
     public void init() { new LineFindingProbeTest().initializeModel(); }
 
     @BeforeMethod
-    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL; }
+    public void faithful() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
 
     @AfterMethod(alwaysRun = true)
-    public void legacy() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+    public void legacy() { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
 
     /** A model on function calls that concedes at its first play ask (and answers option 1 anywhere else). */
     static final class Conceder implements LLMBridge {
@@ -56,14 +56,14 @@ public class ConcedeTest {
         card("Lightning Bolt", me, ZoneType.Hand);
         card("Mountain", me, ZoneType.Hand);
         Conceder b = new Conceder();
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new LobbyPlayerAi("Seat", null), "Seat", "", b, b, "llm");
         me.dangerouslySetController(ctrl);
         StringWriter rows = new StringWriter();
-        LlmSpikeGui.EvalLog.closeForTest();
+        EvalLog.closeForTest();
         List<forge.game.spellability.SpellAbility> chosen;
         try {
-            LlmSpikeGui.EvalLog.initToWriter(rows, "concede.jsonl");
+            EvalLog.initToWriter(rows, "concede.jsonl");
             List<List<forge.game.spellability.SpellAbility>> out = new ArrayList<>();
             String log = LineFindingProbeTest.logOf(() -> out.add(ctrl.chooseSpellAbilityToPlay()));
             chosen = out.get(0);
@@ -71,7 +71,7 @@ public class ConcedeTest {
             Assert.assertTrue(log.matches("(?s).*\\[ROUTER\\] concede: [^\\n]*drops option 1 \\([^\\n]+\\).*"), log);
             Assert.assertEquals(LlmSpikeGui.concededFields(g, "Seat", "Rival"), ",\"conceded_a\":true,\"conceded_b\":false");
         } finally {
-            LlmSpikeGui.EvalLog.closeForTest();
+            EvalLog.closeForTest();
         }
         Assert.assertFalse(b.tools.isEmpty(), "the seat was asked");
         Assert.assertTrue(b.tools.get(0).contains("\"concede\""), "the play ask offers the field");
@@ -96,14 +96,14 @@ public class ConcedeTest {
         card("Mountain", me, ZoneType.Battlefield);
         card("Lightning Bolt", me, ZoneType.Hand);
         Conceder b = new Conceder();
-        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
                 new LobbyPlayerAi("Seat", null), "Seat", "", b, b, "llm");
         me.dangerouslySetController(ctrl);
         MultiSeat.Places places = new MultiSeat.Places(g);
         MultiSeat.places = places;
-        LlmSpikeGui.EvalLog.closeForTest();
+        EvalLog.closeForTest();
         try {
-            LlmSpikeGui.EvalLog.initToWriter(new StringWriter(), "concede-pod.jsonl");
+            EvalLog.initToWriter(new StringWriter(), "concede-pod.jsonl");
             LineFindingProbeTest.logOf(() -> ctrl.chooseSpellAbilityToPlay());
             Assert.assertTrue(me.conceded() && me.hasLost());
             Assert.assertFalse(g.isGameOver(), "two players remain: the game goes on");
@@ -126,7 +126,7 @@ public class ConcedeTest {
             Assert.assertTrue(f.contains("\"seat\":\"A\",\"name\":\"Seat\",\"controller\":\"llm\",\"deck\":\"\",\"place\":3,"
                     + "\"eliminated_turn\":" + g.getPhaseHandler().getTurn() + ",\"reason\":\"Conceded\""), f);
         } finally {
-            LlmSpikeGui.EvalLog.closeForTest();
+            EvalLog.closeForTest();
             MultiSeat.places = null;
         }
     }

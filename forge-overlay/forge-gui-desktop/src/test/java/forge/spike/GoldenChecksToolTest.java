@@ -23,12 +23,12 @@ public class GoldenChecksToolTest extends GoldenChecksTest {
     @BeforeClass
     public void toolMode() throws java.io.IOException {
         LineFindingProbeTest.TOOL_MODE = true;
-        LlmSpikeGui.EvalLog.initToDir(TestTmp.dir("golden-tool-log").toString(), 7);
+        EvalLog.initToDir(TestTmp.dir("golden-tool-log").toString(), 7);
     }
 
     @AfterClass(alwaysRun = true)
     public void textMode() {
-        LlmSpikeGui.EvalLog.closeForTest();
+        EvalLog.closeForTest();
         LineFindingProbeTest.TOOL_MODE = false;
         LineFindingProbeTest.TOOL_BRIDGES.clear();
         LineFindingProbeTest.TOOL_SEATS.clear();
@@ -53,7 +53,7 @@ public class GoldenChecksToolTest extends GoldenChecksTest {
             if (b.texts > 0) LEAKS.add(result.getName() + ": " + b.texts + " ask(s) went out as text, not as a tool ask");
         }
         // Zero text parsing (owner, 2026-10-15): a decision on a tool ask reads the typed answer, never the reply.
-        for (LlmSpikeGui.PlayerControllerLLM c : new ArrayList<>(LineFindingProbeTest.TOOL_SEATS))
+        for (PlayerControllerLLM c : new ArrayList<>(LineFindingProbeTest.TOOL_SEATS))
             if (c.textParsesOnToolAsks > 0)
                 LEAKS.add(result.getName() + ": " + c.textParsesOnToolAsks + " decision(s) read text on a tool ask");
     }

@@ -57,25 +57,25 @@ public class SurfaceResolutionChoicesTest {
 
     @BeforeMethod
     public void faithful() {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
         asked.clear();
         sourceName = null; sourceText = null;
-        LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = asked::add;
+        PlayerControllerLLM.TEST_ASK_TAP = asked::add;
         // This class owns its types the way the effects family does (the gate below): taps land
         // in this class's set only. GoldenChecksTest.ANSWERED stays untouched — the single acceptance
         // JVM runs the classes alphabetically, so golden's gate always runs BEFORE these tests and its
         // OWNED list cannot name types answered here (measured 2026-10-16: priorities do not reorder
         // across classes); golden's everyOwnedDecisionTypeIsExercisedHere guards its own class only.
-        LlmSpikeGui.PlayerControllerLLM.TEST_DECISION_TAP = (type, tier) -> {
+        PlayerControllerLLM.TEST_DECISION_TAP = (type, tier) -> {
             if ("smart".equals(tier) || "fast".equals(tier)) ANSWERED.add(type);
         };
     }
 
     @AfterMethod(alwaysRun = true)
     public void everyAskKeepsTheContract(ITestResult result) {
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
-        LlmSpikeGui.PlayerControllerLLM.TEST_ASK_TAP = null;
-        LlmSpikeGui.PlayerControllerLLM.TEST_DECISION_TAP = null;
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        PlayerControllerLLM.TEST_ASK_TAP = null;
+        PlayerControllerLLM.TEST_DECISION_TAP = null;
         if (!result.isSuccess()) return;
         AskContract.check(result.getName(), asked);
         if (sourceName != null) AskContract.namesSource(result.getName(), asked, sourceName, sourceText);
@@ -118,7 +118,7 @@ public class SurfaceResolutionChoicesTest {
                 .on("COST: to pay for", p -> "PICKS: " + opt(p, "Memnite"))
                 .on("Choose the TARGET", choice("you (Seat)"))
                 .on("Several replacement effects apply", p -> "CHOICE: 1");
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
 
         for (int i = 0; i < 2; i++) {          // both activations arm one prevention each
             List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
@@ -169,7 +169,7 @@ public class SurfaceResolutionChoicesTest {
                 .on("Several replacement effects apply", p -> {
                     menuSizes.add(menuOptions(p, CIRCLE));
                     return "CHOICE: 1"; });
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
 
         for (int i = 0; i < 3; i++) {
             List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
@@ -252,7 +252,7 @@ public class SurfaceResolutionChoicesTest {
                 .on("You have priority", choice("CAST Pain's Reward"))
                 .on("Choose a starting bid", p -> "NUMBER: 3")
                 .on("top bid", choice("NO (decline)"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "Pain's Reward was not offered");
         Assert.assertEquals(r.get(0).getHostCard().getName(), "Pain's Reward", "the picked play");
@@ -294,7 +294,7 @@ public class SurfaceResolutionChoicesTest {
                 .on("You have priority", choice("ACTIVATE Bone Saw"))
                 .on("Choose the TARGET", choice("Grizzly Bears"))
                 .on("MANA POOL", p -> { poolAsks.add(p); return "CHOICE: " + opt(p, "R (from Mountain)"); });
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "the equip was offered: " + decisionsTail(model));
         Assert.assertEquals(r.get(0).getHostCard().getName(), "Bone Saw", "the picked play");
@@ -348,7 +348,7 @@ public class SurfaceResolutionChoicesTest {
         source(snowfall);
         Script model = new Script("CHOICE: 1")
                 .on("OPTIONAL TRIGGER", choice(accept ? "YES (accept)" : "NO (decline)"));
-        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        PlayerControllerLLM ctrl = seat(g, model, model);
 
         SpellAbility mana = island.getManaAbilities().iterator().next();
         mana.setActivatingPlayer(me);

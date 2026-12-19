@@ -44,7 +44,7 @@ public class AnswerToolTest {
         String out = AnswerTool.rephrase(text, AnswerTool.Spec.keep(), false);
         Assert.assertEquals(out, "Keep or mulligan?\n");
         Assert.assertNull(AnswerTool.textFormatLeak(out));
-        String play = "Options:\n  1) PASS\n" + LlmSpikeGui.PlayerControllerLLM.PLAY_PROMPT_TAIL;
+        String play = "Options:\n  1) PASS\n" + PlayerControllerLLM.PLAY_PROMPT_TAIL;
         Assert.assertFalse(AnswerTool.rephrase(play, AnswerTool.Spec.one(1), false).contains("Reason"));
     }
 
@@ -68,13 +68,13 @@ public class AnswerToolTest {
         AnswerTool.Spec play = AnswerTool.Spec.one(3);
         play.yield = true;  // the play ask's own schema (playSpec.yield): the copy a per-decision seat is sent
         String perDecision = AnswerTool.definition(play).toString();
-        for (String text : new String[] {fixed, perDecision, LlmSpikeGui.PlayerControllerLLM.YIELD_TOOL_HINT}) {
+        for (String text : new String[] {fixed, perDecision, PlayerControllerLLM.YIELD_TOOL_HINT}) {
             Assert.assertFalse(text.contains("your own main phases always ask too"), text);
             Assert.assertTrue(text.contains("your own main phase asks again once the stack is empty"), text);
             Assert.assertTrue(text.contains("end-of-turn lasts through this turn's end step"), text);
         }
         // The legacy profiles are frozen (owner, 2026-12-17): the text arm's hint states the same rule (review R14).
-        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.YIELD_HINT.contains(AnswerTool.YIELD_RULE),
+        Assert.assertTrue(PlayerControllerLLM.YIELD_HINT.contains(AnswerTool.YIELD_RULE),
                 "the text arm's hint states the rule the play loop follows");
     }
 
@@ -228,7 +228,7 @@ public class AnswerToolTest {
      *  never offers `steps`, and an answer that sends them anyway is read for its option. */
     @Test
     public void stepsAreNeverOffered() {
-        String asks = LlmSpikeGui.PlayerControllerLLM.playToolAsks(true, false, false);
+        String asks = PlayerControllerLLM.playToolAsks(true, false, false);
         Assert.assertTrue(asks.contains("set_plan") && !asks.contains("`steps`"), asks);
         Assert.assertEquals(AnswerTool.validate(AnswerTool.Spec.one(3), "{\"option\":1,\"steps\":[1]}").answer.option, 1);
     }
