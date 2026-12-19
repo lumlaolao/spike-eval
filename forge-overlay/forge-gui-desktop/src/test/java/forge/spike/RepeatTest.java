@@ -198,10 +198,11 @@ public class RepeatTest {
         Assert.assertEquals(repeats() - before, 1);
     }
 
-    /** Warrior en-Kor's target: the same two creatures are answered as last time; a third creature ends the repeat before
-     *  the target question, which the seat is then asked. */
+    /** Warrior en-Kor's target (review C2): the sub-ask is reused only when its whole question text is the same.
+     *  Iteration 2's target question shows iteration 1's en-Kor Redirection effect and its log lines, so it differs:
+     *  the repeat ends before it, the seat is asked, and its next play ask carries the stop line. */
     @Test
-    public void aSubAskIsReusedOnlyWhileItsOptionsAreTheSame() {
+    public void aSubAskIsReusedOnlyWhileItsWholeTextIsTheSame() {
         game = bareGame(PhaseType.MAIN1);
         me = game.getPlayers().get(0);
         card("Warrior en-Kor", me, ZoneType.Battlefield);
@@ -213,19 +214,129 @@ public class RepeatTest {
             Assert.assertNotNull(window());
             resolve();
             Assert.assertEquals(model.prompts.size(), 2, "iteration 1: the play and its target");
-            Assert.assertNotNull(window(), "iteration 2");
-            resolve();
-            Assert.assertEquals(model.prompts.size(), 2, "iteration 2 reused the target answer: " + model.prompts);
-            card("Savannah Lions", me, ZoneType.Battlefield);
-            Assert.assertNotNull(window(), "iteration 3 is still played");
-            Assert.assertEquals(model.prompts.size(), 3, "the changed target question was asked");
-            Assert.assertTrue(model.prompts.get(2).contains("Savannah Lions"), model.prompts.get(2));
-            // The repeat has ended: the window with iteration 3's ability on the stack is asked, with the stop line.
+            Assert.assertNotNull(window(), "iteration 2 is still played");
+            Assert.assertEquals(model.prompts.size(), 3, "iteration 2's changed target question was not asked");
+            Assert.assertTrue(model.prompts.get(2).contains("en-Kor Redirection"), model.prompts.get(2));
+            // The repeat has ended: the window with iteration 2's ability on the stack is asked, with the stop line.
             Assert.assertNull(ctrl.chooseSpellAbilityToPlay());
             while (!game.getStack().isEmpty()) game.getStack().resolveStack();
         });
         Assert.assertEquals(model.prompts.size(), 4);
-        Assert.assertTrue(model.prompts.get(3).contains("ended after 3 of 3 times: a question inside it differed"), model.prompts.get(3));
-        Assert.assertEquals(rowsWith("\"repeat\":\"2/3\"").size(), 2, "the play and its reused target: " + rows);
+        Assert.assertTrue(model.prompts.get(3).contains("ended after 2 of 3 times: a question inside it differed"), model.prompts.get(3));
+        Assert.assertEquals(rowsWith("\"repeat\":\"2/3\"").size(), 1, "only the play of iteration 2: " + rows);
+    }
+
+    /** Review C2: a sub-ask is reused only when its whole question text is the same. Warrior en-Kor's target, the
+     *  seat's life changed between iterations: iteration 2's target question is asked, the repeat ended before it. */
+    @Test
+    public void aSubAskWhoseTextChangedIsAsked() {
+        game = bareGame(PhaseType.MAIN1);
+        me = game.getPlayers().get(0);
+        card("Warrior en-Kor", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        Script model = new Script(p -> isPlay(p) && model0(p) ? "{\"option\":" + option(p, "next 1 damage") + ",\"repeat\":3}"
+                : isPlay(p) ? "{\"option\":" + option(p, "PASS") + "}" : "{\"option\":" + option(p, "Grizzly Bears") + "}");
+        seat(model);
+        logged(() -> {
+            Assert.assertNotNull(window());
+            resolve();
+            Assert.assertEquals(model.prompts.size(), 2, "iteration 1: the play and its target");
+            me.setLife(7, null);
+            Assert.assertNotNull(window(), "iteration 2 is still played");
+            Assert.assertEquals(model.prompts.size(), 3, "the target question, its text changed, was not asked: " + model.prompts);
+        });
+    }
+
+    /** Review C2: two same-named creatures: unless the options differ by handle, the target question is not reused. */
+    @Test
+    public void aSubAskWithTwoIdenticalOptionsIsNeverReused() {
+        game = bareGame(PhaseType.MAIN1);
+        me = game.getPlayers().get(0);
+        card("Warrior en-Kor", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        Script model = new Script(p -> isPlay(p) && model0(p) ? "{\"option\":" + option(p, "next 1 damage") + ",\"repeat\":3}"
+                : isPlay(p) ? "{\"option\":" + option(p, "PASS") + "}" : "{\"option\":" + option(p, "Grizzly Bears") + "}");
+        seat(model);
+        logged(() -> {
+            Assert.assertNotNull(window());
+            resolve();
+            String target = model.prompts.get(1);
+            java.util.List<String> bears = new ArrayList<>();
+            for (String l : target.split("\n")) if (l.matches("\\s*\\d+\\) .*Grizzly Bears.*")) bears.add(l.replaceFirst("^\\s*\\d+\\) ", ""));
+            Assert.assertEquals(bears.size(), 2, target);
+            if (!bears.get(0).equals(bears.get(1))) return;   // the labels carry handles: reuse is sound
+            Assert.assertNotNull(window(), "iteration 2 is still played");
+            Assert.assertEquals(model.prompts.size(), 3, "an ask with two identical options was reused");
+        });
+    }
+
+    /** Review C3: `repeat: 3` on a spell with three copies in hand: one ask, three casts (each copy is a new card). */
+    @Test
+    public void aRepeatOfASpellCastsEachCopyFromHand() {
+        game = bareGame(PhaseType.MAIN1);
+        me = game.getPlayers().get(0);
+        for (int i = 0; i < 3; i++) { card("Swamp", me, ZoneType.Battlefield); card("Dark Ritual", me, ZoneType.Hand); }
+        Script model = new Script(p -> isPlay(p) && model0(p) ? "{\"option\":" + option(p, "Dark Ritual") + ",\"repeat\":3}"
+                : "{\"option\":" + option(p, "PASS") + "}");
+        seat(model);
+        logged(() -> {
+            for (int i = 0; i < 3; i++) {
+                Assert.assertNotNull(window(), "cast " + (i + 1) + "; asks: " + model.prompts.size());
+                resolve();
+            }
+        });
+        Assert.assertEquals(model.prompts.size(), 1, "asked more than once: " + model.prompts);
+        Assert.assertEquals(me.getCardsIn(ZoneType.Graveyard).size(), 3, "three Rituals were not cast");
+    }
+
+    private String ref(Card c) {
+        Matcher m = Pattern.compile("@(\\d+)").matcher(ctrl.observer().shortRef(c));
+        Assert.assertTrue(m.find());
+        return "@" + m.group(1);
+    }
+
+    /** Review C4: pay_with names two Mountains, iteration 1 used one. The unused one tapped before iteration 2 does
+     *  not end the repeat (the used one was untapped again). */
+    @Test
+    public void onlyTheSourcesIterationOneUsedMustBeUntapped() {
+        game = bareGame(PhaseType.MAIN1);
+        me = game.getPlayers().get(0);
+        card("Shivan Dragon", me, ZoneType.Battlefield);
+        Card a = card("Mountain", me, ZoneType.Battlefield), b = card("Mountain", me, ZoneType.Battlefield);
+        card("Mountain", me, ZoneType.Battlefield);
+        Script model = new Script(p -> isPlay(p) && model0(p) ? "{\"option\":" + option(p, "+1/+0") + ",\"repeat\":3,"
+                + "\"pay_with\":[{\"source\":\"" + ref(a) + "\"},{\"source\":\"" + ref(b) + "\"}]}"
+                : "{\"option\":" + option(p, "PASS") + "}");
+        seat(model);
+        logged(() -> {
+            Assert.assertNotNull(window());
+            resolve();
+            Assert.assertTrue(a.isTapped() && !b.isTapped(), "iteration 1 should use the first Mountain only");
+            a.setTapped(false);
+            b.setTapped(true);
+            Assert.assertNotNull(window(), "iteration 2 ended on a source iteration 1 never used");
+            Assert.assertEquals(model.prompts.size(), 1, "asked: " + model.prompts);
+        });
+    }
+
+    /** Review C5: a tax appears between iterations (Suppression Field: {2} more): the cost changed, the repeat ends. */
+    @Test
+    public void aCostThatRisesEndsTheRepeat() {
+        game = bareGame(PhaseType.MAIN1);
+        me = game.getPlayers().get(0);
+        card("Shivan Dragon", me, ZoneType.Battlefield);
+        for (int i = 0; i < 5; i++) card("Mountain", me, ZoneType.Battlefield);
+        Script model = new Script(p -> isPlay(p) && model0(p) ? "{\"option\":" + option(p, "+1/+0") + ",\"repeat\":3}"
+                : "{\"option\":" + option(p, "PASS") + "}");
+        seat(model);
+        logged(() -> {
+            Assert.assertNotNull(window());
+            resolve();
+            card("Suppression Field", game.getPlayers().get(1), ZoneType.Battlefield);
+            Assert.assertNull(window(), "iteration 2 was played at the higher cost");
+            Assert.assertEquals(model.prompts.size(), 2, "the seat was not asked");
+            Assert.assertTrue(model.prompts.get(1).contains("ended after 1 of 3 times"), model.prompts.get(1));
+        });
     }
 }

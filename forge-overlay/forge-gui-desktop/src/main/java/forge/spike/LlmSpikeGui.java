@@ -1308,8 +1308,11 @@ public final class LlmSpikeGui {
         // ---- The loop shortcut (`repeat: N` on a play answer; CR 732.2a, design full-play #3) ----
         /** The line the seat's next play ask carries when a repeat ended: the play, how many of the N were done, why. */
         static final String REPEAT_STOP_LINE = "Your repeat of %s ended after %d of %d times: %s.";
-        /** The play being repeated, by {@link #failedPlayKey} (the key "the same play" has everywhere); null: none. */
+        /** The play being repeated, by {@link #repeatPlayKey}; null: none. */
         private String repeatKey = null;
+        /** The repeated play's mana cost as the payment would ask it when the repeat began ({@link #costNow}): a reducer
+         *  gone or a tax come ends the repeat (review C5). */
+        private String repeatCost;
         private String repeatLabel;
         private int repeatN, repeatDone, repeatTurn = -1;
         private PhaseType repeatPhase;
@@ -1337,7 +1340,8 @@ public final class LlmSpikeGui {
         private void startRepeat(SpellAbility play, AnswerTool.Answer a, Player me) {
             if (PRICING_FOR_SNAPSHOT || observer == null || rnd != null) return;
             PhaseHandler ph = me.getGame().getPhaseHandler();
-            repeatKey = failedPlayKey(play);
+            repeatKey = repeatPlayKey(play);
+            repeatCost = costNow(play, me);
             repeatLabel = labelOf(play);
             repeatN = a.repeat;
             repeatDone = 1;
@@ -1353,6 +1357,32 @@ public final class LlmSpikeGui {
             repeatAsks = new ArrayList<>();
             repeatStopNote = null;
             p("[ROUTER] repeat 1/" + repeatN + ": " + repeatLabel);
+        }
+        /** "The same play" for a repeat: {@link #failedPlayKey} for an ability of a permanent (the same object each
+         *  time), and the card's name and zone instead of its id for a card cast from elsewhere, whose copies are
+         *  different cards (review C3: three Dark Rituals in hand). */
+        static String repeatPlayKey(SpellAbility sa) {
+            Card h = sa.getHostCard();
+            if (h == null || h.isInZone(ZoneType.Battlefield)) return failedPlayKey(sa);
+            return h.getName() + "|" + h.getZone().getZoneType() + "|" + sa.getAlternativeCost() + "|" + sa.getCardStateName()
+                    + "|" + sa.getDescription();
+        }
+        /** The mana cost {@code sa} would be asked for now, after the engine's reductions and taxes, priced without a
+         *  model ask ({@code PRICING_FOR_SNAPSHOT}); "?" when it cannot be priced. */
+        static String costNow(SpellAbility sa, Player me) {
+            Cost cost = sa.getPayCosts();
+            if (cost == null) return "";
+            boolean was = PRICING_FOR_SNAPSHOT;
+            PRICING_FOR_SNAPSHOT = true;
+            try {
+                if (sa.getActivatingPlayer() == null) sa.setActivatingPlayer(me);
+                return String.valueOf(ComputerUtilMana.calculateManaCost(cost, sa, me, true, 0, false).toManaCost());
+            } catch (Exception e) {
+                Swallow.note("LlmSpikeGui.costNow", e);
+                return "?";
+            } finally {
+                PRICING_FOR_SNAPSHOT = was;
+            }
         }
         private static java.util.Set<Integer> stackIds(Game g) {
             java.util.Set<Integer> out = new java.util.HashSet<>();
@@ -1388,7 +1418,8 @@ public final class LlmSpikeGui {
                 if (repeatBase.contains(si.getId())) continue;
                 if (si.getActivatingPlayer() != me) { endRepeat("an opponent's spell or ability went on the stack"); return null; }
                 SpellAbility sa = si.getSpellAbility();
-                String kind = (sa == null || sa.getHostCard() == null ? "?" : sa.getHostCard().getId()) + "|" + (sa == null ? "" : sa.getDescription());
+                // By card name, not id: a spell cast from hand is another copy each time, a trigger may come from a new token.
+                String kind = (sa == null || sa.getHostCard() == null ? "?" : sa.getHostCard().getName()) + "|" + (sa == null ? "" : sa.getDescription());
                 if (repeatDone == 1) repeatKinds.add(kind);
                 else if (!repeatKinds.contains(kind)) { endRepeat("something the first time did not produce went on the stack"); return null; }
                 pending = true;
@@ -1397,8 +1428,10 @@ public final class LlmSpikeGui {
             if (pending) return WAIT;
             if (repeatDone >= repeatN) { endRepeat(null); return null; }
             SpellAbility again = null;
-            for (SpellAbility sa : spells) if (!untestedOnMenu.contains(sa) && repeatKey.equals(failedPlayKey(sa))) { again = sa; break; }
+            for (SpellAbility sa : spells) if (!untestedOnMenu.contains(sa) && repeatKey.equals(repeatPlayKey(sa))) { again = sa; break; }
             if (again == null) { endRepeat("it is no longer on the menu, or the automatic payment cannot pay it"); return null; }
+            if (!repeatCost.equals(costNow(again, me))) { endRepeat("its cost changed"); return null; }
+            // Only the sources the first iteration's payment used (repeatPayWith was cut to them when it was paid).
             if (repeatPayWith != null)
                 for (AnswerTool.PayWith pw : repeatPayWith) {
                     Card c = observer.currentCard(pw.handle);
@@ -1412,12 +1445,19 @@ public final class LlmSpikeGui {
         private static String whatOf(AnswerTool.Spec s) { return s.what != null ? s.what : s.kind.name().toLowerCase(java.util.Locale.ROOT); }
 
         /** A question inside a repeat's iteration, as compared with the same question in the previous iteration: the
-         *  decision type and kind, its bounds and its option labels in order (not its prose, whose numbers change). */
-        private static String askHash(AnswerTool.Ask a) {
-            if (a == null) return "text";
+         *  decision type and kind, its bounds, its option labels in order, and the WHOLE text the seat would be shown,
+         *  board and all, nothing stripped (review C2: "pay 2 life?" at 20 life and at 3 differ only there), so any
+         *  changed number ends the repeat and the seat is asked. Two identical option labels (same-named objects the
+         *  labels do not tell apart by handle) make the question one that is never reused: an option number could name
+         *  another object than last time. */
+        private static String askHash(AnswerTool.Ask a, String prompt) {
+            if (a == null) return "text|" + prompt;
             AnswerTool.Spec s = a.spec;
+            if (new java.util.HashSet<>(s.labels).size() < s.labels.size()
+                    || new java.util.HashSet<>(s.labels2).size() < s.labels2.size()) return "never-reused|" + System.nanoTime();
             return s.kind + "|" + s.what + "|" + s.n + "," + s.min + "," + s.max + "," + s.m + "," + s.cancel + "," + s.pass + ","
-                    + s.decline + "|" + s.limit + "|" + String.join("\u0001", s.labels) + "|" + String.join("\u0001", s.labels2);
+                    + s.decline + "|" + s.limit + "|" + String.join("\u0001", s.labels) + "|" + String.join("\u0001", s.labels2)
+                    + "|" + prompt;
         }
 
         static final String YIELD_HINT = "If you PASS, you may also add a line `YIELD: end-of-turn` or `YIELD: my-next-turn`: "
@@ -6211,11 +6251,13 @@ public final class LlmSpikeGui {
             }
             // The sources the seat said pay for this play are tapped first, in its order (`pay_with`); never while pricing.
             List<SpellAbility> payWithDone = new ArrayList<>();
+            List<AnswerTool.PayWith> payWithGiven = null, payWithEntries = new ArrayList<>();
             if (pendingPayWithFor == sa && !PRICING_FOR_SNAPSHOT && !sa.isManaAbility()) {
                 List<AnswerTool.PayWith> pw = pendingPayWith;
+                payWithGiven = pw;
                 pendingPayWith = null; pendingPayWithFor = null;
                 try {
-                    payWith(pw, toPay, sa, effect, payWithDone);
+                    payWith(pw, toPay, sa, effect, payWithDone, payWithEntries);
                 } catch (Exception e) {
                     payWithDrop("error " + e.getClass().getSimpleName() + " after " + payWithDone.size() + " of " + pw.size());
                 }
@@ -6292,6 +6334,10 @@ public final class LlmSpikeGui {
                 payingFor = wasFor;
                 for (Card c : held) forge.ai.AiCardMemory.forgetCard(getPlayer(), c, forge.ai.AiCardMemory.MemorySet.HELD_MANA_SOURCES_FOR_NEXT_SPELL);
             }
+            // A repeat's first iteration paid with its pay_with: later iterations name, and need untapped, only the
+            // sources it used (review C4); none used (the pool covered it, or they were undone) is no pay_with.
+            if (paid && payWithGiven != null && payWithGiven == repeatPayWith && repeatKey != null && repeatDone == 1)
+                repeatPayWith = payWithDone.isEmpty() ? null : new ArrayList<>(payWithEntries.subList(0, payWithDone.size()));
             try {
                 for (forge.game.mana.Mana m : sa.getPayingMana()) {
                     Card host = m.getSourceCard();
@@ -6325,7 +6371,7 @@ public final class LlmSpikeGui {
          *  (or two when the mana is not said), or mana the rest of the cost cannot use is dropped, logged and counted;
          *  the engine's payment pays what is left, and a row says it did (auto). */
         private void payWith(List<AnswerTool.PayWith> pw, forge.card.mana.ManaCost toPay, SpellAbility sa, boolean effect,
-                List<SpellAbility> done) {
+                List<SpellAbility> done, List<AnswerTool.PayWith> doneEntries) {
             final Player me = getPlayer();
             int dropped = 0;
             for (int i = 0; i < pw.size(); i++) {
@@ -6370,6 +6416,7 @@ public final class LlmSpikeGui {
                                     && new CostPayment(ma.getPayCosts(), ma).payComputerCosts(decision)) {
                                 getGame().getStack().addAndUnfreeze(ma);
                                 done.add(ma);
+                                doneEntries.add(e);
                                 payWithUsed.merge(seat, 1, Integer::sum);
                                 p("[ROUTER] pay_with: tapped " + labelOfAbility(ma) + " for " + labelOf(sa));
                                 continue;
@@ -9329,7 +9376,7 @@ public final class LlmSpikeGui {
             lastAnswer = answer;
             // Inside a repeat's iteration: the same question as the previous iteration's is answered as it was then; any
             // other question ends the repeat before it and is asked (never an invented answer).
-            String repeatHash = repeatKey != null && repeatAsks != null ? askHash(answer) : null;
+            String repeatHash = repeatKey != null && repeatAsks != null ? askHash(answer, prompt) : null;
             if (repeatHash != null && repeatPrevAsks != null) {
                 int k = repeatAsks.size();
                 Object[] prev = k < repeatPrevAsks.size() ? repeatPrevAsks.get(k) : null;

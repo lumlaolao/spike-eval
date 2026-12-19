@@ -706,22 +706,32 @@ A text format that survives is logged as `[TEXT-FORMAT-LEAK]` and fails acceptan
 - *The loop shortcut, `repeat` (answer-tool-v27, harness-epoch-109; design full-play #3; CR 732.2a):* the play
   answer may say `repeat: N` (an integer, 2 to `AnswerTool.MAX_REPEAT` = 5000, ten times the faithful turn cap of
   500 play decisions; larger is clamped, 1 or absent is none, anything else is refused with a retry). The chosen
-  CAST or ACTIVATE play is iteration 1; `repeatNext` carries the same play (by `failedPlayKey`) out again at the
+  CAST or ACTIVATE play is iteration 1; `repeatNext` carries the same play (by `repeatPlayKey`: `failedPlayKey` for
+  a permanent's ability, the card's name and zone for a card cast from hand or elsewhere, whose copies are other
+  cards; review C3) out again at the
   seat's next windows without an ask, while the turn and step are the same, the previous iteration reached the
   stack, everything on the stack when the repeat began is still there and nothing joined it but objects the first
-  iteration produced (host and description) under the seat's control, the play is on the menu and passed the test
-  payment, and N is not used up. While the loop's own objects are on the stack the window passes (`repeat-wait`
+  iteration produced (host card name and description, so a new copy or token's trigger is the same) under the
+  seat's control, the play is on the menu and passed the test payment, its mana cost as the payment would ask it now
+  (`costNow`, reductions and taxes applied) is the one it had when the repeat began (review C5), and N is not used
+  up. While the loop's own objects are on the stack the window passes (`repeat-wait`
   window row) so they resolve; the opponent gets priority each time, as the engine gives it. A question inside an
   iteration (target, mode, cost, a trigger's "may", payment) is answered as the previous iteration's answer only
-  when its decision kind and type, bounds and ordered option labels hash the same (`askHash`) and the site's check
-  accepts it; any other question ends the repeat before it and is asked. `pay_with` is reused only while every
-  named source is untapped and still the seat's (else the repeat ends); `keep_untapped` is reused as given (it only
+  when its decision kind and type, bounds, ordered option labels and the whole question text the seat would be
+  shown, board and log included, nothing stripped, are the same (`askHash`; review C2: a "pay 2 life?" at 20 life
+  and at 3 differ only in the board) and the site's check accepts it; a question with two identical option labels
+  is never reused; any other question ends the repeat before it and is asked. In practice a question after an
+  iteration that changed what the seat sees is asked. `pay_with` is cut, once iteration 1 is paid, to the sources
+  that payment used, and is reused only while those are untapped and still the seat's (review C4; else the repeat
+  ends); `keep_untapped` is reused as given (it only
   holds sources back; a payment that then fails ends the repeat). Anything else ends it, and the next play ask
   carries `REPEAT_STOP_LINE` (done i of N, and why). Rows: the asked play carries `"repeat":"1/N"`; each later
   iteration and each reused answer is a tier `auto` row with `"repeat":"i/N"` and a `[ROUTER] repeat i/N` line. A
   repeated iteration is not counted against `MAX_PLAY_DECISIONS_PER_TURN_FAITHFUL`; the wall-clock cap and the
   budgets stand. The game line counts `repeats_a/_b` (iterations without an ask) and `repeat_stops_a/_b` (repeats
-  ended before N); `match_review.py` counts these rows as the seat's own, never TAKEN. Never started or continued
+  ended before N); `match_review.py` counts these rows as the seat's own, never TAKEN, and `aggregate.py`'s fallback
+  gate and `defect_analyzer.py` skip them as fallbacks and count them apart (`n_repeat_rows`, `repeat_rows`;
+  review C1). Never started or continued
   while pricing (`PRICING_FOR_SNAPSHOT`) or in another game (the lookahead's copy); the zero-model arms never send
   it, so the canaries cannot reach it.
 
