@@ -323,6 +323,16 @@ class GameBuild:
         self.forge = Path(forge_home)
         if not (self.forge / "forge-gui-desktop").is_dir():
             raise SystemExit("run_batch: no Forge checkout at %s (set FORGE_HOME or --forge-home)" % self.forge)
+        # The checkout the build was compiled against (harness_acceptance.sh writes its real path, then its HEAD): the
+        # games read that checkout's res/ and load its engine jars, so another --forge-home would mix two checkouts. A
+        # build from before the file names none and is not checked.
+        named = self.dir / "forge-home.txt"
+        lines = named.read_text().splitlines() if named.is_file() else []
+        if lines and lines[0].strip() and Path(lines[0].strip()).resolve() != self.forge.resolve():
+            raise SystemExit("run_batch: REFUSING: build %s was compiled against the Forge checkout %s and "
+                             "--forge-home is %s: pass --forge-home %s, or build again against this checkout: "
+                             "OUT=<dir> %s" % (self.dir, lines[0].strip(), self.forge.resolve(), lines[0].strip(),
+                                               pb.BUILD_HOW))
 
     def still_built(self):
         """True while the build directory still holds the build checked at the start (a recompile into the same OUT

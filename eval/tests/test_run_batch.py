@@ -158,6 +158,23 @@ class TestGameBuild(unittest.TestCase):
                 run_batch.GameBuild(Path(tmp) / "none", forge)
             self.assertIn("no compiled harness", str(e.exception))
 
+    def test_a_forge_home_other_than_the_checkout_the_build_was_compiled_against_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build, forge, _ = self.make(tmp)
+            other = Path(tmp) / "other-forge"
+            (other / "forge-gui-desktop").mkdir(parents=True)
+            link = Path(tmp) / "forge-link"
+            link.symlink_to(forge)
+            with mock.patch("puzzle_baselines.checkout_overlay_sha", return_value=self.SHA):
+                run_batch.GameBuild(build, other)                   # a build from before forge-home.txt: no check
+                (build / "forge-home.txt").write_text("%s\n%s\n" % (forge.resolve(), "f" * 40))
+                run_batch.GameBuild(build, forge)
+                run_batch.GameBuild(build, link)                    # the same checkout by another name
+                with self.assertRaises(SystemExit) as e:
+                    run_batch.GameBuild(build, other)
+            self.assertIn("REFUSING", str(e.exception))
+            self.assertIn(str(forge.resolve()), str(e.exception))
+
     def test_a_game_runs_from_the_build_with_the_launchers_flags_and_the_build_is_stamped(self):
         with tempfile.TemporaryDirectory() as tmp:
             build, forge, jdk = self.make(tmp)
