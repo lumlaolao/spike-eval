@@ -22,16 +22,22 @@ The helper session ("spike-eval PR lander (Dec 18 landing)") has both instructio
 type "go" there.
 
 ## Landing 3, in progress (2026-12-19, stacked on integrate/dec19; harness epoch 109)
-Design note for the seat work: design/full-play.md. Worker rules: RULES-WORKER.md. All branches pushed when done.
-| Branch (worktree) | State |
-|---|---|
-| fix/isolated-build-review (wt-m) 7d915029 | done: seven review items, tests red then green; no acceptance yet |
-| eval/puzzle-family-intervals (wt-ci) 93c1f293 | done: family-clustered interval beside each puzzle interval |
-| fix/context-limit-lows (wt-low) 338f1f7a | done: the four LOW notes of the last review |
-| feat/seat-restrictions (wt-seat) | in progress: the seat may concede; next the dropped-cast log, explicit mana payment, the loop shortcut |
-| feat/pod-model-seats (wt-pod, on isolated-build-review) | in progress: seats C and D as model seats |
-To integrate: merge all five into integrate/dec20, full acceptance, puzzle lines replayed at epoch 109 (45 min),
-one review, PR text. Best-of-three with sideboards (L) and the LlmSpikeGui.java split are not started.
+Design note: design/full-play.md. Worker rules: RULES-WORKER.md. Review fix list: reviews/seat-landing3-fixes.md.
+Integration branch: integrate/dec20 (worktree /home/user/wt-int3) already holds pod + intervals + launcher, merged
+clean, Python tests green.
+| Branch (worktree) | Head | State |
+|---|---|---|
+| feat/pod-model-seats (wt-pod), contains fix/isolated-build-review | 073a57b1 | done; reviewed HIGH -> fixed; no acceptance on its own |
+| eval/puzzle-family-intervals (wt-ci) | 4a0438fe | done; reviewed MEDIUM -> fixed |
+| feat/launcher-gui (wt-launch) | 32cb1a77 | done; reviewed LOW -> hardened; page screenshot checked |
+| feat/seat-restrictions (wt-seat), contains fix/context-limit-lows | a9c5ee00 + fixes | concede, untested plays offered (colour-aware), pay_with, repeat, the board's makes: note; each passed full acceptance; two reviews MEDIUM; the fix worker is on the list |
+Then: merge feat/seat-restrictions into integrate/dec20; full acceptance; puzzle lines replayed at epoch 109
+(`puzzle_baselines.py verify --suite S --record`, five suites, about 45 minutes, needs the build under
+runs/harness-acceptance: symlink the acceptance OUT); one budgeted review of the merged head (the fix commits and the
+merge); PR text prs/integrate-dec20.md; tell the helper session.
+Open after that: concession in a pod of 3-4 (untested: does the conceded player's controller get further asks?);
+best-of-three with sideboards (L, design section 5); the LlmSpikeGui.java split; the ARCHITECTURE.md split.
+Not tried on a real machine: the launcher's Forge-window route (needs the owner's machine).
 
 ## After the merges
 - Play the reasoning-effort block (low, medium = provider default, high; about $1.70) and the cache-order block
