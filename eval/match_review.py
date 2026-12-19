@@ -113,8 +113,9 @@ def review(path):
 def review_match(path):
     """A best-of-three match file (MATCH=bo3: game lines with game_no, the match line after the last), else None:
     {"file", "match" (the match line or None: interrupted), "games" (one review_rows per game: the rows up to and
-    including its game line; rows after the last one are a game that never finished), "log" (the findings and time
-    of the match's one log, read once with one controller per seat per game expected)}."""
+    including its game line; in an interrupted match, rows after the last one are a game that never finished),
+    "rows_after_last_game" (a file WITH a match line: rows after its last game line belong to no game, only counted),
+    "log" (the findings and time of the match's one log, read once with one controller per seat per game expected)}."""
     rows, unreadable = _rows(path)
     match = next((r for r in rows if r.get("t") == "match"), None)
     lines = [r for r in rows if r.get("t") == "game"]
@@ -128,7 +129,10 @@ def review_match(path):
         if r.get("t") == "game":
             segments.append((cur, r))
             cur = []
-    if cur:
+    after = 0
+    if cur and match is not None:
+        after = len(cur)            # a whole match: no game follows its last game line
+    elif cur:
         segments.append((cur, None))
     games = [review_rows(path, seg, unreadable if i == 0 else 0, g, read_log=False) for i, (seg, g) in enumerate(segments)]
     log = {"file": path, "game": None, "findings": [], "counts": Counter()}
@@ -137,7 +141,7 @@ def review_match(path):
         duration = sum(g.get("duration_ms") or 0 for g in lines) if lines and all(
             g.get("duration_ms") is not None for g in lines) else None
         read_game_log(log, path, dict(last, duration_ms=duration), per_seat=max(1, len(segments)))
-    return {"file": path, "match": match, "games": games, "log": log}
+    return {"file": path, "match": match, "games": games, "rows_after_last_game": after, "log": log}
 
 
 def review_rows(path, rows, unreadable, game, read_log=True):
@@ -343,6 +347,8 @@ def render_match(m):
             " ".join(str(w) for w in x.get("game_winners") or []), "  CAPPED" if x.get("capped") else "",
             x.get("sideboarded_a"), x.get("sideboarded_b"))
     lines = [head]
+    if m.get("rows_after_last_game"):
+        lines.append("   rows after the last game: %d (in no game's sheet)" % m["rows_after_last_game"])
     for i, r in enumerate(m["games"], 1):
         lines.append(render(r, "-- game %d of %d" % (i, n)))
     log = render(m["log"], "-- the match's log").split("\n")[2:]

@@ -346,6 +346,23 @@ class MatchFileTest(unittest.TestCase):
             text = mr.render_match(mr.review_match(p))
         self.assertIn("no match line: interrupted", text)
 
+    def test_rows_after_the_last_game_of_a_whole_match_are_counted_not_a_game(self):
+        g = {"t": "game", "turns": 9}
+        with tempfile.TemporaryDirectory() as d:
+            p = write_match(d, [([dec("play", "smart")], dict(g, winner="A")),
+                                ([dec("play", "smart")], dict(g, winner="A"))])
+            with open(p) as f:
+                rows = f.read().splitlines()
+            with open(p, "w") as f:         # two rows written after game 2's line, before the match line
+                f.write("\n".join(rows[:-1] + [json.dumps(dec("play", "smart"))] * 2 + rows[-1:]) + "\n")
+            m = mr.review_match(p)
+            text = mr.render_match(m)
+        self.assertEqual(len(m["games"]), 2)
+        self.assertEqual(m["rows_after_last_game"], 2)
+        self.assertNotIn("game 3 of", text)
+        self.assertNotIn("(unfinished)", text)
+        self.assertEqual(text.count("rows after the last game: 2"), 1)
+
     def test_a_single_game_file_is_not_a_match(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "game-50-1.jsonl")
