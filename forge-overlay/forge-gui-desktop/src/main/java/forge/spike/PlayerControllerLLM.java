@@ -8313,16 +8313,28 @@ class PlayerControllerLLM extends PlayerControllerAi {
     static boolean someXPayable(SpellAbility sa, Player me) {
         forge.game.cost.CostPartMana cm = sa.getPayCosts().getCostMana();
         boolean manaX = cm != null && cm.getAmountOfX() > 0;
-        org.apache.commons.lang3.Range<Integer> range = forge.game.ability.AbilityUtils.getAnnouncementBounds(sa, "X");
-        int min = manaX ? Math.max(0, cm.getXMin()) : range.getMinimum();
-        for (int k : payableXs(sa, min, range.getMaximum())) {
-            if (!manaX) return true;
-            Integer held = sa.getXManaCostPaid();
-            try { sa.setXManaCostPaid(k); if (k == min || seatCanPay(sa, me, k, false)) return true; }
-            finally { sa.setXManaCostPaid(held); }
-            if (k > min) return false;
-        }
-        return false;
+        int min = xMinOf(sa);
+        // Only the least payable X decides (the mana is monotone in X), so the scan stops there, not after 100 tests.
+        Integer k = firstPayableX(sa);
+        if (k == null) return false;
+        if (!manaX || k == min) return true;
+        Integer held = sa.getXManaCostPaid();
+        try { sa.setXManaCostPaid(k); return seatCanPay(sa, me, k, false); }
+        finally { sa.setXManaCostPaid(held); }
+    }
+
+    /** The least X {@link #someXPayable} starts from: a mana X's own minimum, else the engine's announce bound. */
+    static int xMinOf(SpellAbility sa) {
+        forge.game.cost.CostPartMana cm = sa.getPayCosts().getCostMana();
+        if (cm != null && cm.getAmountOfX() > 0) return Math.max(0, cm.getXMin());
+        return forge.game.ability.AbilityUtils.getAnnouncementBounds(sa, "X").getMinimum();
+    }
+
+    /** The least X from {@link #xMinOf} at which the non-mana parts of the cost pay now, or null when none does. */
+    static Integer firstPayableX(SpellAbility sa) {
+        int max = forge.game.ability.AbilityUtils.getAnnouncementBounds(sa, "X").getMaximum();
+        List<Integer> first = payableXs(sa, xMinOf(sa), max, 1);
+        return first.isEmpty() ? null : first.get(0);
     }
 
     /** Whether {@link #announceX} asks the seat for an X that no mana in the cost pays: an {@code Announce$ X}
@@ -10753,10 +10765,16 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // cost, coloured symbols included, must be within the bound (a creature that is also a mana source is
             // counted for both: over, so sound).
             boolean harmonize = sa.isHarmonize();
-            if (!harmonize && !forge.game.cost.CostPayment.canPayAdditionalCosts(cost, sa, false)) return false;
-            // An announced X no mana pays: with X unset the test above passes Sickening Shoal's pitch on any card
-            // (CostExile.canPay), and it was offered untested 20 times in one game with no X payable (sweep fz37).
-            if (!harmonize && seatAnnouncesNonManaX(sa) && !someXPayable(sa, me)) return false;
+            // An X in any part of the cost: the rest is tested at every X from the least, as the tested menu does
+            // (someXPayable), and the mana bound below prices the least X that pays it. At X = the minimum alone,
+            // Osgir with only a 2-drop artifact to exile was dropped; with X unset Sickening Shoal's pitch passed on
+            // any card (CostExile.canPay) and was offered 20 times in one game with no X payable (sweep fz37).
+            // Not someXPayable itself: its mana half is the greedy test this list exists to get past.
+            if (!harmonize && (cost.hasXInAnyCostPart() || seatAnnouncesNonManaX(sa))) {
+                Integer k = firstPayableX(sa);
+                if (k == null) return false;
+                sa.setXManaCostPaid(k);
+            } else if (!harmonize && !forge.game.cost.CostPayment.canPayAdditionalCosts(cost, sa, false)) return false;
             int bound = manaUpperBound(me);
             if (bound == Integer.MAX_VALUE) return true;
             // A cost that taps or untaps its own card leaves that card's mana out (Rishadan Port's "{1}, {T}").

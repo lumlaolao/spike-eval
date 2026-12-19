@@ -1394,6 +1394,31 @@ public class GoldenChecksTest {
                 2L, "two Millstone tokens were not created");
     }
 
+    /** The untested list tests a mana X with a non-mana part at every X too, as the tested menu does: Osgir with
+     *  only a 2-drop artifact in the graveyard, which the test payment is made to miss, is offered untested (it was
+     *  tested at X=0 only and dropped), and with no artifact there it is not. */
+    @Test
+    public void aManaXWithANonManaPartIsOfferedUntestedWhenSomeXPaysTheRest() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        lands(me, "Mountain", "Mountain", "Mountain", "Mountain", "Mountain");
+        Card osgir = card("Osgir, the Reconstructor", me, ZoneType.Battlefield);
+        osgir.setSickness(false);
+        seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == osgir;
+        try {
+            java.util.function.Predicate<SpellAbility> ability = sa -> sa.getHostCard() == osgir && !sa.isSpell();
+            Assert.assertTrue(PlayerControllerLLM.enumeratePlayOptions(me, true, true).mightPay.stream()
+                    .noneMatch(ability), "offered untested with no artifact to exile");
+            card("Millstone", me, ZoneType.Graveyard);
+            PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+            Assert.assertTrue(po.spells.stream().noneMatch(ability), "the test payment was not made to miss it");
+            Assert.assertTrue(po.mightPay.stream().anyMatch(ability), "dropped from the untested list though X=2 pays");
+        } finally {
+            PlayerControllerLLM.TEST_UNPAYABLE = null;
+        }
+    }
+
     /** An X that counts targets is at most the legal targets now (sweep fz11): Release the Gremlins was cast at
      *  X=1 with no artifact to target, its mana paid, and the stack refused it. With one artifact and mana for
      *  X=2 the ask stops at 1 and says why; with none X is 0 and the spell resolves. */
