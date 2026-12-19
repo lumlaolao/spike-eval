@@ -649,7 +649,7 @@ was text that only grows, written again on every decision because the first byte
 ## 6. The answer: a tool call, nothing else
 
 **`AnswerTool`: one fixed `answer` function for every decision.** All its fields are optional:
-- the answer fields: `option`, `options`, `blocks`, `amounts`, `keep`, `number`, `card`;
+- the answer fields: `option`, `options`, `blocks`, `amounts`, `keep`, `number`, `card`, `swaps`;
 - the play extras: `yield`, `concede`, `repeat`, `profile`, `lines`, `keep_untapped`, `pay_with` (`steps` went with `PLAN_EXECUTE`,
   2026-12-17);
 - `why`, one sentence for the record.
@@ -670,6 +670,34 @@ player who has lost passes with no model ask (a guard at its top; `ConcedeTest` 
 - *Why the model may:* a player facing a lost game concedes; the seat had to play out every lost turn at full cost.
   A seat that concedes winnable games scores lower, which is a faithful measure.
 - *Not on the text lane:* a backend without function calling gets no concession option (no tool answer, no text tag).
+
+**Best of three with sideboarding** (opt-in `MATCH=bo3`, answer-tool-v31, harness-epoch-109; design full-play #5).
+`LlmSpikeHeadless.playGames` plays games until `Match.isMatchOver()` (`GameRules.setGamesPerMatch(3)`: first to two
+wins; draws count for no one, so three games with no player at two wins end the match with no winner) under one
+wall-clock cap (`MATCH_CAP_MS`, default three `GAME_CAP_MS`); a capped or crashed game ends the match, which is then
+invalid. `MATCH` other than `bo3`, or `bo3` with `PUZZLE` or `PLAYERS` > 2, refuses to start. Unset, the runner plays
+one game exactly as before: no new field on any line (`MatchTest.aSingleGameWritesNoMatchField`).
+- *Per game:* the engine builds new controllers for each game (`LobbyPlayerLLM.createIngamePlayer`), so the plan,
+  yield, history, budgets, the breaker's streak and the repeat state start fresh. The statics the game line reports
+  are reset between games (`MatchMemory.resetForNextGame`: `Swallow`, the served-model records, the bridge-down,
+  breaker-trip, context-limit, unpayable, `pay_with` and repeat counters, `NativeTools.DOWNGRADED`, the decision
+  index, `gameError`). The JSONL and the log stay one file per match.
+- *What carries on purpose* (`MatchMemory`): each earlier game's result (who won, on which turn, how the loser lost)
+  and the opponent cards each seat saw (`SeatObservation.seenOpponentNames`: only what that seat could identify).
+  From game 2 the seat's deck framing opens with `MATCH SO FAR`; nothing else carries.
+- *The sideboard ask* (`sideboard`, `PlayerControllerLLM.sideboard`): before games 2 and 3 a model seat with a
+  sideboard is shown the match so far and its main deck and sideboard as counted names, and answers `swaps`
+  (`{"out": [{"name", "count"}], "in": [...]}`, `Sideboard.RULE`). Every name must be in that zone with that count and
+  the totals out and in must be equal, so the deck keeps its size; absent or empty keeps the deck. An invalid answer
+  gets the tool's correction; a lost one keeps the deck (`[AUTO-LEGAL] sideboard(default)->no change`). The engine
+  puts the swapped-out cards in the sideboard, so game 3 starts from game 2's deck. Zero-model seats never sideboard,
+  and Forge's AI sideboarding is off (`setAISideboardingEnabled(false)`, `setSideboardForAI(false)`).
+- *Play or draw:* the engine asks the loser of the previous game (`GameAction.determineFirstTurnPlayer`); the seat's
+  ask then reads "You lost the previous game, so you choose."
+- *The record:* each game line adds `match_id` ("<seed>-<swap>"), `game_no` and `match` ("bo3"), and decision rows
+  add `game_no`; after the last game one `{"t":"match"}` line: `games`, `winner` (A, B or null), `wins_a`, `wins_b`,
+  `game_winners`, `capped`, `sideboarded_a` / `sideboarded_b` (cards swapped in before each game), then the last game
+  line's condition fields without its per-game outcome keys (`MatchMemory.matchLine`).
 
 Each call is validated against the decision it answers. A reply's answer is its first `answer` call that
 validates, so an incomplete call before a legal one does no harm (answer-tool-v12, harness-epoch-73). A reply
