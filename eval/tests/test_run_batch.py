@@ -285,6 +285,14 @@ class TestGameBuild(unittest.TestCase):
             self.assertIsNone(run_batch.check_resume_condition(d, run_batch.batch_condition(make_args(), False),
                                                                cited=False))
             self.assertIn("launch", run_batch.check_resume_condition(d, built, cited=False))
+        # Isolated builds came before the field: a directory holding build.json under a manifest without `launch`
+        # was a build-mode run, so a build resume is accepted there and a checkout resume refused.
+        with tempfile.TemporaryDirectory() as d:
+            run_batch.write_manifest(d, old, seeds=[7100], pairs=True, jobs=1)
+            (Path(d) / "build.json").write_text("{}\n")
+            self.assertIsNone(run_batch.check_resume_condition(d, built, cited=False))
+            self.assertIn("launch", run_batch.check_resume_condition(d, run_batch.batch_condition(make_args(), False),
+                                                                     cited=False))
         with tempfile.TemporaryDirectory() as tmp:
             build, forge, _ = self.make(tmp)
             out = Path(tmp) / "out"

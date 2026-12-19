@@ -1334,7 +1334,8 @@ def condition_diff_norm(m, k):
         # A manifest from before a seat C or D could be a model recorded no models there: none.
         return {i: dict({"smart": None, "fast": None}, **seat) for i, seat in (m.get(k) or {}).items()}
     if k == "launch":
-        return m.get(k) or "checkout"  # a manifest from before the isolated build ran every game from the checkout
+        # A manifest from before the field: check_resume_condition reads build.json beside it as "build".
+        return m.get(k) or "checkout"
     return m.get(k)
 
 
@@ -1427,6 +1428,9 @@ def check_resume_condition(out_dir, condition, cited):
     if manifest is not None:
         # A manifest older than --text-tools cannot say which protocol ran; its game lines can.
         recorded = manifest.get("condition", {})
+        if "launch" not in recorded:
+            # Isolated builds came before the field: build.json beside such a manifest marks a build-mode run.
+            recorded = dict(recorded, launch="build" if (Path(out_dir) / "build.json").exists() else "checkout")
         lines = legacy_dir_condition(out_dir) if "native_tools" not in recorded else None
         # A manifest from before --lookahead that recorded nothing reads as off; every game line
         # stamped with the requested value proves otherwise.
