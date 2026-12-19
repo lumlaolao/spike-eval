@@ -417,14 +417,18 @@ def _checkpoint_sha(spec):
     return h.hexdigest()[:12]
 
 
-def _spike_drift(forge_home, overlay_root=None):
+def _spike_drift(forge_home, overlay_root=None, java=True):
     """Overlay files (paths relative to forge-overlay) whose INSTALLED bytes under forge_home differ
     from this checkout's sources, or that are missing on either side. Empty list == no drift. Every
     overlay source counts: an uninstalled AnswerTool or engine patch is as stale as LlmSpikeGui. An engine
-    patch is compared as the file it makes from forge_home's own git (benchmark_version.checkout_sources)."""
+    patch is compared as the file it makes from forge_home's own git (benchmark_version.checkout_sources).
+    java=False checks only the files that are not .java: the card scripts an engine patch makes under res/, which a
+    game reads from forge_home at run time even when its classes come from an isolated build."""
     overlay_root = Path(overlay_root) if overlay_root else REPO_ROOT / "forge-overlay"
     drift = []
     for rel, over in benchmark_version.checkout_sources(overlay_root.parent, Path(forge_home)).items():
+        if not java and rel.endswith(".java"):
+            continue
         inst = _read_bytes(Path(forge_home) / rel)
         if inst is None or over is None or inst != over:
             drift.append(rel)
@@ -1631,17 +1635,18 @@ def finalize_provenance_and_cap(args, cited):
         forced["DECK_B_NAME"] = args.name_b
 
     # Drift check (cited refuses; exploratory only notes it). A game from an isolated build does not run the installed
-    # overlay: GameBuild has already refused a build of any other overlay than this worktree's.
+    # overlay's classes (GameBuild has already refused a build of any other overlay than this worktree's), but it still
+    # reads the card scripts an engine patch makes under the checkout's res/: those files are checked in both modes.
     build = getattr(args, "game_build", None)
-    drift = _spike_drift(args.forge_home) if build is None else []
+    drift = _spike_drift(args.forge_home) if build is None else _spike_drift(args.forge_home, java=False)
     if drift:
         if cited:
             _refuse("installed overlay file(s) differ from this checkout's "
                     "forge-overlay: %s — run `bash install.sh` first."
                     % ", ".join(drift))
         else:
-            log("[warn] overlay drift (%s) — installed JVM code != this overlay."
-                % ", ".join(drift))
+            log("[warn] overlay drift (%s) — installed %s != this overlay."
+                % (", ".join(drift), "JVM code" if build is None else "card scripts"))
 
     forced["RUN_DISCIPLINE"] = "cited" if cited else "exploratory"
     forced["ENGINE_SHA"] = _engine_sha(args.forge_home)

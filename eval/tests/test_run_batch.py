@@ -180,10 +180,38 @@ class TestGameBuild(unittest.TestCase):
                 # The provenance stamp is the build's hash, and the installed overlay is not checked for drift.
                 a = make_args(game_build=gb, forge_home=str(forge), name_a=None, name_b=None, seeds=[7100],
                               cap_minutes=15.0, checkpoint=None)
-                with mock.patch.object(run_batch, "_spike_drift", side_effect=AssertionError("drift checked")), \
+                with mock.patch.object(run_batch, "_spike_drift", return_value=[]) as drift, \
                         mock.patch.object(run_batch, "log"):
                     run_batch.finalize_provenance_and_cap(a, False)
                 self.assertEqual(a.forced_env["OVERLAY_SHA"], self.SHA)
+                drift.assert_called_once_with(a.forge_home, java=False)
+
+    def test_card_scripts_in_the_checkout_are_checked_for_drift_from_a_build_too(self):
+        """A build's classes come from the worktree, but the card scripts an engine patch makes are read from the
+        checkout's res/: a stale one refuses a cited run and warns in an exploratory one, as the drift check does."""
+        card = "forge-gui/res/cardsfolder/d/disciple_of_perdition.txt"
+        java = "forge-game/src/main/java/forge/game/player/Player.java"
+        with tempfile.TemporaryDirectory() as home:
+            Path(home, card).parent.mkdir(parents=True)
+            Path(home, card).write_text("stale\n")
+            srcs = {card: b"new\n", java: b"also stale\n"}
+            with mock.patch.object(run_batch.benchmark_version, "checkout_sources", return_value=srcs):
+                self.assertEqual(run_batch._spike_drift(home, java=False), [card])
+                self.assertEqual(sorted(run_batch._spike_drift(home)), sorted([card, java]))
+        with tempfile.TemporaryDirectory() as tmp:
+            build, forge, _ = self.make(tmp)
+            with mock.patch("puzzle_baselines.checkout_overlay_sha", return_value=self.SHA):
+                gb = run_batch.GameBuild(build, forge)
+            a = make_args(game_build=gb, forge_home=str(forge), name_a=None, name_b=None, seeds=[7100],
+                          cap_minutes=15.0, checkpoint=None)
+            with mock.patch.object(run_batch, "_spike_drift", return_value=[card]), \
+                    mock.patch.object(run_batch, "log") as log:
+                run_batch.finalize_provenance_and_cap(a, False)
+                self.assertIn(card, " ".join(str(c) for c in log.call_args_list))
+                err = io.StringIO()
+                with redirect_stderr(err), self.assertRaises(SystemExit):
+                    run_batch.finalize_provenance_and_cap(a, True)
+            self.assertIn(card, err.getvalue())
 
     def test_a_game_that_did_not_load_the_build_or_whose_build_changed_is_set_aside(self):
         engine = "[0.2s][info][class,load] forge.game.Game source: file:%s/forge-game/target/classes/"
