@@ -1394,6 +1394,38 @@ public class GoldenChecksTest {
                 2L, "two Millstone tokens were not created");
     }
 
+    /** An X that counts targets is at most the legal targets now (sweep fz11): Release the Gremlins was cast at
+     *  X=1 with no artifact to target, its mana paid, and the stack refused it. With one artifact and mana for
+     *  X=2 the ask stops at 1 and says why; with none X is 0 and the spell resolves. */
+    @Test
+    public void anXThatCountsTargetsIsCappedByTheLegalTargets() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        lands(me, "Mountain", "Mountain", "Mountain", "Mountain", "Mountain");
+        card("Release the Gremlins", me, ZoneType.Hand);
+        Card thopter = card("Ornithopter", g.getPlayers().get(1), ZoneType.Battlefield);
+        String[] xAsk = new String[1];
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Release the Gremlins"))
+                .on("Choose X", p -> { xAsk[0] = p; return "CHOICE: " + opt(p, "1"); })
+                .on("Ornithopter", choiceWith("Ornithopter")).on("Mountain", choiceWith("Mountain"));
+        playAndResolve(seat(g, model, model), g, "Release the Gremlins, X=1");
+        Assert.assertNotNull(xAsk[0], "X was asked");
+        String d = xAsk[0].substring(xAsk[0].lastIndexOf("DECISION:"));
+        Assert.assertFalse(d.matches("(?s).*\\n\\s*\\d+\\) 2\\b.*"), "X offered beyond the one target: " + d);
+        Assert.assertTrue(d.contains("legal target"), "the ask does not say the target bound: " + d);
+        Assert.assertTrue(thopter.isInZone(ZoneType.Graveyard), "Ornithopter was not destroyed");
+
+        Game g2 = bareGame(PhaseType.MAIN1);
+        Player me2 = g2.getPlayers().get(0);
+        lands(me2, "Mountain", "Mountain", "Mountain");
+        card("Release the Gremlins", me2, ZoneType.Hand);
+        Script model2 = new Script("CHOICE: 1").on("You have priority", choiceWith("Release the Gremlins"))
+                .on("Choose X", p -> "CHOICE: " + opt(p, "1")).on("Mountain", choiceWith("Mountain"));
+        playAndResolve(seat(g2, model2, model2), g2, "Release the Gremlins, X=0");
+        Assert.assertTrue(me2.getCardsIn(ZoneType.Graveyard).anyMatch(c -> c.getName().equals("Release the Gremlins")),
+                "the X=0 cast did not resolve");
+    }
+
     /** Spree: each mode adds its cost. Two Forests pay no mode of Dance of the Tumbleweeds ({1}{G} + {1} or + {3}), so it
      *  is not offered; with three only the {1} mode is (it was chosen with two lands and the cast failed: keyword gauntlet). */
     @Test

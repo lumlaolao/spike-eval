@@ -8267,6 +8267,14 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 for (step /= 2; step >= 1; step /= 2)
                     if (seatCanPay(sa, getPlayer(), max + step, false)) max += step;
                 note = " (you can pay for X up to " + max + ")";
+                // X as a target count (TargetMin$ X): the engine's bounds stop it at the legal targets now, as
+                // its human cast path does; a larger X was paid and then refused at targeting (sweep fz11).
+                int byTargets = forge.game.ability.AbilityUtils.getAnnouncementBounds(sa, "X").getMaximum();
+                if (byTargets < max && sa.usesTargeting() && "X".equals(sa.getTargetRestrictions().getMinTargets())) {
+                    note = " (X is its number of targets and there are " + byTargets + " legal targets now, so X up to "
+                            + byTargets + "; you can pay for X up to " + max + ")";
+                    max = byTargets;
+                }
             } else {
                 org.apache.commons.lang3.Range<Integer> range = forge.game.ability.AbilityUtils.getAnnouncementBounds(sa, "X");
                 min = range.getMinimum(); max = range.getMaximum();

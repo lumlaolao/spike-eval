@@ -354,7 +354,8 @@ are asked as the engine's human path asks them (`announceX`, after `PlaySpellAbi
 pay. An X is offered only among the values at which the rest of its cost can be paid now (`payableXs`, every X up to
 99 by the engine's own test, not up to the first gap): Sickening Shoal's "exile a black card with mana value X" is
 asked among the mana values in hand and named in the ask; the play is on the menu, tested or
-untested, only if some X pays (`someXPayable`; with X unset `CostExile.canPay` passes any card). A cast at another
+untested, only if some X pays (`someXPayable`; with X unset `CostExile.canPay` passes any card). An X that is the number of targets
+(`TargetMin$ X`) is at most the legal targets now, as the engine's bounds say, and the ask says so. A cast at another
 cost than the card's basic spell (a pitch spell) is labelled with that cost. *Why:* the surface
 checks found Luna's Force of Will "countering" a Dark Ritual that then resolved (the target was the card, and Forge
 counters only targeted spell abilities), Disrupting Shoal's pitch failing at X = 0, and the pitch labelled with the

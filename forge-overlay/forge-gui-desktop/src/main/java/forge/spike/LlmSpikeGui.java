@@ -402,7 +402,7 @@ public final class LlmSpikeGui {
      *  111 (2026-12-19): a tapped-for-mana or mana-added trigger lifts the mana bound only if its ability adds mana
      *  (C.A.M.P., Manabarbs and ten others add none; C.A.M.P. made 181 of 195 failed untested tries in the gauntlet).
      *  112 (2026-12-19): an announced X is asked among the values its whole cost can pay now (a Shoal's pitch at
-     *  the mana values in hand, never Integer.MAX_VALUE), and offered only if one pays.
+     *  the mana values in hand, never Integer.MAX_VALUE), offered only if one pays, and capped by legal targets.
      */
     static final String HARNESS_EPOCH = "harness-epoch-112";
 
