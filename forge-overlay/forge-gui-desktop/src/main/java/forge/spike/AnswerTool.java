@@ -82,8 +82,10 @@ final class AnswerTool {
      *  `option` decision and "true"/"false" text for `keep` are read as meant (each cost a try); `steps` is declared
      *  only under PLAN_EXECUTE (an arm deleted on 2026-12-17: `steps` is never declared).
      *  v24 (2026-12-17, review R14): the yield's rule says what wakes it, as the play loop now does: anything on the
-     *  stack (the seat's own too), attackers declared against the seat, an opponent's new or turned-up permanent. */
-    static final String VERSION = "answer-tool-v24";
+     *  stack (the seat's own too), attackers declared against the seat, an opponent's new or turned-up permanent.
+     *  v25 (2026-12-19, design full-play #4): the play ask has a `concede` field (boolean, absent means false); true
+     *  concedes the game. A field, not a numbered option: the random arm's uniform pick never takes it. */
+    static final String VERSION = "answer-tool-v25";
     static final String NAME = "answer";
     static final String SET_PLAN = "set_plan";
     /** Model rounds one answer ask may take: the lookup rounds, the answer, one correction, one reminder. */
@@ -227,6 +229,9 @@ final class AnswerTool {
 
     /** What a yield skips, said in one place (critique P16: three wordings; C4: an attack does not wake a yielded seat,
      *  and "anything they cast or activate always asks you" read as "anything they do"). */
+    /** The `concede` field's description, one sentence for the shared and the per-decision schema. */
+    static final String CONCEDE_RULE = "Optional, on a play decision only: true concedes the game, which ends it at once "
+            + "as a loss for you, so use it only when you judge the game lost.";
     static final String YIELD_RULE = "you are not asked in quiet windows: any spell or ability on the stack, yours or "
             + "another player's, still asks you, and so do attackers declared against you and an opponent's permanent "
             + "that is new or turned face up since you were last asked; your own main phase asks again once the stack is "
@@ -292,6 +297,8 @@ final class AnswerTool {
         final int m;          // attackers (BLOCKS)
         int cancel = -1;      // MANY: the 1-based option that cancels and must be picked alone
         boolean yield, profile, lines, plan;
+        /** The play ask: `concede` (a field, never a numbered option, so the random arm's uniform pick cannot take it). */
+        boolean concede;
         /** A play decision: `keep_untapped` (the mana sources to leave untapped when the chosen play is paid). */
         boolean keep;
         /** Site-level legality the schema cannot express (a block a blocker cannot make, a card name
@@ -378,6 +385,8 @@ final class AnswerTool {
         Integer number;            // NUMBER
         String card;               // CARD
         String yieldUntil, profile, lines;
+        /** `concede: true` on the play ask: the seat concedes the game ({@link #option} is then the pass). */
+        boolean concede;
         /** Optional one-sentence explanation, for the game record (a model whose reasoning is encrypted
          *  otherwise leaves no trace of why it chose). */
         String why;
@@ -563,6 +572,7 @@ final class AnswerTool {
         e.add("none"); e.add("end-of-turn"); e.add("my-next-turn");
         y.add("enum", e);
         props.add("yield", y);
+        props.add("concede", obj("type", "boolean", "description", CONCEDE_RULE));
         props.add("profile", obj("type", "string", "description", "Optional, when the decision asks for it: your read of the "
                 + "OPPONENT in one short line (their deck and plan, and the cards to respect)."));
         props.add("lines", obj("type", "string", "description", "Optional, when the decision asks for it: how cards in YOUR OWN "
@@ -708,6 +718,7 @@ final class AnswerTool {
             y.add("enum", e);
             props.add("yield", y);
         }
+        if (s.concede) props.add("concede", obj("type", "boolean", "description", CONCEDE_RULE));
         if (s.profile) props.add("profile", text("Your read of the OPPONENT in one short line: their deck and plan, and the cards to respect.", 300));
         if (s.lines) props.add("lines", text("The interactions among YOUR OWN deck's cards you mean to use, in one or two short lines.", 500));
         JsonObject params = new JsonObject();
@@ -844,6 +855,15 @@ final class AnswerTool {
         JsonObject a = NativeTools.arguments(argumentsJson);
         if (a == null) return Result.bad("the arguments are not a JSON object.");
         String field = fieldOf(s.kind);
+        // A concession is the whole answer: the pass, whatever option (if any) came with it. false or absent is none.
+        if (s.concede && !absent(a, "concede") && a.get("concede").isJsonPrimitive()
+                && ("true".equalsIgnoreCase(a.get("concede").getAsString().trim()))) {
+            Answer out = new Answer();
+            out.concede = true;
+            out.option = s.n;
+            out.why = str(a, "why");
+            return Result.ok(out);
+        }
         // Slips of form are read as meant, not refused (critique T2: each cost one of the decision's two tries): one
         // number sent as `options: [3]` to an `option` decision, and "true" / "false" as text for `keep`.
         if ("option".equals(field) && absent(a, "option") && !absent(a, "options") && a.get("options").isJsonArray()
@@ -1111,6 +1131,7 @@ final class AnswerTool {
             }
             default: break;
         }
+        if (a.concede) b.append("\nCONCEDE");
         if (a.yieldUntil != null) b.append("\nYIELD: ").append(a.yieldUntil);
         if (a.profile != null) b.append("\nPROFILE: ").append(a.profile);
         if (a.lines != null) b.append("\nLINES: ").append(a.lines);

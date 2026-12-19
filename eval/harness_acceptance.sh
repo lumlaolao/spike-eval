@@ -122,7 +122,7 @@ STAGES="${STAGES:-$ALL_STAGES}"
 EXPECTED="$REPO/eval/harness_acceptance.expected"
 # The harness epoch every played stage's game line must carry: one pin, moved WITH LlmSpikeGui.HARNESS_EPOCH (the
 # stages read it from the environment).
-export HARNESS_EPOCH_PIN="harness-epoch-108"
+export HARNESS_EPOCH_PIN="harness-epoch-109"
 OVERLAY="$REPO/forge-overlay/forge-gui-desktop/src"
 LEDGER="$REPO/docs/harness/controller-ownership.tsv"
 DECK_A_FILE="$REPO/eval/decks/grixis-reanimator.txt"
@@ -1140,7 +1140,7 @@ game=next((r for r in rows if r.get("t")=="game"),None)
 if not game: problems.append("no game line")
 else:
     if game.get("answer_tool") is not True: problems.append("answer_tool=%r not stamped"%game.get("answer_tool"))
-    if game.get("answer_tool_version")!="answer-tool-v24": problems.append("answer_tool_version=%r (move this pin WITH AnswerTool.VERSION)"%game.get("answer_tool_version"))
+    if game.get("answer_tool_version")!="answer-tool-v25": problems.append("answer_tool_version=%r (move this pin WITH AnswerTool.VERSION)"%game.get("answer_tool_version"))
     if game.get("answer_tool_seats")!="A/smart,A/fast": problems.append("answer_tool_seats=%r"%game.get("answer_tool_seats"))
     if game.get("harness_epoch")!=os.environ["HARNESS_EPOCH_PIN"]: problems.append("harness_epoch=%r (move HARNESS_EPOCH_PIN WITH HARNESS_EPOCH)"%game.get("harness_epoch"))
 dec=[r for r in rows if r.get("t")=="decision"]

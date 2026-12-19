@@ -612,8 +612,22 @@ was text that only grows, written again on every decision because the first byte
 
 **`AnswerTool`: one fixed `answer` function for every decision.** All its fields are optional:
 - the answer fields: `option`, `options`, `blocks`, `amounts`, `keep`, `number`, `card`;
-- the play extras: `yield`, `profile`, `lines`, `keep_untapped` (`steps` went with `PLAN_EXECUTE`, 2026-12-17);
+- the play extras: `yield`, `concede`, `profile`, `lines`, `keep_untapped` (`steps` went with `PLAN_EXECUTE`,
+  2026-12-17);
 - `why`, one sentence for the record.
+
+**Conceding** (answer-tool-v25, harness-epoch-109; design full-play #4). The play ask (the menu of plays and
+PASS) carries `concede`, a boolean whose absence or `false` is no concession. `true` is the whole answer: the
+option given with it, if any, is ignored. The seat writes the play row as a PASS (`choice` -1) with
+`"conceded":true`, logs `[ROUTER] concede: the seat conceded (turn N)`, calls `Player.concede()` and the engine's
+`checkGameOverCondition()` as `PlayerControllerHuman.concede` does, and returns a pass (null), so the engine's loop
+finds the game over. The game line has `conceded_a` / `conceded_b`; `winner` already scores a concession as the
+conceder's loss, `aggregate.py` counts concessions per arm (`conceded`), and `match_review.py` prints a line.
+- *Why a field, not a numbered option:* the random arm picks uniformly among the numbered options and the floor arm
+  never builds the menu, so the zero-model arms never concede and the canaries do not move.
+- *Why the model may:* a player facing a lost game concedes; the seat had to play out every lost turn at full cost.
+  A seat that concedes winnable games scores lower, which is a faithful measure.
+- *Not on the text lane:* a backend without function calling gets no concession option (no tool answer, no text tag).
 
 Each call is validated against the decision it answers. A reply's answer is its first `answer` call that
 validates, so an incomplete call before a legal one does no harm (answer-tool-v12, harness-epoch-73). A reply

@@ -60,6 +60,17 @@ class MatchReviewTest(unittest.TestCase):
         self.assertNotIn("Voice of Victory", text, "a forced pick is counted, not listed")
         self.assertLess(text.index("LOST"), text.index("TAKEN x"), "lost decisions are listed first")
 
+    def test_a_concession_is_one_line(self):
+        r, text, _ = self.review()
+        self.assertNotIn("CONCEDED", text, "no concession, no line")
+        ROWS[-1]["conceded_b"] = True
+        try:
+            r, text, _ = self.review()
+        finally:
+            del ROWS[-1]["conceded_b"]
+        self.assertEqual(text.count("CONCEDED"), 1, text)
+        self.assertIn("seat B CONCEDED", text)
+
     def test_swallowed_exceptions_are_listed_as_log_lines(self):
         game = {"t": "game", "seed": 1, "swap": False, "swallowed": 3,
                 "swallowed_sites": {"SeatObservation.describe#2": 2, "LlmSpikeGui.offerable#1": 1}}

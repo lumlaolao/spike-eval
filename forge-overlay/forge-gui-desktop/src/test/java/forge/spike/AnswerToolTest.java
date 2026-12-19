@@ -438,4 +438,28 @@ public class AnswerToolTest {
         // Not a play: the field is ignored, as the other decision kinds' notes are.
         Assert.assertNull(AnswerTool.validate(AnswerTool.Spec.one(3), "{\"option\":1,\"keep_untapped\":[\"@12\"]}").answer.keepUntapped);
     }
+
+    /** The seat may concede (design full-play #4): a `concede` field on the play ask only, not a numbered option, so
+     *  the random arm's uniform pick never takes it. Absent or false is no concession; true is a pass that concedes. */
+    @Test
+    public void concedeIsAFieldOfThePlayAskOnly() {
+        AnswerTool.Spec play = AnswerTool.Spec.one(3);
+        play.concede = true;
+        JsonObject props = AnswerTool.definition(play).getAsJsonObject("function").getAsJsonObject("parameters")
+                .getAsJsonObject("properties");
+        Assert.assertEquals(props.getAsJsonObject("concede").get("type").getAsString(), "boolean");
+        Assert.assertEquals(props.getAsJsonObject("concede").get("description").getAsString(), AnswerTool.CONCEDE_RULE);
+        Assert.assertFalse(AnswerTool.definition(AnswerTool.Spec.one(3)).toString().contains("\"concede\""),
+                "not on another ask's own schema");
+        Assert.assertTrue(AnswerTool.fixedDefinition().toString().contains("\"concede\""), "on the shared schema");
+        Assert.assertFalse(AnswerTool.validate(play, "{\"option\":1}").answer.concede, "absent is no concession");
+        Assert.assertFalse(AnswerTool.validate(play, "{\"option\":1,\"concede\":false}").answer.concede);
+        AnswerTool.Answer c = AnswerTool.validate(play, "{\"option\":1,\"concede\":true}").answer;
+        Assert.assertTrue(c.concede);
+        Assert.assertEquals(c.option, Integer.valueOf(3), "a concession is the pass, whatever option came with it");
+        Assert.assertTrue(AnswerTool.validate(play, "{\"concede\":true}").answer.concede, "no option needed");
+        Assert.assertTrue(AnswerTool.render(play, c).contains("CONCEDE"), AnswerTool.render(play, c));
+        // Not the play ask: the field is ignored, as another ask's notes are.
+        Assert.assertFalse(AnswerTool.validate(AnswerTool.Spec.one(3), "{\"option\":1,\"concede\":true}").answer.concede);
+    }
 }

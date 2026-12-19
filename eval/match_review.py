@@ -278,6 +278,9 @@ def render(r):
         "   model decisions %d | forced picks %d | tool requests %d | TAKEN %d  LOST %d  SKIP %d  TOOL %d  SLOW %d" % (
             c["model decisions"], c["forced picks"], c["tool requests"], c["TAKEN"], c["LOST"], c["SKIP"], c["TOOL"],
             c["SLOW"]) + ("  LEAK %d" % c["LEAK"] if c["LEAK"] else "") + ("  REPORT %d" % c["REPORT"] if c["REPORT"] else "")]
+    for seat in ("a", "b"):                 # the seat may concede (design full-play #4): one line when it did
+        if g.get("conceded_" + seat):
+            lines.append("   seat %s CONCEDED (a loss for it, a win for the other seat)" % seat.upper())
     grouped = Counter()
     first = {}
     for kind, line, turn, text in r["findings"]:

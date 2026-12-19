@@ -870,7 +870,7 @@ def summarize_arms(games, crashed=(), log_dir=None):
     `crashed`: files with no game line whose condition is this one (callers pass them only for a directory that holds
     one experiment). Those charged_crashes keeps are started games that score 0 in the strict score of the arms that
     played here, once per identity as a played game is (docs/eval/SCORING.md, "Started games")."""
-    arms = defaultdict(lambda: {"wins": 0, "games": 0, "started": 0, "draws": 0, "crashed": 0})
+    arms = defaultdict(lambda: {"wins": 0, "games": 0, "started": 0, "draws": 0, "crashed": 0, "conceded": 0})
     pairs = set()
     for g in games:
         if unscorable(g):
@@ -883,6 +883,9 @@ def summarize_arms(games, crashed=(), log_dir=None):
         # erase the loss.
         arms[la]["started"] += 1
         arms[lb]["started"] += 1
+        # A concession is scored by `winner` like any loss; the count says how often the arm conceded.
+        arms[la]["conceded"] += 1 if g.get("conceded_a") else 0
+        arms[lb]["conceded"] += 1 if g.get("conceded_b") else 0
         if w == "draw":
             arms[la]["draws"] += 1
             arms[lb]["draws"] += 1
@@ -906,6 +909,7 @@ def summarize_arms(games, crashed=(), log_dir=None):
                       "win_rate": d["wins"] / d["games"] if d["games"] else None,
                       "wilson95": [lo, hi],
                       "started": d["started"], "draws": d["draws"], "crashed": d["crashed"],
+                      "conceded": d["conceded"],
                       # Strict score: wins + half the draws over every started game (an unfinished
                       # game scores 0). Equal to win_rate when every game finished decisively.
                       "strict_score": (d["wins"] + 0.5 * d["draws"]) / d["started"] if d["started"] else None}

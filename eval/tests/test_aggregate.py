@@ -605,6 +605,17 @@ def test_strict_score_counts_every_started_game():
     check("strict score is (1 + 0.5) / 4", approx(a["strict_score"], 0.375), str(a))
 
 
+def test_a_concession_is_a_loss_for_the_conceder_and_counted():
+    """The seat may concede (design full-play #4): the winner field already scores it; the arm counts concessions."""
+    games = [{"winner": "B", "controller_a": "llm", "controller_b": "ai", "conceded_a": True, "conceded_b": False},
+             {"winner": "A", "controller_a": "llm", "controller_b": "ai"}]
+    arms = aggregate.summarize_arms(games)
+    a, b = arms[aggregate.arm_label(games[0], "a")], arms[aggregate.arm_label(games[0], "b")]
+    check("the conceded game is A's loss", (a["wins"], a["games"]) == (1, 2), str(a))
+    check("and B's win", (b["wins"], b["games"]) == (1, 2), str(b))
+    check("A conceded once, B never", (a["conceded"], b["conceded"]) == (1, 0), "%s %s" % (a, b))
+
+
 def test_a_file_with_no_game_line_scores_zero_in_the_strict_score():
     """A crash, kill or backstop timeout writes no game line and names no controller. Where the directory holds one
     condition and the seed holds no game line, the file is a started game that scores 0 in the strict score of both
@@ -1099,6 +1110,7 @@ def main():
     test_harness_decided_gate()
     test_harness_decided_share_is_of_the_decisions_that_chose()
     test_strict_score_counts_every_started_game()
+    test_a_concession_is_a_loss_for_the_conceder_and_counted()
     test_a_file_with_no_game_line_scores_zero_in_the_strict_score()
     test_a_crash_beside_its_replay_is_not_a_second_game()
     test_a_crash_of_a_mixed_directory_is_charged_to_no_experiment()

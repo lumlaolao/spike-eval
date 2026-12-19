@@ -515,8 +515,9 @@ public final class LlmSpikeGui {
      *  108 (2026-12-19, defect D2): a call refused for the model's context length is sent once more with
      *  max_tokens cut to the room the window leaves (the prompt is unchanged), and is never resent unchanged; a
      *  decision it still loses is "context-limit" on its row, not "bridge-down".
+     *  109 (2026-12-19): the seat may concede (an answer field on the play menu).
      */
-    static final String HARNESS_EPOCH = "harness-epoch-108";
+    static final String HARNESS_EPOCH = "harness-epoch-109";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */
@@ -702,6 +703,20 @@ public final class LlmSpikeGui {
 
     /** A two-player game line's winner from its outcome: "draw" only when the outcome says draw, A or B by name, and
      *  "invalid" for anything else (no winner and no draw, or a name neither seat has; critique A38). */
+    /** The game line's `conceded_a` / `conceded_b`: whether that deck identity's player conceded (design full-play #4). */
+    static String concededFields(Game game, String nameA, String nameB) {
+        boolean a = false, bb = false;
+        try {
+            if (game != null)
+                for (Player pl : game.getRegisteredPlayers()) {
+                    if (!pl.conceded()) continue;
+                    String n = pl.getLobbyPlayer() == null ? pl.getName() : pl.getLobbyPlayer().getName();
+                    if (nameA.equals(n)) a = true;
+                    else if (nameB.equals(n)) bb = true;
+                }
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.concededFields", e); }
+        return ",\"conceded_a\":" + a + ",\"conceded_b\":" + bb;
+    }
     static String outcomeWinner(boolean draw, String winnerName, String nameA, String nameB) {
         if (winnerName != null) return nameA.equals(winnerName) ? "A" : nameB.equals(winnerName) ? "B" : "invalid";
         return draw ? "draw" : "invalid";
@@ -4723,6 +4738,7 @@ public final class LlmSpikeGui {
                         playSpec.lines = askLines;
                     }
                     playSpec.keep = observer != null && !options.isEmpty();
+                    playSpec.concede = observer != null;   // a field, never a numbered option: the random arm cannot pick it
                     offerAnswer(b, playSpec.about("play").pass(passIdx));
                     // The preview takes menu numbers, which this arm does not show: no preview under it (run_batch refuses
                     // --lookahead with --propose-actions).
@@ -4821,6 +4837,17 @@ public final class LlmSpikeGui {
                 // ACTUALLY happened, and the forced pick takes the SAME branches the normal path would
                 // (incl. ensureTargetsSet — the AI cast path does no targeting and an untargeted cast
                 // fizzles). forced < 0 or forced == the PASS slot both map to the PASS menu number.
+                // The seat concedes (design full-play #4): a pass row that says so, then the engine's concession and
+                // game-over check, as PlayerControllerHuman.concede does; the pass returns the engine to its loop, which
+                // sees the game over.
+                if (playAnswer != null && playAnswer.concede) {
+                    CONCEDED_ROW.set(",\"conceded\":true");
+                    evalDec("play", passIdx, -1, tierOf(b == smart), 0, null, playLabels);
+                    p("[ROUTER] concede: the seat conceded (turn " + turn + ")");
+                    me.concede();
+                    me.getGame().getAction().checkGameOverCondition();
+                    return PASS;
+                }
                 Integer forkForced = forkForce(me, seat, "play", passIdx, playLabels);
                 if (forkForced != null) choice = forkForced.intValue() < 0 ? passIdx : forkForced.intValue() + 1;
                 // ms=0 -> evalDec substitutes lastSuccessMs (successful-attempt-only time); see decideOne.
@@ -12392,6 +12419,8 @@ public final class LlmSpikeGui {
     static final ThreadLocal<String> DECLARED_ROW = new ThreadLocal<>();
     /** The `lost_reason` field of the next row whose tool answer was lost (AnswerTool.Ask#lostReason). */
     static final ThreadLocal<String> LOST_ROW = new ThreadLocal<>();
+    /** The `conceded` field of the play row whose answer conceded the game (design full-play #4). */
+    static final ThreadLocal<String> CONCEDED_ROW = new ThreadLocal<>();
 
     /** `,"declared":[...]`: the attackers {@code me} declared ("name#id"), or the blocks its creatures make
      *  ("blocker#id->attacker#id"), read from the game's combat. Engine ids are for the record only, never a prompt. */
@@ -12464,6 +12493,8 @@ public final class LlmSpikeGui {
             if (declared != null) sb.append(declared);
             String lost = LOST_ROW.get();
             if (lost != null) sb.append(lost);
+            String conceded = CONCEDED_ROW.get();
+            if (conceded != null) sb.append(conceded);
             sb.append(cacheFields(cachedTokens, cacheWriteTokens));
             sb.append('}');
             // The write, the index increment, and the hook dispatch must be one atomic unit
@@ -12487,7 +12518,7 @@ public final class LlmSpikeGui {
             EvalLog.rowLost("decision row " + type, e);
         } finally {
             // This row's fields, written or lost, never reach the next row on this thread (critique A39).
-            PROPOSAL_ROW.remove(); DECLARED_ROW.remove(); LOST_ROW.remove();
+            PROPOSAL_ROW.remove(); DECLARED_ROW.remove(); LOST_ROW.remove(); CONCEDED_ROW.remove();
         }
     }
 
@@ -13902,6 +13933,8 @@ public final class LlmSpikeGui {
                 + ",\"fast_b\":\"" + jsonEscape(System.getenv().getOrDefault("FAST_MODEL_B", fastDef)) + "\""
                 + ",\"winner\":\"" + winner + "\",\"turns\":" + turns
                 + ",\"win_condition\":\"" + jsonEscape(winCond) + "\""
+                // Which deck identity's player conceded (additive; design full-play #4).
+                + concededFields(game, nameA, nameB)
                 + ",\"duration_ms\":" + durMs
                 // The heuristic arms were deleted on 2026-12-17: their fields stay, as JSONL is additive-only.
                 + ",\"mulligan_heuristic\":0"

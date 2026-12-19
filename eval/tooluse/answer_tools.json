@@ -68,6 +68,10 @@
               "my-next-turn"
             ]
           },
+          "concede": {
+            "type": "boolean",
+            "description": "Optional, on a play decision only: true concedes the game, which ends it at once as a loss for you, so use it only when you judge the game lost."
+          },
           "profile": {
             "type": "string",
             "description": "Optional, when the decision asks for it: your read of the OPPONENT in one short line (their deck and plan, and the cards to respect)."
