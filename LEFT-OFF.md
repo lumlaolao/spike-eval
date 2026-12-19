@@ -39,6 +39,13 @@ type "go" there.
   session will do it if the owner types go there).
 New work starts from main.
 
+## In progress: fix/untested-plays-bound (worktree /home/user/wt-fix, from main 48a7d7e6)
+The free keyword gauntlet on merged main FAILED (evidence/gauntlet-*-48a7d7e6.log): the "untested" plays offered on
+the menu are far too many (the bound only asked that some source makes each colour) and a failed one was re-offered
+in the same state: 1,740 failed tries in 29 fake-model games. Acceptance had not caught it. The worker: a matching
+bound, no re-offer in an unchanged mana state, its own log line and counters, the gauntlet as a full-tier acceptance
+stage, harness epoch 110. After it: puzzle lines replayed at 110, PR via a fresh helper, merge by push.
+
 ## What is left needs the owner
 - The two paid blocks (about $3); a paid read of the new play surface (one game, one match, one pod).
 - The open decisions: `autoCompactWindow`, the text-grammar lane, the RL environments, the context-limit scoring rule.

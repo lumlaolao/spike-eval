@@ -1,0 +1,50 @@
+g-kw00 exit 0 turns 19 winner B [TALLY] smart=43 fast=0 auto=6 ai=0 textParses=0 avgSmart=22ms
+g-kw01 exit 0 turns 24 winner B [TALLY] smart=64 fast=0 auto=1 ai=0 textParses=0 avgSmart=19ms
+g-kw02 exit 0 turns 21 winner B [TALLY] smart=60 fast=0 auto=4 ai=0 textParses=0 avgSmart=18ms
+g-kw03 exit 0 turns 28 winner B [TALLY] smart=97 fast=0 auto=16 ai=0 textParses=0 avgSmart=17ms
+g-kw04 exit 0 turns 20 winner B [TALLY] smart=28 fast=0 auto=1 ai=0 textParses=0 avgSmart=25ms
+g-kw05 exit 0 turns 18 winner B [TALLY] smart=29 fast=0 auto=1 ai=0 textParses=0 avgSmart=25ms
+g-kw06 exit 0 turns 21 winner A [TALLY] smart=66 fast=0 auto=3 ai=0 textParses=0 avgSmart=17ms
+g-kw07 exit 0 turns 21 winner B [TALLY] smart=25 fast=0 auto=0 ai=0 textParses=0 avgSmart=28ms
+g-kw08 exit 0 turns 24 winner B [TALLY] smart=51 fast=0 auto=1 ai=0 textParses=0 avgSmart=20ms
+g-kw09 exit 0 turns 18 winner B [TALLY] smart=50 fast=0 auto=1 ai=0 textParses=0 avgSmart=17ms
+g-kw10 exit 0 turns 13 winner B [TALLY] smart=12 fast=0 auto=0 ai=0 textParses=0 avgSmart=35ms
+g-kw11 exit 0 turns 18 winner B [TALLY] smart=48 fast=0 auto=2 ai=0 textParses=0 avgSmart=19ms
+g-kw12 exit 0 turns 20 winner B [TALLY] smart=92 fast=0 auto=1 ai=0 textParses=0 avgSmart=17ms
+g-kw13 exit 0 turns 11 winner B [TALLY] smart=11 fast=0 auto=0 ai=0 textParses=0 avgSmart=30ms
+g-kw14 exit 0 turns 21 winner B [TALLY] smart=55 fast=0 auto=0 ai=0 textParses=0 avgSmart=17ms
+g-kw15 exit 0 turns 17 winner B [TALLY] smart=43 fast=0 auto=0 ai=0 textParses=0 avgSmart=19ms
+g-kw16 exit 0 turns 13 winner B [TALLY] smart=25 fast=0 auto=0 ai=0 textParses=0 avgSmart=23ms
+g-kw17 exit 0 turns 13 winner B [TALLY] smart=21 fast=0 auto=3 ai=0 textParses=0 avgSmart=24ms
+g-kw18 exit 0 turns 31 winner A [TALLY] smart=151 fast=0 auto=25 ai=0 textParses=0 avgSmart=15ms
+g-kw19 exit 0 turns 18 winner B [TALLY] smart=56 fast=0 auto=11 ai=0 textParses=0 avgSmart=21ms
+g-kw20 exit 0 turns 19 winner B [TALLY] smart=40 fast=0 auto=9 ai=0 textParses=0 avgSmart=21ms
+g-kw21 exit 0 turns 19 winner B [TALLY] smart=33 fast=0 auto=1 ai=0 textParses=0 avgSmart=21ms
+g-kw22 exit 0 turns 20 winner B [TALLY] smart=34 fast=0 auto=1 ai=0 textParses=0 avgSmart=25ms
+g-kw23 exit 0 turns 24 winner A [TALLY] smart=106 fast=0 auto=18 ai=0 textParses=0 avgSmart=15ms
+g-kw24 exit 0 turns 13 winner B [TALLY] smart=51 fast=0 auto=5 ai=0 textParses=0 avgSmart=19ms
+g-kw25 exit 0 turns 22 winner B [TALLY] smart=56 fast=0 auto=1 ai=0 textParses=0 avgSmart=20ms
+g-kw26 exit 0 turns 15 winner B [TALLY] smart=27 fast=0 auto=2 ai=0 textParses=0 avgSmart=24ms
+g-kw27 exit 0 turns 26 winner B [TALLY] smart=148 fast=0 auto=5 ai=0 textParses=0 avgSmart=6ms
+g-kw28 exit 0 turns 19 winner B [TALLY] smart=60 fast=0 auto=0 ai=0 textParses=0 avgSmart=10ms
+
+29 games, 75 defect lines, 0 swallowed at an (expected) site
+17 [kwN] [ROUTER] play: FAILED to pay for Glacial Dragonhunt @N (Harmonize) ? cost: {N}{U}{R}, {X} less if you tap a creature you control of power X [Draw a card, then you may discard a card. When you discard a nonland card
+14 [kwN] [ROUTER] play: FAILED to pay for Grave Servitude @N N{B} [Grave Servitude (Sacrifice at the next cleanup step) (Sacrifice at the next cleanup step)] -> nothing was played
+10 [kwN] [ROUTER] play: FAILED to pay for Grave Servitude @N N{B} [Grave Servitude (Sacrifice at the next cleanup step)] -> nothing was played
+9 [kwN] [ROUTER] play: FAILED to pay for Custodi Soulcaller N/N @N N{W}{W} [Melee (Whenever this creature attacks, it gets +N/+N until end of turn for each opponent you attacked this combat.) Whenever Custodi Soulcaller at
+8 [kwN] [ROUTER] play: FAILED to pay for Goblin Wardriver N/N @N {R}{R} [Battle cry (Whenever this creature attacks, each other attacking creature gets +N/+N until end of turn.)] -> nothing was played
+3 [kwN] [ROUTER] play: FAILED to pay for Aethersnipe N/N @N (Evoke) ? cost: {N}{U}{U} [When Aethersnipe enters, return target nonland permanent to its owner's hand. Evoke {N}{U}{U} (You may cast this spell for its evoke co
+3 [kwN] [ROUTER] play: FAILED to pay for Astelli Reclaimer N/N @N N{W}{W} [Flying When this creature enters, return target noncreature, nonland permanent card with mana value X or less from your graveyard to the battlefiel
+2 [kwN] [ROUTER] play: FAILED to pay for Alley Assailant N/N @N [Disguise {N}{B}{B} (Turn this face up any time for its disguise cost.)] -> nothing was played
+2 [kwN] [ROUTER] play: FAILED to pay for Diver Skaab N/N @N N{U}{U} [Exploit (When this creature enters, you may sacrifice a creature.) When Diver Skaab exploits a creature, target creature's owner puts it on the top or bo
+1 [kwN] [ROUTER] play: FAILED to pay for Ayesha Tanaka N/N @N {W}{W}{U}{U} [Banding (Any creatures with banding, and up to one without, can attack in a band. Bands are blocked as a group. If any creatures with banding you 
+1 [kwN] [ROUTER] play: FAILED to pay for Bloodlord of Vaasgoth N/N @N N{B}{B} [Bloodthirst N (If an opponent was dealt damage this turn, this creature enters with three +N/+N counters on it.) Flying Whenever you cast a Vam
+1 [kwN] [ROUTER] play: FAILED to pay for Boon Satyr @N (Bestow) ? cost: {N}{G}{G} [Flash Bestow {N}{G}{G} (If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if
+1 [kwN] [ROUTER] play: FAILED to pay for Boon Satyr N/N @N N{G}{G} [Flash Bestow {N}{G}{G} (If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attac
+1 [kwN] [ROUTER] play: FAILED to pay for Rot-Curse Rakshasa N/N @N N{B} [Trample Decayed (This creature can't block. When it attacks, sacrifice it at end of combat.) Renew ? {X}{B}{B}, Exile this card from your graveyard: 
+1 [kwN] [ROUTER] play: FAILED to pay for Akroma, Angel of Fury N/N @N [Morph {N}{R}{R}{R} (Turn this face up any time for its morph cost.)] -> nothing was played
+1 [kwN] [ROUTER] play: FAILED to pay for Steeling Stance @N N{W}{W} [Creatures you control get +N/+N until end of turn.] -> nothing was played
+not the seat's (a card only the Forge AI opponent's deck holds, never played by the seat), 14 lines:
+  7 g-kw27: Karlov's Crossbow (N) - [Couldn't add to stack, failed to target] - [[]]
+  7 g-kw27: STACK_ADD: Karlov's Crossbow (N) - [Couldn't add to stack, failed to target] -

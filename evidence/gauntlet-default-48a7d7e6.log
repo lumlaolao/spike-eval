@@ -1,0 +1,47 @@
+g-kw00 exit 0 turns 18 winner B [TALLY] smart=23 fast=0 auto=5 ai=0 textParses=0 avgSmart=26ms
+g-kw01 exit 0 turns 22 winner B [TALLY] smart=153 fast=0 auto=1 ai=0 textParses=0 avgSmart=14ms
+g-kw02 exit 0 turns 18 winner B [TALLY] smart=22 fast=0 auto=2 ai=0 textParses=0 avgSmart=23ms
+g-kw03 exit 0 turns 23 winner A [TALLY] smart=73 fast=0 auto=5 ai=0 textParses=0 avgSmart=17ms
+g-kw04 exit 0 turns 28 winner B [TALLY] smart=136 fast=0 auto=8 ai=0 textParses=0 avgSmart=14ms
+g-kw05 exit 0 turns 18 winner B [TALLY] smart=22 fast=0 auto=0 ai=0 textParses=0 avgSmart=24ms
+g-kw06 exit 0 turns 20 winner B [TALLY] smart=200 fast=0 auto=4 ai=0 textParses=0 avgSmart=13ms
+g-kw07 exit 0 turns 14 winner B [TALLY] smart=20 fast=0 auto=0 ai=0 textParses=0 avgSmart=26ms
+g-kw08 exit 0 turns 24 winner B [TALLY] smart=57 fast=0 auto=5 ai=0 textParses=0 avgSmart=20ms
+g-kw09 exit 0 turns 18 winner B [TALLY] smart=150 fast=0 auto=0 ai=0 textParses=0 avgSmart=16ms
+g-kw10 exit 0 turns 14 winner B [TALLY] smart=46 fast=0 auto=1 ai=0 textParses=0 avgSmart=23ms
+g-kw11 exit 0 turns 18 winner B [TALLY] smart=33 fast=0 auto=0 ai=0 textParses=0 avgSmart=22ms
+g-kw12 exit 0 turns 22 winner B [TALLY] smart=650 fast=0 auto=2 ai=0 textParses=0 avgSmart=11ms
+g-kw13 exit 0 turns 12 winner B [TALLY] smart=197 fast=0 auto=0 ai=0 textParses=0 avgSmart=14ms
+g-kw14 exit 0 turns 22 winner B [TALLY] smart=83 fast=0 auto=5 ai=0 textParses=0 avgSmart=17ms
+g-kw15 exit 0 turns 18 winner B [TALLY] smart=151 fast=0 auto=0 ai=0 textParses=0 avgSmart=13ms
+g-kw16 exit 0 turns 26 winner B [TALLY] smart=238 fast=0 auto=8 ai=0 textParses=0 avgSmart=11ms
+g-kw17 exit 0 turns 14 winner B [TALLY] smart=24 fast=0 auto=5 ai=0 textParses=0 avgSmart=23ms
+g-kw18 exit 0 turns 28 winner B [TALLY] smart=1659 fast=0 auto=10 ai=0 textParses=0 avgSmart=9ms
+g-kw19 exit 0 turns 14 winner B [TALLY] smart=14 fast=0 auto=1 ai=0 textParses=0 avgSmart=29ms
+g-kw20 exit 0 turns 21 winner B [TALLY] smart=68 fast=0 auto=12 ai=0 textParses=0 avgSmart=15ms
+g-kw21 exit 0 turns 19 winner B [TALLY] smart=71 fast=0 auto=9 ai=0 textParses=0 avgSmart=17ms
+g-kw22 exit 0 turns 29 winner A [TALLY] smart=118 fast=0 auto=7 ai=0 textParses=0 avgSmart=15ms
+g-kw23 exit 0 turns 17 winner A [TALLY] smart=61 fast=0 auto=19 ai=0 textParses=0 avgSmart=15ms
+g-kw24 exit 0 turns 14 winner B [TALLY] smart=24 fast=0 auto=3 ai=0 textParses=0 avgSmart=31ms
+g-kw25 exit 0 turns 24 winner B [TALLY] smart=298 fast=0 auto=4 ai=0 textParses=0 avgSmart=12ms
+g-kw26 exit 0 turns 16 winner B [TALLY] smart=38 fast=0 auto=6 ai=0 textParses=0 avgSmart=23ms
+g-kw27 exit 0 turns 39 winner A [TALLY] smart=744 fast=0 auto=160 ai=0 textParses=0 avgSmart=5ms
+g-kw28 exit 0 turns 22 winner B [TALLY] smart=35 fast=0 auto=1 ai=0 textParses=0 avgSmart=19ms
+
+29 games, 1740 defect lines, 0 swallowed at an (expected) site
+420 [kwN] [ROUTER] play: FAILED to pay for Glacial Dragonhunt @N (Harmonize) ? cost: {N}{U}{R}, {X} less if you tap a creature you control of power X [Draw a card, then you may discard a card. When you discard a nonland card
+390 [kwN] [ROUTER] play: FAILED to pay for Akroma, Angel of Fury N/N @N [Morph {N}{R}{R}{R} (Turn this face up any time for its morph cost.)] -> nothing was played
+180 [kwN] [ROUTER] play: FAILED to pay for Clutch of the Undercity @N N{U}{U}{B} [Return target permanent to its owner's hand. Its controller loses N life.] -> nothing was played
+150 [kwN] [ROUTER] play: FAILED to pay for Asinine Antics @N N{U}{U} [For each creature your opponents control, create a Cursed Role token attached to that creature. (If you control another Role on it, put that one into the 
+120 [kwN] [ROUTER] play: FAILED to pay for Goblin Wardriver N/N @N {R}{R} [Battle cry (Whenever this creature attacks, each other attacking creature gets +N/+N until end of turn.)] -> nothing was played
+120 [kwN] [ROUTER] play: FAILED to pay for Custodi Soulcaller N/N @N N{W}{W} [Melee (Whenever this creature attacks, it gets +N/+N until end of turn for each opponent you attacked this combat.) Whenever Custodi Soulcaller at
+90 [kwN] [ROUTER] play: FAILED to pay for Boggart Ram-Gang N/N @N {R/G}{R/G}{R/G} [Haste Wither (This deals damage to creatures in the form of -N/-N counters.)] -> nothing was played
+60 [kwN] [ROUTER] play: FAILED to pay for Aethersnipe N/N @N (Evoke) ? cost: {N}{U}{U} [When Aethersnipe enters, return target nonland permanent to its owner's hand. Evoke {N}{U}{U} (You may cast this spell for its evoke co
+60 [kwN] [ROUTER] play: FAILED to pay for Overlord of the Boilerbilges N/N @N (Impending) ? cost: {N}{R}{R} [Impending N?{N}{R}{R} (If you cast this spell for its impending cost, it enters with four time counters and isn't 
+60 [kwN] [ROUTER] play: FAILED to pay for Battle Angels of Tyr N/N @N N{W}{W} [Flying, myriad Whenever Battle Angels of Tyr deals combat damage to a player, draw a card if that player has more cards in hand than each other 
+30 [kwN] [ROUTER] play: FAILED to pay for Boon Satyr N/N @N N{G}{G} [Flash Bestow {N}{G}{G} (If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attac
+30 [kwN] [ROUTER] play: FAILED to pay for Alley Assailant N/N @N [Disguise {N}{B}{B} (Turn this face up any time for its disguise cost.)] -> nothing was played
+30 [kwN] [ROUTER] play: FAILED to pay for Furystoke Giant N/N @N N{R}{R} [When Furystoke Giant enters, other creatures you control gain "{T}: This creature deals N damage to any target" until end of turn. Persist (When this
+not the seat's (a card only the Forge AI opponent's deck holds, never played by the seat), 4 lines:
+  2 g-kw27: Karlov's Crossbow (N) - [Couldn't add to stack, failed to target] - [[]]
+  2 g-kw27: STACK_ADD: Karlov's Crossbow (N) - [Couldn't add to stack, failed to target] -
