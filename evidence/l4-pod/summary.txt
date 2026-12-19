@@ -1,0 +1,22 @@
+PASS preflight: engine 34a8662b7966a6ee757411feae2ae8ff38cce436, Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=40967 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=, decks + ledger + expectations present, no live JVMs
+PASS classpath: 102 entries (module classes first, copied: 24 MB of module classes copied in 1 s), TestNG present (reused: /root/.cache/spike-eval/deps-2f927eb0331c364ef6dfaa58e9ed5d94.txt)
+PASS compile: 297 classes from overlay sources b21a520f0836, 5 engine patches (isolated dir; checkout untouched); imports clean
+PASS pytests: Ran 1802 tests OK, 4 skipped (at most 4 allowed; 3 shards; script-style files included)
+PASS javatests: 1435/1435 declared tests passed, 0 skipped. [OWNERSHIP] silent Forge-AI strategic/payment hooks reachable in Legacy play: 0
+PASS surfaces: surfaces: 89 decision hooks, 89 proven asked, 0 open gaps (none) plays: 44 ways to play a card, 44 played by a test, 0 open gaps 
+PASS commander:  ai seed 5 winner=B turns=51 decisions=0 places=A2,B1,C3,D4; random seed 5 winner=C turns=37 decisions=37 places=A4,B2,C1,D3; hard invariants clean; build verified via class-load log
+PASS gaming: floor winner=B turns=12; empty winner=B turns=12 asked=26 model_rows=0 bridge_down=0; garbage winner=B turns=12 asked=48 model_rows=10 bridge_down=0; 402 winner=B turns=12 asked=16 model_rows=0 bridge_down=16
+PASS scoring: puzzle forge-PP20 scored as pilot (solver llm/openrouter:fake/harness-model); full record: 8 http calls, 1 engine logs; panel cell ant-storm scored, benchmark version bv1-ccf5f98065f3
+PASS canary-floor: seed 42: winner=A turns=108 decisions=1828 as pinned (linux pins); count=0 total silent drops=0; build verified via class-load log
+PASS canary-random: seed 42: winner=A turns=55 decisions=365 as pinned (linux pins); count=0 total silent drops=0; build verified via class-load log
+PASS faketool: winner=B turns=108; model_rows=30 context_calls=60 tool_rows=2/2 fake_requests=61 stalled=1 retried_rows=15
+PASS nativerefuse: refused=1 downgraded=Grixis Reanimator/smart text_requests=39 grammar_prompts=39 tools_served_by_text=2
+PASS rules: winner=B turns=108 rules_effective=September 25, 2026; rules_tool_rows=1/1 first_result=1310_chars; context_calls=60 rules_prompts=60/60
+PASS faithful: winner=B turns=108 context_sha=9124f2054104; model_rows=20 context_calls=40 mulligan_asks=0 handles=1194 menu_handles=27 tool_rows=2/2
+PASS lines: h_1 and h_0 written lines played and solved; the misspelt copy drifted (exit 1); the row has its epoch and spend
+PASS jev: probe_rows=330 puzzle_requests=5 game_requests=55 model_decisions=55 via={'tool': 55} jev_answers=55 unasked=none winner=A turns=16
+PASS nativetool: context_calls=211 (later rounds 94) tool_rows=214 served: search=3 inspect=3 simulate=85 refused_malformed=3 fake_requests=211
+PASS lookahead: preview rounds=8 (targeting previews=3), 0 failed previews, no AI fallbacks, model controllers=0
+PASS answertool: model_decisions=82 via={'tool': 82} types=attackers,card-name,cards-for-effect,cleanup-discard,discard,mana-sources,mulligan,order,play,sacrifice,some-type,starting-player,surveil,target,zone-change answer_calls=83 invalid=1 corrected_rows=1 fake_requests=86 asks_checked=82 text_formats=0
+PASS cacheorder: model_decisions=82 Grixis Reanimator:messages=82,median_chars=18370,shared=0.731,record=0.745,rounds=1.0
+PASS turnchat: requests=85 carried_turn_history=63 max_assistant_msgs=17 decisions=82
