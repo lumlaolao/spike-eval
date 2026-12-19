@@ -22,7 +22,8 @@ import forge.item.PaperCard;
 final class Sideboard {
     private Sideboard() {}
 
-    /** The answer's swaps: card name to count, each way, in the order given (a name given twice is summed). */
+    /** The answer's swaps: card name to count, each way, in the order given (a name given twice, in any case, is summed
+     *  under its first spelling). */
     static final class Swaps {
         final Map<String, Integer> out = new LinkedHashMap<>(), in = new LinkedHashMap<>();
         static Swaps none() { return new Swaps(); }
@@ -74,7 +75,10 @@ final class Sideboard {
                 count = d == null ? 0 : d.intValueExact();
             } catch (RuntimeException ex) { count = 0; }
             if (count < 1) return "the `count` of \"" + name + "\" in `swaps." + which + "` must be a whole number of at least 1.";
-            into.merge(name, count, Integer::sum);
+            // One name in any case is one card: summed under the spelling first given, so check() sees the total.
+            String key = name;
+            for (String k : into.keySet()) if (k.equalsIgnoreCase(name)) { key = k; break; }
+            into.merge(key, count, Integer::sum);
         }
         return null;
     }

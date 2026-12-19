@@ -334,6 +334,8 @@ final class SeatObservation {
      *  can identify, never a hidden zone's unknown card). */
     private final java.util.LinkedHashSet<String> oppSeenNames = new java.util.LinkedHashSet<>();
 
+    private void seen(String name) { if (name != null && !name.isEmpty()) oppSeenNames.add(name); }
+
     /** {@link #oppSeenNames}, brought up to date with what the seat can identify now. */
     List<String> seenOpponentNames() {
         noteOpponentCards();
@@ -373,7 +375,6 @@ final class SeatObservation {
     }
 
     private void noteText(java.util.Map<String, String> into, java.util.Map<String, String> other, String name) {
-        if (into == oppCardText && name != null && !name.isEmpty()) oppSeenNames.add(name);
         if (name == null || name.isEmpty() || into.containsKey(name) || other.containsKey(name)) return;
         String line = cardTextLine(name);   // null when the deck text has it, or a basic land
         if (line != null) into.put(name, line);
@@ -399,12 +400,15 @@ final class SeatObservation {
     private void noteOpponentCards() {
         try {
             for (Player opp : game.getPlayers()) {
-                if (opp == viewer) continue;
                 for (ZoneType z : PUBLIC_ZONES)
-                    for (Card c : opp.getCardsIn(z)) noteText(oppCardText, ownNewCardText, c);
+                    for (Card c : opp.getCardsIn(z)) {
+                        if (opp != viewer) noteText(oppCardText, ownNewCardText, c);
+                        // The opponent cards seen (a match's memory) go by owner: a stolen card is its owner's.
+                        if (c.getOwner() != viewer && !c.isToken() && identityKnown(c)) seen(safeName(c));
+                    }
             }
             for (KnownLoc k : knownHidden.values())
-                if (k.owner != viewer) noteText(oppCardText, ownNewCardText, k.name);
+                if (k.owner != viewer) { noteText(oppCardText, ownNewCardText, k.name); seen(k.name); }
         } catch (Exception ignore) { Swallow.note("SeatObservation.noteOpponentCards#1", ignore); }
     }
 

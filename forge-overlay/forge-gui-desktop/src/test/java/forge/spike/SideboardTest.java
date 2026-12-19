@@ -35,6 +35,18 @@ public class SideboardTest {
                 + "\"in\":[{\"name\":\"Island\",\"count\":2}]}}"), "OK OUT 2 plains; IN 2 Island");
     }
 
+    /** One name in two cases is one card (L1): its counts are summed before the check, so an answer that passes the
+     *  check can always be applied (it threw after the row was written). */
+    @Test
+    public void aNameInTwoCasesIsOneCard() {
+        Assert.assertEquals(answer("{\"swaps\":{\"out\":[{\"name\":\"Plains\",\"count\":3},{\"name\":\"plains\",\"count\":2}],"
+                + "\"in\":[{\"name\":\"Island\",\"count\":4},{\"name\":\"PYROBLAST\",\"count\":1}]}}"),
+                "ERR your main deck has 4 Plains, not 5.");
+        Assert.assertEquals(answer("{\"swaps\":{\"out\":[{\"name\":\"Plains\",\"count\":1},{\"name\":\"PLAINS\",\"count\":1}],"
+                + "\"in\":[{\"name\":\"island\",\"count\":1},{\"name\":\"Island\",\"count\":1}]}}"),
+                "OK OUT 2 Plains; IN 2 island");
+    }
+
     @Test
     public void unequalCountsAreRefused() {
         String r = answer("{\"swaps\":{\"out\":[{\"name\":\"Plains\",\"count\":3}],\"in\":[{\"name\":\"Island\",\"count\":2}]}}");
@@ -74,7 +86,7 @@ public class SideboardTest {
         Assert.assertFalse(single.contains("\"swaps\""), single);
         Assert.assertFalse(AnswerTool.definition(AnswerTool.Spec.one(2)).toString().contains("\"swaps\""));
         try {
-            LlmSpikeGui.MatchMemory.start("1-0");
+            LlmSpikeGui.MatchMemory.start("1-0", 0L);
             Assert.assertTrue(AnswerTool.fixedDefinition().toString().contains("\"swaps\""), "every ask of a match offers it");
             Assert.assertTrue(AnswerTool.definition(AnswerTool.Spec.swaps()).toString().contains("\"swaps\""));
             Assert.assertFalse(AnswerTool.definition(AnswerTool.Spec.one(2)).toString().contains("\"swaps\""),

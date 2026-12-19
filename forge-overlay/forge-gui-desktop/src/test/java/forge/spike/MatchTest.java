@@ -63,6 +63,8 @@ public class MatchTest {
         final Set<Integer> concedeIn;
         final Map<Integer, String> swaps;
         final List<String> asks = new ArrayList<>();
+        /** Games in which each ask first waits half a second (and the seat never concedes): a game the cap ends. */
+        Set<Integer> slowIn = Set.of();
         /** Each framing the seat was given after it was built (setPreamble), with the game it came in. */
         final List<String> preambles = new ArrayList<>();
         Scripted(String name, Set<Integer> concedeIn, Map<Integer, String> swaps) {
@@ -73,6 +75,9 @@ public class MatchTest {
         @Override public NativeTools.Turn chat(String messagesJson, String toolsJson, boolean allowCalls) {
             String q = lastUser(messagesJson);
             int g = LlmSpikeGui.MatchMemory.gameNo;
+            if (slowIn.contains(g)) {
+                try { Thread.sleep(500); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            }
             asks.add(g + "|" + q);
             String args;
             if (q.contains("DECISION: Sideboard")) args = "{\"swaps\":" + swaps.getOrDefault(g, "{\"out\":[],\"in\":[]}") + "}";
@@ -165,7 +170,7 @@ public class MatchTest {
         LlmSpikeGui.EvalLog.closeForTest();
         LlmSpikeGui.EvalLog.initToWriter(rows, "match.jsonl");
         MyRandom.setRandom(new java.util.Random(7));
-        LlmSpikeHeadless.Played r = LlmSpikeHeadless.playGames(match(a, b, true), 7L, 600_000L, true, false);
+        LlmSpikeHeadless.Played r = LlmSpikeHeadless.playGames(match(a, b, true), 7L, 600_000L, 60_000L, true, false);
 
         Assert.assertEquals(r.winners, List.of("A", "B", "A"), rows.toString());
         Assert.assertFalse(r.capped);
@@ -221,6 +226,9 @@ public class MatchTest {
             Assert.assertEquals(games.get(i).get("match_id").getAsString(), "7-0");
             Assert.assertEquals(games.get(i).get("match").getAsString(), "bo3");
             Assert.assertEquals(games.get(i).get("winner").getAsString(), List.of("A", "B", "A").get(i));
+            // The match's cap, and the plain game cap each game also stops at (L3).
+            Assert.assertEquals(games.get(i).get("match_cap_ms").getAsLong(), 600_000L);
+            Assert.assertEquals(games.get(i).get("game_cap_ms").getAsLong(), 60_000L);
         }
         // The plan stamp of games 2 and 3 is the plan rebuilt from that game's deck.
         Assert.assertTrue(games.get(1).get("plan_a").getAsString().contains("4x Island, 36x Mountain"), games.get(1).toString());
@@ -236,6 +244,7 @@ public class MatchTest {
         Assert.assertFalse(ml.get("swap").getAsBoolean());
         Assert.assertFalse(ml.get("capped").getAsBoolean());
         Assert.assertEquals(ml.get("match_id").getAsString(), "7-0");
+        Assert.assertEquals(ml.get("match_cap_ms").getAsLong(), 600_000L);
         Assert.assertEquals(ml.get("game_winners"), JsonParser.parseString("[\"A\",\"B\",\"A\"]"));
         Assert.assertEquals(ml.get("sideboarded_a"), JsonParser.parseString("[0,4,0]"));
         Assert.assertEquals(ml.get("sideboarded_b"), JsonParser.parseString("[0,0,0]"));
@@ -274,6 +283,82 @@ public class MatchTest {
         Assert.assertFalse(lines(rows, "decision").isEmpty());
         for (JsonObject d : lines(rows, "decision")) Assert.assertFalse(d.has("game_no"), d.toString());
         for (String q : a.asks) Assert.assertFalse(q.contains("DECISION: Sideboard") || q.contains("MATCH SO FAR"), q);
+    }
+
+    /** The match cap running out in game 2 (L3, T): every game played still writes its line with the match fields, the
+     *  capped game is invalid, and the match line has no winner. */
+    @Test
+    public void aMatchWhoseCapRunsOutInGameTwoWritesEveryLineAndNoWinner() throws Exception {
+        Scripted a = new Scripted("a", Set.of(), Map.of());
+        Scripted b = new Scripted("b", Set.of(1), Map.of());
+        a.slowIn = Set.of(2);
+        b.slowIn = Set.of(2);
+        StringWriter rows = new StringWriter();
+        LlmSpikeGui.EvalLog.closeForTest();
+        LlmSpikeGui.EvalLog.initToWriter(rows, "capped.jsonl");
+        MyRandom.setRandom(new java.util.Random(7));
+        LlmSpikeHeadless.Played r = LlmSpikeHeadless.playGames(match(a, b, true), 7L, 8_000L, 60_000L, true, false);
+        Assert.assertTrue(r.capped);
+        Assert.assertEquals(r.winners.size(), 2, r.winners.toString());
+        Assert.assertEquals(r.winners.get(0), "A");
+        List<JsonObject> games = lines(rows, "game");
+        Assert.assertEquals(games.size(), 2);
+        for (int i = 0; i < 2; i++) {
+            Assert.assertEquals(games.get(i).get("game_no").getAsInt(), i + 1);
+            Assert.assertEquals(games.get(i).get("match_id").getAsString(), "7-0");
+            Assert.assertEquals(games.get(i).get("match").getAsString(), "bo3");
+            Assert.assertEquals(games.get(i).get("match_cap_ms").getAsLong(), 8_000L);
+        }
+        Assert.assertTrue(games.get(1).get("capped").getAsBoolean(), games.get(1).toString());
+        List<JsonObject> m = lines(rows, "match");
+        Assert.assertEquals(m.size(), 1);
+        Assert.assertTrue(m.get(0).get("winner").isJsonNull(), m.get(0).toString());
+        Assert.assertTrue(m.get(0).get("capped").getAsBoolean());
+        Assert.assertEquals(m.get(0).get("games").getAsInt(), 2);
+    }
+
+    /** A `swaps` answer invalid twice loses the decision (T): the deck is kept, one fallback row says so, as every
+     *  lost decision's does, and the match line counts no swap. */
+    @Test
+    public void aLostSwapsAnswerKeepsTheDeck() throws Exception {
+        Scripted a = new Scripted("a", Set.of(), Map.of(2, "{\"out\":[{\"name\":\"Plains\",\"count\":4}],\"in\":[]}"));
+        Scripted b = new Scripted("b", Set.of(1, 2), Map.of());
+        StringWriter rows = new StringWriter();
+        LlmSpikeGui.EvalLog.closeForTest();
+        LlmSpikeGui.EvalLog.initToWriter(rows, "lost.jsonl");
+        MyRandom.setRandom(new java.util.Random(7));
+        LlmSpikeHeadless.Played r = LlmSpikeHeadless.playGames(match(a, b, true), 7L, 600_000L, 60_000L, true, false);
+        Assert.assertEquals(r.winners, List.of("A", "A"));
+        Assert.assertEquals(a.asksIn(2, "DECISION: Sideboard").size(), 2, "the ask and its one correction round");
+        Assert.assertEquals(named(r.games.get(1), A, "Plains"), 4);
+        List<JsonObject> sb = new ArrayList<>();
+        for (JsonObject d : lines(rows, "decision")) if ("sideboard".equals(d.get("type").getAsString())) sb.add(d);
+        Assert.assertEquals(sb.size(), 1, sb.toString());
+        Assert.assertEquals(sb.get(0).get("tier").getAsString(), "auto", sb.get(0).toString());
+        Assert.assertTrue(sb.get(0).toString().contains("sideboard(default)->no change"), sb.get(0).toString());
+        Assert.assertEquals(lines(rows, "match").get(0).get("sideboarded_a"), JsonParser.parseString("[0,0]"));
+    }
+
+    /** Play or draw in games 2 and 3 (L2): the loser of the previous game chooses, and after a draw the engine asks the
+     *  first player who did not win, who is told the game was a draw, not that they lost. */
+    @Test
+    public void thePlayOrDrawAskSaysWhyTheSeatChooses() {
+        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.startingPlayerQuestion(true, false),
+                "You won the roll. Play first, or draw first?");
+        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.startingPlayerQuestion(false, false),
+                "You lost the previous game, so you choose. Play first, or draw first?");
+        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.startingPlayerQuestion(false, true),
+                "The previous game was a draw; you choose. Play first, or draw first?");
+    }
+
+    /** Two seats with one name would share one match memory (L5): a match refuses them. */
+    @Test
+    public void aMatchRefusesTwoSeatsWithOneName() {
+        Assert.assertNull(LlmSpikeHeadless.matchRefusal("bo3", false, 2, "X", "Y"));
+        String why = LlmSpikeHeadless.matchRefusal("bo3", false, 2, "X", "X");
+        Assert.assertNotNull(why);
+        Assert.assertTrue(why.contains("DECK_A_NAME") && why.contains("DECK_B_NAME"), why);
+        Assert.assertTrue(LlmSpikeHeadless.matchRefusal("bo5", false, 2, "X", "Y").contains("not known"));
     }
 
     /** The match line's winner is null when a game was capped or no player reached two wins. */

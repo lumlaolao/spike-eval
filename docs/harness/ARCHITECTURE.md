@@ -674,8 +674,10 @@ player who has lost passes with no model ask (a guard at its top; `ConcedeTest` 
 **Best of three with sideboarding** (opt-in `MATCH=bo3`, answer-tool-v31, harness-epoch-109; design full-play #5).
 `LlmSpikeHeadless.playGames` plays games until `Match.isMatchOver()` (`GameRules.setGamesPerMatch(3)`: first to two
 wins; draws count for no one, so three games with no player at two wins end the match with no winner) under one
-wall-clock cap (`MATCH_CAP_MS`, default three `GAME_CAP_MS`); a capped or crashed game ends the match, which is then
-invalid. `MATCH` other than `bo3`, or `bo3` with `PUZZLE` or `PLAYERS` > 2, refuses to start. Unset, the runner plays
+wall-clock cap (`MATCH_CAP_MS`, default three `GAME_CAP_MS`), and each game also stops at `GAME_CAP_MS` (whichever
+comes first); a capped or crashed game ends the match, which is then invalid. `MATCH` other than `bo3`, or `bo3` with
+`PUZZLE`, `PLAYERS` > 2 or `DECK_A_NAME` equal to `DECK_B_NAME` (the match memory and the game line tell the seats
+apart by name: `LlmSpikeHeadless.matchRefusal`), refuses to start. Unset, the runner plays
 one game exactly as before: no new field on any line (`MatchTest.aSingleGameWritesNoMatchField`).
 - *Per game:* the engine builds new controllers for each game (`LobbyPlayerLLM.createIngamePlayer`), so the plan,
   yield, history, budgets, the breaker's streak and the repeat state start fresh. The statics the game line reports
@@ -683,7 +685,8 @@ one game exactly as before: no new field on any line (`MatchTest.aSingleGameWrit
   breaker-trip, context-limit, unpayable, `pay_with` and repeat counters, `NativeTools.DOWNGRADED`, the decision
   index, `gameError`). The JSONL and the log stay one file per match.
 - *What carries on purpose* (`MatchMemory`): each earlier game's result (who won, on which turn, how the loser lost)
-  and the opponent cards each seat saw (`SeatObservation.seenOpponentNames`: only what that seat could identify).
+  and the opponent cards each seat saw (`SeatObservation.seenOpponentNames`: only what that seat could identify, by
+  owner, so its own card the opponent stole is not one and a face-down permanent is not named).
   From game 2 the seat's deck framing opens with `MATCH SO FAR`; nothing else carries.
 - *The framing of games 2 and 3* (`PlayerControllerLLM.reframe`): once the game's deck is known (after the sideboard
   ask, asked or not), the seat's `YOUR DECKLIST` and `YOUR CARDS` are rebuilt from that deck (`withDecklist`, the
@@ -696,13 +699,16 @@ one game exactly as before: no new field on any line (`MatchTest.aSingleGameWrit
   (`{"out": [{"name", "count"}], "in": [...]}`, `Sideboard.RULE`). The `swaps` field is declared only in a match
   (every ask's fixed schema there, and the sideboard ask's own): a single game's requests are answer-tool-v30's byte
   for byte, and `eval/tooluse/answer_tools.json` mirrors that single-game form (`SideboardTest.swapsIsDeclaredOnlyInAMatch`). Every name must be in that zone with that count and
-  the totals out and in must be equal, so the deck keeps its size; absent or empty keeps the deck. An invalid answer
+  the totals out and in must be equal, so the deck keeps its size (a name is one card in any case: its counts are
+  summed before the check); absent or empty keeps the deck. An invalid answer
   gets the tool's correction; a lost one keeps the deck (`[AUTO-LEGAL] sideboard(default)->no change`). The engine
   puts the swapped-out cards in the sideboard, so game 3 starts from game 2's deck. Zero-model seats never sideboard,
   and Forge's AI sideboarding is off (`setAISideboardingEnabled(false)`, `setSideboardForAI(false)`).
 - *Play or draw:* the engine asks the loser of the previous game (`GameAction.determineFirstTurnPlayer`); the seat's
-  ask then reads "You lost the previous game, so you choose."
-- *The record:* each game line adds `match_id` ("<seed>-<swap>"), `game_no` and `match` ("bo3"), and decision rows
+  ask then reads "You lost the previous game, so you choose.", or after a drawn game (the engine asks the first player
+  who did not win) "The previous game was a draw; you choose." (`startingPlayerQuestion`).
+- *The record:* each game line adds `match_id` ("<seed>-<swap>"), `game_no`, `match` ("bo3") and `match_cap_ms` (the
+  match's cap; `game_cap_ms` stays the per-game cap, `GAME_CAP_MS`), and decision rows
   add `game_no`; after the last game one `{"t":"match"}` line: `games`, `winner` (A, B or null), `wins_a`, `wins_b`,
   `game_winners`, `capped`, `sideboarded_a` / `sideboarded_b` (cards swapped in before each game), then the last game
   line's condition fields without its per-game outcome keys (`MatchMemory.matchLine`).

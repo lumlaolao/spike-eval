@@ -478,6 +478,26 @@ public class SeatObservationTest {
         assertNoneOf(block, "opponent card text", "Thoughtseize", "Entomb", "Swamp:", "Delver of Secrets", "Force of Will");
     }
 
+    /** The opponent cards a seat saw (a match's memory, MatchMemory.recordGame) go by owner (L4): the seat's own card
+     *  the opponent controls is not one, the opponent's card the seat controls is; a face-down permanent is not
+     *  identified, so it is not named. */
+    @Test
+    public void seenOpponentNamesGoByOwnerAndLeaveOutAFaceDownPermanent() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        SeatObservation o = observerFor(g, 0);
+        Card stolen = card("Orcish Bowmasters", me, ZoneType.Exile);    // owned by the seat, on the rival's side
+        me.getZone(ZoneType.Exile).remove(stolen);
+        rival.getZone(ZoneType.Battlefield).add(stolen);
+        Card taken = card("Karakas", rival, ZoneType.Exile);             // owned by the rival, on the seat's side
+        rival.getZone(ZoneType.Exile).remove(taken);
+        me.getZone(ZoneType.Battlefield).add(taken);
+        card("Griselbrand", rival, ZoneType.Battlefield).turnFaceDown(true);
+        card("Delver of Secrets", rival, ZoneType.Graveyard);
+        Assert.assertEquals(stolen.getOwner(), me);
+        Assert.assertEquals(o.seenOpponentNames(), List.of("Karakas", "Delver of Secrets"));
+    }
+
     /** A puzzle's solver is told its setup cards in its system prompt (#391); an own card it sees later (here, drawn
      *  from its library) gets its text in the state as it is first identified, once, and a card the setup listed is
      *  not repeated. A game seat (no tracking) gets no such block: its deck text lists every card it can hold. */

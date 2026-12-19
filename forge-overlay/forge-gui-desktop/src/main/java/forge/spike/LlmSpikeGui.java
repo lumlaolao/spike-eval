@@ -784,18 +784,23 @@ public final class LlmSpikeGui {
         /** Per seat identity: the cards swapped in before each game (0 for game 1 and for no change). */
         static final Map<String, List<Integer>> swaps = new ConcurrentHashMap<>();
 
-        static synchronized void start(String id) {
+        /** The match's wall-clock cap (MATCH_CAP_MS), stamped as match_cap_ms on its game lines and its match line. */
+        static volatile long capMs = 0;
+
+        static synchronized void start(String id, long cap) {
             clear();
             matchId = id;
+            capMs = cap;
             gameNo = 1;
         }
         static synchronized void clear() {
-            gameNo = 0; matchId = null; results.clear(); seen.clear(); swaps.clear();
+            gameNo = 0; matchId = null; capMs = 0; results.clear(); seen.clear(); swaps.clear();
         }
         /** The game line's additive match fields; "" for a single game. */
         static String gameLineFields() {
             if (gameNo <= 0) return "";
-            return ",\"match_id\":\"" + jsonEscape(String.valueOf(matchId)) + "\",\"game_no\":" + gameNo + ",\"match\":\"bo3\"";
+            return ",\"match_id\":\"" + jsonEscape(String.valueOf(matchId)) + "\",\"game_no\":" + gameNo + ",\"match\":\"bo3\""
+                    + ",\"match_cap_ms\":" + capMs;
         }
         /** The cards a seat swapped in before the current game (the sideboard ask). */
         static void noteSwaps(String seat, int n) {
@@ -7738,6 +7743,13 @@ public final class LlmSpikeGui {
             if (fast != smart) fast.setPreamble(framingFor(seat, deckPlan, true, fastSpec));
         }
 
+        /** The two-player play-or-draw question: game 1 after the roll; games 2 and 3 of a match, the loser of the
+         *  previous game, or after a draw the first player who did not win (Forge's GameAction). */
+        static String startingPlayerQuestion(boolean isFirstGame, boolean lastDrawn) {
+            return (isFirstGame ? "You won the roll." : lastDrawn ? "The previous game was a draw; you choose."
+                    : "You lost the previous game, so you choose.") + " Play first, or draw first?";
+        }
+
         /** Play or draw after winning the toss. Forge AI always plays first; the model may choose to
          *  draw. With more than one opponent the seat names who starts, as Forge's human controller asks
          *  ("draw first" handed the first turn to the first opponent). Deterministic fallback: play first
@@ -7755,8 +7767,9 @@ public final class LlmSpikeGui {
                 } else if (fastOk()) {
                     List<String> labels = Lists.newArrayList("Play first", "Draw first");
                     // Games 2 and 3 of a match: the loser of the previous game chooses (Forge's GameAction).
-                    int c = decideOne(fast, "starting-player", (isFirstGame ? "You won the roll."
-                            : "You lost the previous game, so you choose.") + " Play first, or draw first?", labels, null);
+                    forge.game.GameOutcome last = isFirstGame ? null : getGame().getMatch().getLastOutcome();
+                    int c = decideOne(fast, "starting-player", startingPlayerQuestion(isFirstGame, last != null && last.isDraw()),
+                            labels, null);
                     if (c == 0) return getPlayer();
                     if (c == 1) for (Player o : getPlayer().getOpponents()) return o;
                 }

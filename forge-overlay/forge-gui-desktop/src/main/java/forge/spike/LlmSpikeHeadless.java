@@ -51,8 +51,12 @@ public final class LlmSpikeHeadless {
         String puzzle = System.getenv("PUZZLE");
         boolean puzzleMode = puzzle != null && !puzzle.trim().isEmpty();
         // MATCH=bo3: a best-of-three match with sideboarding (design full-play #5); unset is one game, as before.
-        boolean bo3 = matchMode(System.getenv("MATCH"), puzzleMode, MultiSeat.players(System.getenv()));
-        // One wall-clock cap for the whole match: MATCH_CAP_MS, or three game caps.
+        boolean bo3 = matchMode(System.getenv("MATCH"), puzzleMode, MultiSeat.players(System.getenv()),
+                System.getenv().getOrDefault("DECK_A_NAME", "Grixis Reanimator"),
+                System.getenv().getOrDefault("DECK_B_NAME", "Mardu Energy"));
+        // A match: one wall-clock cap for all its games, MATCH_CAP_MS or three game caps; each game also stops at the
+        // game cap (playGames).
+        long gameCapMs = capMs;
         if (bo3) capMs = LlmSpikeGui.envLong("MATCH_CAP_MS", capMs * 3, 1);
 
         System.out.println("[HEADLESS] initializing Forge model (no GUI)...");
@@ -76,17 +80,25 @@ public final class LlmSpikeHeadless {
         GameRules rules = MultiSeat.rules(MultiSeat.commander(System.getenv()));
         if (bo3) matchRules(rules);
         Match match = new Match(rules, players, "LlmHeadless");
-        playGames(match, seed, capMs, bo3, "1".equals(System.getenv("SWAP_SEATS")));
+        playGames(match, seed, capMs, gameCapMs, bo3, "1".equals(System.getenv("SWAP_SEATS")));
         System.exit(LlmSpikeGui.gameError == null ? 0 : 3); // bridges hold non-daemon subprocess pipes; exit explicitly
     }
 
-    /** MATCH: unset or blank is one game; "bo3" a best-of-three match; anything else, or bo3 with the puzzle runner or
-     *  more than two players, ends the JVM with a plain message (exit 2). */
-    static boolean matchMode(String match, boolean puzzleMode, int players) {
-        if (match == null || match.trim().isEmpty()) return false;
-        String why = !"bo3".equals(match.trim()) ? "MATCH=" + match + " is not known; the only value is bo3 (or unset for one game)"
+    /** MATCH: unset or blank is one game; "bo3" a best-of-three match; anything else, or bo3 with the puzzle runner,
+     *  more than two players or two seats with one name, ends the JVM with a plain message (exit 2). */
+    /** Why a set MATCH cannot run, or null. Two seats with one name are refused: the match memory and the game line
+     *  tell the seats apart by name (MatchMemory, writeGameSummary), so their memories would merge. */
+    static String matchRefusal(String match, boolean puzzleMode, int players, String nameA, String nameB) {
+        return !"bo3".equals(match.trim()) ? "MATCH=" + match + " is not known; the only value is bo3 (or unset for one game)"
                 : puzzleMode ? "MATCH=bo3 is a match of games; the puzzle runner (PUZZLE) plays one puzzle"
-                : players > 2 ? "MATCH=bo3 is a two-player match; PLAYERS=" + players + " is not supported" : null;
+                : players > 2 ? "MATCH=bo3 is a two-player match; PLAYERS=" + players + " is not supported"
+                : nameA != null && nameA.equals(nameB) ? "MATCH=bo3 tells the seats apart by name; DECK_A_NAME and DECK_B_NAME "
+                        + "are both '" + nameA + "': give them different names" : null;
+    }
+
+    static boolean matchMode(String match, boolean puzzleMode, int players, String nameA, String nameB) {
+        if (match == null || match.trim().isEmpty()) return false;
+        String why = matchRefusal(match, puzzleMode, players, nameA, nameB);
         if (why == null) return true;
         System.err.println("[ENV] " + why + "; refusing to run");
         System.exit(2);
@@ -109,14 +121,19 @@ public final class LlmSpikeHeadless {
         boolean capped;
     }
 
-    /** Plays one game, or (bo3) games until the match is over, under one wall-clock cap of {@code capMs}. Each game
+    /** Plays one game, or (bo3) games until the match is over, under one wall-clock cap of {@code capMs} (a match's
+     *  game also stops at {@code gameCapMs}, the game line's game_cap_ms; the match line's match_cap_ms is capMs). Each game
      *  writes its game line; a match then writes its match line (LlmSpikeGui.MatchMemory.matchLine). A capped or
      *  crashed game ends the match (INVALID, as a capped game is). Draws count for no one: after three games with no
      *  player at two wins the match ends with no winner. */
     static Played playGames(Match match, long seed, long capMs, boolean bo3, boolean swap) throws InterruptedException {
+        return playGames(match, seed, capMs, capMs, bo3, swap);
+    }
+
+    static Played playGames(Match match, long seed, long capMs, long gameCapMs, boolean bo3, boolean swap) throws InterruptedException {
         Played r = new Played();
         long matchStart = System.currentTimeMillis();
-        if (bo3) LlmSpikeGui.MatchMemory.start(seed + "-" + (swap ? 1 : 0));
+        if (bo3) LlmSpikeGui.MatchMemory.start(seed + "-" + (swap ? 1 : 0), capMs);
         try {
             while (true) {
                 if (bo3) {
@@ -127,7 +144,8 @@ public final class LlmSpikeHeadless {
                 if (!bo3 && MultiSeat.placed(System.getenv())) MultiSeat.places = new MultiSeat.Places(game);
 
                 long t0 = System.currentTimeMillis();
-                long left = Math.max(1, capMs - (t0 - matchStart));
+                // A match's game stops at the game cap or at what is left of the match cap, whichever comes first.
+                long left = Math.max(1, Math.min(bo3 ? gameCapMs : capMs, capMs - (t0 - matchStart)));
                 System.out.println("[HEADLESS] game " + (bo3 ? (r.games.size() + 1) + " of the match " : "")
                         + "starting (cap=" + ((bo3 ? left : capMs) / 60000) + "min)");
                 Thread worker = new Thread(() -> {
@@ -172,7 +190,7 @@ public final class LlmSpikeHeadless {
 
                 // Shared with the GUI runner: identity-keyed GAME OVER block + machine-readable game-summary
                 // JSONL line the eval/tournament drivers parse. See LlmSpikeGui.writeGameSummary.
-                r.winners.add(LlmSpikeGui.writeGameSummary(game, seed, durMs, capMs, capped));
+                r.winners.add(LlmSpikeGui.writeGameSummary(game, seed, durMs, bo3 ? gameCapMs : capMs, capped));
                 r.games.add(game);
                 r.capped |= capped;
                 if (!bo3 || capped || LlmSpikeGui.gameError != null) break;
