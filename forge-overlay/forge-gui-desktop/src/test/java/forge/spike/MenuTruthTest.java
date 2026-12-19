@@ -568,6 +568,72 @@ public class MenuTruthTest {
         }
     }
 
+    /** A "whenever a land is tapped for mana" trigger that adds no mana gives up no bound: C.A.M.P. (a +1/+1
+     *  counter) and Manabarbs (damage) made 181 of 195 failed untested tries in the keyword gauntlet, every
+     *  card the test payment rejected offered with two lands. */
+    @Test
+    public void aTapsForManaTriggerThatAddsNoManaKeepsTheBound() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card f = card("Forest", me, ZoneType.Battlefield);
+        card("Forest", me, ZoneType.Battlefield);
+        Card camp = card("C.A.M.P.", me, ZoneType.Battlefield);
+        camp.attachToEntity(f, null);
+        card("Manabarbs", me, ZoneType.Battlefield);
+        Assert.assertFalse(PlayerControllerLLM.extraManaOnTheTable(g), "a trigger that adds no mana lifted the bound");
+        Card c = card("Centaur Courser", me, ZoneType.Hand);
+        PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == c;
+        try {
+            Assert.assertFalse(named(modelMenu(seat(g, new GoldenChecksTest.Script("CHOICE: 99")), me), "Centaur Courser"),
+                    "a three-mana spell was offered with two Forests");
+        } finally {
+            PlayerControllerLLM.TEST_UNPAYABLE = null;
+        }
+        Card sprawl = card("Utopia Sprawl", me, ZoneType.Battlefield);
+        sprawl.setChosenColors(List.of("green"));
+        sprawl.attachToEntity(f, null);
+        Assert.assertTrue(PlayerControllerLLM.extraManaOnTheTable(g), "Utopia Sprawl adds mana");
+    }
+
+    /** Review of 2026-12-19: Sasaya's Essence adds its mana from a RepeatEach's RepeatSubAbility, not from the
+     *  trigger's sub-ability chain, so a walk of that chain alone said it adds none and kept a bound that
+     *  counts three Forests as three mana where they make nine: a payable cast would be hidden. */
+    @Test
+    public void aTriggerThatAddsManaThroughAnAdditionalAbilityLiftsTheBound() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card sasaya = card("Sasaya, Orochi Ascendant", me, ZoneType.Battlefield);
+        int seen = 0;
+        for (forge.game.trigger.Trigger t : sasaya.getState(forge.card.CardStateName.Flipped).getTriggers()) {
+            if (t.getMode() != forge.game.trigger.TriggerType.TapsForMana) continue;
+            seen++;
+            Assert.assertTrue(PlayerControllerLLM.addsMana(t), "Sasaya's Essence adds mana for each land tapped");
+        }
+        Assert.assertEquals(seen, 1, "the flipped face has the tapped-for-mana trigger");
+    }
+
+    /** Keyword gauntlet kw12: a harmonize cast's generic part was left out of the bound, so Glacial Dragonhunt
+     *  (harmonize {4}{U}{R}) was offered untested every turn beside an Island and a Mountain with no creature to
+     *  tap, and its payment failed. The reduction is at most the largest power among creatures that can tap. */
+    @Test
+    public void aHarmonizeCastNeedsACreatureToPayTheDifference() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Island", me, ZoneType.Battlefield);
+        card("Mountain", me, ZoneType.Battlefield);
+        Card c = card("Glacial Dragonhunt", me, ZoneType.Graveyard);
+        PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == c;
+        try {
+            Assert.assertFalse(named(modelMenu(seat(g, new GoldenChecksTest.Script("CHOICE: 99")), me), "Glacial Dragonhunt"),
+                    "harmonize {4}{U}{R} was offered with two lands and no creature");
+            card("Serra Angel", me, ZoneType.Battlefield);
+            Assert.assertTrue(named(modelMenu(seat(g, new GoldenChecksTest.Script("CHOICE: 99")), me), "Glacial Dragonhunt"),
+                    "a power-4 creature pays the generic part");
+        } finally {
+            PlayerControllerLLM.TEST_UNPAYABLE = null;
+        }
+    }
+
     /** Review item 3: a may-play permission skipped the colour bound whatever it allowed, so Grave Servitude
      *  ({1}{B}, its flash a MayPlay static) was offered untested with no black source. Only a permission that lets
      *  mana of any type or colour be spent skips it. In the upkeep only the flash permission can cast it. */
@@ -575,6 +641,32 @@ public class MenuTruthTest {
     public void aMayPlayThatSpendsNoOtherColourKeepsTheColourBound() {
         Assert.assertFalse(menuWithSeam(new String[] {"Plains", "Plains", "Plains", "Grizzly Bears"}, "Grave Servitude", PhaseType.UPKEEP), "no black source");
         Assert.assertTrue(menuWithSeam(new String[] {"Swamp", "Plains", "Grizzly Bears"}, "Grave Servitude", PhaseType.UPKEEP), "a black source");
+    }
+
+    /** Free gauntlets g2 kw05/kw06: any ManaConvert static anywhere in the game lifted the colour bound, so with the
+     *  opponent's Abstruse Appropriation effect Rot-Curse Rakshasa ({1}{B}) was offered beside two Islands and a
+     *  Mountain. A conversion lifts it only where the engine would apply it to this cast: its host in a zone where
+     *  statics work, its player, card and spell matching. */
+    @Test
+    public void aManaConversionLiftsTheColourBoundOnlyForTheCastItAppliesTo() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), opp = g.getPlayers().get(1);
+        card("Island", me, ZoneType.Battlefield);
+        card("Island", me, ZoneType.Battlefield);
+        card("Mountain", me, ZoneType.Battlefield);
+        card("Celestial Dawn", opp, ZoneType.Battlefield);
+        card("Mycosynth Lattice", opp, ZoneType.Library);
+        Card c = card("Walking Corpse", me, ZoneType.Hand);
+        PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == c;
+        try {
+            Assert.assertFalse(named(modelMenu(seat(g, new GoldenChecksTest.Script("CHOICE: 99")), me), "Walking Corpse"),
+                    "{1}{B} was offered with no black source: the opponent's conversions do not apply to it");
+            card("Mycosynth Lattice", me, ZoneType.Battlefield);
+            Assert.assertTrue(named(modelMenu(seat(g, new GoldenChecksTest.Script("CHOICE: 99")), me), "Walking Corpse"),
+                    "Mycosynth Lattice lets any mana pay the black");
+        } finally {
+            PlayerControllerLLM.TEST_UNPAYABLE = null;
+        }
     }
 
     /** Review item 4: the suppression key names the zone the card is cast from, so a failed copy in hand does not
@@ -590,6 +682,26 @@ public class MenuTruthTest {
         Card second = card("Merfolk Looter", me, ZoneType.Hand);
         Assert.assertEquals(ctrl.untestedKey(second.getFirstSpellAbility()), ctrl.untestedKey(inHand.getFirstSpellAbility()),
                 "copies in one zone fail alike");
+    }
+
+    /** Review item 4, the other half: the may-play permission's source NAME is in the key, so a copy that failed
+     *  under one permission (or none) does not hold back the same card in the same zone under another. */
+    @Test
+    public void theSuppressionKeyNamesTheMayPlaySource() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Island", me, ZoneType.Battlefield);
+        Card looter = card("Merfolk Looter", me, ZoneType.Exile);
+        Card anthem = card("Glorious Anthem", me, ZoneType.Battlefield), bad = card("Bad Moon", me, ZoneType.Battlefield);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 99"));
+        forge.game.spellability.SpellAbility plain = looter.getFirstSpellAbility();
+        forge.game.spellability.SpellAbility byAnthem = plain.copy(), byMoon = plain.copy();
+        byAnthem.setMayPlay(new forge.game.card.CardPlayOption(new forge.game.player.PlayerCollection(me),
+                anthem.getStaticAbilities().iterator().next(), false, null, false, false));
+        byMoon.setMayPlay(new forge.game.card.CardPlayOption(new forge.game.player.PlayerCollection(me),
+                bad.getStaticAbilities().iterator().next(), false, null, false, false));
+        Assert.assertNotEquals(ctrl.untestedKey(byAnthem), ctrl.untestedKey(plain), "a permission from a named source");
+        Assert.assertNotEquals(ctrl.untestedKey(byAnthem), ctrl.untestedKey(byMoon), "two sources' names");
     }
 
     /** Whether a numbered option of the decision text names {@code needle}. */

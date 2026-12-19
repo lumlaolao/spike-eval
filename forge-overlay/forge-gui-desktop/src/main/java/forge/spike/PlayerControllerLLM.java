@@ -10665,8 +10665,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 forge.game.cost.CostPartMana cm = cost.getCostMana();
                 sa.setXManaCostPaid(cm == null ? 0 : Math.max(0, cm.getXMin()));
             }
-            // Harmonize's reduction (a creature tapped) is chosen in the cast and lowers only the generic part:
-            // the amount is not bounded, the coloured symbols still need their sources.
+            // Harmonize's reduction (a creature tapped) is chosen in the cast and lowers only the generic part, by
+            // at most the largest power among the creatures that can tap (harmonizePowers' set); the rest of the
+            // cost, coloured symbols included, must be within the bound (a creature that is also a mana source is
+            // counted for both: over, so sound).
             boolean harmonize = sa.isHarmonize();
             if (!harmonize && !forge.game.cost.CostPayment.canPayAdditionalCosts(cost, sa, false)) return false;
             int bound = manaUpperBound(me);
@@ -10677,8 +10679,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
                     && (cost.hasTapCost() || cost.hasSpecificCostType(forge.game.cost.CostUntap.class)) ? host : null;
             if (own != null) bound -= bestManaOf(own, me);
             forge.game.mana.ManaCostBeingPaid need = ComputerUtilMana.calculateManaCost(cost, sa, me, true, 0, false);
-            if (!harmonize && manaNeeded(need) > bound) return false;
-            return coloursWithin(need.toManaCost(), sa, me, own, harmonize);
+            if (harmonize) {
+                int most = 0;
+                for (Card c : me.getCreaturesInPlay()) if (c.getNetPower() > 0 && c.canTap()) most = Math.max(most, c.getNetPower());
+                need.decreaseShard(forge.card.mana.ManaCostShard.GENERIC, Math.min(most, need.getGenericManaAmount()));
+            }
+            if (manaNeeded(need) > bound) return false;
+            return coloursWithin(need.toManaCost(), sa, me, own);
         } catch (Exception e) {
             Swallow.note("LlmSpikeGui.withinManaBound#1", e);
             return true;
@@ -10697,29 +10704,82 @@ class PlayerControllerLLM extends PlayerControllerAi {
     /** Whether the seat's mana units ({@link #manaUnits}) can be assigned to the symbols of {@code mc}, one unit per
      *  symbol ({@link #assignable}): a coloured symbol needs a unit of its colour, a hybrid one either half, {C} a
      *  colourless unit, {2/W} a W unit or two units, generic and snow any unit; a Phyrexian symbol none (life pays
-     *  it) and an X none (the menu prices X at its least). {@code dropGeneric}: a reduction chosen in the cast
-     *  (harmonize) may pay every generic symbol. Sound: says no only when no assignment exists. No colour bound
+     *  it) and an X none (the menu prices X at its least). Sound: says no only when no assignment exists. No colour bound
      *  (true) where a creature tapped for convoke or a "spend mana as though any type" option (a may-play: Hostage
-     *  Taker; {@link #mayPlaySpendsAnyMana}) could pay a colour. {@code exclude}: a source the cost itself taps. */
-    static boolean coloursWithin(forge.card.mana.ManaCost mc, SpellAbility sa, Player me, Card exclude, boolean dropGeneric) {
+     *  Taker; {@link #mayPlaySpendsAnyMana}) or a mana conversion that applies to this cast
+     *  ({@link #manaConversion}) widens what each unit can pay.  {@code exclude}: a source the cost itself taps. */
+    static boolean coloursWithin(forge.card.mana.ManaCost mc, SpellAbility sa, Player me, Card exclude) {
         Card host = sa.getHostCard();
-        if (mayPlaySpendsAnyMana(sa) || sa.hasParam("TapCreaturesForMana")
+        // A conversion the engine reads off the ability itself or off the static that granted it (Grell
+        // Philosopher, Scheming Fence: PlaySpellAbility, ComputerUtilMana) is not priced: no colour bound.
+        if (mayPlaySpendsAnyMana(sa) || sa.hasParam("TapCreaturesForMana") || sa.hasParam("ManaConversion")
+                || (sa.getGrantorStatic() != null && sa.getGrantorStatic().hasParam("ManaConversion"))
                 || (host != null && host.hasKeyword(forge.game.keyword.Keyword.CONVOKE))) return true;
         List<int[]> units = manaUnits(me, exclude);
         if (units == null) return true;
+        byte[] conv = manaConversion(sa, me);
+        if (conv != null) {
+            for (int[] u : units) {
+                int m = 0;
+                for (int i = 0; i < 6; i++) if ((u[0] >> i & 1) != 0) m |= conv[i];
+                u[0] = m;
+            }
+        }
         List<Integer> needs = new ArrayList<>(), or2 = new ArrayList<>();
-        if (!dropGeneric) for (int i = 0; i < mc.getGenericCost(); i++) needs.add(ANY_UNIT);
+        for (int i = 0; i < mc.getGenericCost(); i++) needs.add(ANY_UNIT);
         for (forge.card.mana.ManaCostShard sh : mc) {
             if (sh.isPhyrexian() || sh.isOfKind(forge.card.mana.ManaAtom.IS_X)) continue;
             int need = sh.getShard() & ANY_UNIT;
-            if (sh.isOr2Generic()) { if (!dropGeneric) or2.add(need); continue; }
+            if (sh.isOr2Generic()) { or2.add(need); continue; }
             if (sh.isSnow() || sh.isOfKind(forge.card.mana.ManaAtom.GENERIC) || need == 0) {
-                if (!dropGeneric) needs.add(ANY_UNIT);
+                needs.add(ANY_UNIT);
                 continue;
             }
             needs.add(need);
         }
         return assignable(units, needs, or2);
+    }
+
+    /** What each kind of mana can pay for the seat casting {@code sa}, by the ManaConvert statics (spend mana as
+     *  though it were another colour: Celestial Dawn, Mycosynth Lattice, Abstruse Appropriation) that apply to it by
+     *  the engine's own test ({@code StaticAbilityManaConvert.manaConvert}): host in a zone where statics work,
+     *  conditions met, ValidPlayer, ValidCard and ValidSA matching the payer, the spell's card and the spell. Rows
+     *  W, U, B, R, G, C, each the unit mask that mana may pay (itself included); only the additive conversions are
+     *  applied (a restriction, Celestial Dawn's nonwhite-as-colourless, is left out: over, not under). The spell's
+     *  own card counts in any zone (its Stack static works once cast); an Optional one counts without asking; one
+     *  that cannot be evaluated makes every row any colour (sound). Null when none applies: before, any conversion
+     *  anywhere lifted the bound, so the opponent's Abstruse Appropriation let {1}{B} be offered beside Islands
+     *  (free gauntlet g2 kw05), and the seat's own, which turns only {C} into any colour, beside an Island and a
+     *  Forest (g3 kw06). */
+    static byte[] manaConversion(SpellAbility sa, Player me) {
+        Card host = sa.getHostCard();
+        List<Card> cards = new ArrayList<>(me.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES));
+        if (host != null && !cards.contains(host)) cards.add(host);
+        Conversion conv = null;
+        for (Card c : cards) {
+            for (forge.game.staticability.StaticAbility st : c.getStaticAbilities()) {
+                if (!st.checkMode(forge.game.staticability.StaticAbilityMode.ManaConvert)) continue;
+                try {
+                    if (c != host && !st.checkConditions()) continue;
+                    if (!st.matchesValidParam("ValidPlayer", me) || !st.matchesValidParam("ValidCard", host)
+                            || !st.matchesValidParam("ValidSA", sa)) continue;
+                    if (conv == null) conv = new Conversion();
+                    forge.game.ability.AbilityUtils.applyManaColorConversion(conv, st.getParam("ManaConversion"));
+                } catch (RuntimeException e) {
+                    Swallow.note("PlayerControllerLLM.manaConvertApplies#1", e);
+                    byte[] any = new byte[6];
+                    java.util.Arrays.fill(any, (byte) ANY_UNIT);
+                    return any;
+                }
+            }
+        }
+        return conv == null ? null : conv.rows();
+    }
+
+    /** The engine's conversion matrix, its additive rows read (identity included). */
+    private static final class Conversion extends forge.game.mana.ManaConversionMatrix {
+        Conversion() { restoreColorReplacements(); }
+        byte[] rows() { return colorConversionMatrix.clone(); }
     }
 
     /** Whether {@code sa}'s may-play permission lets mana of any type or colour pay it (MayPlayIgnoreType,
@@ -10774,12 +10834,11 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  any colour that any of the source's abilities names ({@code Produced$ R}, {@code Combo U R}; {@code Any} is
      *  any of WUBRG). A source whose ability cannot be classified (a chosen colour, a reflected one: Command Tower,
      *  Exotic Orchard, Reflecting Pool) counts any colour and {@link #GENEROUS} units. Null (no bound) where a
-     *  replacement could change the mana made or a static lets mana be spent as another colour (Celestial Dawn,
-     *  Chromatic Orrery). {@code exclude} contributes nothing. */
+     *  replacement could change the mana made (a ProduceMana replacement on a card in a zone where the engine runs
+     *  them, battlefield, graveyard, exile, command or stack: not a library or hand). A static that lets mana be
+     *  spent as another colour is {@link #manaConversion}, per cast. {@code exclude} contributes nothing. */
     static List<int[]> manaUnits(Player me, Card exclude) {
-        for (Card c : me.getGame().getCardsInGame()) {
-            for (forge.game.staticability.StaticAbility st : c.getStaticAbilities())
-                if (st.checkMode(forge.game.staticability.StaticAbilityMode.ManaConvert)) return null;
+        for (Card c : me.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
             for (forge.game.replacement.ReplacementEffect re : c.getReplacementEffects())
                 if (re.getMode() == forge.game.replacement.ReplacementType.ProduceMana) return null;
         }
@@ -10885,15 +10944,46 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  never count: a "whenever a land is tapped for mana" or "whenever you add mana" trigger (Utopia Sprawl, Wild
      *  Growth, Mana Flare, Caged Sun) or a replacement of produced mana (Nyxbloom Ancient). Two Forests and Utopia
      *  Sprawl make three mana where the estimate says two, so a payable cast was hidden (review of 2026-12-19,
-     *  item 2). Any controller's counts: Mana Flare and Heartbeat of Spring give every player mana. */
+     *  item 2). Any controller's counts: Mana Flare and Heartbeat of Spring give every player mana. Such a trigger
+     *  counts only when its ability (or a sub-ability) adds mana ({@link #addsMana}): C.A.M.P., Manabarbs and ten
+     *  other TapsForMana cards add none, and C.A.M.P. alone made 181 of 195 failed untested tries in the keyword
+     *  gauntlet. An ability that cannot be read counts (giving up the bound only offers more). */
     static boolean extraManaOnTheTable(forge.game.Game game) {
         for (Card c : game.getCardsIn(java.util.EnumSet.of(ZoneType.Battlefield, ZoneType.Command))) {
             for (forge.game.trigger.Trigger t : c.getTriggers()) {
                 forge.game.trigger.TriggerType m = t.getMode();
-                if (m == forge.game.trigger.TriggerType.TapsForMana || m == forge.game.trigger.TriggerType.ManaAdded) return true;
+                if ((m == forge.game.trigger.TriggerType.TapsForMana || m == forge.game.trigger.TriggerType.ManaAdded)
+                        && addsMana(t)) return true;
             }
             for (forge.game.replacement.ReplacementEffect r : c.getReplacementEffects())
                 if (r.getMode() == forge.game.replacement.ReplacementType.ProduceMana) return true;
+        }
+        return false;
+    }
+
+    /** Whether a trigger's ability, or any ability it can reach, puts mana in a pool (Mana or ManaReflected: the
+     *  only effects that do). Reach is the sub-ability chain and every additional ability (a RepeatEach's
+     *  RepeatSubAbility, a Branch's True/FalseSubAbility, Choices: AbilityFactory.additionalAbilityKeys), since
+     *  Sasaya's Essence adds its mana from a RepeatSubAbility (review of 2026-12-19). True when the ability is
+     *  missing or cannot be resolved. */
+    static boolean addsMana(forge.game.trigger.Trigger t) {
+        try {
+            SpellAbility root = t.ensureAbility();
+            return root == null || reachesMana(root, new java.util.IdentityHashMap<>());
+        } catch (RuntimeException e) {
+            Swallow.note("PlayerControllerLLM.extraManaOnTheTable#1", e);
+            return true;
+        }
+    }
+
+    private static boolean reachesMana(SpellAbility a, java.util.Map<SpellAbility, Boolean> seen) {
+        for (; a != null; a = a.getSubAbility()) {
+            if (seen.put(a, Boolean.TRUE) != null) return false;
+            if (a.getApi() == forge.game.ability.ApiType.Mana || a.getApi() == forge.game.ability.ApiType.ManaReflected) return true;
+            for (SpellAbility more : a.getAdditionalAbilities().values())
+                if (reachesMana(more, seen)) return true;
+            for (List<forge.game.spellability.AbilitySub> list : a.getAdditionalAbilityLists().values())
+                for (SpellAbility more : list) if (reachesMana(more, seen)) return true;
         }
         return false;
     }

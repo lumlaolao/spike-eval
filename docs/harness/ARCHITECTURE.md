@@ -290,15 +290,18 @@ is the test payment's misses only. On the model seat's menu
 and its mana cost (after the engine's reductions, counted at their most under pricing; X at the least) is within
 `manaUpperBound` (`ComputerUtilMana.getAvailableManaEstimate` plus the pool, unbounded where that estimate can
 undercount: a repeatable mana ability, a Spirit Guide in hand, a card that adds mana beyond a source's own ability
-such as Utopia Sprawl, Mana Flare, Caged Sun or Nyxbloom Ancient: `extraManaOnTheTable`), and where that bound holds the mana units can be
+such as Utopia Sprawl, Mana Flare, Caged Sun or Nyxbloom Ancient: `extraManaOnTheTable`; since harness-epoch-111 a
+tapped-for-mana or mana-added trigger counts only if its ability, a sub-ability or an additional ability (a RepeatEach's, a Branch's) adds mana
+(`addsMana`: a Mana or ManaReflected effect; Sasaya's Essence adds it from a RepeatSubAbility), so C.A.M.P. or Manabarbs keeps the bound), and where that bound holds the mana units can be
 assigned to the symbols (harness-epoch-110, `coloursWithin`, `manaUnits`, `assignable`): each floating mana is one
 unit of its colour, and each source one activation of its best ability (Sol Ring two units), a unit usable for any
 colour its abilities name; a coloured symbol takes a unit of its colour, a hybrid one either half, {C} a colourless
 unit, {2/X} an X unit or two units, generic and snow any unit, a Phyrexian or X symbol none; an assignment exists
 iff Hall's condition holds for each of the 63 colour sets (exact; `MenuTruthTest` checks it against brute force).
-{R}{R} beside one Mountain and a Forest is off the menu. A source it cannot classify counts any colour and
-generous units; a mana replacement, a "spend as any colour" static or a may-play that lets any type or colour pay (`mayPlaySpendsAnyMana`; a flash grant does not), or convoke lifts the colour bound;
-harmonize bounds only its coloured symbols (its reduction pays generic mana). And nothing in its cost is spent before the mana is paid (`spendsBeforePayment`: delve, convoke,
+{R}{R} beside one Mountain and a Forest is off the menu. A "spend as another colour" static widens each unit by its conversion only where it applies to this cast (`manaConversion`, harness-epoch-111: the engine's zones, conditions and ValidPlayer/ValidCard/ValidSA; the opponent's Abstruse Appropriation does not, the seat's own turns only {C} into any colour, Mycosynth Lattice any mana). A source it cannot classify counts any colour and
+generous units; a mana replacement on a card where the engine runs it (not a library or hand), a may-play that lets any type or colour pay (`mayPlaySpendsAnyMana`; a flash grant does not), or convoke lifts the colour bound;
+harmonize lowers its generic part by at most the largest power among the seat's creatures that can tap
+(harness-epoch-111; none: the full cost), and the rest, coloured symbols included, must be within both bounds. And nothing in its cost is spent before the mana is paid (`spendsBeforePayment`: delve, convoke,
 improvise, waterbend, `TapCreaturesForMana`, assist; the real payment exiles or taps those first (an assist
 spell's helper pays generic mana, whatever the engine's test flag) and a failed try's rollback
 does not undo them, so a model that chose Treasure Cruise would lose its graveyard; such a play is logged ", not
