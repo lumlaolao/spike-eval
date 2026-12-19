@@ -31,13 +31,15 @@ is never hidden), so every change only narrows a give-up to the cases where mana
 
 ## Evidence
 
-- acceptance @ ACC_SHA: OUT=evidence/mana-bound-2 23/23 stages PASS, ACC_COUNTS
-- the whole gauntlet on the final code: default policy GD_LINE; random policy (seed s20261219) GR_LINE
-  (on 31036a5d: 80 and 60 untested tries failed)
+- acceptance @ 4bf260c6: OUT=evidence/mana-bound-2 23/23 stages PASS, 1465 Java, 1828 Python
+- the whole gauntlet on the final code, three arms of 29 games (first-option, random seed s20261219, random with
+  lookups seed s20261219t): 0 defect lines and 0 untested tries failed in each; the one untested play tried was
+  paid (on 31036a5d: 80, 60 and 54 failed, 1 paid)
 - every pin unchanged: seed 42 floor A/108/1828, random A/55/365; commander seed 5 B/51 and C/37
 - each test seen red first: the C.A.M.P. test, the harmonize test, the conversion test (31, 32 and 33 tests with one
   failure before each fix), and the nested-ability test (33 of 34 without the walk of additional abilities)
-- puzzle lines replayed at epoch 111 on all five suites: VERIFY_LINE. They were replayed on the build of 96db9ed7;
+- puzzle lines replayed at epoch 111 on all five suites: rules-sample 36, hard-gen 116, hard-gen2 236, hard-gen3 68 with 0 failed; forge-builtin 30
+  replayed, 11 failed, the same 11 as at every epoch since 101. They were replayed on the build of 96db9ed7;
   the commit after it changes only what a model seat is offered, and the arm that replays a line never has untested
   plays on its menu
 
@@ -52,7 +54,8 @@ is never hidden), so every change only narrows a give-up to the cases where mana
   75e2136b with a test; the same commit takes its first low note (the ability's own or its granting static's
   conversion). The other 71 trigger cards, the harmonize bound against the engine's and the conversion mirror
   against `StaticAbilityManaConvert` were checked clean.
-- review @ REVIEW_SHA: REVIEW_LINE
+- review @ 4bf260c6: CLEAN (a fresh reader, read-only, on the review-fix commit): every nested ability is built with
+  the card and walked; the 72 trigger cards were walked by script
 
 ## Not done
 
