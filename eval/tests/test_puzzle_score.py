@@ -825,6 +825,17 @@ class FamilyIntervalTest(unittest.TestCase):
         for b in (a["headline"], a["pass@1"], a["pass^k"], a["solved"]["all"]):
             self.assertEqual(b["ci95_family"], b["ci95"])
 
+    def test_unequal_families_count_stays_within_suite(self):
+        # One family of 46 solved, five of 5 unsolved: a family resample can hold more than 71 puzzles, so the
+        # count interval must be the resample's solved share times 71, not its raw count ([0, 138] before).
+        rows = ([_row("hard-big-%012x" % i, True) for i in range(46)]
+                + [_row("hard-s%d-%012x" % (f, i), False) for f in range(5) for i in range(5)])
+        b = ps.aggregate(rows, 1, n_boot=400, seed=0)["solved"]["all"]
+        self.assertEqual(b["of"], 71)
+        lo, hi = b["ci95_family"]
+        self.assertTrue(0 <= lo <= hi <= 71, (lo, hi))
+        self.assertEqual(b["ci95"], [39, 54], "the puzzle-level interval is unchanged")
+
     def test_render(self):
         text = ps.render(_rep(self.two_families()))
         self.assertIn("family-clustered 95% CI", text)

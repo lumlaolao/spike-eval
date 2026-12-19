@@ -461,7 +461,7 @@ def aggregate(rows, k, n_boot=2000, seed=0):
     if k > 1:
         out["pass@k"] = {
             "value": stat_of("pass@k")(rows), "ci95": bootstrap_ci(rows, stat_of("pass@k"), n_boot, seed),
-        "ci95_family": family_ci(rows, stat_of("pass@k"), n_boot, seed),
+            "ci95_family": family_ci(rows, stat_of("pass@k"), n_boot, seed),
             # One 0/1 per puzzle, so the count interval applies at any k.
             "ci95_wilson": list(wilson_ci(sum(int(r["pass@k"]) for r in rows), len(rows))) if rows else None,
             # A trivial arm gets k tries too.
@@ -496,7 +496,9 @@ def _solved_block(sub, k, n_boot, seed):
     return {
         "solved": count(sub), "of": len(sub),
         "ci95": bootstrap_ci(sub, count, n_boot, seed),
-        "ci95_family": family_ci(sub, count, n_boot, seed),
+        # Families differ in size, so a family resample need not hold len(sub) puzzles: its solved SHARE times
+        # len(sub) keeps the count within [0, len(sub)] (a raw count read [0, 138] of 71 in review).
+        "ci95_family": family_ci(sub, lambda rs: len(sub) * count(rs) / len(rs), n_boot, seed),
         "ci95_wilson": [len(sub) * x for x in wilson_ci(count(sub), len(sub))],
         # Expected count a trivial policy would 'solve' (c >= k/2) given its per-attempt rate.
         "floors": {arm: sum(p_solved_by_policy(r[arm + "_rate"], k) for r in sub)
