@@ -23,7 +23,8 @@ are for the GUI, `play-vs-llm.sh` and one checkstyle build per landing). Engine 
 - **Paid runs:** say the cost first (about $0.09 and 18 minutes a Luna game: mean $0.094 (median $0.067, range $0.02
   to $0.38), measured on 32 games; the `game-loop` skill has the detail) and always pass `run_batch.py --budget-usd`.
 - **Merging:** once a PR's acceptance run and review are recorded, merge it; do not ask (standing permission, owner,
-  2026-12-19). A session that cannot reach the GitHub API pushes the merge commit to main itself.
+  2026-12-19). `main` takes only a pull request's commits: with no GitHub API, a helper session opens the PR and you
+  push the merge commit (`docs/STANDARDS.md` section 1).
 
 ## Commands
 Set `FORGE_HOME=/root/forge` in the cloud (the session's own value may be the unexpanded `$HOME/forge`).
