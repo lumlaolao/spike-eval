@@ -1673,7 +1673,11 @@ def finalize_provenance_and_cap(args, cited):
     build = getattr(args, "game_build", None)
     drift = _spike_drift(args.forge_home) if build is None else _spike_drift(args.forge_home, java=False)
     if drift:
-        if cited:
+        if cited and build is not None:
+            _refuse("installed card script(s) differ from this worktree's forge-overlay: %s. A game from the build "
+                    "has its card scripts read from the Forge checkout at run time (the compiled classes come from "
+                    "the build): run `FORGE_HOME=%s bash install.sh` first." % (", ".join(drift), args.forge_home))
+        elif cited:
             _refuse("installed overlay file(s) differ from this checkout's "
                     "forge-overlay: %s — run `bash install.sh` first."
                     % ", ".join(drift))

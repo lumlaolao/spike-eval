@@ -229,6 +229,13 @@ class TestGameBuild(unittest.TestCase):
                 with redirect_stderr(err), self.assertRaises(SystemExit):
                     run_batch.finalize_provenance_and_cap(a, True)
             self.assertIn(card, err.getvalue())
+            # The build-mode refusal says what drifted and the exact command: the card scripts are read from the
+            # checkout at run time while the compiled classes come from the build.
+            msg = " ".join(err.getvalue().split())
+            self.assertIn("card script(s) differ", msg)
+            self.assertIn("read from the Forge checkout at run time", msg)
+            self.assertIn("the compiled classes come from the build", msg)
+            self.assertIn("FORGE_HOME=%s bash install.sh" % forge, msg)
 
     def test_a_game_that_did_not_load_the_build_or_whose_build_changed_is_set_aside(self):
         engine = "[0.2s][info][class,load] forge.game.Game source: file:%s/forge-game/target/classes/"
