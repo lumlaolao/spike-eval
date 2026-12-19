@@ -90,7 +90,7 @@ PASS_OPTION = re.compile(r"(?m)^\s*(\d+)\) PASS\b")
 # The engine's own name placeholders in ability text, where the card's name belongs (runs/c3 T7: "Sacrifice CARDNAME").
 PLACEHOLDER = re.compile(r".{0,30}\b(?:CARDNAME|NICKNAME)\b.{0,20}")
 # Forge's filter syntax where words belong (runs/loop/g05: "Exile a Card.Blue+Other card", "(must match: Card.nonLand)").
-# The same regex as AskContract.ENGINE_FILTER and LlmSpikeGui.ENGINE_FILTER_REGEX (test_match_review keeps them equal).
+# The same regex as AskContract.ENGINE_FILTER and PlayerControllerLLM.ENGINE_FILTER_REGEX (test_match_review keeps them equal).
 ENGINE_FILTER = re.compile(r"\b[A-Z][a-z]+\.[a-z]*[A-Z!][A-Za-z]")
 ENGINE_ID = re.compile(r"\b[A-Z][A-Za-z']* \((\d+)\)")
 

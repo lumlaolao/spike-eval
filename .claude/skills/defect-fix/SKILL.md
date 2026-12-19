@@ -120,8 +120,8 @@ deterministic legal option and logs it. Also:
 ## 7. Merge main again, then the PR
 
 Other fixers are landing at the same time, and most fixes touch the same few files
-(`LlmSpikeGui.java`, the observation version, `harness_acceptance.expected`). So, last thing before
-acceptance and review:
+(`PlayerControllerLLM.java`, `LlmSpikeGui.java`, the observation version, `harness_acceptance.expected`). So, last
+thing before acceptance and review:
 
 ```bash
 git fetch origin main && git merge origin/main     # a merge commit; never rebase a pushed branch

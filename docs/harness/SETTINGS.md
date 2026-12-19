@@ -59,21 +59,21 @@ Read by the code named; the table above holds the ones a game's condition is usu
 | Var | Read by | Default | What |
 |---|---|---|---|
 | `TURN_CHAT` | `ChatSessionBridge.java` | 0 | 1: the seat's decisions are one conversation for the game turn (the whole-game `ONE_CHAT` arm was deleted on 2026-12-17); conditions (ARCHITECTURE.md, the chat seats) |
-| `NO_COACHING` | `LlmSpikeGui.java` | 0 | 1: the system prompt leaves out PRINCIPLES and the static reference (the harness's own advice); an assistance condition, stamped `no_coaching` |
+| `NO_COACHING` | `PlayerControllerLLM.java` | 0 | 1: the system prompt leaves out PRINCIPLES and the static reference (the harness's own advice); an assistance condition, stamped `no_coaching` |
 | `ANSWER_TOOL_STRICT` | `AnswerTool.java` | 0 | 1: the `answer` schema is sent as strict (per OpenRouter endpoint); the harness validates every call either way |
-| `TIER_FAST_TYPES` | `LlmSpikeGui.java` | empty | comma-separated decision types sent to the fast tier when two tiers run; a condition |
-| `GAME_FORMAT` | `LlmSpikeGui.java` | `legacy` | the format the seat is told the decks are built for, recorded on the game line (the engine plays any deck); `commander` also plays Forge's Commander game (`MultiSeat.java`) |
+| `TIER_FAST_TYPES` | `PlayerControllerLLM.java` | empty | comma-separated decision types sent to the fast tier when two tiers run; a condition |
+| `GAME_FORMAT` | `PlayerControllerLLM.java` | `legacy` | the format the seat is told the decks are built for, recorded on the game line (the engine plays any deck); `commander` also plays Forge's Commander game (`MultiSeat.java`) |
 | `PLAYERS` | `MultiSeat.java` | 2 | the seats at the table, 2 to 4; 3 and 4 seat C and D. A game of more seats, or Commander, adds `n_players` and `players` to its game line |
 | `DECK_C/D`, `DECK_C_NAME/D_NAME`, `CONTROLLER_C/D`, `SMART_MODEL_C/D`, `FAST_MODEL_C/D`, `AI_PROFILE_C/D`, `PLAN_C/D` | `MultiSeat.java` | none; name: the deck file's; controller `ai` | seats C and D, as their A and B counterparts (`run_batch.py --deck-c` and the rest; a model seat C or D is checked as A and B are) |
-| `CTX_RECENT_EVENTS`, `CTX_RECENT_EVENTS_MAX`, `CTX_INTEL_CAP`, `CTX_YARD_CAP`, `CTX_EXILE_CAP`, `CTX_CAST_HISTORY_CAP`, `CTX_DIGEST_TURNS`, `CTX_DIGEST_PER_TURN`, `CTX_COMPACT_TURNS_PER_LINE` | `LlmSpikeGui.java` (`ContextProfile.withEnvOverrides`) | the profile's | overrides of one window or cap of the observation; each changes what the seat sees, so a run with one is its own condition |
-| `OPENROUTER_API_KEY` | `LlmSpikeGui.java` | none | the provider key (`secrets.env`); never sent to a loopback endpoint and never recorded |
-| `OPENROUTER_ALLOW_EGRESS` | `LlmSpikeGui.java` | unset | `1` is the user's consent to send game state to openrouter.ai; without it an `openrouter:` spec is refused. Never set by an agent (CLAUDE.md) |
-| `OPENROUTER_MAX_PRICE`, `OPENROUTER_QUANTIZATIONS` | `LlmSpikeGui.java` | none | a price ceiling and a precision filter in the provider routing (`puzzle_solve.py --max-price-at-list` / `--quantizations` set them); stamped on the row, scrubbed by a batch |
-| `OPENROUTER_HTTP_REFERER`, `OPENROUTER_HTTP_TITLE` | `LlmSpikeGui.java` | none | the `HTTP-Referer` and `X-Title` headers sent to OpenRouter (attribution only) |
+| `CTX_RECENT_EVENTS`, `CTX_RECENT_EVENTS_MAX`, `CTX_INTEL_CAP`, `CTX_YARD_CAP`, `CTX_EXILE_CAP`, `CTX_CAST_HISTORY_CAP`, `CTX_DIGEST_TURNS`, `CTX_DIGEST_PER_TURN`, `CTX_COMPACT_TURNS_PER_LINE` | `ContextProfile.java` (`ContextProfile.withEnvOverrides`) | the profile's | overrides of one window or cap of the observation; each changes what the seat sees, so a run with one is its own condition |
+| `OPENROUTER_API_KEY` | `OpenRouterBridge.java` | none | the provider key (`secrets.env`); never sent to a loopback endpoint and never recorded |
+| `OPENROUTER_ALLOW_EGRESS` | `LLMBridgeFactory.java` | unset | `1` is the user's consent to send game state to openrouter.ai; without it an `openrouter:` spec is refused. Never set by an agent (CLAUDE.md) |
+| `OPENROUTER_MAX_PRICE`, `OPENROUTER_QUANTIZATIONS` | `OpenRouterBridge.java` | none | a price ceiling and a precision filter in the provider routing (`puzzle_solve.py --max-price-at-list` / `--quantizations` set them); stamped on the row, scrubbed by a batch |
+| `OPENROUTER_HTTP_REFERER`, `OPENROUTER_HTTP_TITLE` | `OpenRouterBridge.java` | none | the `HTTP-Referer` and `X-Title` headers sent to OpenRouter (attribution only) |
 | `ENGINE_SHA`, `OVERLAY_SHA`, `DECK_SHA`, `CHECKPOINT_SHA` | `LlmSpikeGui.java` | `unknown`; unset, the JVM reads `ENGINE_SHA` from its checkout's git HEAD and `DECK_SHA` as sha256[:12] of `DECK_A` (critique E10) | provenance `run_batch.py` sets and the game line records. A panel refuses games whose `overlay_sha` is `unknown` (`benchmark_version`) |
 | `RUN_DISCIPLINE`, `SEED_BANK` | `LlmSpikeGui.java` | `unspecified`, `unregistered` | provenance `run_batch.py` sets (`discipline`, `seed_bank` on the game line) |
 | `MATCH_GAMES` | `LlmSpikeGui.java` | 3 | games per GUI match (1 for a best-of-one) |
-| `RULES_FILE` | `LlmSpikeGui.java` | found from the working directory | the Comprehensive Rules text the rules tool reads |
+| `RULES_FILE` | `PlayerControllerLLM.java` | found from the working directory | the Comprehensive Rules text the rules tool reads |
 | `DEMO_FEED` | `DemoFeed.java` | 0 | 1: the seats write the demo's live feed beside the game log (`docs/harness/DEMO.md`) |
 | `PUZZLE_DIRS` | `LlmSpikePuzzle.java` | Forge's puzzle folder | the folders (path-separated) where `PUZZLE` names are looked up |
 | `PZL_SEEDS` | `LlmSpikePuzzle.java` | one seed | the rollout seeds (`1..20`, `3,9`) many rollouts of a puzzle run in one JVM |

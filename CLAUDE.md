@@ -37,8 +37,9 @@ Zero-model canaries: seed 42 floor mirror wins A in 108 turns, random mirror A i
 green gate, say what would have made it fail.
 
 ## Where things are
-- `forge-overlay/.../spike/LlmSpikeGui.java` (`PlayerControllerLLM`, the bridges, `EvalLog`), `SeatObservation.java`,
-  `AnswerTool.java`, `NativeTools.java`, `PlayerLookahead.java`; `LlmSpikeHeadless.java` plays a game headless.
+- `forge-overlay/.../spike/`: `PlayerControllerLLM.java` (every hook), `SeatObservation.java`, `AnswerTool.java`,
+  `NativeTools.java`, `PlayerLookahead.java`, `OpenRouterBridge.java`; `LlmSpikeGui.java` (the game line, `main`);
+  `LlmSpikeHeadless.java` plays a game headless.
 - `eval/`: `run_batch.py`, the scorers (`aggregate.py`, `panel_score.py`, `puzzles/puzzle_score.py`), the review sheet
   (`match_review.py`, `tool_audit.py`, `plan_audit.py`, `defect_analyzer.py`, `cost_report.py`).
 - `docs/harness/SETTINGS.md` (env vars), `docs/harness/ACCEPTANCE.md` (stages, tiers), `docs/harness/VERSIONS.md`.
