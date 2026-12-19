@@ -171,4 +171,32 @@ public class MultiSeatTest {
             MultiSeat.places = null;
         }
     }
+
+    /** Each seat of the pod's line names its models as the two-player line does: a model seat C its own tiers, served
+     *  models and effort; a seat that is not a model seat names none. */
+    @Test
+    public void theGameLineNamesEachModelSeatsModels() {
+        Map<String, String> env = new HashMap<>();
+        env.put("PLAYERS", "3");
+        env.put("DECK_A_NAME", "Seat");
+        env.put("DECK_B_NAME", "Rival");
+        env.put("DECK_C_NAME", "Third");
+        env.put("CONTROLLER_B", "ai");
+        env.put("SMART_MODEL_B", "openrouter:acme/ignored");
+        env.put("CONTROLLER_C", "llm");
+        env.put("SMART_MODEL_C", "openrouter:acme/smart");
+        env.put("FAST_MODEL_C", "openrouter:acme/fast");
+        LlmSpikeGui.servedModels.put("Third/smart", "acme/smart-2026");
+        try {
+            String f = MultiSeat.gameLineFields(null, env, null, false, "x");
+            Assert.assertTrue(f.contains("\"seat\":\"C\",\"name\":\"Third\",\"controller\":\"llm\""), f);
+            Assert.assertTrue(f.contains(",\"smart\":\"openrouter:acme/smart\",\"fast\":\"openrouter:acme/fast\""
+                    + ",\"served_smart\":\"acme/smart-2026\",\"served_fast\":\"unknown\""), f);
+            Assert.assertTrue(f.matches(".*\"seat\":\"C\"[^}]*\"reasoning_effort\":\"[^\"]+\"[^}]*\"temperature\":\"[^\"]+\".*"), f);
+            Assert.assertTrue(f.matches(".*\"seat\":\"B\"[^}]*\"smart\":\"none\",\"fast\":\"none\"[^}]*"
+                    + "\"reasoning_effort\":\"n/a\",\"temperature\":\"n/a\".*"), f);
+        } finally {
+            LlmSpikeGui.servedModels.remove("Third/smart");
+        }
+    }
 }
