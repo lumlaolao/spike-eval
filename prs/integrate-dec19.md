@@ -33,9 +33,12 @@ The second landing, stacked on #499. Four parts, each developed and tested on it
 
 ## Evidence
 
-- acceptance @ ACC_SHA: OUT=ACC_OUT 22/22 stages PASS, ACC_COUNTS
+- acceptance @ 3353d417: OUT=evidence/int19 22/22 stages PASS, 1391 Java, 1766 Python
+  (TIER=full; summary.txt, head.txt and tier.txt of the run are on the branch notes/session under evidence/int19)
 - canaries unmoved: seed 42 floor A/108/1828, random A/55/365
-- puzzle lines replayed at epoch 108: VERIFY_LINE
+- puzzle lines replayed at epoch 108 (`puzzle_baselines.py verify --record`): rules-sample 36, hard-gen 116,
+  hard-gen2 236, hard-gen3 68, all 0 failed; forge-builtin 30 replayed, 11 failed, the same 11 as at every epoch
+  since 101. They ran on the build of eafdded3; the bridge fix after it changes only the handling of a refusal
 - keyword gauntlet on the census branch: 29 games, every game line `"swallowed":0`
 - every new test was seen red before its fix (the reports are in the commit bodies)
 
@@ -47,7 +50,12 @@ row and the multiplayer seat row gain `context_limit_decisions`; the context_cal
 
 ## Review
 
-- review @ REVIEW_SHA: REVIEW_LINE
+- review @ 3353d417: LOW four notes on the last fixes, listed under Not done; nothing blocking
+- that pass read the three fix commits. The pass before it read the whole effort and context-limit diff at
+  eafdded3: HIGH (the puzzle scorer scored an attempt that lost decisions to the context limit) and MEDIUM (a reduced
+  resend cut before its answer was retried above the room and lost uncounted); both fixed and confirmed closed.
+  The row-reader and gate part was reviewed at 8ba1c157 (LOW); the census part is a mechanical insertion, checked by
+  script: all 88 hunks are one inserted `Swallow.note` call
 
 ## Not done
 
@@ -56,6 +64,9 @@ row and the multiplayer seat row gain `context_limit_decisions`; the context_cal
 - The 81 instrumented catches that never fired in free play can only be reached by paid games or more cards.
 - A check-tier acceptance run made before this merges must be run again before it can be recorded.
 - The new puzzle-row and multiplayer seat-row counts have no Java test of their own.
+- From the last review (LOW): a reduced resend that the deadline stops before it is sent is labelled as refused; the
+  test of the cut reduced reply does not assert its label or cover a cut reply that is still usable; `named()` sits
+  between `roomLeft` and its javadoc; one comment in `puzzle_score.py` omits the context limit.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
