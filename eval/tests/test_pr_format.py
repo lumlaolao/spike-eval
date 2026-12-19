@@ -237,6 +237,9 @@ class PrFormatTest(unittest.TestCase):
         self.assertTrue(any("full pass" in p for p in gate(line.replace("23/23", "4/4"), ["eval/x.py"])))
         # pr-review of #358: N lines is a run that skipped a stage (canary writes two), so the bar is N + 1.
         self.assertEqual(pf.full_stage_count(), len(pf.all_stages()) + 1)
+        # docs/STANDARDS.md states the count ("N today"): it says what the gate requires.
+        standards = (Path(__file__).resolve().parents[2] / "docs" / "STANDARDS.md").read_text()
+        self.assertEqual(re.findall(r"two for canary, (\d+) today", standards), [str(pf.full_stage_count())])
         self.assertTrue(any("full pass" in p for p in gate(line.replace("23/23", "20/20"), ["eval/x.py"])))
         self.assertTrue(any("full pass" in p for p in gate(line.replace("abc123456", "fff000111"), ["scripts/pr_merge.sh"])))
         self.assertEqual(gate(line, ["install.sh"]), [])
