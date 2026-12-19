@@ -313,7 +313,7 @@ menu"), and the hand tag reads `UNTESTED_PAY_TAG` (the same words) instead of "(
 the snapshot legend explain it (observation-faithful-v50). A chosen one is cast
 like any play; a payment that fails rolls back, logs `[ROUTER] play: untested play could not be paid: <label>` (a
 tested play's failure keeps `FAILED to pay`, a harness defect), and the play is not offered again while the seat's
-mana state is unchanged (`untestedKey`: the card's name, alternative cost, face and effect, since a rollback gives
+mana state is unchanged (`untestedKey`: the card's name, alternative cost, face, effect, zone and may-play source by name, since a rollback gives
 the card a new id, plus `manaStateSig`: the turn, the pool's mana, the untapped mana permanents by id); logged once
 (`[ROUTER] menu: untested play failed in this mana state; off the menu until the seat's mana changes ...`), its
 hand tag back to the plain one. Floating a mana, untapping or adding a source brings it back. The seat is told so

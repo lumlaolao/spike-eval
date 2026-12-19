@@ -576,6 +576,21 @@ public class MenuTruthTest {
         Assert.assertTrue(menuWithSeam(new String[] {"Swamp", "Plains", "Grizzly Bears"}, "Grave Servitude", PhaseType.UPKEEP), "a black source");
     }
 
+    /** Review item 4: the suppression key names the zone the card is cast from, so a failed copy in hand does not
+     *  hold back a same-named copy castable from exile under another permission. */
+    @Test
+    public void theSuppressionKeyNamesTheZone() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Island", me, ZoneType.Battlefield);
+        Card inHand = card("Merfolk Looter", me, ZoneType.Hand), inExile = card("Merfolk Looter", me, ZoneType.Exile);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 99"));
+        Assert.assertNotEquals(ctrl.untestedKey(inExile.getFirstSpellAbility()), ctrl.untestedKey(inHand.getFirstSpellAbility()));
+        Card second = card("Merfolk Looter", me, ZoneType.Hand);
+        Assert.assertEquals(ctrl.untestedKey(second.getFirstSpellAbility()), ctrl.untestedKey(inHand.getFirstSpellAbility()),
+                "copies in one zone fail alike");
+    }
+
     /** Whether a numbered option of the decision text names {@code needle}. */
     private static boolean offers(String decision, String needle) {
         return java.util.regex.Pattern.compile("(?m)^\\s*\\d+\\) [^\\n]*" + java.util.regex.Pattern.quote(needle)).matcher(decision).find();

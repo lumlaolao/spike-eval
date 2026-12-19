@@ -265,9 +265,15 @@ class PlayerControllerLLM extends PlayerControllerAi {
     private final java.util.Set<String> untestedSuppressLogged = new java.util.HashSet<>();
     /** Not {@link #failedPlayKey}: a failed cast's rollback gives the card a new id, and may leave a keyword the cast
      *  added on it ("(Sacrifice at the next cleanup step)", random gauntlet kw27: Grave Servitude tried 28 times), so
-     *  the card's name, alternative cost, face and effect name the play (copies of a card fail alike). */
+     *  the card's name, alternative cost, face and effect name the play (copies of a card fail alike), with the zone
+     *  it is cast from and the may-play permission's source, if any (a copy in hand that failed does not hold back
+     *  one castable from exile under another permission: review of 2026-12-19, item 4). */
     String untestedKey(SpellAbility sa) {
-        return sa.getHostCard().getName() + "|" + sa.getAlternativeCost() + "|" + sa.getCardStateName() + "|" + sa.getApi()
+        Card host = sa.getHostCard();
+        forge.game.staticability.StaticAbility mp = sa.getMayPlay();
+        return host.getName() + "|" + sa.getAlternativeCost() + "|" + sa.getCardStateName() + "|" + sa.getApi()
+                + "|" + (host.getZone() == null ? null : host.getZone().getZoneType())
+                + "|" + (mp == null || mp.getHostCard() == null ? "" : mp.getHostCard().getName())   // no id: a card's own may-play (MayFlashSac) gets a new one on rollback
                 + "#" + manaStateSig(getPlayer());
     }
     boolean untestedSuppressed(SpellAbility sa) {
