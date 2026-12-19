@@ -488,4 +488,32 @@ public class AnswerToolTest {
         // Not the play ask: the field is ignored, as another ask's notes are.
         Assert.assertFalse(AnswerTool.validate(AnswerTool.Spec.one(3), "{\"option\":1,\"concede\":true}").answer.concede);
     }
+
+    /** The loop shortcut (design full-play #3): a `repeat` field on the play ask only. 1 or absent is no repeat; above
+     *  MAX_REPEAT it is clamped (not refused); zero, a negative or a non-integer is an error the model can correct. */
+    @Test
+    public void repeatIsAWholeNumberFieldOfThePlayAskOnly() {
+        AnswerTool.Spec play = AnswerTool.Spec.one(3);
+        play.repeat = true;
+        JsonObject props = AnswerTool.definition(play).getAsJsonObject("function").getAsJsonObject("parameters")
+                .getAsJsonObject("properties");
+        Assert.assertEquals(props.getAsJsonObject("repeat").get("type").getAsString(), "integer");
+        Assert.assertEquals(props.getAsJsonObject("repeat").get("description").getAsString(), AnswerTool.REPEAT_RULE);
+        Assert.assertTrue(AnswerTool.REPEAT_RULE.contains(String.valueOf(AnswerTool.MAX_REPEAT)), "the cap is said");
+        Assert.assertFalse(AnswerTool.definition(AnswerTool.Spec.one(3)).toString().contains("\"repeat\""),
+                "not on another ask's own schema");
+        Assert.assertTrue(AnswerTool.fixedDefinition().toString().contains("\"repeat\""), "on the shared schema");
+        Assert.assertEquals(AnswerTool.validate(play, "{\"option\":1}").answer.repeat, 0, "absent is no repeat");
+        Assert.assertEquals(AnswerTool.validate(play, "{\"option\":1,\"repeat\":1}").answer.repeat, 0, "1 is no repeat");
+        AnswerTool.Answer r = AnswerTool.validate(play, "{\"option\":1,\"repeat\":5}").answer;
+        Assert.assertEquals(r.repeat, 5);
+        Assert.assertTrue(AnswerTool.render(play, r).contains("REPEAT: 5"), AnswerTool.render(play, r));
+        Assert.assertEquals(AnswerTool.validate(play, "{\"option\":1,\"repeat\":\"7\"}").answer.repeat, 7, "a quoted number is read");
+        Assert.assertEquals(AnswerTool.validate(play, "{\"option\":1,\"repeat\":999999}").answer.repeat, AnswerTool.MAX_REPEAT,
+                "above the cap is clamped");
+        for (String bad : new String[]{"2.5", "\"many\"", "0", "-3", "true", "[2]"})
+            Assert.assertNull(AnswerTool.validate(play, "{\"option\":1,\"repeat\":" + bad + "}").answer, "accepted repeat " + bad);
+        Assert.assertEquals(AnswerTool.validate(AnswerTool.Spec.one(3), "{\"option\":1,\"repeat\":5}").answer.repeat, 0,
+                "not the play ask: ignored");
+    }
 }

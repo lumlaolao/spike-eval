@@ -169,6 +169,27 @@ class MatchReviewTest(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(mr.main([d, "--fail-on-defect"]), 1)
 
+    def test_a_repeated_iteration_is_the_seats_answer_and_is_counted(self):
+        # The loop shortcut (design full-play #3): rows a repeat answered are tier auto, marked "repeat"; never TAKEN.
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "game-1-0.jsonl")
+            rows = [dec("play", "smart", repeat="1/3"),
+                    dec("play", "auto", "play(repeat 2/3)", repeat="2/3"),
+                    dec("target", "auto", "target(repeat 2/3)", repeat="2/3"),
+                    {"t": "window", "turn": 3, "phase": "MAIN1", "active": True, "stack": 1, "reason": "repeat-wait",
+                     "castable": 2},
+                    {"t": "game", "seed": 1, "swap": False, "winner": "A", "repeats_a": 1, "repeats_b": 0,
+                     "repeat_stops_a": 1, "repeat_stops_b": 0}]
+            with open(p, "w") as f:
+                f.write("".join(json.dumps(r) + "\n" for r in rows))
+            r = mr.review(p)
+            c = r["counts"]
+            self.assertEqual((c["TAKEN"], c["SKIP"], c["LOST"]), (0, 0, 0), r["findings"])
+            self.assertEqual(c["decisions answered by the seat's repeat"], 2)
+            text = mr.render(r)
+            self.assertIn("repeats: 1 iterations without an ask (A 1, B 0), 1 stopped early (A 1, B 0); 2 rows answered "
+                          "by a repeat, 1 windows waited", text)
+
     def test_a_yield_that_passed_the_seats_own_main_phase_is_a_skip(self):
         # runs/luna-v8/g3: a yield given at the seat's own upkeep passed its main phases (15 of them).
         with tempfile.TemporaryDirectory() as d:

@@ -72,6 +72,10 @@
             "type": "boolean",
             "description": "Optional, on a play decision only: true concedes the game, which ends it at once as a loss for you, so use it only when you judge the game lost."
           },
+          "repeat": {
+            "type": "integer",
+            "description": "Optional, on a play decision only: an integer N from 2 to 5000 makes the play you choose N times in a row (this one counts), with the same answers to its targets and other questions, without asking you each time. As soon as anything differs (an opponent responds, a question or its options change, the play fails or leaves the menu), the repeat stops and you are asked again."
+          },
           "profile": {
             "type": "string",
             "description": "Optional, when the decision asks for it: your read of the OPPONENT in one short line (their deck and plan, and the cards to respect)."

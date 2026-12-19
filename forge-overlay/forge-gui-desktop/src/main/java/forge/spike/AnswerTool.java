@@ -86,8 +86,10 @@ final class AnswerTool {
      *  v25 (2026-12-19, design full-play #4): the play ask has a `concede` field (boolean, absent means false); true
      *  concedes the game. A field, not a numbered option: the random arm's uniform pick never takes it.
      *  v26 (2026-12-19, design full-play #1): the play ask has a `pay_with` field: the mana sources that pay for the
-     *  play, in order, each by handle and, for a source with more than one mana ability, the mana it makes. */
-    static final String VERSION = "answer-tool-v26";
+     *  play, in order, each by handle and, for a source with more than one mana ability, the mana it makes.
+     *  v27 (2026-12-19, design full-play #3): the play ask has a `repeat` field (an integer N from 2 to MAX_REPEAT):
+     *  the loop shortcut (CR 732.2a), the same play N times in a row, asked again as soon as anything differs. */
+    static final String VERSION = "answer-tool-v27";
     static final String NAME = "answer";
     static final String SET_PLAN = "set_plan";
     /** Model rounds one answer ask may take: the lookup rounds, the answer, one correction, one reminder. */
@@ -234,6 +236,14 @@ final class AnswerTool {
     /** The `concede` field's description, one sentence for the shared and the per-decision schema. */
     static final String CONCEDE_RULE = "Optional, on a play decision only: true concedes the game, which ends it at once "
             + "as a loss for you, so use it only when you judge the game lost.";
+    /** The most iterations one `repeat` may ask for: ten times the faithful turn's play-decision cap (500), so a loop
+     *  that never terminates still stops (design full-play #3). A larger value is clamped to it. */
+    static final int MAX_REPEAT = 5000;
+    /** The `repeat` field's description (the loop shortcut, CR 732.2a), for the shared and the per-decision schema. */
+    static final String REPEAT_RULE = "Optional, on a play decision only: an integer N from 2 to " + MAX_REPEAT + " makes the "
+            + "play you choose N times in a row (this one counts), with the same answers to its targets and other "
+            + "questions, without asking you each time. As soon as anything differs (an opponent responds, a question or "
+            + "its options change, the play fails or leaves the menu), the repeat stops and you are asked again.";
     static final String YIELD_RULE = "you are not asked in quiet windows: any spell or ability on the stack, yours or "
             + "another player's, still asks you, and so do attackers declared against you and an opponent's permanent "
             + "that is new or turned face up since you were last asked; your own main phase asks again once the stack is "
@@ -301,6 +311,8 @@ final class AnswerTool {
         boolean yield, profile, lines, plan;
         /** The play ask: `concede` (a field, never a numbered option, so the random arm's uniform pick cannot take it). */
         boolean concede;
+        /** The play ask: `repeat` (the loop shortcut, design full-play #3). */
+        boolean repeat;
         /** A play decision: `keep_untapped` (the mana sources to leave untapped when the chosen play is paid) and
          *  `pay_with` (the mana sources that pay for it). */
         boolean keep;
@@ -392,6 +404,9 @@ final class AnswerTool {
         String yieldUntil, profile, lines;
         /** `concede: true` on the play ask: the seat concedes the game ({@link #option} is then the pass). */
         boolean concede;
+        /** `repeat: N` on the play ask: carry the chosen play out N times in a row (clamped to MAX_REPEAT); 0 when
+         *  absent or 1 (no repeat). */
+        int repeat;
         /** Optional one-sentence explanation, for the game record (a model whose reasoning is encrypted
          *  otherwise leaves no trace of why it chose). */
         String why;
@@ -580,6 +595,7 @@ final class AnswerTool {
         y.add("enum", e);
         props.add("yield", y);
         props.add("concede", obj("type", "boolean", "description", CONCEDE_RULE));
+        props.add("repeat", obj("type", "integer", "description", REPEAT_RULE));
         props.add("profile", obj("type", "string", "description", "Optional, when the decision asks for it: your read of the "
                 + "OPPONENT in one short line (their deck and plan, and the cards to respect)."));
         props.add("lines", obj("type", "string", "description", "Optional, when the decision asks for it: how cards in YOUR OWN "
@@ -742,6 +758,7 @@ final class AnswerTool {
             props.add("yield", y);
         }
         if (s.concede) props.add("concede", obj("type", "boolean", "description", CONCEDE_RULE));
+        if (s.repeat) props.add("repeat", obj("type", "integer", "description", REPEAT_RULE));
         if (s.profile) props.add("profile", text("Your read of the OPPONENT in one short line: their deck and plan, and the cards to respect.", 300));
         if (s.lines) props.add("lines", text("The interactions among YOUR OWN deck's cards you mean to use, in one or two short lines.", 500));
         JsonObject params = new JsonObject();
@@ -1006,6 +1023,16 @@ final class AnswerTool {
                 out.yieldUntil = y;
             }
         }
+        if (s.repeat && !absent(a, "repeat")) {
+            JsonElement r = a.get("repeat");
+            java.math.BigDecimal v = null;
+            try { if (r.isJsonPrimitive()) v = new java.math.BigDecimal(r.getAsString().trim()); } catch (RuntimeException e) { v = null; }
+            if (v == null || v.signum() <= 0 || v.stripTrailingZeros().scale() > 0)
+                return Result.bad("`repeat` is a whole number of times, from 2 to " + MAX_REPEAT + " (1 or absent: no repeat).");
+            // A larger N is clamped, not refused: the seat asked for "many", and the cap still ends the loop.
+            int n = v.compareTo(java.math.BigDecimal.valueOf(MAX_REPEAT)) > 0 ? MAX_REPEAT : v.intValue();
+            out.repeat = n >= 2 ? n : 0;
+        }
         if (s.profile) out.profile = str(a, "profile");
         if (s.lines) out.lines = str(a, "lines");
         if (s.keep && !absent(a, "keep_untapped")) {
@@ -1162,6 +1189,7 @@ final class AnswerTool {
         }
         if (a.concede) b.append("\nCONCEDE");
         if (a.yieldUntil != null) b.append("\nYIELD: ").append(a.yieldUntil);
+        if (a.repeat >= 2) b.append("\nREPEAT: ").append(a.repeat);
         if (a.profile != null) b.append("\nPROFILE: ").append(a.profile);
         if (a.lines != null) b.append("\nLINES: ").append(a.lines);
         if (a.keepUntapped != null) {

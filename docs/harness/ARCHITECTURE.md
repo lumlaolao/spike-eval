@@ -635,7 +635,7 @@ was text that only grows, written again on every decision because the first byte
 
 **`AnswerTool`: one fixed `answer` function for every decision.** All its fields are optional:
 - the answer fields: `option`, `options`, `blocks`, `amounts`, `keep`, `number`, `card`;
-- the play extras: `yield`, `concede`, `profile`, `lines`, `keep_untapped`, `pay_with` (`steps` went with `PLAN_EXECUTE`,
+- the play extras: `yield`, `concede`, `repeat`, `profile`, `lines`, `keep_untapped`, `pay_with` (`steps` went with `PLAN_EXECUTE`,
   2026-12-17);
 - `why`, one sentence for the record.
 
@@ -694,6 +694,27 @@ A text format that survives is logged as `[TEXT-FORMAT-LEAK]` and fails acceptan
   or a PASS without a yield, ends a standing yield, as "none" says (review L4). `AnswerTool.YIELD_RULE` says exactly
   this, and the text arm's `YIELD_HINT` now uses it too (the legacy profiles are frozen). *Why:* a yield must never
   cost the seat a response it could not have predicted when it gave it.
+- *The loop shortcut, `repeat` (answer-tool-v27, harness-epoch-109; design full-play #3; CR 732.2a):* the play
+  answer may say `repeat: N` (an integer, 2 to `AnswerTool.MAX_REPEAT` = 5000, ten times the faithful turn cap of
+  500 play decisions; larger is clamped, 1 or absent is none, anything else is refused with a retry). The chosen
+  CAST or ACTIVATE play is iteration 1; `repeatNext` carries the same play (by `failedPlayKey`) out again at the
+  seat's next windows without an ask, while the turn and step are the same, the previous iteration reached the
+  stack, everything on the stack when the repeat began is still there and nothing joined it but objects the first
+  iteration produced (host and description) under the seat's control, the play is on the menu and passed the test
+  payment, and N is not used up. While the loop's own objects are on the stack the window passes (`repeat-wait`
+  window row) so they resolve; the opponent gets priority each time, as the engine gives it. A question inside an
+  iteration (target, mode, cost, a trigger's "may", payment) is answered as the previous iteration's answer only
+  when its decision kind and type, bounds and ordered option labels hash the same (`askHash`) and the site's check
+  accepts it; any other question ends the repeat before it and is asked. `pay_with` is reused only while every
+  named source is untapped and still the seat's (else the repeat ends); `keep_untapped` is reused as given (it only
+  holds sources back; a payment that then fails ends the repeat). Anything else ends it, and the next play ask
+  carries `REPEAT_STOP_LINE` (done i of N, and why). Rows: the asked play carries `"repeat":"1/N"`; each later
+  iteration and each reused answer is a tier `auto` row with `"repeat":"i/N"` and a `[ROUTER] repeat i/N` line. A
+  repeated iteration is not counted against `MAX_PLAY_DECISIONS_PER_TURN_FAITHFUL`; the wall-clock cap and the
+  budgets stand. The game line counts `repeats_a/_b` (iterations without an ask) and `repeat_stops_a/_b` (repeats
+  ended before N); `match_review.py` counts these rows as the seat's own, never TAKEN. Never started or continued
+  while pricing (`PRICING_FOR_SNAPSHOT`) or in another game (the lookahead's copy); the zero-model arms never send
+  it, so the canaries cannot reach it.
 
 **No text alternative (answer-tool-v7).**
 - A reply that calls nothing is reminded up to twice in the same conversation, then the decision is lost.

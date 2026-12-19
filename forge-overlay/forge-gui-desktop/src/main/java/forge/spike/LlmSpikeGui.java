@@ -520,6 +520,7 @@ public final class LlmSpikeGui {
      *  UNTESTED_PAY_NOTE, and its hand tag says so (UNTESTED_PAY_TAG) instead of "(not castable now)"; the
      *  bound is colour-aware (a colour no source can make keeps the play off), and both say to float mana first.
      *  Also (2026-12-19, full-play #1): a play's `pay_with` names the mana sources that pay for it (answer-tool-v26).
+     *  Also (2026-12-19, full-play #3): a play's `repeat: N` repeats it without an ask (answer-tool-v27).
      */
     static final String HARNESS_EPOCH = "harness-epoch-109";
 
@@ -1183,6 +1184,7 @@ public final class LlmSpikeGui {
             lastSuccessMs = 0; lastRetryMs = 0; lastAttempts = 0; lastFirstFailedReply = null; lastDeclineLogged = false;
             lastPicks = null; contextLimited = false;
             nextAnswer = null; lastAnswer = null; answerVia = null; answerInvalid = 0; renderFailed = false; hookError = null;
+            repeatRow = null;
         }
         /** The state of this decision could not be rendered: it was not asked (askModel), and its fallback row says
          *  `render-failed` (critique O12). */
@@ -1297,6 +1299,121 @@ public final class LlmSpikeGui {
             if (before != null && !before.containsAll(now)) return "an opponent's permanent is new or turned face up";
             return null;
         }
+        // ---- The loop shortcut (`repeat: N` on a play answer; CR 732.2a, design full-play #3) ----
+        /** The line the seat's next play ask carries when a repeat ended: the play, how many of the N were done, why. */
+        static final String REPEAT_STOP_LINE = "Your repeat of %s ended after %d of %d times: %s.";
+        /** The play being repeated, by {@link #failedPlayKey} (the key "the same play" has everywhere); null: none. */
+        private String repeatKey = null;
+        private String repeatLabel;
+        private int repeatN, repeatDone, repeatTurn = -1;
+        private PhaseType repeatPhase;
+        private Game repeatGame;
+        /** The stack objects present when the repeat began (ids): they must stay, and nothing but the loop's own may join. */
+        private java.util.Set<Integer> repeatBase;
+        /** What the repeat's first iteration put on the stack (host id and description): later iterations may put the
+         *  same again; anything else (a trigger the first did not produce) ends the repeat. */
+        private final java.util.Set<String> repeatKinds = new java.util.HashSet<>();
+        /** The previous iteration's play happened (playChosenSpellAbility reached the stack). */
+        private boolean repeatCastOk;
+        private List<AnswerTool.PayWith> repeatPayWith;
+        private List<Integer> repeatKeep;
+        /** The questions asked inside the previous and the current iteration, in order: {hash of the question, answer}. */
+        private List<Object[]> repeatPrevAsks, repeatAsks;
+        /** The row field of the decision a repeat answered ("i/N"), consumed by evalDec; null otherwise. */
+        private String repeatRow;
+        /** The stop line for the next play ask, or null. */
+        private String repeatStopNote;
+        /** Per seat: iterations carried out without an ask, and repeats ended before their N (the game line's
+         *  repeats_a/_b and repeat_stops_a/_b). */
+        static final Map<String, Integer> repeats = new ConcurrentHashMap<>(), repeatStops = new ConcurrentHashMap<>();
+
+        /** The seat chose a play with `repeat: N`: this play is iteration 1. Never in a preview or while pricing. */
+        private void startRepeat(SpellAbility play, AnswerTool.Answer a, Player me) {
+            if (PRICING_FOR_SNAPSHOT || observer == null || rnd != null) return;
+            PhaseHandler ph = me.getGame().getPhaseHandler();
+            repeatKey = failedPlayKey(play);
+            repeatLabel = labelOf(play);
+            repeatN = a.repeat;
+            repeatDone = 1;
+            repeatTurn = ph.getTurn();
+            repeatPhase = ph.getPhase();
+            repeatGame = me.getGame();
+            repeatBase = stackIds(me.getGame());
+            repeatKinds.clear();
+            repeatCastOk = false;
+            repeatPayWith = a.payWith;
+            repeatKeep = a.keepUntapped;
+            repeatPrevAsks = null;
+            repeatAsks = new ArrayList<>();
+            repeatStopNote = null;
+            p("[ROUTER] repeat 1/" + repeatN + ": " + repeatLabel);
+        }
+        private static java.util.Set<Integer> stackIds(Game g) {
+            java.util.Set<Integer> out = new java.util.HashSet<>();
+            for (forge.game.spellability.SpellAbilityStackInstance si : g.getStack()) out.add(si.getId());
+            return out;
+        }
+        /** Ends the repeat; {@code why} is the stop line's reason. A repeat that did all N is not a stop. */
+        private void endRepeat(String why) {
+            if (repeatKey == null) return;
+            boolean all = repeatDone >= repeatN && why == null;
+            String reason = all ? "all of them were done" : why;
+            repeatStopNote = String.format(REPEAT_STOP_LINE, repeatLabel, repeatDone, repeatN, reason);
+            if (!all) repeatStops.merge(seat, 1, Integer::sum);
+            p("[ROUTER] repeat ends after " + repeatDone + "/" + repeatN + ": " + reason);
+            repeatKey = null;
+            repeatPrevAsks = null;
+            repeatAsks = null;
+            repeatPayWith = null;
+            repeatKeep = null;
+        }
+
+        /** At the seat's priority window during a repeat: the play to carry out again without an ask, {@code WAIT} to pass
+         *  while the loop's own objects resolve (the opponent gets priority as always), or null when the repeat ended
+         *  (the stop line is set) or does not apply here (a preview's copied game, a snapshot's pricing). */
+        private Object repeatNext(Player me, PhaseHandler phh, List<SpellAbility> spells) {
+            if (repeatKey == null || PRICING_FOR_SNAPSHOT || me.getGame() != repeatGame) return null;
+            if (!repeatCastOk) { endRepeat("the last one did not happen (it failed or was cancelled)"); return null; }
+            if (phh.getTurn() != repeatTurn || phh.getPhase() != repeatPhase) { endRepeat("the turn or step changed"); return null; }
+            java.util.Set<Integer> now = new java.util.HashSet<>();
+            boolean pending = false;
+            for (forge.game.spellability.SpellAbilityStackInstance si : me.getGame().getStack()) {
+                now.add(si.getId());
+                if (repeatBase.contains(si.getId())) continue;
+                if (si.getActivatingPlayer() != me) { endRepeat("an opponent's spell or ability went on the stack"); return null; }
+                SpellAbility sa = si.getSpellAbility();
+                String kind = (sa == null || sa.getHostCard() == null ? "?" : sa.getHostCard().getId()) + "|" + (sa == null ? "" : sa.getDescription());
+                if (repeatDone == 1) repeatKinds.add(kind);
+                else if (!repeatKinds.contains(kind)) { endRepeat("something the first time did not produce went on the stack"); return null; }
+                pending = true;
+            }
+            if (!now.containsAll(repeatBase)) { endRepeat("what was on the stack when it began has left it"); return null; }
+            if (pending) return WAIT;
+            if (repeatDone >= repeatN) { endRepeat(null); return null; }
+            SpellAbility again = null;
+            for (SpellAbility sa : spells) if (!untestedOnMenu.contains(sa) && repeatKey.equals(failedPlayKey(sa))) { again = sa; break; }
+            if (again == null) { endRepeat("it is no longer on the menu, or the automatic payment cannot pay it"); return null; }
+            if (repeatPayWith != null)
+                for (AnswerTool.PayWith pw : repeatPayWith) {
+                    Card c = observer.currentCard(pw.handle);
+                    if (c == null || !c.isInPlay() || c.getController() != me || c.isTapped()) {
+                        endRepeat("a mana source named in its pay_with is tapped or gone"); return null;
+                    }
+                }
+            return again;
+        }
+        private static final Object WAIT = new Object();
+        private static String whatOf(AnswerTool.Spec s) { return s.what != null ? s.what : s.kind.name().toLowerCase(java.util.Locale.ROOT); }
+
+        /** A question inside a repeat's iteration, as compared with the same question in the previous iteration: the
+         *  decision type and kind, its bounds and its option labels in order (not its prose, whose numbers change). */
+        private static String askHash(AnswerTool.Ask a) {
+            if (a == null) return "text";
+            AnswerTool.Spec s = a.spec;
+            return s.kind + "|" + s.what + "|" + s.n + "," + s.min + "," + s.max + "," + s.m + "," + s.cancel + "," + s.pass + ","
+                    + s.decline + "|" + s.limit + "|" + String.join("\u0001", s.labels) + "|" + String.join("\u0001", s.labels2);
+        }
+
         static final String YIELD_HINT = "If you PASS, you may also add a line `YIELD: end-of-turn` or `YIELD: my-next-turn`: "
                 + "until then " + AnswerTool.YIELD_RULE + " ";
         /** {@link #YIELD_HINT} for the answer tool: a field of the answer, not a line. */
@@ -4565,6 +4682,30 @@ public final class LlmSpikeGui {
                 List<SpellAbility> landPlays = po.landPlays;
                 List<Card> landCards = po.landCards;
                 boolean haveLand = !landPlays.isEmpty();
+                // The loop shortcut: the same play again without an ask while nothing differs (repeatNext); it does not count
+                // against the turn's play-decision cap, and the engine still gives the opponent priority each time.
+                Object again = repeatNext(me, phh, options);
+                if (again == WAIT) return skipWindow("repeat-wait", options.size());
+                if (again != null) {
+                    SpellAbility play = (SpellAbility) again;
+                    repeatDone++;
+                    repeatCastOk = false;
+                    repeatPrevAsks = repeatAsks;
+                    repeatAsks = new ArrayList<>();
+                    repeats.merge(seat, 1, Integer::sum);
+                    String at = repeatDone + "/" + repeatN;
+                    List<String> labels = playLabels(options, landPlays);
+                    repeatRow = at;
+                    evalDec("play", 1 + options.size() + landPlays.size(), options.indexOf(play), "auto", 0, "play(repeat " + at + ")", labels);
+                    p("[ROUTER] repeat " + at + ": " + labelOf(play));
+                    lastWasPass = false;
+                    pendingKeep = repeatKeep;
+                    pendingKeepFor = repeatKeep != null ? play : null;
+                    pendingPayWith = repeatPayWith;
+                    pendingPayWithFor = repeatPayWith != null ? play : null;
+                    chose = true;
+                    return carryOut(play);
+                }
                 if (PROPOSE_AUDIT && observer != null) auditProposals(options, landPlays, landCards, me, ownMain);
                 // Nothing to do -> pass (deterministic; never Forge's AI).
                 // A window whose only plays float mana that changes nothing is passed as an empty one (asking it would
@@ -4756,10 +4897,13 @@ public final class LlmSpikeGui {
                 // window, so it was repeated on every menu after it (#392 review).
                 final String note = cancelNote;
                 cancelNote = null;
+                final String repeatNote = rnd == null ? repeatStopNote : null;   // said once, on the next ask
+                if (rnd == null) repeatStopNote = null;
                 for (int attempt = 0; rnd == null && attempt < 2 && choice < 1; attempt++) {
                     String prompt = (attempt == 0
                             ? (propose ? proposePromptPrefix(snapshot() + notebook, phh.getPhase(), ownMain) : playPromptPrefix(snapshot(), phh.getPhase(), ownMain, menuStr))
                               + (note != null && attempt == 0 ? "NOTE: " + note + "\n" : "")
+                              + (repeatNote != null && attempt == 0 ? "NOTE: " + repeatNote + "\n" : "")
                               // On the tool lane the `yield` field's description says it: not re-sent with every play ask (P8).
                               + (observer != null && attempt == 0 && !playTool ? YIELD_HINT : "")
                               + (asks.isEmpty() ? PLAY_PROMPT_TAIL : asks + "Then end with EXACTLY: CHOICE: <number>")
@@ -4793,6 +4937,7 @@ public final class LlmSpikeGui {
                         Card c = observer.currentCard(h);
                         return c != null && c.isInPlay() && c.getController() == getPlayer();
                     };
+                    playSpec.repeat = observer != null;    // the loop shortcut: a field, never set by a zero-model arm
                     playSpec.concede = observer != null;   // a field, never a numbered option: the random arm cannot pick it
                     offerAnswer(b, playSpec.about("play").pass(passIdx));
                     // The preview takes menu numbers, which this arm does not show: no preview under it (run_batch refuses
@@ -4912,6 +5057,9 @@ public final class LlmSpikeGui {
                 // A reply with no usable CHOICE becomes a PASS; the row says so rather than reading as a real
                 // PASS (it used to be identical to one: choice -1, no fallback).
                 boolean unparsed = rnd == null && (choice < 1 || choice > passIdx);
+                // A play chosen with `repeat: N` is iteration 1 of N: its (asked) row says so.
+                if (playAnswer != null && playAnswer.repeat >= 2 && choice >= 1 && choice <= options.size() && observer != null
+                        && !PRICING_FOR_SNAPSHOT) REPEAT_ROW.set(",\"repeat\":\"1/" + playAnswer.repeat + "\"");
                 evalDec("play", passIdx, (choice >= 1 && choice < passIdx) ? choice - 1 : -1,
                         tierOf(b == smart), 0, unparsed ? "play(unparsed)->PASS" : null, playLabels);
                 if (choice == passIdx || choice < 1 || choice > passIdx) {
@@ -4946,48 +5094,13 @@ public final class LlmSpikeGui {
                 }
                 SpellAbility chosen = options.get(choice - 1);
                 chose = true;
+                // `repeat: N` (the loop shortcut): this is iteration 1; the next windows repeat it (repeatNext).
+                if (playAnswer != null && playAnswer.repeat >= 2) startRepeat(chosen, playAnswer, me);
                 if (observer != null && rnd == null) {
                     actionIntent = verbOf(chosen) + " " + labelOf(chosen) + ". What you wrote when you chose it: \"" + reasoningOf(lastReply) + "\"";
                     actionIntentTurn = turn;
                 }
-                // X, then modes, then targets: the order a player announces them (CR 601.2b-c), so a
-                // mode's targets exist when targets are asked. Modes used to be chosen in
-                // playChosenSpellAbility AFTER targeting, so a targeted mode never got one: Kozilek's
-                // Command "Couldn't add to stack, failed to target" 26 times in recorded logs.
-                chosen = withOptionalCosts(chosen);
-                announceX(chosen);
-                if (chosen.getApi() == ApiType.Charm) {
-                    if (!forge.game.ability.effects.CharmEffect.makeChoices(chosen)) {
-                        p("[ROUTER] play: no legal mode set for " + labelOf(chosen) + " -> PASS");
-                        playsNotMade++;
-                        return PASS;
-                    }
-                    modesChosenFor = chosen;
-                }
-                // AI cast path won't target for us — set legal LLM-chosen targets now. A target ask before
-                // the play is committed may be answered "cancel": the model saw the candidates and no
-                // longer wants the play (runs/loop/g06 Grindstone, g07 Wirewood Symbiote: "there's no
-                // 'don't activate' option"). The menu is asked again, up to the window's loop guard.
-                targetUnanswered = false;
-                targetCancelled = false;
-                if (!ensureTargetsSet(chosen, observer != null && rnd == null && cancels + windowFailures < WINDOW_LOOP_GUARD, true)) {
-                    for (SpellAbility s = chosen; s != null; s = s.getSubAbility()) s.resetTargets();
-                    dropModes(chosen);
-                    if (targetUnanswered) {   // no answer, not the seat's cancel: the window passes (its row is written)
-                        targetUnanswered = false;
-                        actionIntent = null;
-                        playsNotMade++;
-                        p("[ROUTER] play: " + labelOf(chosen) + " not made (its target got no answer) -> PASS");
-                        return PASS;
-                    }
-                    cancels++;
-                    cancelNote = "you chose " + verbOf(chosen) + " " + labelOf(chosen) + " and then cancelled it when asked for its target. Choose again.";
-                    actionIntent = null;
-                    p("[ROUTER] play: cancelled " + labelOf(chosen) + " -> re-ask");
-                    return chooseSpellAbilityToPlay();
-                }
-                p("[ROUTER] play: " + (observer == null || chosen.isSpell() ? "casts " : "activates ") + labelOf(chosen));
-                return Lists.newArrayList(chosen);
+                return carryOut(chosen);
             } catch (Exception e) {
                 // On the record like every other hook's failure: a pass with no row read as a model's pass (critique A2).
                 p("[ROUTER] play: error " + e + " -> PASS");
@@ -4995,6 +5108,49 @@ public final class LlmSpikeGui {
                 if (chose) playsNotMade++;
                 return PASS;
             }
+        }
+
+        /** A chosen play from the menu carried out: its optional costs, X, modes and targets asked, then handed to the
+         *  engine. Shared by the asked play and an iteration of a `repeat` (repeatNext). */
+        private List<SpellAbility> carryOut(SpellAbility chosen) {
+            // X, then modes, then targets: the order a player announces them (CR 601.2b-c), so a
+            // mode's targets exist when targets are asked. Modes used to be chosen in
+            // playChosenSpellAbility AFTER targeting, so a targeted mode never got one: Kozilek's
+            // Command "Couldn't add to stack, failed to target" 26 times in recorded logs.
+            chosen = withOptionalCosts(chosen);
+            announceX(chosen);
+            if (chosen.getApi() == ApiType.Charm) {
+                if (!forge.game.ability.effects.CharmEffect.makeChoices(chosen)) {
+                    p("[ROUTER] play: no legal mode set for " + labelOf(chosen) + " -> PASS");
+                    playsNotMade++;
+                    return null;
+                }
+                modesChosenFor = chosen;
+            }
+            // AI cast path won't target for us — set legal LLM-chosen targets now. A target ask before
+            // the play is committed may be answered "cancel": the model saw the candidates and no
+            // longer wants the play (runs/loop/g06 Grindstone, g07 Wirewood Symbiote: "there's no
+            // 'don't activate' option"). The menu is asked again, up to the window's loop guard.
+            targetUnanswered = false;
+            targetCancelled = false;
+            if (!ensureTargetsSet(chosen, observer != null && rnd == null && cancels + windowFailures < WINDOW_LOOP_GUARD, true)) {
+                for (SpellAbility s = chosen; s != null; s = s.getSubAbility()) s.resetTargets();
+                dropModes(chosen);
+                if (targetUnanswered) {   // no answer, not the seat's cancel: the window passes (its row is written)
+                    targetUnanswered = false;
+                    actionIntent = null;
+                    playsNotMade++;
+                    p("[ROUTER] play: " + labelOf(chosen) + " not made (its target got no answer) -> PASS");
+                    return null;
+                }
+                cancels++;
+                cancelNote = "you chose " + verbOf(chosen) + " " + labelOf(chosen) + " and then cancelled it when asked for its target. Choose again.";
+                actionIntent = null;
+                p("[ROUTER] play: cancelled " + labelOf(chosen) + " -> re-ask");
+                return chooseSpellAbilityToPlay();
+            }
+            p("[ROUTER] play: " + (observer == null || chosen.isSpell() ? "casts " : "activates ") + labelOf(chosen));
+            return Lists.newArrayList(chosen);
         }
 
         // ---------------- NEW: routed choice callbacks (generic router + AI fallback) ----------------
@@ -5953,6 +6109,7 @@ public final class LlmSpikeGui {
                     return true;
                 }
                 playSeen(sa, hz);
+                repeatCastOk = true;   // a repeat's iteration happened (repeatNext reads it)
                 if (hasSplices(sa))
                     game.getAction().reveal(sa.getSplicedCards(), ai, true, getPlayer().getName() + " reveals spliced cards from ");
                 return true;
@@ -9147,6 +9304,28 @@ public final class LlmSpikeGui {
             AnswerTool.Ask answer = nextAnswer;
             nextAnswer = null;
             lastAnswer = answer;
+            // Inside a repeat's iteration: the same question as the previous iteration's is answered as it was then; any
+            // other question ends the repeat before it and is asked (never an invented answer).
+            String repeatHash = repeatKey != null && repeatAsks != null ? askHash(answer) : null;
+            if (repeatHash != null && repeatPrevAsks != null) {
+                int k = repeatAsks.size();
+                Object[] prev = k < repeatPrevAsks.size() ? repeatPrevAsks.get(k) : null;
+                AnswerTool.Answer was = prev != null && prev[0].equals(repeatHash) ? (AnswerTool.Answer) prev[1] : null;
+                String err = null;
+                if (was != null && answer.spec.check != null) {
+                    try { err = answer.spec.check.apply(was); } catch (RuntimeException e) { err = "not legal here."; }
+                }
+                if (was != null && err == null) {
+                    answer.answer = was;
+                    answer.via = "repeat";
+                    repeatAsks.add(prev);
+                    repeatRow = repeatDone + "/" + repeatN;
+                    p("[ROUTER] repeat " + repeatRow + ": the same " + whatOf(answer.spec) + " question, answered as last time");
+                    return "";
+                }
+                endRepeat("a question inside it differed from the time before (" + (answer == null ? "a text question" : whatOf(answer.spec)) + ")");
+                repeatHash = null;
+            }
             // The decision text's own format line ("end with EXACTLY: CHOICE: <number>") becomes the tool's.
             if (answer != null) {
                 prompt = AnswerTool.rephrase(prompt, answer.spec, answer.plan);
@@ -9174,6 +9353,9 @@ public final class LlmSpikeGui {
                 if (answer != null && answer.transcript != null) chat.rememberAsk(answer.transcript);
                 else if (answer == null) chat.remember(prompt, reply);
             }
+            // Iteration 1 of a repeat (and each later one) keeps its questions and answers for the next iteration.
+            if (repeatHash != null && repeatKey != null && repeatAsks != null)
+                repeatAsks.add(new Object[]{repeatHash, answer != null && answer.answered() ? answer.answer : null});
             return reply;
         }
 
@@ -9630,6 +9812,13 @@ public final class LlmSpikeGui {
          *  final text. prompt/raw_reply are the LAST model attempt for this decision (captured in ask()),
          *  or null when no model was consulted. */
         private void evalDec(String type, int nOptions, int choice, String tier, long ms, String fallback, List<String> options) {
+            // A decision a repeat answered (the play again, or a question answered as last time): an automatic row, marked.
+            if (repeatRow != null) {
+                tier = "auto";
+                if (fallback == null) fallback = type + "(repeat " + repeatRow + ")";
+                REPEAT_ROW.set(",\"repeat\":\"" + repeatRow + "\"");
+                repeatRow = null;
+            }
             java.util.function.BiConsumer<String, String> decTap = TEST_DECISION_TAP;
             if (decTap != null) decTap.accept(type, tier);
             if (SURFACE_REPORT != null) surfaceSeen(tier);
@@ -12783,6 +12972,8 @@ public final class LlmSpikeGui {
     static final ThreadLocal<String> LOST_ROW = new ThreadLocal<>();
     /** The `conceded` field of the play row whose answer conceded the game (design full-play #4). */
     static final ThreadLocal<String> CONCEDED_ROW = new ThreadLocal<>();
+    /** The `repeat` field ("i/N") of a decision row a repeat answered without an ask (design full-play #3). */
+    static final ThreadLocal<String> REPEAT_ROW = new ThreadLocal<>();
 
     /** `,"declared":[...]`: the attackers {@code me} declared ("name#id"), or the blocks its creatures make
      *  ("blocker#id->attacker#id"), read from the game's combat. Engine ids are for the record only, never a prompt. */
@@ -12857,6 +13048,8 @@ public final class LlmSpikeGui {
             if (lost != null) sb.append(lost);
             String conceded = CONCEDED_ROW.get();
             if (conceded != null) sb.append(conceded);
+            String repeat = REPEAT_ROW.get();
+            if (repeat != null) sb.append(repeat);
             sb.append(cacheFields(cachedTokens, cacheWriteTokens));
             sb.append('}');
             // The write, the index increment, and the hook dispatch must be one atomic unit
@@ -12880,7 +13073,7 @@ public final class LlmSpikeGui {
             EvalLog.rowLost("decision row " + type, e);
         } finally {
             // This row's fields, written or lost, never reach the next row on this thread (critique A39).
-            PROPOSAL_ROW.remove(); DECLARED_ROW.remove(); LOST_ROW.remove(); CONCEDED_ROW.remove();
+            PROPOSAL_ROW.remove(); DECLARED_ROW.remove(); LOST_ROW.remove(); CONCEDED_ROW.remove(); REPEAT_ROW.remove();
         }
     }
 
@@ -14336,6 +14529,11 @@ public final class LlmSpikeGui {
                 + ",\"pay_with_used_a\":" + payWithUsed.getOrDefault(nameA, 0) + ",\"pay_with_used_b\":" + payWithUsed.getOrDefault(nameB, 0)
                 + ",\"pay_with_dropped_a\":" + payWithDropped.getOrDefault(nameA, 0)
                 + ",\"pay_with_dropped_b\":" + payWithDropped.getOrDefault(nameB, 0)
+                // The loop shortcut (design full-play #3): iterations carried out without an ask, and repeats ended early.
+                + ",\"repeats_a\":" + PlayerControllerLLM.repeats.getOrDefault(nameA, 0)
+                + ",\"repeats_b\":" + PlayerControllerLLM.repeats.getOrDefault(nameB, 0)
+                + ",\"repeat_stops_a\":" + PlayerControllerLLM.repeatStops.getOrDefault(nameA, 0)
+                + ",\"repeat_stops_b\":" + PlayerControllerLLM.repeatStops.getOrDefault(nameB, 0)
                 // A row of this log failed to write (issue #427): the log may be cut, so every scorer refuses the game.
                 + ",\"eval_log_write_failed\":" + EvalLog.writeFailed()
                 // Exceptions the harness caught and reported nowhere else (Swallow; research_notes/plan/CENSUS.md).
