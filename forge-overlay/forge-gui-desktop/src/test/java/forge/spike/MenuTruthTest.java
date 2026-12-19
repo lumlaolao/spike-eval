@@ -287,6 +287,17 @@ public class MenuTruthTest {
         Assert.assertEquals(LlmSpikeGui.menuUnpayable("Seat") - before, 0);
     }
 
+    /** Final review: the engine's adjust asks an assist spell's helper to pay generic mana whatever its test flag
+     *  (CostAdjustment.adjustCostByAssist), and a failed try does not give it back: assist spends before payment. */
+    @Test
+    public void anAssistSpellSpendsBeforeThePayment() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Card down = card("Bring Down", g.getPlayers().get(0), ZoneType.Hand);
+        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.spendsBeforePayment(down.getFirstSpellAbility()), "assist");
+        Card bears = card("Grizzly Bears", g.getPlayers().get(0), ZoneType.Hand);
+        Assert.assertNull(LlmSpikeGui.PlayerControllerLLM.spendsBeforePayment(bears.getFirstSpellAbility()));
+    }
+
     /** Review A1: the real payment exiles delved cards before it taps a mana source, and a failed try does not
      *  return them. A delve spell the test payment misses (the seam) is therefore not offered untested: it is
      *  logged once per window, with its own reason, and counted; the graveyard is untouched. */

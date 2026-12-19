@@ -285,7 +285,8 @@ undercount: a repeatable mana ability, a Spirit Guide in hand), and where that b
 source of its colour (`coloursWithin`, `manaColoursBound`: a hybrid symbol either half, a Phyrexian one none; a
 source it cannot classify, a mana replacement, a "spend as any colour" static or may-play, or convoke counts as any
 colour), and nothing in its cost is spent before the mana is paid (`spendsBeforePayment`: delve, convoke,
-improvise, waterbend, `TapCreaturesForMana`; the real payment exiles or taps those first and a failed try's rollback
+improvise, waterbend, `TapCreaturesForMana`, assist; the real payment exiles or taps those first (an assist
+spell's helper pays generic mana, whatever the engine's test flag) and a failed try's rollback
 does not undo them, so a model that chose Treasure Cruise would lose its graveyard; such a play is logged ", not
 offered (delve spends before the mana is paid ...)" and counted; review A1). It comes after the plays that passed and before the land plays, labelled `UNTESTED_PAY_NOTE` ("the
 automatic payment could not pay this; it may work if you first make the mana with the mana abilities on this

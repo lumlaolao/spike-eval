@@ -11485,14 +11485,16 @@ public final class LlmSpikeGui {
 
         /** The cost adjustment, if any, by which the engine's real payment spends a resource other than mana before a
          *  mana source is tapped (CostAdjustment.adjust with test false): delve exiles the cards, convoke, improvise,
-         *  waterbend and TapCreaturesForMana tap permanents, and a failed payment's rollback undoes none of the exiles
-         *  and not every tap. Such a play is not offered untested (review A1); null when there is none. */
+         *  waterbend and TapCreaturesForMana tap permanents, assist has another player pay generic mana (adjust calls
+         *  it whatever its test flag), and a failed payment's rollback undoes none of the exiles, not every tap and not
+         *  the helper's mana. Such a play is not offered untested (review A1); null when there is none. */
         static String spendsBeforePayment(SpellAbility sa) {
             Card host = sa.getHostCard();
             if (host != null && sa.isSpell()) {
                 if (host.hasKeyword(Keyword.DELVE)) return "delve";
                 if (host.hasKeyword(Keyword.CONVOKE)) return "convoke";
                 if (host.hasKeyword(Keyword.IMPROVISE)) return "improvise";
+                if (host.hasKeyword(Keyword.ASSIST)) return "assist";
             }
             if (sa.hasParam("TapCreaturesForMana")) return "tapping creatures for mana";
             Cost cost = sa.getPayCosts();
