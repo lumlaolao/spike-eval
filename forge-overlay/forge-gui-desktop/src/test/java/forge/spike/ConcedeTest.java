@@ -87,6 +87,50 @@ public class ConcedeTest {
         Assert.assertTrue(row.contains("\"choice\":-1"), "the row is a pass: " + row);
     }
 
+    /** Rule 800.4a: in a pod of three, the game goes on after the seat concedes; the seat is not asked again, and the
+     *  pod's line gives its entry the engine's loss reason "Conceded". */
+    @Test
+    public void inAPodOfThreeTheGameGoesOnAndTheConcededSeatIsNeverAskedAgain() {
+        Game g = bareGame(PhaseType.MAIN1, 3);
+        Player me = g.getPlayers().get(0);
+        card("Mountain", me, ZoneType.Battlefield);
+        card("Lightning Bolt", me, ZoneType.Hand);
+        Conceder b = new Conceder();
+        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+                new LobbyPlayerAi("Seat", null), "Seat", "", b, b, "llm");
+        me.dangerouslySetController(ctrl);
+        MultiSeat.Places places = new MultiSeat.Places(g);
+        MultiSeat.places = places;
+        LlmSpikeGui.EvalLog.closeForTest();
+        try {
+            LlmSpikeGui.EvalLog.initToWriter(new StringWriter(), "concede-pod.jsonl");
+            LineFindingProbeTest.logOf(() -> ctrl.chooseSpellAbilityToPlay());
+            Assert.assertTrue(me.conceded() && me.hasLost());
+            Assert.assertFalse(g.isGameOver(), "two players remain: the game goes on");
+            Assert.assertEquals(g.getPlayers().size(), 2);
+            int asked = b.getCalls();
+            // Whatever the engine still routes to a player who has lost (a card put back in hand, a mountain back in
+            // play), the seat answers it without a model ask.
+            card("Mountain", me, ZoneType.Battlefield);
+            card("Lightning Bolt", me, ZoneType.Hand);
+            List<List<forge.game.spellability.SpellAbility>> out = new ArrayList<>();
+            String log = LineFindingProbeTest.logOf(() -> out.add(ctrl.chooseSpellAbilityToPlay()));
+            Assert.assertNull(out.get(0), "a pass: " + log);
+            Assert.assertEquals(b.getCalls(), asked, "no model ask for a player who has lost: " + log);
+            java.util.Map<String, String> env = new java.util.HashMap<>();
+            env.put("PLAYERS", "3");
+            env.put("DECK_A_NAME", "Seat");
+            env.put("DECK_B_NAME", "Rival");
+            env.put("DECK_C_NAME", "Third");
+            String f = MultiSeat.gameLineFields(g, env, null, true, null);
+            Assert.assertTrue(f.contains("\"seat\":\"A\",\"name\":\"Seat\",\"controller\":\"llm\",\"deck\":\"\",\"place\":3,"
+                    + "\"eliminated_turn\":" + g.getPhaseHandler().getTurn() + ",\"reason\":\"Conceded\""), f);
+        } finally {
+            LlmSpikeGui.EvalLog.closeForTest();
+            MultiSeat.places = null;
+        }
+    }
+
     @Test
     public void noConcessionWritesFalseForBoth() {
         Game g = bareGame(PhaseType.MAIN1);

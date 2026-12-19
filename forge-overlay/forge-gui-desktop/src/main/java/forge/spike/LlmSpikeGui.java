@@ -4706,6 +4706,9 @@ public final class LlmSpikeGui {
             // `if (chosenSa == null) break;`). An EMPTY list means "play zero abilities, then ask again",
             // which spins the priority loop ~999x ("AI looped too much"). So PASS must be null, never empty.
             final List<SpellAbility> PASS = null;
+            // A player who has left the game (conceded or lost in a pod, rule 800.4a) has no play: pass, no model ask.
+            // The engine gives priority only to players in the game, so this guards against a stray call.
+            if (getPlayer().hasLost()) return PASS;
             clearLast();
             // Forge's static AiCache is cleared where Forge's AI chooses a play (AiController.chooseSpellAbilityToPlay);
             // the seat's pricing and combat helpers read it too, so the seat clears it in the same place. Uncleared,

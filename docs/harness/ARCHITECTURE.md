@@ -661,6 +661,10 @@ option given with it, if any, is ignored (the log line names it: "the concession
 `checkGameOverCondition()` as `PlayerControllerHuman.concede` does, and returns a pass (null), so the engine's loop
 finds the game over. The game line has `conceded_a` / `conceded_b`; `winner` already scores a concession as the
 conceder's loss, `aggregate.py` counts concessions per arm (`conceded`), and `match_review.py` prints a line.
+In a pod of three or four the game goes on for the others (rule 800.4a: the engine removes the conceder and its
+cards and gives priority only to players still in the game); the pod line's `players[]` entry for that seat has
+`reason` "Conceded" (the engine's loss reason) and its place, so no extra field is written. The play hook of a
+player who has lost passes with no model ask (a guard at its top; `ConcedeTest` plays the three-seat case).
 - *Why a field, not a numbered option:* the random arm picks uniformly among the numbered options and the floor arm
   never builds the menu, so the zero-model arms never concede and the canaries do not move.
 - *Why the model may:* a player facing a lost game concedes; the seat had to play out every lost turn at full cost.
