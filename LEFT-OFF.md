@@ -44,13 +44,15 @@ The untested-plays fix (mana assignment bound, a failed try held until the mana 
 full tier, harness epoch 110). Full acceptance 23/23 on 31036a5d; all three free gauntlet arms pass on it
 (default 80, random 60, random+tools 54 untested tries failed; 0 defect lines). Review LOW.
 
-## In progress: fix/mana-trigger-bound (worktree /home/user/wt-b2, from main 8ba52325)
-Found by reading the three gauntlet runs: 181 of 195 failed untested tries are one deck (kw11) where C.A.M.P.'s
-"tapped for mana" trigger (adds no mana) switched the mana bound off. One lean worker: count only triggers that add
-mana, two tests, epoch 111, full acceptance, default gauntlet. Then: puzzle lines replayed at epoch 111 (five
-suites, about 45 min, `puzzle_baselines.py verify --record`), PR text in prs/, fresh helper opens the PR, merge.
-Also open from the same reading: a Harmonize cast offered untested fails (kw12, about 10 tries); 17 of 30
-forge-builtin reference lines are random-arm tapes and 11 no longer replay (re-find them with the search arm).
+## Merged 2026-12-19 20:04 UTC: PR #503, main = 04f056a6
+The mana bound holds when a trigger adds no mana (C.A.M.P.), a harmonize cast has no creature to pay the
+difference, or a mana conversion does not apply to the cast; harness epoch 111. Full acceptance 23/23 on 4bf260c6;
+three gauntlet arms: 0 untested tries failed (80/60/54 before), the one tried was paid. Reviews: HIGH at 96db9ed7
+(Sasaya's Essence: nested ability; fixed with a test), then CLEAN at 4bf260c6. Puzzle lines replayed at epoch 111.
+
+## In progress: data/builtin-reference-lines (worktree /home/user/wt-pz, from main 04f056a6)
+17 of 30 forge-builtin reference lines are random-arm tapes; 11 no longer replay (tape drift since epoch 101).
+One lean worker: re-find them with an arm that survives harness changes, if the frozen-suite rules allow.
 
 ## What is left needs the owner
 - The two paid blocks (about $3); a paid read of the new play surface (one game, one match, one pod).
