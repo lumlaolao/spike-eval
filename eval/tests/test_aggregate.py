@@ -1172,7 +1172,7 @@ def test_a_pod_whose_seat_c_plays_at_another_effort_is_another_experiment():
 
 # ------------------------------------------------------------- best-of-three matches (MATCH=bo3)
 
-def match_file(d, seed, winners, swap=False, line=True, game_kw=None, **match_kw):
+def match_file(d, seed, winners, swap=False, line=True, game_kw=None, millis=1000, **match_kw):
     """One match's game file as LlmSpikeHeadless writes it: a decision row and a game line per game (each with
     match_id, game_no, match), then the match line after the last game (unless line=False: an interrupted match)."""
     mid = "%d-%d" % (seed, 1 if swap else 0)
@@ -1190,7 +1190,7 @@ def match_file(d, seed, winners, swap=False, line=True, game_kw=None, **match_kw
         m["winner"] = "A" if m["wins_a"] >= 2 else "B" if m["wins_b"] >= 2 else None
         m.update(match_kw)
         rows.append(m)
-    write_jsonl(d, "game-%d-%d.jsonl" % (seed, 1000 + (1 if swap else 0)), rows)
+    write_jsonl(d, "game-%d-%d.jsonl" % (seed, millis + (1 if swap else 0)), rows)
 
 
 def test_a_single_game_keeps_its_experiment_id_and_never_pools_with_a_match():
@@ -1215,8 +1215,8 @@ def test_the_match_block():
         s = aggregate.build_summary(Path(d), resamples=200, bootstrap_seed=1)
         m = s["matches"]
         check("one experiment holds every match game", s["experiments"]["n"] == 1, s["experiments"]["n"])
-        check("per-game results count every game of a finished match", s["games"]["total"] == 10, str(s["games"]))
-        check("the bridge-down game is invalid per game", s["games"].get("bridge_down") == 1, str(s["games"]))
+        check("per-game results count only the games of a scored match", s["games"]["total"] == 5, str(s["games"]))
+        check("the unscored matches' games are counted apart", m["unscored_match_games"] == 5, str(m))
         check("matches played", m["played"] == 4, str(m))
         check("matches scored", m["scored"] == 2, str(m))
         check("match wins per seat", (m["wins_a"], m["wins_b"]) == (1, 1), str(m))
@@ -1231,6 +1231,45 @@ def test_the_match_block():
               and not s["experiments"]["by_id"][s["experiments"]["order"][0]]["duplicates"], str(s["paired"]))
         check("the summary prints the match block", "=== matches (best of three) ===" in out.stdout, out.stdout[-800:])
         check("the summary names the incomplete match", "interrupted" in out.stdout, out.stdout[-800:])
+
+
+def test_a_rerun_match_replaces_the_whole_old_match():
+    # An old file with games B, A, B and a rerun with games A, A: the rerun's two games only, never the old game 3.
+    with tempfile.TemporaryDirectory() as d:
+        match_file(d, 7101, ["B", "A", "B"], millis=1000)
+        match_file(d, 7101, ["A", "A"], millis=2000)
+        s = aggregate.build_summary(Path(d), resamples=50, bootstrap_seed=1)
+        x = s["experiments"]["by_id"][s["experiments"]["order"][0]]
+        check("a rerun match keeps two games", x["n_games"] == 2, str(x["n_games"]))
+        check("both kept games are the rerun's", s["games"]["total"] == 2 and s["arms"] and all(
+            a["wins"] in (0, 2) for a in s["arms"].values()), str(s["arms"]))
+        check("the old match's three games are dropped as duplicates",
+              sorted(dd["dropped"] for dd in x["duplicates"]) == ["game-7101-1000.jsonl"] * 3, str(x["duplicates"]))
+        out = subprocess.run([sys.executable, str(evalpath.EVAL / "aggregate.py"), d], capture_output=True, text=True)
+        check("the old game 3 is named as dropped with no game in the rerun", "no game 3 in the rerun" in out.stdout,
+              out.stdout[-1500:])
+
+
+def test_a_match_that_is_not_scored_adds_nothing_to_the_per_game_table():
+    with tempfile.TemporaryDirectory() as d:
+        match_file(d, 7201, ["A", "A"])                                       # scored 2-0
+        match_file(d, 7202, ["A", "B"], capped=True)                          # capped 1-1: not scored
+        s = aggregate.build_summary(Path(d), resamples=50, bootstrap_seed=1)
+        check("a capped 1-1 match adds no game", s["games"]["total"] == 2, str(s["games"]))
+        check("its games are counted in one line", s["matches"]["unscored_match_games"] == 2, str(s["matches"]))
+        check("no interval on a match experiment's games",
+              all("wilson95" not in a for a in s["arms"].values()) and s["arms"], str(s["arms"]))
+        check("no paired bootstrap on a match experiment", s["paired"].get("n_pairs_used", 0) == 0
+              and "delta_ci95" not in s["paired"], str(s["paired"]))
+        out = subprocess.run([sys.executable, str(evalpath.EVAL / "aggregate.py"), d], capture_output=True, text=True)
+        body = out.stdout.split("=== matches (best of three) ===")[0]
+        check("the match-games table is headed as a description", "a description, not a per-game score" in out.stdout,
+              out.stdout[-1500:])
+        table = out.stdout.split("--- match games")[1].split("===")[0] if "--- match games" in out.stdout else ""
+        check("the match-games table prints no interval", table and "Wilson" not in table
+              and "bootstrap" not in table, table)
+        check("games of unscored matches: 2", "games of unscored matches: 2" in out.stdout, out.stdout[-1500:])
+        check("no per-arm Wilson line anywhere but the match block", "Wilson95" not in body, body[-1500:])
 
 
 def test_a_directory_of_single_games_has_no_match_block():
@@ -1290,6 +1329,8 @@ def main():
     test_a_pod_whose_seat_c_plays_at_another_effort_is_another_experiment()
     test_a_single_game_keeps_its_experiment_id_and_never_pools_with_a_match()
     test_the_match_block()
+    test_a_rerun_match_replaces_the_whole_old_match()
+    test_a_match_that_is_not_scored_adds_nothing_to_the_per_game_table()
     test_a_directory_of_single_games_has_no_match_block()
     print()
     if FAILURES:

@@ -468,7 +468,7 @@ def experiment_id(condition):
     return hashlib.sha256(_canon(condition).encode("utf-8")).hexdigest()[:12]
 
 
-def group_experiments(games):
+def group_experiments(games, unscored_matches=None):
     """Partition real game records into experiments by recorded condition.
 
     The partition key is the FULL recorded condition, served_* included, taken
@@ -494,6 +494,8 @@ def group_experiments(games):
       identity_status  resolved | unresolved | legacy | not-applicable
     Crashed games (no game line, no seed) carry no condition and are returned
     separately; they are never merged into an experiment or deduped away.
+    `unscored_matches` ({file: reason}, match_unscored_reason): the games of a kept match file named there go to the
+    experiment's unscored_match_games, not to its games (a match not scored is no per-game result either).
     Sets game["_experiment"] = id on every grouped record."""
     crashed, groups, order = [], {}, []
     for g in games:
@@ -506,18 +508,38 @@ def group_experiments(games):
             groups[key] = (cond, [])
             order.append(key)
         groups[key][1].append(g)
-    return [_make_experiment(members, cond) for cond, members in
+    return [_make_experiment(members, cond, unscored_matches or {}) for cond, members in
             (groups[k] for k in order)], crashed
 
 
-def _make_experiment(members, cond):
+def _make_experiment(members, cond, unscored_matches=None):
     cond = dict(cond)
     eid = experiment_id(cond)
-    all_games, kept, latest, duplicates = [], [], {}, []
+    all_games, kept, latest, duplicates, unscored = [], [], {}, [], []
+    # A match is replaced whole: the latest file per match_id holds every game kept of it, so a rerun that ended
+    # in two games never keeps the old file's game 3 beside them (files sort by trailing millis: last is latest).
+    match_file = {g["match_id"]: g["_file"] for g in members if g.get("match_id") is not None}
+    match_kept = {(g["match_id"], g.get("game_no")): g for g in members
+                  if g.get("match_id") is not None and g["_file"] == match_file[g["match_id"]]}
     for g in members:
         g["_experiment"] = eid
         all_games.append(g)
         seed = g.get("seed")
+        mid = g.get("match_id")
+        if mid is not None and g["_file"] != match_file[mid]:
+            twin = match_kept.get((mid, g.get("game_no")))
+            duplicates.append({
+                "seed": seed, "swap": bool(g.get("swap", False)), "match_id": mid, "game_no": g.get("game_no"),
+                "kept": match_file[mid], "dropped": g["_file"], "no_twin": twin is None,
+                "kept_winner": twin.get("winner") if twin else None, "dropped_winner": g.get("winner"),
+                "conflicting": twin is not None and twin.get("winner") != g.get("winner"),
+                "same_outcome": twin is not None and (twin.get("winner"), twin.get("turns"))
+                == (g.get("winner"), g.get("turns")),
+            })
+            continue
+        if mid is not None and g["_file"] in (unscored_matches or {}):
+            unscored.append(g)   # its match is not scored: left out of the per-game table, as an interrupted one's
+            continue
         if seed is None:
             kept.append(g)   # unkeyed: keep, never merge
             continue
@@ -543,6 +565,7 @@ def _make_experiment(members, cond):
         "all_games": all_games,
         "games": kept,
         "duplicates": duplicates,
+        "unscored_match_games": unscored,
         "legacy_fields": sorted(k for k, v in cond.items() if v == MISSING),
         "served_identity": served_identity_status(cond),
         "identity_status": identity_status(cond),
@@ -684,7 +707,14 @@ def parse_dir_full(path):
                           "_file": fp.name})
             warnings.append("%s: no game line -> counted as invalid" % fp.name)
 
-    experiments, crashed = group_experiments(games)
+    # A finished match that is not scored (capped, no seat at two wins, a game not fully played): its games are no
+    # per-game result either, as an interrupted match's are not (docs/harness/ARCHITECTURE.md, best of three).
+    unscored_matches = {}
+    for m in matches:
+        why = match_unscored_reason(m, path)
+        if why:
+            unscored_matches[m["_file"]] = why
+    experiments, crashed = group_experiments(games, unscored_matches)
     if len(experiments) > 1:
         labels = experiment_labels(experiments)
         warnings.append(
@@ -696,9 +726,12 @@ def parse_dir_full(path):
                          for e in experiments)))
     for e in experiments:
         for d in e["duplicates"]:
-            msg = ("duplicate game for seed=%s swap=%s in experiment %s: keeping %s, "
-                   "dropping %s" % (d["seed"], d["swap"], e["id"], d["kept"], d["dropped"]))
-            if d["conflicting"]:
+            msg = ("duplicate game for seed=%s swap=%s%s in experiment %s: keeping %s, "
+                   "dropping %s" % (d["seed"], d["swap"], " game %s" % d["game_no"] if d.get("match_id") else "",
+                                    e["id"], d["kept"], d["dropped"]))
+            if d.get("no_twin"):
+                msg += " (no game %s in the rerun: a match is replaced whole)" % d["game_no"]
+            elif d["conflicting"]:
                 msg += (" — CONFLICTING outcome (%s vs %s); a retry artifact that "
                         "disagrees with the original is reported, not averaged"
                         % (d["dropped_winner"], d["kept_winner"]))
@@ -1602,12 +1635,27 @@ def _experiment_decisions(exp, decisions):
     return [d for d in decisions if d.get("_file") in files]
 
 
+MATCH_PAIRED_NOTE = ("a match experiment: no paired analysis (games 2 and 3 follow sideboarding and depend on "
+                     "game 1); the match block's match win rate is its score")
+
+
+def describe_match_games(arms, paired):
+    """The per-game arms and paired blocks of a match experiment as a description: counts and the raw win share, no
+    interval, no paired bootstrap (the match block's Wilson interval is the only interval of a match experiment)."""
+    return ({label: {k: v for k, v in a.items() if k != "wilson95"} for label, a in arms.items()},
+            {"n_pairs_complete": 0, "n_pairs_used": 0, "match_description": True, "note": MATCH_PAIRED_NOTE})
+
+
 def summarize_experiment(exp, label, parsed, resamples, bootstrap_seed, max_fallback_rate):
     games = exp["games"]
     crashed = own_crashes(parsed)
     log_dir = parsed.get("dir")
     decisions = _experiment_decisions(exp, parsed["decisions"])
     prov = summarize_provenance(games)
+    arms = summarize_arms(games, crashed, log_dir)
+    paired = summarize_paired(games, resamples, bootstrap_seed)
+    if exp["condition"].get("match"):
+        arms, paired = describe_match_games(arms, paired)
     return {
         "id": exp["id"],
         "label": label,
@@ -1621,8 +1669,8 @@ def summarize_experiment(exp, label, parsed, resamples, bootstrap_seed, max_fall
         "duplicates": exp["duplicates"],
         "n_duplicates_conflicting": sum(1 for d in exp["duplicates"] if d["conflicting"]),
         "games": summarize_games(games),
-        "arms": summarize_arms(games, crashed, log_dir),
-        "paired": summarize_paired(games, resamples, bootstrap_seed),
+        "arms": arms,
+        "paired": paired,
         "decisions": summarize_decisions(decisions),
         "model_identity": summarize_model_identity(games, prov),
         "fallback_gate": summarize_fallback_gate(games, decisions, max_fallback_rate),
@@ -1676,6 +1724,7 @@ def summarize_matches(exp, parsed, log_dir=None):
         for ident in ("a", "b"):
             if any(n for n in (m.get("sideboarded_" + ident) or [])[1:] if isinstance(n, (int, float))):
                 out["sideboarded_" + ident] += 1
+    out["unscored_match_games"] = len(exp.get("unscored_match_games") or [])
     for inc in parsed.get("incomplete_matches") or []:
         if inc["_experiment"] == eid:
             out["incomplete"] += 1
@@ -1702,8 +1751,8 @@ def print_matches_block(m, indent=""):
     print("%sgames per match: %s   sideboarded (a swap before game 2 or 3): A in %d match(es), B in %d"
           % (indent, "-" if m["mean_games"] is None else "%.2f" % m["mean_games"], m["sideboarded_a"],
              m["sideboarded_b"]))
-    print("%sa match counts only with a seat at two wins and every game fully played; its games are also counted "
-          "per game above." % indent)
+    print("%sa match counts only with a seat at two wins and every game fully played; only a scored match's games "
+          "are described per game." % indent)
 
 
 def select_experiment(experiments, wanted):
@@ -1773,6 +1822,8 @@ def build_summary(path, resamples, bootstrap_seed,
     if single:
         arms = summarize_arms(lines, own, path)
         paired = summarize_paired(games, resamples, bootstrap_seed)
+        if experiments and experiments[0]["condition"].get("match"):
+            arms, paired = describe_match_games(arms, paired)
     else:
         # Counts may pool (they are totals); rates and deltas may not.
         games_summary["seat1_wins"] = None
@@ -1925,7 +1976,26 @@ def print_games_block(g, indent=""):
                  fmt_pct(g.get("seat1_wins", 0) / g["decisive"])))
 
 
-def print_arms_and_paired(arms, p, indent=""):
+MATCH_GAMES_HEADER = ("--- match games (games 2 and 3 follow sideboarding and depend on game 1: a description, not a "
+                      "per-game score) ---")
+
+
+def print_match_games(arms, m, indent=""):
+    """The per-game table of a match experiment: counts and the raw win share, no interval, no paired bootstrap."""
+    print("%s%s" % (indent, MATCH_GAMES_HEADER))
+    if not arms:
+        print("%s(no decisive games)" % indent)
+    for label, a in arms.items():
+        print("%s%-24s %3d/%3d  %s won (decisive games of scored matches)"
+              % (indent, label, a["wins"], a["games"], fmt_pct(a["win_rate"])))
+    print("%sgames of unscored matches: %d (left out, as an interrupted match's are)"
+          % (indent, m.get("unscored_match_games", 0)))
+
+
+def print_arms_and_paired(arms, p, indent="", matches=None):
+    if matches is not None:
+        print_match_games(arms, matches, indent)
+        return
     print("%s--- per-arm win rates (unpaired, decisive games only) ---" % indent)
     if not arms:
         print("%s(no decisive games)" % indent)
@@ -1984,7 +2054,7 @@ def print_experiments(s):
                  ("  [" + "; ".join(flags) + "]") if flags else ""))
         if e["n"] > 1:
             print_games_block(x["games"], indent="    ")
-            print_arms_and_paired(x["arms"], x["paired"], indent="    ")
+            print_arms_and_paired(x["arms"], x["paired"], indent="    ", matches=x.get("matches"))
             if x.get("matches"):
                 print_matches_block(x["matches"], indent="    ")
 
@@ -2055,7 +2125,7 @@ def print_human(s):
         print(REFUSED_NOTE)
     else:
         print()
-        print_arms_and_paired(s["arms"], s["paired"])
+        print_arms_and_paired(s["arms"], s["paired"], matches=s.get("matches"))
 
     d = s["decisions"]
     print("\n=== decisions (%d total) ===" % d["total"])
