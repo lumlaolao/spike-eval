@@ -4,8 +4,9 @@ Per game: exit code, turns, winner and the seat's [TALLY] line. Then every line 
 Forge's AI made (FALLBACK->AI, ai=N in the tally), an answer the seat could not read, a text parse or a text answer
 format on a tool ask, a placeholder bridge asked (PLACEHOLDER-ASKED: a seat that asks no model reached one), a play
 that failed to pay or to target (a failed target on a card only the opponent's deck holds, which the seat never played,
-is listed apart, not counted), a decision lost, a crash, and (with GAUNTLET_TOOLS=1) a lookup the harness refused or
-that broke (tool_audit's REFUSED and FAILED). A game with no game line or a non-zero exit also counts. Exits 1 when
+is listed apart, not counted, as is an exception of the Forge AI opponent's own choice), a decision lost, a
+crash, and (with GAUNTLET_TOOLS=1) a lookup the harness refused or that broke (tool_audit's REFUSED and FAILED).
+A game with no game line or a non-zero exit also counts. Exits 1 when
 anything is found.
 
 usage: python3 eval/gauntlet_scan.py <run dir>
@@ -70,9 +71,34 @@ UNTESTED_FAIL_CEILING = 200
 BAD = re.compile(r"FALLBACK->AI|\(unparsed|TEXT-PARSE|TEXT-FORMAT-LEAK|PLACEHOLDER-ASKED|Couldn't add to stack"
                  r"|failed to target|FAILED to pay|Exception|Error\b|threw|AI looped")
 
+# A Java trace: a line and the "at ..." / "Caused by:" / "... N more" lines under it.
+TRACE_LINE = re.compile(r"^\s+at |^Caused by: |^\s+\.\.\. \d+ more")
+# The game thread the headless launcher starts: a frame of every trace on that thread, the AI's own included.
+LAUNCHER_FRAME = re.compile(r"forge\.spike\.LlmSpike\w*\.lambda\$playGames")
+
+
+def ai_own_traces(lines):
+    """The indices of the lines of every trace that runs through forge.ai.AiController and through no forge.spike
+    frame but the launcher's: an exception of the Forge AI opponent's own choice (sweep fz2 g-fz20, Elephant
+    Resurgence's "ChosenPlayerUID"), not the seat's. Listed apart, not counted; a seat frame counts."""
+    out = set()
+    i = 0
+    while i < len(lines):
+        j = i + 1
+        while j < len(lines) and TRACE_LINE.match(lines[j]):
+            j += 1
+        if j > i + 1:
+            frames = [ln for ln in lines[i + 1:j] if ln.lstrip().startswith("at ")]
+            if (any("forge.ai.AiController." in f for f in frames)
+                    and not any("forge.spike." in f and not LAUNCHER_FRAME.search(f) for f in frames)):
+                out.update(range(i, j))
+        i = j
+    return out
+
 
 def scan(root):
     findings = collections.Counter()
+    ai_exc = collections.Counter()   # exceptions of the Forge AI opponent's own (ai_own_traces): reported
     others = collections.Counter()   # failed targets on the opponent's cards alone (opponent_only): reported
     swallowed_expected = 0
     untested_failed = 0
@@ -126,12 +152,16 @@ def scan(root):
             findings["%s: %d untested tries failed, over the ceiling of %d a game (an untested play re-offered in an "
                      "unchanged mana state?)" % (tag, untested, UNTESTED_FAIL_CEILING)] += 1
         theirs = opponent_only(log)
-        for line in log.split("\n"):
+        lines = log.split("\n")
+        ai_own = ai_own_traces(lines)
+        for i, line in enumerate(lines):
             if BAD.search(line) and "JAVA_TOOL" not in line:
                 line = line.strip()
                 key = re.sub(r"\d+", "N", line)[:220]
                 ft = FAILED_TARGET.match(line)
-                if ft and ft.group(1) in theirs:
+                if i in ai_own:
+                    ai_exc["%s: %s" % (tag, key)] += 1
+                elif ft and ft.group(1) in theirs:
                     others["%s: %s" % (tag, key)] += 1
                 else:
                     findings[key] += 1
@@ -144,6 +174,11 @@ def scan(root):
         print("not the seat's (a card only the Forge AI opponent's deck holds, never played by the seat), %d lines:"
               % sum(others.values()))
         for k, n in others.most_common():
+            print(" ", n, k)
+    if ai_exc:
+        print("the Forge AI opponent's own (a trace through AiController and no seat frame), %d lines:"
+              % sum(ai_exc.values()))
+        for k, n in ai_exc.most_common():
             print(" ", n, k)
     return 0 if games and not findings else 1
 

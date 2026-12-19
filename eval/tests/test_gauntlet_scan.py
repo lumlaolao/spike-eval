@@ -131,6 +131,30 @@ class GauntletScanTest(unittest.TestCase):
         # No deck lines to tell the side by: counted.
         self.assertEqual(scan(run_dir({"kw27": (fail % ("Karlov's Crossbow", "Karlov's Crossbow") + CLEAN, "0", "B")})), 1)
 
+    def test_an_exception_of_the_forge_ai_opponents_own_is_set_apart(self):
+        # Sweep fz2 g-fz20: the Forge AI opponent's own choice threw (NumberFormatException "ChosenPlayerUID",
+        # Elephant Resurgence) in AiController, on the game thread the headless launcher starts. Reported apart, not
+        # counted; a trace with any other forge.spike frame (the seat's controller) still counts.
+        head = ("java.util.concurrent.ExecutionException: java.lang.NumberFormatException: For input string: \"X\"\n"
+                "\tat forge.ai.AiController.chooseSpellAbilityToPlayFromList(AiController.java:1689)\n"
+                "\tat forge.ai.PlayerControllerAi.chooseSpellAbilityToPlay(PlayerControllerAi.java:850)\n")
+        tail = ("\tat forge.game.Match.startGame(Match.java:77)\n"
+                "\tat forge.spike.LlmSpikeHeadless.lambda$playGames$1(LlmSpikeHeadless.java:156)\n"
+                "Caused by: java.lang.NumberFormatException: For input string: \"X\"\n"
+                "\tat forge.ai.AiAttackController.canBlockAnAttacker(AiAttackController.java:322)\n"
+                "\t... 12 more\n")
+        ai = head + tail + CLEAN
+        self.assertEqual(scan(run_dir({"fz20": (ai, "0", "B")})), 0, "the Forge AI opponent's own exception")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            gs.scan(run_dir({"fz20": (ai, "0", "B")}))
+        self.assertIn("the Forge AI opponent's own", out.getvalue(), "the trace is reported, not hidden")
+        seat = head + "\tat forge.spike.PlayerControllerLLM.chooseSpellAbilityToPlay(PlayerControllerLLM.java:3800)\n"
+        self.assertEqual(scan(run_dir({"fz20": (seat + tail + CLEAN, "0", "B")})), 1, "a seat frame counts")
+        bare = ("java.lang.IllegalStateException: boom\n"
+                "\tat forge.game.Match.startGame(Match.java:77)\n") + CLEAN
+        self.assertEqual(scan(run_dir({"fz20": (bare, "0", "B")})), 1, "not through AiController: counted")
+
     def test_an_unfinished_game_fails(self):
         self.assertEqual(scan(run_dir({"kw00": (CLEAN, "0", "invalid")})), 1)
         self.assertEqual(scan(run_dir({"kw00": (CLEAN, "3", "B")})), 1)
