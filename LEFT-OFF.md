@@ -39,12 +39,18 @@ type "go" there.
   session will do it if the owner types go there).
 New work starts from main.
 
-## In progress: fix/untested-plays-bound (worktree /home/user/wt-fix, from main 48a7d7e6)
-The free keyword gauntlet on merged main FAILED (evidence/gauntlet-*-48a7d7e6.log): the "untested" plays offered on
-the menu are far too many (the bound only asked that some source makes each colour) and a failed one was re-offered
-in the same state: 1,740 failed tries in 29 fake-model games. Acceptance had not caught it. The worker: a matching
-bound, no re-offer in an unchanged mana state, its own log line and counters, the gauntlet as a full-tier acceptance
-stage, harness epoch 110. After it: puzzle lines replayed at 110, PR via a fresh helper, merge by push.
+## Merged 2026-12-19 18:00 UTC: PR #502, main = 8ba52325
+The untested-plays fix (mana assignment bound, a failed try held until the mana changes, a `gauntlet` stage in the
+full tier, harness epoch 110). Full acceptance 23/23 on 31036a5d; all three free gauntlet arms pass on it
+(default 80, random 60, random+tools 54 untested tries failed; 0 defect lines). Review LOW.
+
+## In progress: fix/mana-trigger-bound (worktree /home/user/wt-b2, from main 8ba52325)
+Found by reading the three gauntlet runs: 181 of 195 failed untested tries are one deck (kw11) where C.A.M.P.'s
+"tapped for mana" trigger (adds no mana) switched the mana bound off. One lean worker: count only triggers that add
+mana, two tests, epoch 111, full acceptance, default gauntlet. Then: puzzle lines replayed at epoch 111 (five
+suites, about 45 min, `puzzle_baselines.py verify --record`), PR text in prs/, fresh helper opens the PR, merge.
+Also open from the same reading: a Harmonize cast offered untested fails (kw12, about 10 tries); 17 of 30
+forge-builtin reference lines are random-arm tapes and 11 no longer replay (re-find them with the search arm).
 
 ## What is left needs the owner
 - The two paid blocks (about $3); a paid read of the new play surface (one game, one match, one pod).
