@@ -55,7 +55,7 @@ public class AiProfileSwitchTest {
         Assert.assertEquals(old.getClass(), LobbyPlayerAi.class);
         Assert.assertEquals(((LobbyPlayerAi) old).getAiProfile(), "");
         Assert.assertEquals(LlmSpikeGui.seatFor("ai-log", "Opponent", "", "", "").getClass(),
-                LlmSpikeGui.LobbyPlayerAiLogging.class);
+                LobbyPlayerAiLogging.class);
     }
 
     @Test

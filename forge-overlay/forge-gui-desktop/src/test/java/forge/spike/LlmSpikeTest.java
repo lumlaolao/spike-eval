@@ -1260,12 +1260,12 @@ public class LlmSpikeTest {
                 "two copies of the same card produce the same play key (the ambiguity case)");
         List<SpellAbility> menu = Lists.newArrayList(sa1, sa2);
         // Object identity resolves the ambiguity exactly when the AI returned one of OUR enumerated objects.
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerAiLogging.indexByIdentity(menu, sa2), 1,
+        Assert.assertEquals(PlayerControllerAiLogging.indexByIdentity(menu, sa2), 1,
                 "identity match pins the SECOND copy to index 1, never index 0");
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerAiLogging.indexByIdentity(menu, sa1), 0);
+        Assert.assertEquals(PlayerControllerAiLogging.indexByIdentity(menu, sa1), 0);
         // Key match is the best-effort fallback for a foreign object: it takes the FIRST slot with that
         // key (a defined, documented disambiguation) rather than guessing a wrong later index.
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerAiLogging.indexByKey(menu, sa2.copy()), 0,
+        Assert.assertEquals(PlayerControllerAiLogging.indexByKey(menu, sa2.copy()), 0,
                 "a foreign (fresh-enumeration) copy with the shared key maps to the first matching slot");
     }
 
@@ -1278,8 +1278,8 @@ public class LlmSpikeTest {
         List<SpellAbility> menu = Lists.newArrayList(elves, wurm);
         // The AI returns a different object instance for the same underlying spell (fresh getSpellAbilities
         // enumeration) -> identity fails, key match still lands the right index.
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerAiLogging.indexByIdentity(menu, wurm.copy()), -1);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerAiLogging.indexByKey(menu, wurm.copy()), 1,
+        Assert.assertEquals(PlayerControllerAiLogging.indexByIdentity(menu, wurm.copy()), -1);
+        Assert.assertEquals(PlayerControllerAiLogging.indexByKey(menu, wurm.copy()), 1,
                 "a fresh copy of Craw Wurm maps to its menu slot by hostName|api|description key");
     }
 
@@ -1300,8 +1300,8 @@ public class LlmSpikeTest {
                 new forge.spike.PlayerControllerLLM.PlayOptions(spells, landPlays, landCards);
 
         LobbyPlayer lp = new LobbyPlayerAi("seat-x", null);
-        LlmSpikeGui.PlayerControllerAiLogging ctrl =
-                new LlmSpikeGui.PlayerControllerAiLogging(game, p, lp, "seat-x");
+        PlayerControllerAiLogging ctrl =
+                new PlayerControllerAiLogging(game, p, lp, "seat-x");
 
         Assert.assertEquals(ctrl.indexOfPlay(wurmSa, po), 0, "the spell maps to its own slot by identity");
         Assert.assertEquals(ctrl.indexOfPlay(islandLand, po), 1,
