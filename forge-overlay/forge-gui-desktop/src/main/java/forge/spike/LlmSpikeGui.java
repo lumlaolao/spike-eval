@@ -394,8 +394,11 @@ public final class LlmSpikeGui {
      *  Also (2026-12-19, full-play #3): the board says what each own mana source's abilities make (answer-tool-v28).
      *  Also (2026-12-19, full-play #5): best-of-three is opt-in (MATCH=bo3): a sideboard ask before games 2 and 3 and
      *  a short match memory (answer-tool-v31); a single game is unchanged.
+     *  110 (2026-12-19): an untested play needs a mana unit per symbol (an assignment, not a colour present), and
+     *  one whose real payment failed is not offered again until the seat's mana state changes (keyword gauntlet:
+     *  1,740 failed tries in 29 games before).
      */
-    static final String HARNESS_EPOCH = "harness-epoch-109";
+    static final String HARNESS_EPOCH = "harness-epoch-110";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */

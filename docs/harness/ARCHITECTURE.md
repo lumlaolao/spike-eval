@@ -289,10 +289,15 @@ is the test payment's misses only. On the model seat's menu
 (harness-epoch-109) such a play is offered when it might be payable: its non-mana costs pass the engine's own test
 and its mana cost (after the engine's reductions, counted at their most under pricing; X at the least) is within
 `manaUpperBound` (`ComputerUtilMana.getAvailableManaEstimate` plus the pool, unbounded where that estimate can
-undercount: a repeatable mana ability, a Spirit Guide in hand), and where that bound holds each coloured symbol has a
-source of its colour (`coloursWithin`, `manaColoursBound`: a hybrid symbol either half, a Phyrexian one none; a
-source it cannot classify, a mana replacement, a "spend as any colour" static or may-play, or convoke counts as any
-colour), and nothing in its cost is spent before the mana is paid (`spendsBeforePayment`: delve, convoke,
+undercount: a repeatable mana ability, a Spirit Guide in hand), and where that bound holds the mana units can be
+assigned to the symbols (harness-epoch-110, `coloursWithin`, `manaUnits`, `assignable`): each floating mana is one
+unit of its colour, and each source one activation of its best ability (Sol Ring two units), a unit usable for any
+colour its abilities name; a coloured symbol takes a unit of its colour, a hybrid one either half, {C} a colourless
+unit, {2/X} an X unit or two units, generic and snow any unit, a Phyrexian or X symbol none; an assignment exists
+iff Hall's condition holds for each of the 63 colour sets (exact; `MenuTruthTest` checks it against brute force).
+{R}{R} beside one Mountain and a Forest is off the menu. A source it cannot classify counts any colour and
+generous units; a mana replacement, a "spend as any colour" static or may-play, or convoke lifts the colour bound;
+harmonize bounds only its coloured symbols (its reduction pays generic mana). And nothing in its cost is spent before the mana is paid (`spendsBeforePayment`: delve, convoke,
 improvise, waterbend, `TapCreaturesForMana`, assist; the real payment exiles or taps those first (an assist
 spell's helper pays generic mana, whatever the engine's test flag) and a failed try's rollback
 does not undo them, so a model that chose Treasure Cruise would lose its graveyard; such a play is logged ", not
@@ -305,8 +310,14 @@ untested play comes after the plays that passed and before the land plays, label
 automatic payment could not pay this; it may work if you first make the mana with the mana abilities on this
 menu"), and the hand tag reads `UNTESTED_PAY_TAG` (the same words) instead of "(not castable now)"; the guide and
 the snapshot legend explain it (observation-faithful-v50). A chosen one is cast
-like any play; a payment that fails rolls back and the play stays offered, labelled as failed, under
-`WINDOW_LOOP_GUARD`. The harness's own payment is the same greedy routine, so a filter-land line (Plains feeding
+like any play; a payment that fails rolls back, logs `[ROUTER] play: untested play could not be paid: <label>` (a
+tested play's failure keeps `FAILED to pay`, a harness defect), and the play is not offered again while the seat's
+mana state is unchanged (`untestedKey`: the card's name, alternative cost, face and effect, since a rollback gives
+the card a new id, plus `manaStateSig`: the turn, the pool's mana, the untapped mana permanents by id); logged once
+(`[ROUTER] menu: untested play failed in this mana state; not offered until it changes`), its hand tag back to the
+plain one. Floating a mana, untapping or adding a source brings it back. The game line counts the untested plays
+chosen and paid (`untested_tried_a/_b`, `untested_paid_a/_b`); the keyword gauntlet's scan counts the failures apart
+and fails a game over `UNTESTED_FAIL_CEILING`. The harness's own payment is the same greedy routine, so a filter-land line (Plains feeding
 Mystic Gate for Merfolk Looter, `MenuTruthTest`) fails when tried: the seat's way through is to float the mana
 first, which the faithful menu offers. A play beyond the bound is impossible and stays off. The zero-model arms
 never see these plays (`menuSpells`: the random arm picks uniformly, and its canary is pinned).
