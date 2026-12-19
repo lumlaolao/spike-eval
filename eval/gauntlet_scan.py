@@ -54,6 +54,16 @@ def opponent_only(log):
     return ai - seat - set(SEAT_PLAY.findall(log))
 
 
+# An untested play (the harness's test payment missed it, the menu says so) whose real payment fails is not a defect:
+# counted apart. The harness does not offer it again in the same mana state, so a game repeats it only when the state
+# changed; the scan cannot see mana state, so a ceiling per game stands in for that rule. Before the rule (main
+# 48a7d7e6) one game had 420 and the default-policy gauntlet 1,740 (random policy 75); after it, measured on the
+# default and random policies (2026-12-19, harness-epoch-110): at most 8 in a game (default, 10 in all) and 21
+# (random seed s20261219: Grave Servitude, re-offered after each land drop changed the state; 24 in all). The ceiling
+# keeps about twice that headroom and stays a tenth of the old worst game.
+UNTESTED_FAIL = re.compile(r"\[ROUTER\] play: untested play could not be paid: ")
+UNTESTED_FAIL_CEILING = 40
+
 BAD = re.compile(r"FALLBACK->AI|\(unparsed|TEXT-PARSE|TEXT-FORMAT-LEAK|PLACEHOLDER-ASKED|Couldn't add to stack"
                  r"|failed to target|FAILED to pay|Exception|Error\b|threw|AI looped")
 
@@ -62,6 +72,7 @@ def scan(root):
     findings = collections.Counter()
     others = collections.Counter()   # failed targets on the opponent's cards alone (opponent_only): reported
     swallowed_expected = 0
+    untested_failed = 0
     games = 0
     for d in sorted(glob.glob(root + "/g-*")):
         games += 1
@@ -101,6 +112,11 @@ def scan(root):
             findings["%s: unscorable game, %d decisions lost" % (tag, aggregate.lost_decisions(game, d))] += 1
         if tally and not re.search(r"\bai=0\b", tally[-1]):
             findings["%s: Forge AI decided for the seat (%s)" % (tag, tally[-1])] += 1
+        untested = len(UNTESTED_FAIL.findall(log))
+        untested_failed += untested
+        if untested > UNTESTED_FAIL_CEILING:
+            findings["%s: %d untested tries failed, over the ceiling of %d a game (an untested play re-offered in an "
+                     "unchanged mana state?)" % (tag, untested, UNTESTED_FAIL_CEILING)] += 1
         theirs = opponent_only(log)
         for line in log.split("\n"):
             if BAD.search(line) and "JAVA_TOOL" not in line:
@@ -112,7 +128,8 @@ def scan(root):
                 else:
                     findings[key] += 1
     print()
-    print("%d games, %d defect lines, %d swallowed at an (expected) site" % (games, sum(findings.values()), swallowed_expected))
+    print("%d games, %d defect lines, %d swallowed at an (expected) site, %d untested tries failed"
+          % (games, sum(findings.values()), swallowed_expected, untested_failed))
     for k, n in findings.most_common():
         print(n, k)
     if others:
