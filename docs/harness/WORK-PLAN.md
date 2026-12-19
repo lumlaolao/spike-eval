@@ -1,4 +1,4 @@
-# Work plan: what is left (updated 2026-12-19)
+# Work plan: what is left (updated 2026-12-19, after the fourth landing)
 
 The plan of 2026-11-14, with every item that was open then, is
 [history/WORK-PLAN-2026-11-14.md](history/WORK-PLAN-2026-11-14.md); the one before it is
@@ -12,37 +12,49 @@ stronger, and that is cheap and fast to run. Not a stronger student: the trainin
 
 ## Where things stand
 
-- **The landing of 2026-12-18** (PR #499): the critique fixes, the training track and four retired arms removed,
-  every cost with a choice routed to the seat, swallowed exceptions counted, acceptance in two tiers (a 90 s check
-  tier by default), fifteen uncalled scripts deleted, a lighter process (one review, CLAUDE.md at 50 lines).
-- **Stacked on it, each with its own PR:** the review tools count unreadable log rows and the gate checks skipped
-  tests; the 88 catches that returned a default in silence are counted; reasoning effort as a named condition and
-  the context-length refusal handling (harness epoch 108).
-- **No headline score has been played yet** on any frozen panel at a current epoch. The last paid games are the 41
-  Jev games of December (branch `results/jev-2026-12`).
+Four landings, stacked, each with its own PR:
+
+- **2026-12-18** (PR #499): the critique fixes, the training track and four retired arms removed, every cost with a
+  choice routed to the seat, swallowed exceptions counted, acceptance in two tiers (a 90 s check tier by default),
+  fifteen uncalled scripts deleted, a lighter process (one review, a short CLAUDE.md).
+- **Second:** reasoning effort as a named condition; a context-length refusal as its own cause; the review tools
+  count unreadable log rows; the 88 catches that returned a default in silence are counted. Harness epoch 108.
+- **Third:** the seat may concede, is offered a cast the test payment rejects, chooses which sources pay
+  (`pay_with`), and shortcuts a loop (`repeat`); seats C and D of a pod can be model seats; puzzle intervals know
+  the template families; a launcher page (`python3 eval/launcher.py`). Harness epoch 109.
+- **Fourth:** a best-of-three match with sideboarding (`run_batch.py --match bo3`, exploratory), and a concession in
+  a pod.
+
+**No headline score has been played yet** on any frozen panel at a current epoch, and no paid game has used any of
+the new answer fields. The last paid games are the 41 Jev games of December (branch `results/jev-2026-12`).
 
 ## Open work, in order
 
 1. **Play the two small paid blocks, when the owner approves** (about $3 together): the cache-friendly prompt order
    against the default, and reasoning effort low / medium (the provider default) / high. Six games an arm, read
    before deciding anything. `python3 eval/cost_report.py --by-decision` gives the split per decision type.
-2. **Play a first STR-AI panel at the frozen epoch**, with its interval and the floor it beats. About 1,670 games a
+2. **Play the new play surface once, paid and read by hand** (the `game-loop` skill): a game where the model can
+   concede, pay with named sources, repeat a loop and is offered an untested cast; one best-of-three match; one pod
+   with a model in seat C. Free tests cover the mechanics; only a model shows whether the wording is understood.
+3. **Play a first STR-AI panel at the frozen epoch**, with its interval and the floor it beats. About 1,670 games a
    model resolve a five-point difference in win rate: say what difference a panel can resolve before quoting it.
-3. **The restrictions left on the seat** (review of 2026-12-17): the seat does not choose which lands pay; a cast is
-   left off the menu when the harness's own test payment fails; no shortcut for a loop; no concession; no
-   best-of-three with sideboards; in a pod only seats A and B can be a model.
-4. **The 81 instrumented catches that never fired in free play**, among them the menu checks that answer "not
+4. **A match score.** Best-of-three is exploratory: no panel has sideboards frozen, no baseline (Forge AI against
+   itself in a match) is measured, and a match of three or four seats is refused.
+5. **What still restricts the seat:** spells that spend before paying (delve, convoke, improvise, assist) are left
+   off the untested list on purpose; when the mana bound cannot be computed every legal card is offered as untested;
+   a mana ability whose product the harness cannot name cannot be picked with `pay_with`; a text-only backend gets
+   none of the new answer fields.
+6. **The 81 instrumented catches that never fired in free play**, among them the menu checks that answer "not
    playable" on any exception. Only paid games or a wider card pool reach them: read `swallowed_sites` on every game
    line.
-5. **Benchmark design:** the held-out split is public with its solutions (make the mined split private); puzzle
-   intervals ignore that the generated suites come from seven template families; no anchor set of models; the hard
-   suites saturate at the bottom (the game model solved 0 of 5 of the hardest).
-6. **Structure:** `LlmSpikeGui.java` is 14,000 lines and every agent reads it in pieces (30% of agent usage was
-   reading code): move its self-contained classes to their own files, with no behaviour change. `ARCHITECTURE.md`
-   is 194 KB: move its dated history out.
-7. **Small and known:** review items M1 to M6 of the isolated-build change (the card-script patch is not in
-   `overlay_sha`; `launch` is not in the batch condition); `forge-builtin` has 11 of 30 stored lines that fail replay
-   at every epoch since 101; the launcher GUI for format, decks and model.
+7. **Benchmark design:** the held-out split is public with its solutions (make the mined split private); no anchor
+   set of models; the hard suites saturate at the bottom (the game model solved 0 of 5 of the hardest); the
+   generated suites have 6, 7 and 4 template families, too few for a tight family interval.
+8. **Structure:** `LlmSpikeGui.java` is 15,000 lines, 11,000 of them one controller class. Moving whole classes out
+   gains little; a useful split breaks the controller by concern (menu, payment, targeting, the repeat), which is a
+   design decision. `ARCHITECTURE.md` is 215 KB and read by section.
+9. **Small and known:** `forge-builtin` has 11 of 30 stored lines that fail replay at every epoch since 101; the
+   launcher's Forge-window route has not been tried on a machine with a display.
 
 ## Waiting on the owner
 
