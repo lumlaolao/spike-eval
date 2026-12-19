@@ -27,7 +27,7 @@ type "go" there.
 | 1 (PR #499, open) | integrate/dec18 | 30651fb2 | full 22/22 | MEDIUM, nothing blocking |
 | 2 | integrate/dec19 | 3353d417 | full 22/22 (evidence/int19) | LOW |
 | 3 | integrate/dec20 | b3dc80cd | full 22/22 (evidence/int20) | LOW |
-| 4 | integrate/dec21 | 3ec8d332 | full 22/22, 1451 Java, 1826 Python (evidence/int21) | LOW |
+| 4 | integrate/dec21 | afa6295a | full 22/22, 1452 Java, 1827 Python (evidence/int21) | LOW |
 PR texts: prs/integrate-dec19.md, -dec20.md, -dec21.md on this branch. The helper session ("spike-eval PR lander
 (Dec 18 landing)") has the sequence: each PR is opened after the one before it merges, and each merge needs the
 owner to type "go" there.
@@ -39,8 +39,7 @@ in a pod, the work plan rewritten (docs/harness/WORK-PLAN.md lists what is open)
 ## What is left needs the owner
 - The four "go"s; the two paid blocks (about $3); a paid read of the new play surface (one game, one match, one pod).
 - The open decisions: `autoCompactWindow`, the text-grammar lane, the RL environments, the context-limit scoring rule.
-- Not started and not blocked: the hybrid bridge's framing in a match (LOW); a block-runner test of the match budget
-  (LOW); splitting the controller by concern (a design decision, design/gui-split.md).
+- Not started and not blocked: splitting the controller by concern (a design decision, design/gui-split.md).
 
 ## After the merges
 - Play the reasoning-effort block (low, medium = provider default, high; about $1.70) and the cache-order block

@@ -36,7 +36,7 @@ left on the seat that could be built without the owner: a match.
 
 ## Evidence
 
-- acceptance @ 3ec8d332: OUT=evidence/int21 22/22 stages PASS, 1451 Java, 1826 Python
+- acceptance @ afa6295a: OUT=evidence/int21 22/22 stages PASS, 1452 Java, 1827 Python
   (TIER=full; summary.txt, head.txt and tier.txt of the run are on the branch notes/session under evidence/int21)
 - every pin unchanged: seed 42 floor A/108/1828, random A/55/365; commander seed 5 B/51 and C/37
 - a scripted three-game match runs through the headless loop in the tests (`MatchTest`): the sideboard ask is put
@@ -52,7 +52,9 @@ additive fields on a match's lines: `match_id`, `game_no`, `match`, `match_cap_m
 
 ## Review
 
-- review @ 3ec8d332: LOW three notes, listed under Not done; nothing blocking
+- review @ afa6295a: LOW by the author's session for the last two commits (a two-line forward of the rebuilt framing
+  through the hybrid bridge, and one test); the reviewer's pass at 3ec8d332 was LOW with three notes, two of them
+  fixed by those commits and one listed under Not done
 - that pass read the fix commits. The first version was read in two passes, both MEDIUM and both fixed: on the Java
   side the seat was still shown its game-1 decklist after a swap and never saw the rules text of sideboard cards
   (fixing it showed the match memory had not reached the model's prompt at all); on the Python side a rerun of a
@@ -64,9 +66,8 @@ additive fields on a match's lines: `match_id`, `game_no`, `match`, `match_cap_m
   sideboards, so there is no headline match score yet; `--match bo3` requires `--exploratory`.
 - A text-only backend (no function calling) cannot answer `swaps` and keeps its deck.
 - Pods are single games: a match of three or four seats is refused.
-- From the last review (LOW): a jev seat with a model partner (the hybrid bridge) does not get the rebuilt framing in
-  games 2 and 3; the budget rule for a match has no test through the block runner; with nothing measured yet, up to
-  `--jobs` matches can start before the per-match estimate applies.
+- From the last review (LOW): with nothing measured yet, up to `--jobs` matches can start before the per-match
+  budget estimate applies.
 - The owner's open decisions are unchanged (the text-grammar lane, the RL environments, the scoring of a
   context-limit loss).
 

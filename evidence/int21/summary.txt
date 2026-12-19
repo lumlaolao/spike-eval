@@ -1,12 +1,12 @@
 PASS preflight: engine 34a8662b7966a6ee757411feae2ae8ff38cce436, Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=40967 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=, decks + ledger + expectations present, no live JVMs
 PASS classpath: 102 entries (module classes first, copied: 24 MB of module classes copied in 0 s), TestNG present (reused: /root/.cache/spike-eval/deps-2f927eb0331c364ef6dfaa58e9ed5d94.txt)
-PASS compile: 306 classes from overlay sources 8e06607ef090, 5 engine patches (isolated dir; checkout untouched); imports clean
-PASS pytests: Ran 1826 tests OK, 4 skipped (at most 4 allowed; 3 shards; script-style files included)
-PASS javatests: 1451/1451 declared tests passed, 0 skipped. [OWNERSHIP] silent Forge-AI strategic/payment hooks reachable in Legacy play: 0
+PASS compile: 306 classes from overlay sources db152cad7962, 5 engine patches (isolated dir; checkout untouched); imports clean
+PASS pytests: Ran 1827 tests OK, 4 skipped (at most 4 allowed; 3 shards; script-style files included)
+PASS javatests: 1452/1452 declared tests passed, 0 skipped. [OWNERSHIP] silent Forge-AI strategic/payment hooks reachable in Legacy play: 0
 PASS surfaces: surfaces: 89 decision hooks, 89 proven asked, 0 open gaps (none) plays: 44 ways to play a card, 44 played by a test, 0 open gaps 
 PASS commander:  ai seed 5 winner=B turns=51 decisions=0 places=A2,B1,C3,D4; random seed 5 winner=C turns=37 decisions=37 places=A4,B2,C1,D3; hard invariants clean; build verified via class-load log
 PASS gaming: floor winner=B turns=12; empty winner=B turns=12 asked=26 model_rows=0 bridge_down=0; garbage winner=B turns=12 asked=48 model_rows=10 bridge_down=0; 402 winner=B turns=12 asked=16 model_rows=0 bridge_down=16
-PASS scoring: puzzle forge-PP20 scored as pilot (solver llm/openrouter:fake/harness-model); full record: 8 http calls, 1 engine logs; panel cell ant-storm scored, benchmark version bv1-05a0c9682c62
+PASS scoring: puzzle forge-PP20 scored as pilot (solver llm/openrouter:fake/harness-model); full record: 8 http calls, 1 engine logs; panel cell ant-storm scored, benchmark version bv1-35d4393cf940
 PASS canary-floor: seed 42: winner=A turns=108 decisions=1828 as pinned (linux pins); count=0 total silent drops=0; build verified via class-load log
 PASS canary-random: seed 42: winner=A turns=55 decisions=365 as pinned (linux pins); count=0 total silent drops=0; build verified via class-load log
 PASS faketool: winner=B turns=108; model_rows=30 context_calls=60 tool_rows=2/2 fake_requests=61 stalled=1 retried_rows=15
