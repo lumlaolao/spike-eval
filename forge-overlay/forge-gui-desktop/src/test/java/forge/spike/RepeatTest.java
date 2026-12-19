@@ -198,11 +198,38 @@ public class RepeatTest {
         Assert.assertEquals(repeats() - before, 1);
     }
 
-    /** Warrior en-Kor's target (review C2): the sub-ask is reused only when its whole question text is the same.
-     *  Iteration 2's target question shows iteration 1's en-Kor Redirection effect and its log lines, so it differs:
-     *  the repeat ends before it, the seat is asked, and its next play ask carries the stop line. */
+    /** CR 732.2a: Warrior en-Kor's target. The target question and its options stay the same while the seat's life
+     *  and the event log change each iteration (iteration 1's en-Kor Redirection effect is new): the question itself
+     *  is compared, not the state around it, so the seat is asked once for the play and once for the target, and
+     *  all three iterations are carried out (rows 2/3 and 3/3: the play and its reused target). */
     @Test
-    public void aSubAskIsReusedOnlyWhileItsWholeTextIsTheSame() {
+    public void aSubAskIsReusedWhileItsQuestionIsTheSame() {
+        game = bareGame(PhaseType.MAIN1);
+        me = game.getPlayers().get(0);
+        card("Warrior en-Kor", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        Script model = new Script(p -> isPlay(p) && model0(p) ? "{\"option\":" + option(p, "next 1 damage") + ",\"repeat\":3}"
+                : isPlay(p) ? "{\"option\":" + option(p, "PASS") + "}" : "{\"option\":" + option(p, "Grizzly Bears") + "}");
+        seat(model);
+        logged(() -> {
+            for (int i = 1; i <= 3; i++) {
+                me.setLife(20 - 4 * i, null);
+                Assert.assertNotNull(window(), "iteration " + i + " was not played");
+                resolve();
+                Assert.assertEquals(model.prompts.size(), 2, "iteration " + i + " asked again: " + model.prompts);
+            }
+            Assert.assertNull(window(), "after the three, the seat is asked and passes");
+        });
+        Assert.assertEquals(model.prompts.size(), 3);
+        Assert.assertTrue(model.prompts.get(2).contains("after 3 of 3 times: all of them were done"), model.prompts.get(2));
+        Assert.assertEquals(rowsWith("\"repeat\":\"2/3\"").size(), 2, "the play and its reused target: " + rows);
+        Assert.assertEquals(rowsWith("\"repeat\":\"3/3\"").size(), 2, "the play and its reused target: " + rows);
+    }
+
+    /** Warrior en-Kor's target: the same two creatures are answered as last time; a third creature ends the repeat before
+     *  the target question, which the seat is then asked. */
+    @Test
+    public void aSubAskIsReusedOnlyWhileItsOptionsAreTheSame() {
         game = bareGame(PhaseType.MAIN1);
         me = game.getPlayers().get(0);
         card("Warrior en-Kor", me, ZoneType.Battlefield);
@@ -213,38 +240,48 @@ public class RepeatTest {
         logged(() -> {
             Assert.assertNotNull(window());
             resolve();
-            Assert.assertEquals(model.prompts.size(), 2, "iteration 1: the play and its target");
-            Assert.assertNotNull(window(), "iteration 2 is still played");
-            Assert.assertEquals(model.prompts.size(), 3, "iteration 2's changed target question was not asked");
-            Assert.assertTrue(model.prompts.get(2).contains("en-Kor Redirection"), model.prompts.get(2));
-            // The repeat has ended: the window with iteration 2's ability on the stack is asked, with the stop line.
+            Assert.assertNotNull(window(), "iteration 2");
+            resolve();
+            Assert.assertEquals(model.prompts.size(), 2, "iteration 2 reused the target answer: " + model.prompts);
+            card("Savannah Lions", me, ZoneType.Battlefield);
+            Assert.assertNotNull(window(), "iteration 3 is still played");
+            Assert.assertEquals(model.prompts.size(), 3, "the changed target question was asked");
+            Assert.assertTrue(model.prompts.get(2).contains("Savannah Lions"), model.prompts.get(2));
+            // The repeat has ended: the window with iteration 3's ability on the stack is asked, with the stop line.
             Assert.assertNull(ctrl.chooseSpellAbilityToPlay());
             while (!game.getStack().isEmpty()) game.getStack().resolveStack();
         });
         Assert.assertEquals(model.prompts.size(), 4);
-        Assert.assertTrue(model.prompts.get(3).contains("ended after 2 of 3 times: a question inside it differed"), model.prompts.get(3));
-        Assert.assertEquals(rowsWith("\"repeat\":\"2/3\"").size(), 1, "only the play of iteration 2: " + rows);
+        Assert.assertTrue(model.prompts.get(3).contains("ended after 3 of 3 times: a question inside it differed"), model.prompts.get(3));
+        Assert.assertEquals(rowsWith("\"repeat\":\"2/3\"").size(), 2, "the play and its reused target: " + rows);
     }
 
-    /** Review C2: a sub-ask is reused only when its whole question text is the same. Warrior en-Kor's target, the
-     *  seat's life changed between iterations: iteration 2's target question is asked, the repeat ended before it. */
+    /** Review C2 under CR 732.2a: what is compared is the question itself. The same question over a different board,
+     *  life and event log is the same question; a number inside the question ("pay 2 life?", "pay 3 life?") or another
+     *  option list makes a different one; a question with two identical option labels is never the same. */
     @Test
-    public void aSubAskWhoseTextChangedIsAsked() {
-        game = bareGame(PhaseType.MAIN1);
-        me = game.getPlayers().get(0);
-        card("Warrior en-Kor", me, ZoneType.Battlefield);
-        card("Grizzly Bears", me, ZoneType.Battlefield);
-        Script model = new Script(p -> isPlay(p) && model0(p) ? "{\"option\":" + option(p, "next 1 damage") + ",\"repeat\":3}"
-                : isPlay(p) ? "{\"option\":" + option(p, "PASS") + "}" : "{\"option\":" + option(p, "Grizzly Bears") + "}");
-        seat(model);
-        logged(() -> {
-            Assert.assertNotNull(window());
-            resolve();
-            Assert.assertEquals(model.prompts.size(), 2, "iteration 1: the play and its target");
-            me.setLife(7, null);
-            Assert.assertNotNull(window(), "iteration 2 is still played");
-            Assert.assertEquals(model.prompts.size(), 3, "the target question, its text changed, was not asked: " + model.prompts);
-        });
+    public void theQuestionNotTheStateAroundItIsCompared() {
+        AnswerTool.Ask a = new AnswerTool.Ask(AnswerTool.Spec.one(2), false);
+        a.spec.labels.add("Pay");
+        a.spec.labels.add("Don't pay");
+        String q2 = "\nDECISION: Kjeldoran Outpost asks: pay 2 life?\n1) Pay\n2) Don't pay";
+        String q3 = "\nDECISION: Kjeldoran Outpost asks: pay 3 life?\n1) Pay\n2) Don't pay";
+        String h = LlmSpikeGui.PlayerControllerLLM.askHash(a, "LIFE: you 20\nSINCE YOUR LAST DECISION:\n- x" + q2);
+        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.askHash(a, "LIFE: you 3\nSINCE YOUR LAST DECISION:\n- y" + q2), h,
+                "the state around the question was compared");
+        Assert.assertNotEquals(LlmSpikeGui.PlayerControllerLLM.askHash(a, "LIFE: you 20\nSINCE YOUR LAST DECISION:\n- x" + q3), h,
+                "a number inside the question was not compared");
+        AnswerTool.Ask b = new AnswerTool.Ask(AnswerTool.Spec.one(3), false);
+        b.spec.labels.add("Pay");
+        b.spec.labels.add("Don't pay");
+        b.spec.labels.add("Pay twice");
+        Assert.assertNotEquals(LlmSpikeGui.PlayerControllerLLM.askHash(b, "LIFE: you 20" + q2 + "\n3) Pay twice"), h);
+        AnswerTool.Ask c = new AnswerTool.Ask(AnswerTool.Spec.one(2), false);
+        c.spec.labels.add("Grizzly Bears");
+        c.spec.labels.add("Grizzly Bears");
+        String qc = "\nDECISION: Choose a target\n1) Grizzly Bears\n2) Grizzly Bears";
+        Assert.assertNotEquals(LlmSpikeGui.PlayerControllerLLM.askHash(c, qc), LlmSpikeGui.PlayerControllerLLM.askHash(c, qc),
+                "a question with two identical options was reused");
     }
 
     /** Review C2: two same-named creatures: unless the options differ by handle, the target question is not reused. */

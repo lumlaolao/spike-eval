@@ -717,11 +717,14 @@ A text format that survives is logged as `[TEXT-FORMAT-LEAK]` and fails acceptan
   up. While the loop's own objects are on the stack the window passes (`repeat-wait`
   window row) so they resolve; the opponent gets priority each time, as the engine gives it. A question inside an
   iteration (target, mode, cost, a trigger's "may", payment) is answered as the previous iteration's answer only
-  when its decision kind and type, bounds, ordered option labels and the whole question text the seat would be
-  shown, board and log included, nothing stripped, are the same (`askHash`; review C2: a "pay 2 life?" at 20 life
-  and at 3 differ only in the board) and the site's check accepts it; a question with two identical option labels
-  is never reused; any other question ends the repeat before it and is asked. In practice a question after an
-  iteration that changed what the seat sees is asked. `pay_with` is cut, once iteration 1 is paid, to the sources
+  when the question itself is the same (`askHash`): its decision kind and type, bounds, ordered option labels (with
+  their handles) and the ask's own text from its `DECISION:` line on (`questionOf`), numbers included (a "pay 2
+  life?" and a "pay 3 life?" differ; review C2), and the site's check accepts it. The state block, the events since
+  the last decision and the recent-play note above that line are not compared: under CR 732.2a the model that sent
+  `repeat: N` proposed the same choices each time, knowing life, the board and the log change, and `REPEAT_RULE`
+  (answer-tool-v30) tells it so in plain words; were they compared, every iteration's sub-ask would differ (each
+  carries new event lines) and no loop with a target would get past iteration 2. A question with two identical
+  option labels is never reused; any other question ends the repeat before it and is asked. `pay_with` is cut, once iteration 1 is paid, to the sources
   that payment used, and is reused only while those are untapped and still the seat's (review C4; else the repeat
   ends); `keep_untapped` is reused as given (it only
   holds sources back; a payment that then fails ends the repeat). Anything else ends it, and the next play ask

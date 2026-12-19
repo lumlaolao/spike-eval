@@ -74,7 +74,7 @@
           },
           "repeat": {
             "type": "integer",
-            "description": "Optional, on a play decision only: an integer N from 2 to 5000 makes the play you choose N times in a row (this one counts), with the same answers to its targets and other questions, without asking you each time. As soon as anything differs (an opponent responds, a question or its options change, the play fails or leaves the menu), the repeat stops and you are asked again."
+            "description": "Optional, on a play decision only: an integer N from 2 to 5000 makes the play you choose N times in a row, counting this one. Each time, a question asked before with the same options is answered the same way without asking you, even though life totals and the board will have changed, so choose N with that in mind. The repeat stops and you are asked again as soon as an opponent responds, a question or its options differ, the play's cost changes, or the play fails or is no longer available."
           },
           "profile": {
             "type": "string",

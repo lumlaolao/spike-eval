@@ -91,8 +91,10 @@ final class AnswerTool {
      *  the loop shortcut (CR 732.2a), the same play N times in a row, asked again as soon as anything differs.
      *  v28 (2026-12-19, full-play #3): `pay_with`'s description says the board's `makes:` note lists each source's mana.
      *  v29 (2026-12-19, review B2): `pay_with`'s description says a source's own cost or damage is paid even if the
-     *  play then fails (a painland's damage, a Treasure's sacrifice: not undone with the failed cast). */
-    static final String VERSION = "answer-tool-v29";
+     *  play then fails (a painland's damage, a Treasure's sacrifice: not undone with the failed cast).
+     *  v30 (2026-12-19, CR 732.2a): `repeat`'s description says a question asked before with the same options is
+     *  answered the same way each time though life and the board changed, and that a changed cost stops it. */
+    static final String VERSION = "answer-tool-v30";
     static final String NAME = "answer";
     static final String SET_PLAN = "set_plan";
     /** Model rounds one answer ask may take: the lookup rounds, the answer, one correction, one reminder. */
@@ -244,9 +246,11 @@ final class AnswerTool {
     static final int MAX_REPEAT = 5000;
     /** The `repeat` field's description (the loop shortcut, CR 732.2a), for the shared and the per-decision schema. */
     static final String REPEAT_RULE = "Optional, on a play decision only: an integer N from 2 to " + MAX_REPEAT + " makes the "
-            + "play you choose N times in a row (this one counts), with the same answers to its targets and other "
-            + "questions, without asking you each time. As soon as anything differs (an opponent responds, a question or "
-            + "its options change, the play fails or leaves the menu), the repeat stops and you are asked again.";
+            + "play you choose N times in a row, counting this one. Each time, a question asked before with the same "
+            + "options is answered the same way without asking you, even though life totals and the board will have "
+            + "changed, so choose N with that in mind. The repeat stops and you are asked again as soon as an opponent "
+            + "responds, a question or its options differ, the play's cost changes, or the play fails or is no longer "
+            + "available.";
     static final String YIELD_RULE = "you are not asked in quiet windows: any spell or ability on the stack, yours or "
             + "another player's, still asks you, and so do attackers declared against you and an opponent's permanent "
             + "that is new or turned face up since you were last asked; your own main phase asks again once the stack is "

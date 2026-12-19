@@ -1445,19 +1445,28 @@ public final class LlmSpikeGui {
         private static String whatOf(AnswerTool.Spec s) { return s.what != null ? s.what : s.kind.name().toLowerCase(java.util.Locale.ROOT); }
 
         /** A question inside a repeat's iteration, as compared with the same question in the previous iteration: the
-         *  decision type and kind, its bounds, its option labels in order, and the WHOLE text the seat would be shown,
-         *  board and all, nothing stripped (review C2: "pay 2 life?" at 20 life and at 3 differ only there), so any
-         *  changed number ends the repeat and the seat is asked. Two identical option labels (same-named objects the
-         *  labels do not tell apart by handle) make the question one that is never reused: an option number could name
-         *  another object than last time. */
-        private static String askHash(AnswerTool.Ask a, String prompt) {
-            if (a == null) return "text|" + prompt;
+         *  question itself, not the state around it (CR 732.2a: the model that sent `repeat: N` proposed the same
+         *  choices each time, knowing life, the board and the log change; REPEAT_RULE tells it so). Compared: the
+         *  decision type and kind, its bounds, its option labels in order, and the text of the ask from its
+         *  "DECISION:" line on ({@link #questionOf}), numbers included ("pay 2 life?" and "pay 3 life?" differ).
+         *  Two identical option labels (same-named objects the labels do not tell apart by handle) make the question
+         *  one that is never reused: an option number could name another object than last time. */
+        static String askHash(AnswerTool.Ask a, String prompt) {
+            String q = questionOf(prompt);
+            if (a == null) return "text|" + q;
             AnswerTool.Spec s = a.spec;
             if (new java.util.HashSet<>(s.labels).size() < s.labels.size()
                     || new java.util.HashSet<>(s.labels2).size() < s.labels2.size()) return "never-reused|" + System.nanoTime();
             return s.kind + "|" + s.what + "|" + s.n + "," + s.min + "," + s.max + "," + s.m + "," + s.cancel + "," + s.pass + ","
                     + s.decline + "|" + s.limit + "|" + String.join("\u0001", s.labels) + "|" + String.join("\u0001", s.labels2)
-                    + "|" + prompt;
+                    + "|" + q;
+        }
+        /** The ask's own question: its text from the last "DECISION:" line on (what is decided and its options), without
+         *  the state block, the events since the last decision and the recent-play note above it; the whole prompt when
+         *  it has no such line. */
+        static String questionOf(String prompt) {
+            int at = prompt.lastIndexOf("\nDECISION:");
+            return at < 0 ? prompt : prompt.substring(at);
         }
 
         static final String YIELD_HINT = "If you PASS, you may also add a line `YIELD: end-of-turn` or `YIELD: my-next-turn`: "
