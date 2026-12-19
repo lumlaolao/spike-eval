@@ -20,6 +20,9 @@
 # GAUNTLET_TOOLS=1 gives the seat its lookups (MEMORY_TOOLS=1 LOOKAHEAD=1); the random policy then previews, inspects
 # and searches at random before some answers, so every card's play is simulated by the lookahead preview too.
 #
+# GAUNTLET_DECKS=<dir> plays that directory's decks (every *.txt, in name order, each against the next) instead of
+# eval/gauntlet: the wider sweep over random decks from Forge's whole card pool (eval/gauntlet_decks.py writes them).
+#
 # usage: bash eval/keyword_gauntlet.sh [out-dir] [parallel]   (needs a passing harness_acceptance.sh compile)
 # The build is GAUNTLET_BUILD (a harness_acceptance.sh OUT), else the newest one whose compile passed (it wrote
 # overlay-sha.txt); its overlay hash must be this checkout's, so a green gauntlet is about the code a paid game runs.
@@ -51,6 +54,10 @@ mkdir -p "$OUT" && OUT="$(cd "$OUT" && pwd)" # absolute: each game runs from the
 POLICY="${GAUNTLET_POLICY:-first}"
 SALT="${GAUNTLET_SEED:-}"
 TOOLS="${GAUNTLET_TOOLS:-0}"
+DECKS="${GAUNTLET_DECKS:-$REPO/eval/gauntlet}"; GLOB='*.txt'; [ -n "${GAUNTLET_DECKS:-}" ] || GLOB='kw*.txt'
+DECKS="$(cd "$DECKS" 2>/dev/null && pwd)" || { echo "no deck directory ${GAUNTLET_DECKS:-}"; exit 2; }
+NAMES=($(cd "$DECKS" 2>/dev/null && ls $GLOB 2>/dev/null | sed 's/\.txt$//'))
+[ "${#NAMES[@]}" -ge 2 ] || { echo "fewer than two decks ($GLOB) in $DECKS"; exit 2; }
 # The JVM flags of the game launchers (run-llm-headless.sh) and the acceptance canaries: eval/tests/test_launchers.py
 # keeps the four sets equal. -Xmx is lower here, where four games run side by side.
 JVM_FLAGS="--add-opens java.desktop/java.beans=ALL-UNNAMED --add-opens java.desktop/javax.swing.border=ALL-UNNAMED \
@@ -65,14 +72,14 @@ JVM_FLAGS="--add-opens java.desktop/java.beans=ALL-UNNAMED --add-opens java.desk
 --add-opens java.base/java.util.concurrent=ALL-UNNAMED --add-opens java.base/java.net=ALL-UNNAMED \
 -Xmx3g -Dio.netty.tryReflectionSetAccessible=true -Dfile.encoding=UTF-8 -Djava.util.Arrays.useLegacyMergeSort=true \
 -Dsun.java2d.d3d=false -Dapple.awt.UIElement=true"
-export REPO FORGE OUT CLASSES CP_FILE JAVA POLICY SALT TOOLS JVM_FLAGS
+export DECKS REPO FORGE OUT CLASSES CP_FILE JAVA POLICY SALT TOOLS JVM_FLAGS
 game() { # $1 deck A tag, $2 deck B tag
   local dir="$OUT/g-$1"; rm -rf "$dir"; mkdir -p "$dir"
   python3 "$REPO/eval/fake_model_server.py" --port 0 --policy "$POLICY" --seed "$SALT$1" --answer-tool --log "$dir/fake_requests.jsonl" \
       >"$dir/fake_server.out" 2>&1 &
   local fp=$! port=""
   for i in $(seq 1 20); do port="$(awk '/^LISTENING/{print $2}' "$dir/fake_server.out" 2>/dev/null)"; [ -n "$port" ] && break; sleep 0.5; done
-  ( cd "$FORGE/forge-gui-desktop" && env GAME_SEED=7 EVAL_OUT="$dir" DECK_A="$REPO/eval/gauntlet/$1.txt" DECK_B="$REPO/eval/gauntlet/$2.txt" \
+  ( cd "$FORGE/forge-gui-desktop" && env GAME_SEED=7 EVAL_OUT="$dir" DECK_A="$DECKS/$1.txt" DECK_B="$DECKS/$2.txt" \
       DECK_A_NAME="$1" DECK_B_NAME="$2-ai" GAME_CAP_MS=300000 CONTROLLER_A=llm CONTROLLER_B=ai \
       SMART_MODEL=openrouter:fake/harness-model FAST_MODEL=openrouter:fake/harness-model \
       OPENROUTER_BASE_URL="http://127.0.0.1:$port/v1" OPENROUTER_TIMEOUT_MS=4000 CONTEXT_PROFILE=v4-faithful \
@@ -82,10 +89,10 @@ game() { # $1 deck A tag, $2 deck B tag
   kill $fp 2>/dev/null; wait $fp 2>/dev/null
 }
 export -f game
-n=$(ls "$REPO"/eval/gauntlet/kw*.txt | wc -l)
+n=${#NAMES[@]}
 # GAUNTLET_STRIDE=N plays only the decks whose number is a multiple of N (each still against the next deck): the
 # acceptance stage plays a fixed third (N=3: kw00, kw03, ..., kw27), the whole gauntlet stays this command's default.
 STRIDE="${GAUNTLET_STRIDE:-1}"
 case "$STRIDE" in ''|*[!0-9]*|0) echo "GAUNTLET_STRIDE='$STRIDE' must be a number >= 1"; exit 2;; esac
-for i in $(seq 0 $((n - 1))); do [ $((i % STRIDE)) = 0 ] && printf "kw%02d kw%02d\n" "$i" $(( (i + 1) % n )); done | xargs -P "$PAR" -n 2 bash -c 'game "$0" "$1"'
+for i in $(seq 0 $((n - 1))); do [ $((i % STRIDE)) = 0 ] && echo "${NAMES[$i]} ${NAMES[$(( (i + 1) % n ))]}"; done | xargs -P "$PAR" -n 2 bash -c 'game "$0" "$1"'
 python3 "$REPO/eval/gauntlet_scan.py" "$OUT"
