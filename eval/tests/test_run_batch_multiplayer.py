@@ -112,6 +112,23 @@ class RefusalTest(unittest.TestCase):
                                                   "--smart-c", "x", "--fast-c", "y"])
         self.assertEqual((ns.controller_c, ns.smart_c, ns.fast_c), ("llm", "x", "y"))
 
+    def test_a_pod_whose_only_model_seat_is_c_answers_and_looks_up_by_function_call(self):
+        # Owner rule: every decision is a tool call. Seats A and B are not models here, so a check that looks
+        # only at them would export ANSWER_TOOL=0 and NATIVE_TOOLS=0 and seat C would play through the text parsers.
+        luna = "openrouter:deepseek/deepseek-v4.1-flash"
+        args = four(players=3, controller_d=None, controller_c="llm", smart_c=luna, fast_c=luna,
+                    memory_tools=True, text_tools=False, text_answers=False, answer_tool_strict=True)
+        self.assertTrue(run_batch.native_tools_requested(args))
+        self.assertTrue(run_batch.answer_tool_requested(args))
+        args.native_tools, args.answer_tool = run_batch.native_tools_requested(args), run_batch.answer_tool_requested(args)
+        env = run_batch.build_env(args, 1, False, "/tmp/out")
+        self.assertEqual((env["ANSWER_TOOL"], env["NATIVE_TOOLS"], env["ANSWER_TOOL_STRICT"]), ("1", "1", "1"))
+        # A seat past --players is not in the game: its model turns nothing on.
+        past = four(players=3, controller_d="llm", smart_d=luna, fast_d=luna, memory_tools=True,
+                    text_tools=False, text_answers=False)
+        self.assertFalse(run_batch.native_tools_requested(past))
+        self.assertFalse(run_batch.answer_tool_requested(past))
+
     def test_a_profile_on_seat_c_needs_a_forge_ai_seat(self):
         self.assertIsNone(run_batch.ai_profile_refusal(four(ai_profile_c="Default")))
         self.assertIn("--controller-d random", run_batch.ai_profile_refusal(four(ai_profile_d="Default")))

@@ -52,6 +52,20 @@ final class MultiSeat {
         return n;
     }
 
+    /** "X/smart,X/fast" for every model seat in play whose tier's spec passes {@code uses}, in seat order, each seat's
+     *  controller and models read as extraSeats and the game line's {@code players} read them (the tool stamps). */
+    static String seatTiers(Map<String, String> env, java.util.function.Predicate<String> uses) {
+        List<String> out = new ArrayList<>();
+        int n = MultiSeat.players(env);
+        for (int i = 0; i < n; i++) {
+            String id = MultiSeat.IDS[i];
+            if (!"llm".equals(env.getOrDefault("CONTROLLER_" + id, i < 2 ? "llm" : "ai"))) continue;
+            if (uses.test(env.getOrDefault("SMART_MODEL_" + id, env.getOrDefault("SMART_MODEL", "none")))) out.add(id + "/smart");
+            if (uses.test(env.getOrDefault("FAST_MODEL_" + id, env.getOrDefault("FAST_MODEL", "none")))) out.add(id + "/fast");
+        }
+        return String.join(",", out);
+    }
+
     /** GAME_FORMAT=commander: the engine's Commander game (the command zone, 40 life, commander damage and tax). */
     static boolean commander(Map<String, String> env) {
         return "commander".equals(LlmSpikeGui.PlayerControllerLLM.gameFormat(env.get("GAME_FORMAT")));

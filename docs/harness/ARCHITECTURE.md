@@ -1518,7 +1518,10 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   `--format commander`, are exploratory only: placement scoring is not built (the study's stage 5), and a panel is
   two-seat Constructed. A seat C or D may be a model seat (`--controller-c llm --smart-c --fast-c`): every model check
   of the batch (pinned tiers, prices, the budget's paid-seat test, egress, reasoning effort, the Claude-CLI opt-in)
-  loops over the model seats in play (`run_batch.llm_seats`), so four model seats cost about four games. `--pairs` is
+  loops over the model seats in play (`run_batch.llm_seats`), so four model seats cost about four games. So do
+  the answer tool and the native lookups (`ANSWER_TOOL`, `NATIVE_TOOLS`): a pod whose only model seat is C turns
+  them on, and the game line's `answer_tool_seats` / `native_tools_seats` name C and D as they name A and B
+  (`AnswerTool.seats(env)`; the controller decides per bridge, never per seat). `--pairs` is
   refused: a game of more seats is rotated, not swapped. The derived cap is 30 minutes with no model seat and 120 + 90 a
   model seat (four Forge AI seats played 56-77 turns in 37-84 s; the study estimates 70-100 minutes for one model seat
   among three AI).

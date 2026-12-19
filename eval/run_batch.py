@@ -1023,11 +1023,9 @@ def native_tools_requested(args):
     --text-tools did not opt out. Mirrors NativeTools.usedBy + the game line's native_tools stamp."""
     if not getattr(args, "memory_tools", False) or getattr(args, "text_tools", False):
         return False
-    seats = [(getattr(args, "controller_a", None), getattr(args, "smart_a", None), getattr(args, "fast_a", None)),
-             (getattr(args, "controller_b", None), getattr(args, "smart_b", None), getattr(args, "fast_b", None))]
-    # Each tier decides alone (NativeTools.seats): one openrouter tier on a model-driven seat is enough.
-    return any((c or "llm") == "llm" and (spec or "").startswith("openrouter:")
-               for c, smart, fast in seats for spec in (smart, fast))
+    # Each tier decides alone (NativeTools.seats): one openrouter tier on any model seat in play (C and D
+    # of a pod too) is enough.
+    return any(spec.startswith("openrouter:") for spec in _llm_seat_specs(args))
 
 
 def answer_tool_requested(args):
@@ -1039,10 +1037,12 @@ def answer_tool_requested(args):
     the game line's answer_tool stamp."""
     if getattr(args, "text_answers", False) or getattr(args, "text_tools", False):
         return False
-    seats = [(getattr(args, "controller_a", None), getattr(args, "smart_a", None), getattr(args, "fast_a", None)),
-             (getattr(args, "controller_b", None), getattr(args, "smart_b", None), getattr(args, "fast_b", None))]
-    return any((c or "llm") == "llm" and (spec or "").startswith(cost_report.API_PREFIXES + (cost_report.CLI_PREFIX,))
-               for c, smart, fast in seats for spec in (smart, fast))
+    return any(spec.startswith(cost_report.API_PREFIXES + (cost_report.CLI_PREFIX,)) for spec in _llm_seat_specs(args))
+
+
+def _llm_seat_specs(args):
+    """Every tier's model spec of every model seat in play (llm_seats: A to D), "" for a tier naming none."""
+    return [getattr(args, tier + "_" + i, None) or "" for i in llm_seats(args) for tier in ("smart", "fast")]
 
 
 def has_cli_seat(args):

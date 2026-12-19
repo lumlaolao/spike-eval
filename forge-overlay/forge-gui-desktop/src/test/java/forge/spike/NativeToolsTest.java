@@ -556,6 +556,34 @@ public class NativeToolsTest {
         Assert.assertEquals(NativeTools.seats(false, "llm", or, or, "llm", or, or), "");
     }
 
+    /** A pod's model seat C or D is named in the seats lists as A and B are: the controller turns both tools on per
+     *  bridge (the global flags and the backend), never per seat, so the stamp must name every seat that has them. */
+    @Test
+    public void aPodsModelSeatCIsNamedInTheSeatsLists() {
+        String or = "openrouter:x/y";
+        java.util.Map<String, String> env = new java.util.HashMap<>();
+        env.put("PLAYERS", "3");
+        env.put("CONTROLLER_A", "random");
+        env.put("CONTROLLER_B", "ai");
+        env.put("CONTROLLER_C", "llm");
+        env.put("SMART_MODEL_C", or);
+        env.put("FAST_MODEL_C", or);
+        Assert.assertEquals(NativeTools.seats(true, env), "C/smart,C/fast");
+        Assert.assertEquals(AnswerTool.seats(env), "C/smart,C/fast");
+        Assert.assertEquals(NativeTools.seats(false, env), "");
+        // An unset CONTROLLER_C is Forge's AI (as MultiSeat seats it): no tools however its models read.
+        env.remove("CONTROLLER_C");
+        Assert.assertEquals(AnswerTool.seats(env), "");
+        // Two seats read exactly as the per-seat form: the defaults are llm on A and B, SMART_MODEL/FAST_MODEL.
+        java.util.Map<String, String> two = new java.util.HashMap<>();
+        two.put("SMART_MODEL", or);
+        two.put("FAST_MODEL", "haiku");
+        two.put("CONTROLLER_B", "ai");
+        Assert.assertEquals(NativeTools.seats(true, two), NativeTools.seats(true, "llm", or, "haiku", "ai", or, "haiku"));
+        Assert.assertEquals(AnswerTool.seats(two), AnswerTool.seats("llm", or, "haiku", "ai", or, "haiku"));
+        Assert.assertEquals(AnswerTool.seats(two), "A/smart");
+    }
+
     // ---- a provider that has no function calling ----------------------------------------------
 
     @Test

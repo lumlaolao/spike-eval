@@ -13863,9 +13863,10 @@ public final class LlmSpikeGui {
         String smartBSpec = System.getenv().getOrDefault("SMART_MODEL_B", smartDef);
         String fastASpec  = System.getenv().getOrDefault("FAST_MODEL_A", fastDef);
         String fastBSpec  = System.getenv().getOrDefault("FAST_MODEL_B", fastDef);
-        String nativeSeats = NativeTools.seats(PlayerControllerLLM.MEMORY_TOOLS, System.getenv().getOrDefault("CONTROLLER_A", "llm"), smartASpec, fastASpec, System.getenv().getOrDefault("CONTROLLER_B", "llm"), smartBSpec, fastBSpec);
-        String answerSeats = AnswerTool.seats(System.getenv().getOrDefault("CONTROLLER_A", "llm"), smartASpec, fastASpec,
-                System.getenv().getOrDefault("CONTROLLER_B", "llm"), smartBSpec, fastBSpec);
+        // Every model seat in play, a pod's C and D too: the controller turns both tools on per bridge (the global
+        // flags and the backend), never per seat, so the stamps name each seat that has them.
+        String nativeSeats = NativeTools.seats(PlayerControllerLLM.MEMORY_TOOLS, System.getenv());
+        String answerSeats = AnswerTool.seats(System.getenv());
         boolean anyOpenRouter = smartASpec.startsWith("openrouter:") || smartBSpec.startsWith("openrouter:")
                 || fastASpec.startsWith("openrouter:") || fastBSpec.startsWith("openrouter:");
         // A jev: seat (DecisionsBridge) talks to the same base, at its Decisions endpoint; it sends no provider sort.

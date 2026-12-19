@@ -217,6 +217,12 @@ final class AnswerTool {
         return m.startsWith("openai/") ? "required" : "auto";
     }
 
+    /** The seats form of the game line: which tiers of which model seats in play (A to D, MultiSeat.players) answer
+     *  through the tool, read from {@code env} as the seats are built (CONTROLLER_X: llm on A and B, ai on C and D,
+     *  when unset; SMART_MODEL_X / FAST_MODEL_X, else SMART_MODEL / FAST_MODEL, else none). Two seats read exactly as
+     *  {@link #seats(String, String, String, String, String, String)}. */
+    static String seats(java.util.Map<String, String> env) { return MultiSeat.seatTiers(env, AnswerTool::usedBy); }
+
     /** Which tiers of which model-driven seats answer through the tool, e.g. "A/smart,B/fast". */
     static String seats(String controllerA, String smartA, String fastA, String controllerB, String smartB, String fastB) {
         List<String> out = new ArrayList<>();
