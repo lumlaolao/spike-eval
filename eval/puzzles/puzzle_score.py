@@ -55,7 +55,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # eval/
 import evalpath  # noqa: E402,F401  (every eval script folder on sys.path)
 import puzzle_format as pf  # noqa: E402
-from aggregate import bridge_down_decisions, log_bridge_down, log_write_failed, lost_decisions, wilson_ci  # noqa: E402,F401
+from aggregate import bridge_down_decisions, context_limit_decisions, log_bridge_down, log_write_failed, lost_decisions, wilson_ci  # noqa: E402,F401
 
 
 # Puzzle-row fields only some solvers carry, each a condition two attempts must share (key, what it is called).
@@ -164,6 +164,10 @@ def attempt_success(row):
                       "retry: a 402, an outage)%s, so they were not the model's; replay it with --resume"
                       % (row.get("id"), row.get("seed"), bridge_down(row), "" if "bridge_down_decisions" in row
                          else " in its puzzle's jvm.log (a row from before the count)"))
+    if context_limit_decisions(row):
+        raise Refused("row for %s (seed %s): %s decisions lost to the model's context limit (a context-length refusal "
+                      "even at the room the window leaves), so they were not the model's; replay it with --resume"
+                      % (row.get("id"), row.get("seed"), context_limit_decisions(row)))
     if status == "invalid":
         return False, "capped"
     if status not in ("solved", "failed"):

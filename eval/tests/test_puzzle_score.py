@@ -338,6 +338,15 @@ class DeadBridgeRefusalTest(unittest.TestCase):
         self.assertEqual(ps.lost_decisions(dict(row, routing_refusals=2)), 13)
         self.assertEqual(ps.lost_decisions({"id": "p"}), 0, "a row from before the field counts nothing")
 
+    def test_an_attempt_lost_to_the_context_limit_is_refused_like_a_dead_bridge(self):
+        # Review of the context-limit branch: decisions lost to the model's context window were scored a failed attempt.
+        row = {"id": "p", "seed": 1, "status": "failed", "bridge_down_decisions": 0, "context_limit_decisions": 2}
+        with self.assertRaisesRegex(ps.Refused, "context limit.*--resume"):
+            ps.attempt_success(row)
+        with self.assertRaisesRegex(ps.Refused, "context limit"):
+            ps.attempt_success(dict(row, status="solved"))
+        self.assertEqual(ps.attempt_success(dict(row, context_limit_decisions=0)), (False, None))
+
     def test_an_attempt_whose_log_failed_to_write_is_refused(self):
         """Issue #427: the row's eval_log_write_failed says its jsonl may be cut."""
         row = {"id": "p", "seed": 1, "status": "failed", "eval_log_write_failed": True}
