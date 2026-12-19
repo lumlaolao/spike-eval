@@ -21,22 +21,16 @@
 ## feat/effort-and-context-limit (worktree /home/user/wt-eff)
 Reasoning effort as a named condition (`run_batch.py --reasoning-effort`) and the context-length refusal handling,
 ported from perf/decision-cost-speed WITHOUT the hedge (no measurement behind it). Harness epoch 108.
-Done: port, compile, the effort table corrected from OpenRouter's listing (max, xhigh, high, medium, low, none;
-default medium), the Maven plugin fetch on a fresh machine.
-Open, from the review of e60f7ebc:
-- H2 `roomLeft` does not parse the refusal wording on record (docs/harness/PUZZLE-COMPARISON.md, the Kimi row:
-  "maximum context length is 262144 tokens. However, you requested 231648 output tokens and your prompt contains at
-  least 30497") nor OpenAI's "requested N tokens (X in the messages, Y in the completion)". Fixtures from the
-  recorded text; a safety margin and a minimum room; also recognise "prompt is too long: N tokens > M maximum",
-  "exceeds the maximum number of tokens", status 413/422; check after refusesTools.
-- H3 a context-limit decision is invisible to match_review (LOST), defect_analyzer, aggregate and rating; the puzzle
-  row and the multiplayer seat row carry no count; the breaker logs "bridge failures". Decided until the owner
-  rules: a game or puzzle attempt with any context-limit decision is treated by every scorer exactly as a
-  bridge-down one (not scored, replayable), under its own reason and count.
-- H4 missing tests: a seat-level loopback 400 (exactly one request, "(context-limit)" on the row, count 1,
-  bridge-down 0); EffortConditionTest through the constructor; test_run_batch asserts the refusal's own text.
-After that: full acceptance, puzzle lines replayed at epoch 108 (`puzzle_baselines.py verify --suite S --record`,
-five suites, about 45 minutes, needs a build under runs/harness-acceptance), one review, PR text.
+Done (eafdded3): the port; the effort table corrected from OpenRouter's listing (max, xhigh, high, medium, low,
+none; default medium); the Maven plugin fetch on a fresh machine; the three review findings (the room parser reads
+the recorded refusal wordings; every scorer sets a context-limit game aside under its own reason; the tests, each
+seen red). Full acceptance 22/22 at dedce2a4 plus the tests commit.
+In progress: puzzle lines replayed at epoch 108, then the final full acceptance; one review of e2e15418..eafdded3.
+Then: PR text.
+
+## docs/work-plan (worktree /home/user/wt-docs, head 35210ceb, based on fix/census-2)
+WORK-PLAN.md rewritten for 2026-12-19 (64 lines); the November plan archived under history/. Docs only. The effort
+branch also edited the old WORK-PLAN.md: merge it in and keep the new file.
 
 ## Not started
 - perf/eval-cost-speed review items M1 to M6; LlmSpikeGui.java split (14,000 lines); WORK-PLAN.md rewrite;
