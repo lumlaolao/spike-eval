@@ -364,29 +364,73 @@ public class MenuTruthTest {
                 LlmSpikeGui.PlayerControllerLLM.UNTESTED_PAY_TAG);
     }
 
+    /** Full-play #2 (offer), colour: two Mountains make two mana but no blue, so Merfolk Looter ({1}{U}) cannot be
+     *  cast: it stays counted as unpayable by the test, is not in mightPay, not on the menu, and not tagged. */
+    @Test
+    public void aCardNoSourceCanMakeTheColourOfIsNotOffered() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Mountain", me, ZoneType.Battlefield);
+        card("Mountain", me, ZoneType.Battlefield);
+        Card looter = card("Merfolk Looter", me, ZoneType.Hand);
+        LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        Assert.assertTrue(named(po.unpayable, "Merfolk Looter"), "not counted as unpayable by test");
+        Assert.assertFalse(named(po.mightPay, "Merfolk Looter"), "no source makes blue");
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 99"));
+        Assert.assertFalse(named(modelMenu(ctrl, me), "Merfolk Looter"));
+        Assert.assertNotEquals(LlmSpikeGui.PlayerControllerLLM.castTag(me, looter, LlmSpikeGui.PlayerControllerLLM.untappedManaTally(me)),
+                LlmSpikeGui.PlayerControllerLLM.UNTESTED_PAY_TAG);
+    }
+
+    /** Full-play #2 (offer), colour: a source of any colour (City of Brass) puts the blue card within the bound; a
+     *  hybrid symbol ({R/W}, Boros Recruit) is within it when either half has a source, and not when neither has. */
+    @Test
+    public void anyColourSourcesAndHybridHalvesAreWithinTheColourBound() {
+        Assert.assertTrue(bound(new String[] {"Mountain", "City of Brass"}, "Merfolk Looter"), "any colour");
+        Assert.assertFalse(bound(new String[] {"Mountain", "Mountain"}, "Merfolk Looter"), "no blue");
+        Assert.assertTrue(bound(new String[] {"Mountain"}, "Boros Recruit"), "R half");
+        Assert.assertFalse(bound(new String[] {"Island"}, "Boros Recruit"), "neither half");
+    }
+
+    private static boolean bound(String[] lands, String inHand) {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (String l : lands) card(l, me, ZoneType.Battlefield);
+        Card c = card(inHand, me, ZoneType.Hand);
+        forge.game.spellability.SpellAbility sa = c.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        return LlmSpikeGui.PlayerControllerLLM.withinManaBound(sa, me);
+    }
+
     /** Full-play #2 (offer): the random arm picks uniformly among its options, so an untested play is never on its
      *  menu (the canary pins); the model seat's is. */
     @Test
     public void theRandomArmNeverSeesAnUntestedPlay() {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0);
-        card("Plains", me, ZoneType.Battlefield);
-        card("Plains", me, ZoneType.Battlefield);
-        card("Merfolk Looter", me, ZoneType.Hand);
-        LineFindingProbeTest.Recorder r = new LineFindingProbeTest.Recorder("CHOICE: 1");
-        LlmSpikeGui.PlayerControllerLLM rnd = new LlmSpikeGui.PlayerControllerLLM(g, me,
-                new LobbyPlayerAi("Seat", null), "Seat", "", r, r, "random");
-        Assert.assertFalse(named(modelMenu(rnd, me), "Merfolk Looter"), "on the random arm's menu");
-        Assert.assertTrue(named(modelMenu(seat(g, new GoldenChecksTest.Script("CHOICE: 99")), me), "Merfolk Looter"));
+        card("Forest", me, ZoneType.Battlefield);
+        card("Forest", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", me, ZoneType.Hand);
+        LlmSpikeGui.PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == bears;
+        try {
+            LineFindingProbeTest.Recorder r = new LineFindingProbeTest.Recorder("CHOICE: 1");
+            LlmSpikeGui.PlayerControllerLLM rnd = new LlmSpikeGui.PlayerControllerLLM(g, me,
+                    new LobbyPlayerAi("Seat", null), "Seat", "", r, r, "random");
+            Assert.assertFalse(named(modelMenu(rnd, me), "Grizzly Bears"), "on the random arm's menu");
+            Assert.assertTrue(named(modelMenu(seat(g, new GoldenChecksTest.Script("CHOICE: 99")), me), "Grizzly Bears"));
+        } finally {
+            LlmSpikeGui.PlayerControllerLLM.TEST_UNPAYABLE = null;
+        }
     }
 
-    /** Full-play #2 (offer): a try whose real payment fails leaves the game as it was (two Plains and a floating {W}
-     *  cannot pay {1}{U}): lands untapped, the card in hand, the pool unchanged, and the play stays offered, labelled. */
+    /** Full-play #2 (offer): a try whose real payment fails leaves the game as it was (Plains, an Exotic Orchard
+     *  with no opposing land to copy, and a floating {W} cannot pay {1}{U}; the colour bound cannot classify the
+     *  Orchard, so it counts it as any colour): lands untapped, the card in hand, the pool unchanged, and the play stays offered, labelled. */
     @Test
     public void aFailedTryLeavesTheGameAsItWas() {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0);
-        Card p1 = card("Plains", me, ZoneType.Battlefield), p2 = card("Plains", me, ZoneType.Battlefield);
+        Card p1 = card("Plains", me, ZoneType.Battlefield), p2 = card("Exotic Orchard", me, ZoneType.Battlefield);
         Card looter = card("Merfolk Looter", me, ZoneType.Hand);
         me.getManaPool().addManaNoEvent(new forge.game.mana.Mana(forge.card.MagicColor.WHITE, p1, null, me));
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99")

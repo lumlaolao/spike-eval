@@ -279,9 +279,13 @@ per play per priority window and counts it on the game line (`menu_unpayable_a/_
 (harness-epoch-109) such a play is offered when it might be payable: its non-mana costs pass the engine's own test
 and its mana cost (after the engine's reductions, counted at their most under pricing; X at the least) is within
 `manaUpperBound` (`ComputerUtilMana.getAvailableManaEstimate` plus the pool, unbounded where that estimate can
-undercount: a repeatable mana ability, a Spirit Guide in hand). It comes after the plays that passed and before the
-land plays, labelled `UNTESTED_PAY_NOTE` ("the harness could not find a way to pay this with its automatic payment;
-you may try it"), and the hand tag reads `UNTESTED_PAY_TAG` instead of "(not castable now)". A chosen one is cast
+undercount: a repeatable mana ability, a Spirit Guide in hand), and where that bound holds each coloured symbol has a
+source of its colour (`coloursWithin`, `manaColoursBound`: a hybrid symbol either half, a Phyrexian one none; a
+source it cannot classify, a mana replacement, a "spend as any colour" static or may-play, or convoke counts as any
+colour). It comes after the plays that passed and before the land plays, labelled `UNTESTED_PAY_NOTE` ("the
+automatic payment could not pay this; it may work if you first make the mana with the mana abilities on this
+menu"), and the hand tag reads `UNTESTED_PAY_TAG` (the same words) instead of "(not castable now)"; the guide and
+the snapshot legend explain it (observation-faithful-v50). A chosen one is cast
 like any play; a payment that fails rolls back and the play stays offered, labelled as failed, under
 `WINDOW_LOOP_GUARD`. The harness's own payment is the same greedy routine, so a filter-land line (Plains feeding
 Mystic Gate for Merfolk Looter, `MenuTruthTest`) fails when tried: the seat's way through is to float the mana

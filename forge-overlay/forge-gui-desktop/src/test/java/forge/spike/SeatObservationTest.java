@@ -1316,11 +1316,13 @@ public class SeatObservationTest {
         // 2026-12-12 (critique batches 3-4, observation-faithful-v49, harness-epoch-106): the plan line says only its age,
         // FACTS is headed ESTIMATES, the mana caveat and NOT VISIBLE's fixed text moved to the guide, on purpose.
         Assert.assertEquals(sha12(r), "37abe78ee8ad", r);
-        Assert.assertEquals(sha12(SeatObservation.guide()), "8520a45b1b7c", SeatObservation.guide());
+        // 2026-12-19 (observation-faithful-v50, full-play #2): the guide explains the untested-payment hand tag.
+        Assert.assertEquals(sha12(SeatObservation.guide()), "8a91a8527c3a", SeatObservation.guide());
         Assert.assertEquals(SeatObservation.guide(ContextProfile.V4_FAITHFUL), SeatObservation.guide());
         Assert.assertEquals(SeatObservation.version(ContextProfile.V4_FAITHFUL), SeatObservation.VERSION);
-        // 2026-11-17: moved with observation-faithful-v47 (critique P4), on purpose; 2026-12-12 with v49 (batches 3-4).
-        Assert.assertEquals(ContextProfile.V4_FAITHFUL.sha(), "aaea42753f8f", "v4-faithful's context_sha moved");
+        // 2026-11-17: moved with observation-faithful-v47 (critique P4), on purpose; 2026-12-12 with v49 (batches 3-4);
+        // 2026-12-19 with v50 (the guide line on the untested-payment hand tag).
+        Assert.assertEquals(ContextProfile.V4_FAITHFUL.sha(), "865535b6645d", "v4-faithful's context_sha moved");
     }
 
     /** The cache order opens the state with a record that only grows: a decision's state starts with the previous

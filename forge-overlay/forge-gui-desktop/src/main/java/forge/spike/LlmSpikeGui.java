@@ -517,7 +517,8 @@ public final class LlmSpikeGui {
      *  decision it still loses is "context-limit" on its row, not "bridge-down".
      *  109 (2026-12-19): the seat may concede (an answer field on the play menu). Also (2026-12-19, full-play #2):
      *  a play the test payment cannot pay but the seat's mana bound allows is on the model seat's menu with
-     *  UNTESTED_PAY_NOTE, and its hand tag says so (UNTESTED_PAY_TAG) instead of "(not castable now)".
+     *  UNTESTED_PAY_NOTE, and its hand tag says so (UNTESTED_PAY_TAG) instead of "(not castable now)"; the
+     *  bound is colour-aware (a colour no source can make keeps the play off), and both say to float mana first.
      */
     static final String HARNESS_EPOCH = "harness-epoch-109";
 
@@ -1207,10 +1208,10 @@ public final class LlmSpikeGui {
         private void failedPlay(String key) { windowFailures++; failedInWindow.add(key); }
         /** The note on a play the harness's test payment could not pay but the seat's mana might (full-play #2). */
         static final String UNTESTED_PAY_NOTE =
-                " (the harness could not find a way to pay this with its automatic payment; you may try it)";
+                " (the automatic payment could not pay this; it may work if you first make the mana with the mana abilities on this menu)";
         /** The hand tag of such a card, in the same words as the menu's note. */
         static final String UNTESTED_PAY_TAG =
-                "(the harness could not find a way to pay this with its automatic payment; you may try it from the menu)";
+                "(the automatic payment could not pay this; it may work if you first make the mana with the mana abilities on the play menu)";
         /** The plays the menu offers: every one that passed the test payment, then (the model seat only: a
          *  zero-model arm picks uniformly among its options, and its canaries are pinned) each play the test payment
          *  missed but the seat's mana might pay. Those are remembered for their note ({@link #playLabels}). */
@@ -2269,7 +2270,8 @@ public final class LlmSpikeGui {
               + "(`{2}{B}` = two generic + one black; omitted for lands). `P/T` power/toughness shows for\n"
               + "creatures only. The affordability `(tag)` is a real payment check, not a guess: `(castable)` =\n"
               + "you can pay right now; `(need 1 more B)` = short exactly that color; `(not castable now)` = a\n"
-              + "cost too complex to break down (hybrid/Phyrexian/X) or short on total mana.\n"
+              + "cost too complex to break down (hybrid/Phyrexian/X) or short on total mana; `(the automatic\n"
+              + "payment could not pay this; ...)` = on the menu, but tap the mana yourself first.\n"
               + "`board: ...`: your NONLAND permanents (lands are summarized separately). Each: `Name(P/T)` for\n"
               + "creatures, `[loyalty N]` for planeswalkers, `[T]` = tapped, `[sick]` = summoning-sick (a creature\n"
               + "that cannot attack or use {T} abilities yet), and `[+1/+1 x2]`-style counters. `(no nonland\n"
@@ -11073,7 +11075,9 @@ public final class LlmSpikeGui {
                 if (bound != Integer.MAX_VALUE && host != null && host.isInZone(ZoneType.Battlefield)
                         && (cost.hasTapCost() || cost.hasSpecificCostType(forge.game.cost.CostUntap.class)))
                     bound -= bestManaOf(host, me);
-                return manaNeeded(ComputerUtilMana.calculateManaCost(cost, sa, me, true, 0, false)) <= bound;
+                forge.game.mana.ManaCostBeingPaid need = ComputerUtilMana.calculateManaCost(cost, sa, me, true, 0, false);
+                if (manaNeeded(need) > bound) return false;
+                return bound == Integer.MAX_VALUE || coloursWithin(need.toManaCost(), sa, me);
             } catch (Exception e) {
                 Swallow.note("LlmSpikeGui.withinManaBound#1", e);
                 return true;
@@ -11081,6 +11085,62 @@ public final class LlmSpikeGui {
                 sa.setXManaCostPaid(x);
                 PRICING_FOR_SNAPSHOT = was;
             }
+        }
+
+        /** Whether every coloured symbol of {@code mc} has a source of its colour ({@link #manaColoursBound}): a
+         *  hybrid symbol either half, a Phyrexian one none (life pays it); generic, X, snow and colourless symbols
+         *  need only the amount. No colour bound (true) where a creature tapped for convoke or a "spend mana as
+         *  though any type" option (a may-play: Hostage Taker) could pay a colour. */
+        static boolean coloursWithin(forge.card.mana.ManaCost mc, SpellAbility sa, Player me) {
+            Card host = sa.getHostCard();
+            if (sa.getMayPlay() != null || sa.hasParam("TapCreaturesForMana")
+                    || (host != null && host.hasKeyword(forge.game.keyword.Keyword.CONVOKE))) return true;
+            byte have = manaColoursBound(me);
+            for (forge.card.mana.ManaCostShard sh : mc) {
+                if (sh.isPhyrexian() || sh.isGeneric() || sh.isColorless()) continue;
+                boolean any = false;
+                for (byte c : forge.card.MagicColor.WUBRG) if ((have & c) != 0 && sh.isColor(c)) any = true;
+                if (!any) return false;
+            }
+            return true;
+        }
+
+        /** A sound bound on the colours the seat could make now: the colours floating, and each colour a playable
+         *  mana ability on its battlefield names ({@code Produced$ R}, {@code Combo U R}; one with a mana cost though
+         *  nothing pays it yet). Every colour where a
+         *  source cannot be classified (any colour, a chosen one, a reflected one: Command Tower, Exotic Orchard,
+         *  Reflecting Pool), or where a replacement could change the mana made, or a static lets mana be spent as
+         *  another colour (Celestial Dawn, Chromatic Orrery). */
+        static byte manaColoursBound(Player me) {
+            final byte all = forge.card.MagicColor.ALL_COLORS;
+            for (Card c : me.getGame().getCardsInGame()) {
+                for (forge.game.staticability.StaticAbility st : c.getStaticAbilities())
+                    if (st.checkMode(forge.game.staticability.StaticAbilityMode.ManaConvert)) return all;
+                for (forge.game.replacement.ReplacementEffect re : c.getReplacementEffects())
+                    if (re.getMode() == forge.game.replacement.ReplacementType.ProduceMana) return all;
+            }
+            byte have = 0;
+            for (byte c : forge.card.MagicColor.WUBRG) if (me.getManaPool().getAmountOfColor(c) > 0) have |= c;
+            for (Card c : me.getCardsIn(ZoneType.Battlefield)) {
+                for (SpellAbility ma : c.getManaAbilities()) {
+                    ma.setActivatingPlayer(me);
+                    // One paid with mana (a filter land) counts even when no mana is up for it yet: over, not under.
+                    if (!ma.canPlay() && (ma.getPayCosts() == null || ma.getPayCosts().getCostMana() == null)) continue;
+                    for (SpellAbility part = ma; part != null; part = part.getSubAbility()) {
+                        if (part != ma && part.getManaPart() == null) continue;
+                        if (part.getApi() != forge.game.ability.ApiType.Mana || part.getManaPart() == null) return all;
+                        String made = part.getManaPart().getOrigProduced().trim();
+                        if (made.startsWith("Combo ")) made = made.substring(6);
+                        for (String t : made.split("\\s+")) {
+                            if (t.equals("C")) continue;
+                            byte col = t.length() == 1 ? forge.card.MagicColor.fromName(t.charAt(0)) : 0;
+                            if (col == 0) return all;
+                            have |= col;
+                        }
+                    }
+                }
+            }
+            return have;
         }
 
         /** What {@code getAvailableManaEstimate} counts for one source: its best playable mana ability. */

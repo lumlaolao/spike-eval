@@ -115,7 +115,8 @@ final class SeatObservation {
     // the cast-only ones on a permanent (O6, O7); ESTIMATES, not FACTS, for Forge AI's arithmetic, for every opponent
     // (O8, U2); LANDS PLAYED only for lands no longer in play (O10); SPENT THIS TURN on the seat's own turn (O13); a
     // changed P/T shows its base (O15); a turn's digest keeps its order (O22); no library line once nothing seen is left.
-    static final String VERSION = "observation-faithful-v49";
+    // v50 (2026-12-19, full-play #2): the guide explains the hand tag of a play the automatic payment could not pay.
+    static final String VERSION = "observation-faithful-v50";
 
     /** The version a game is stamped with: under PROPOSE_ACTIONS the state shows no hand tags and lists the seat's
      *  activated abilities ({@link #abilitiesBlock}), so it is its own observation (2026-11-03). */
@@ -178,7 +179,8 @@ final class SeatObservation {
     static final String HAND_TAGS_GUIDE = "- Your hand lists each card with its mana cost and, for a spell, whether you can cast it now: \"(castable)\", "
             + "\"(castable by an alternative cost)\", \"(castable only with <optional cost>)\", \"(payable, not castable now)\" "
             + "(the mana is there but not the timing, such as a sorcery on the opponent's turn), what is missing, such as "
-            + "\"(need 1 more B)\", or \"(not castable now)\". The opponent's hand is only a count.\n";
+            + "\"(need 1 more B)\", or \"(not castable now)\". \"(the automatic payment could not pay this; ...)\" means the play "
+            + "is on the menu but likely needs you to make the mana first with your mana abilities. The opponent's hand is only a count.\n";
     static final String HAND_NO_TAGS_GUIDE = "- Your hand lists each card with its mana cost. Whether a card can be cast now is "
             + "not said: you propose a play and the rules engine checks it. The opponent's hand is only a count.\n";
     static final String ACTIVATE_GUIDE = "- ACTIVATE options include your mana abilities: activating one only adds mana to your pool, where it stays until "
