@@ -508,6 +508,20 @@ class MatchFileTest(unittest.TestCase):
         self.assertEqual((s["games"], s["turns"]), (3, 30))
         self.assertEqual(cr.summed([r, r])["matches"], 2)
 
+    def test_an_interrupted_match_counts_its_game_in_progress_as_unfinished(self):
+        # Two game lines and no match line: the JVM died in game 3, billed all the same.
+        ctx = {"t": "context_call", "tier": "smart", "prompt_tokens": 1000000, "completion_tokens": 0, "elapsed_ms": 900}
+        line = {"t": "game", "smart_a": OR, "fast_a": OR, "turns": 10}
+        games = [([ctx], dict(line, winner="A")), ([ctx], dict(line, winner="B"))]
+        with tempfile.TemporaryDirectory() as d:
+            write_match(d, games, line=False)
+            r = cr.report_dir(d, PRICES)
+        self.assertEqual((r["games"], r["unfinished"]), (2, 1))
+        self.assertIn("($0.029 per game started)", cr.fmt(r))
+        with tempfile.TemporaryDirectory() as d:
+            write_match(d, games)                               # a whole match: nothing unfinished
+            self.assertEqual(cr.report_dir(d, PRICES)["unfinished"], 0)
+
     def test_single_games_carry_no_match_count(self):
         with tempfile.TemporaryDirectory() as d:
             write(d, "game-1.jsonl", [{"t": "game", "smart_a": OR, "fast_a": OR}])

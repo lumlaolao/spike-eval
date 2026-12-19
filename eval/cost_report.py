@@ -299,6 +299,8 @@ def report_dir(run_dir, prices):
             out["matches"] = out.get("matches", 0) + 1     # absent for single games: their report is unchanged
         out["unreadable"] += u["unreadable"]
         out["unfinished"] += 0 if u["game"] or not u["tiers"] else 1
+        # An interrupted match (game lines of a match, no match line) was cut in a game beyond its game lines.
+        out["unfinished"] += 1 if u["game"] and u["game"].get("match") and not u["match"] else 0
         for (seat, tier), (calls, pin, pout, cached, written, reported, unreported) in u["tiers"].items():
             out["calls"] += calls
             out["prompt_tokens"] += pin
