@@ -10665,8 +10665,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 forge.game.cost.CostPartMana cm = cost.getCostMana();
                 sa.setXManaCostPaid(cm == null ? 0 : Math.max(0, cm.getXMin()));
             }
-            // Harmonize's reduction (a creature tapped) is chosen in the cast and lowers only the generic part:
-            // the amount is not bounded, the coloured symbols still need their sources.
+            // Harmonize's reduction (a creature tapped) is chosen in the cast and lowers only the generic part, by
+            // at most the largest power among the creatures that can tap (harmonizePowers' set); the rest of the
+            // cost, coloured symbols included, must be within the bound (a creature that is also a mana source is
+            // counted for both: over, so sound).
             boolean harmonize = sa.isHarmonize();
             if (!harmonize && !forge.game.cost.CostPayment.canPayAdditionalCosts(cost, sa, false)) return false;
             int bound = manaUpperBound(me);
@@ -10677,8 +10679,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
                     && (cost.hasTapCost() || cost.hasSpecificCostType(forge.game.cost.CostUntap.class)) ? host : null;
             if (own != null) bound -= bestManaOf(own, me);
             forge.game.mana.ManaCostBeingPaid need = ComputerUtilMana.calculateManaCost(cost, sa, me, true, 0, false);
-            if (!harmonize && manaNeeded(need) > bound) return false;
-            return coloursWithin(need.toManaCost(), sa, me, own, harmonize);
+            if (harmonize) {
+                int most = 0;
+                for (Card c : me.getCreaturesInPlay()) if (c.getNetPower() > 0 && c.canTap()) most = Math.max(most, c.getNetPower());
+                need.decreaseShard(forge.card.mana.ManaCostShard.GENERIC, Math.min(most, need.getGenericManaAmount()));
+            }
+            if (manaNeeded(need) > bound) return false;
+            return coloursWithin(need.toManaCost(), sa, me, own);
         } catch (Exception e) {
             Swallow.note("LlmSpikeGui.withinManaBound#1", e);
             return true;
@@ -10697,24 +10704,23 @@ class PlayerControllerLLM extends PlayerControllerAi {
     /** Whether the seat's mana units ({@link #manaUnits}) can be assigned to the symbols of {@code mc}, one unit per
      *  symbol ({@link #assignable}): a coloured symbol needs a unit of its colour, a hybrid one either half, {C} a
      *  colourless unit, {2/W} a W unit or two units, generic and snow any unit; a Phyrexian symbol none (life pays
-     *  it) and an X none (the menu prices X at its least). {@code dropGeneric}: a reduction chosen in the cast
-     *  (harmonize) may pay every generic symbol. Sound: says no only when no assignment exists. No colour bound
+     *  it) and an X none (the menu prices X at its least). Sound: says no only when no assignment exists. No colour bound
      *  (true) where a creature tapped for convoke or a "spend mana as though any type" option (a may-play: Hostage
      *  Taker; {@link #mayPlaySpendsAnyMana}) could pay a colour. {@code exclude}: a source the cost itself taps. */
-    static boolean coloursWithin(forge.card.mana.ManaCost mc, SpellAbility sa, Player me, Card exclude, boolean dropGeneric) {
+    static boolean coloursWithin(forge.card.mana.ManaCost mc, SpellAbility sa, Player me, Card exclude) {
         Card host = sa.getHostCard();
         if (mayPlaySpendsAnyMana(sa) || sa.hasParam("TapCreaturesForMana")
                 || (host != null && host.hasKeyword(forge.game.keyword.Keyword.CONVOKE))) return true;
         List<int[]> units = manaUnits(me, exclude);
         if (units == null) return true;
         List<Integer> needs = new ArrayList<>(), or2 = new ArrayList<>();
-        if (!dropGeneric) for (int i = 0; i < mc.getGenericCost(); i++) needs.add(ANY_UNIT);
+        for (int i = 0; i < mc.getGenericCost(); i++) needs.add(ANY_UNIT);
         for (forge.card.mana.ManaCostShard sh : mc) {
             if (sh.isPhyrexian() || sh.isOfKind(forge.card.mana.ManaAtom.IS_X)) continue;
             int need = sh.getShard() & ANY_UNIT;
-            if (sh.isOr2Generic()) { if (!dropGeneric) or2.add(need); continue; }
+            if (sh.isOr2Generic()) { or2.add(need); continue; }
             if (sh.isSnow() || sh.isOfKind(forge.card.mana.ManaAtom.GENERIC) || need == 0) {
-                if (!dropGeneric) needs.add(ANY_UNIT);
+                needs.add(ANY_UNIT);
                 continue;
             }
             needs.add(need);

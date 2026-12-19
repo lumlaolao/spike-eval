@@ -300,7 +300,8 @@ unit, {2/X} an X unit or two units, generic and snow any unit, a Phyrexian or X 
 iff Hall's condition holds for each of the 63 colour sets (exact; `MenuTruthTest` checks it against brute force).
 {R}{R} beside one Mountain and a Forest is off the menu. A source it cannot classify counts any colour and
 generous units; a mana replacement, a "spend as any colour" static or a may-play that lets any type or colour pay (`mayPlaySpendsAnyMana`; a flash grant does not), or convoke lifts the colour bound;
-harmonize bounds only its coloured symbols (its reduction pays generic mana). And nothing in its cost is spent before the mana is paid (`spendsBeforePayment`: delve, convoke,
+harmonize lowers its generic part by at most the largest power among the seat's creatures that can tap
+(harness-epoch-111; none: the full cost), and the rest, coloured symbols included, must be within both bounds. And nothing in its cost is spent before the mana is paid (`spendsBeforePayment`: delve, convoke,
 improvise, waterbend, `TapCreaturesForMana`, assist; the real payment exiles or taps those first (an assist
 spell's helper pays generic mana, whatever the engine's test flag) and a failed try's rollback
 does not undo them, so a model that chose Treasure Cruise would lose its graveyard; such a play is logged ", not

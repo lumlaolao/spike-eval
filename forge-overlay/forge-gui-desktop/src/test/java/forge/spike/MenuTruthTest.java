@@ -595,6 +595,28 @@ public class MenuTruthTest {
         Assert.assertTrue(PlayerControllerLLM.extraManaOnTheTable(g), "Utopia Sprawl adds mana");
     }
 
+    /** Keyword gauntlet kw12: a harmonize cast's generic part was left out of the bound, so Glacial Dragonhunt
+     *  (harmonize {4}{U}{R}) was offered untested every turn beside an Island and a Mountain with no creature to
+     *  tap, and its payment failed. The reduction is at most the largest power among creatures that can tap. */
+    @Test
+    public void aHarmonizeCastNeedsACreatureToPayTheDifference() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Island", me, ZoneType.Battlefield);
+        card("Mountain", me, ZoneType.Battlefield);
+        Card c = card("Glacial Dragonhunt", me, ZoneType.Graveyard);
+        PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == c;
+        try {
+            Assert.assertFalse(named(modelMenu(seat(g, new GoldenChecksTest.Script("CHOICE: 99")), me), "Glacial Dragonhunt"),
+                    "harmonize {4}{U}{R} was offered with two lands and no creature");
+            card("Serra Angel", me, ZoneType.Battlefield);
+            Assert.assertTrue(named(modelMenu(seat(g, new GoldenChecksTest.Script("CHOICE: 99")), me), "Glacial Dragonhunt"),
+                    "a power-4 creature pays the generic part");
+        } finally {
+            PlayerControllerLLM.TEST_UNPAYABLE = null;
+        }
+    }
+
     /** Review item 3: a may-play permission skipped the colour bound whatever it allowed, so Grave Servitude
      *  ({1}{B}, its flash a MayPlay static) was offered untested with no black source. Only a permission that lets
      *  mana of any type or colour be spent skips it. In the upkeep only the flash permission can cast it. */
