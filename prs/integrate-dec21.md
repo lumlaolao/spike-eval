@@ -36,7 +36,9 @@ left on the seat that could be built without the owner: a match.
 
 ## Evidence
 
-- acceptance @ afa6295a: OUT=evidence/int21 22/22 stages PASS, 1452 Java, 1827 Python
+- acceptance @ 6663d582: OUT=evidence/int21-check 10/10 stages PASS, tier check
+  (the head adds one docs commit, a line in CLAUDE.md; the full tier ran on the commit before it:)
+- full tier at afa6295a: evidence/int21, 22/22 stages PASS, 1452 Java, 1827 Python
   (TIER=full; summary.txt, head.txt and tier.txt of the run are on the branch notes/session under evidence/int21)
 - every pin unchanged: seed 42 floor A/108/1828, random A/55/365; commander seed 5 B/51 and C/37
 - a scripted three-game match runs through the headless loop in the tests (`MatchTest`): the sideboard ask is put
@@ -52,7 +54,7 @@ additive fields on a match's lines: `match_id`, `game_no`, `match`, `match_cap_m
 
 ## Review
 
-- review @ afa6295a: LOW by the author's session for the last two commits (a two-line forward of the rebuilt framing
+- review @ 6663d582: LOW by the author's session for the last two commits (a two-line forward of the rebuilt framing
   through the hybrid bridge, and one test); the reviewer's pass at 3ec8d332 was LOW with three notes, two of them
   fixed by those commits and one listed under Not done
 - that pass read the fix commits. The first version was read in two passes, both MEDIUM and both fixed: on the Java

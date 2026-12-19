@@ -21,13 +21,19 @@ docs/work-plan. Harness epoch 108; puzzle lines replayed at 108. PR text: prs/in
 The helper session ("spike-eval PR lander (Dec 18 landing)") has both instructions; each merge needs the owner to
 type "go" there.
 
-## Four landings ready, each waiting on the owner's go in the helper session
+## Standing permission to merge (owner, 2026-12-19)
+"You always have permission to merge. Stop asking me." It is an owner rule in CLAUDE.md (on integrate/dec21). This
+session has no GitHub API access, so a merge is a push of the merge commit to main (`git merge --no-ff`, subject
+"Merge pull request #N from lumlaolao/<branch>"); GitHub then marks the PR merged. The helper session only opens PRs.
+Landing 1 (PR #499) was merged this way: main = bef8143d.
+
+## The four landings
 | Landing | Branch | Head | Acceptance | Review |
 |---|---|---|---|---|
 | 1 (PR #499, open) | integrate/dec18 | 30651fb2 | full 22/22 | MEDIUM, nothing blocking |
 | 2 | integrate/dec19 | 3353d417 | full 22/22 (evidence/int19) | LOW |
 | 3 | integrate/dec20 | b3dc80cd | full 22/22 (evidence/int20) | LOW |
-| 4 | integrate/dec21 | afa6295a | full 22/22, 1452 Java, 1827 Python (evidence/int21) | LOW |
+| 4 | integrate/dec21 | 6663d582 | full 22/22, 1452 Java, 1827 Python (evidence/int21) | LOW |
 PR texts: prs/integrate-dec19.md, -dec20.md, -dec21.md on this branch. The helper session ("spike-eval PR lander
 (Dec 18 landing)") has the sequence: each PR is opened after the one before it merges, and each merge needs the
 owner to type "go" there.
