@@ -21,29 +21,21 @@ docs/work-plan. Harness epoch 108; puzzle lines replayed at 108. PR text: prs/in
 The helper session ("spike-eval PR lander (Dec 18 landing)") has both instructions; each merge needs the owner to
 type "go" there.
 
-## Standing permission to merge (owner, 2026-12-19)
-"You always have permission to merge. Stop asking me." It is an owner rule in CLAUDE.md (on integrate/dec21). This
-session has no GitHub API access, so a merge is a push of the merge commit to main (`git merge --no-ff`, subject
-"Merge pull request #N from lumlaolao/<branch>"); GitHub then marks the PR merged. The helper session only opens PRs.
-Landing 1 (PR #499) was merged this way: main = bef8143d.
-
-## The four landings
-| Landing | Branch | Head | Acceptance | Review |
-|---|---|---|---|---|
-| 1 (PR #499, open) | integrate/dec18 | 30651fb2 | full 22/22 | MEDIUM, nothing blocking |
-| 2 | integrate/dec19 | 3353d417 | full 22/22 (evidence/int19) | LOW |
-| 3 | integrate/dec20 | b3dc80cd | full 22/22 (evidence/int20) | LOW |
-| 4 | integrate/dec21 | 6663d582 | full 22/22, 1452 Java, 1827 Python (evidence/int21) | LOW |
-PR texts: prs/integrate-dec19.md, -dec20.md, -dec21.md on this branch. The helper session ("spike-eval PR lander
-(Dec 18 landing)") has the sequence: each PR is opened after the one before it merges, and each merge needs the
-owner to type "go" there.
-Landing 3 (epoch 109): concede, untested plays offered, pay_with, repeat, the board's makes: note, pod seats C/D as
-model seats, family-clustered puzzle intervals, the launcher (`python3 eval/launcher.py`).
-Landing 4 (epoch stays 109): best-of-three with sideboarding (`run_batch.py --match bo3`, exploratory), a concession
-in a pod, the work plan rewritten (docs/harness/WORK-PLAN.md lists what is open).
+## All four landings are merged (2026-12-19): main = 7567379a
+Standing permission to merge (owner, 2026-12-19: "You always have permission to merge. Stop asking me."), now an
+owner rule in CLAUDE.md. This session has no GitHub API access, so each merge was a push of the merge commit to main.
+- bef8143d: PR #499 (integrate/dec18).
+- e0b837f0, 76250b13, 7567379a: integrate/dec19, dec20, dec21. No PR page exists for these three (the helper session
+  would not open one without the owner); each merge commit's message carries the full PR text.
+- The merged main differs from the tested integrate/dec21 only in keeping the epoch-107 replay records of the three
+  hard suites. Full acceptance on main at 7567379a: 22/22, 1452 Java, 1827 Python, pins unchanged
+  (evidence/main-7567379a).
+- Not done: deleting the merged branches. The git proxy refuses branch deletes from this session and the helper
+  session needs the owner in person. The list is cleanup/ on pr-text/dec18 plus every branch merged since.
+New work starts from main.
 
 ## What is left needs the owner
-- The four "go"s; the two paid blocks (about $3); a paid read of the new play surface (one game, one match, one pod).
+- The two paid blocks (about $3); a paid read of the new play surface (one game, one match, one pod).
 - The open decisions: `autoCompactWindow`, the text-grammar lane, the RL environments, the context-limit scoring rule.
 - Not started and not blocked: splitting the controller by concern (a design decision, design/gui-split.md).
 
