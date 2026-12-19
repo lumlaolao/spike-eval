@@ -1398,6 +1398,7 @@ public final class LlmSpikeGui {
             if (!all) repeatStops.merge(seat, 1, Integer::sum);
             p("[ROUTER] repeat ends after " + repeatDone + "/" + repeatN + ": " + reason);
             repeatKey = null;
+            repeatRow = null;
             repeatPrevAsks = null;
             repeatAsks = null;
             repeatPayWith = null;
@@ -9386,6 +9387,7 @@ public final class LlmSpikeGui {
             AnswerTool.Ask answer = nextAnswer;
             nextAnswer = null;
             lastAnswer = answer;
+            repeatRow = null;   // a marker left pending by an earlier reuse is not this ask's (a reuse below sets it anew)
             // Inside a repeat's iteration: the same question as the previous iteration's is answered as it was then; any
             // other question ends the repeat before it and is asked (never an invented answer).
             String repeatHash = repeatKey != null && repeatAsks != null ? askHash(answer, prompt) : null;
@@ -9897,15 +9899,17 @@ public final class LlmSpikeGui {
             // A decision a repeat answered (the play again, or a question answered as last time): an automatic row, marked.
             // Only the row the reuse answered carries the marker: a hook that still fell back after it (its decoding
             // failed, an error path) keeps its own tier and fallback and gets no marker, so the scorers count it
-            // (final review, 2026-12-19).
+            // (final review, 2026-12-19). An automatic row of another decision written between (an `auto(...)` row, tier
+            // "auto") neither gets the marker nor spends it; the marker is dropped when a real ask starts (ask), when
+            // the repeat ends (endRepeat) and at the next play window (clearLast), so it never reaches an unrelated row.
             if (repeatRow != null) {
                 String own = type + "(repeat " + repeatRow + ")";
                 if (!"ai".equals(tier) && (fallback == null || fallback.equals(own))) {
                     tier = "auto";
                     fallback = own;
                     REPEAT_ROW.set(",\"repeat\":\"" + repeatRow + "\"");
-                }
-                repeatRow = null;
+                    repeatRow = null;
+                } else if (!"auto".equals(tier)) repeatRow = null;   // the reused decision's own fallback row spends it
             }
             java.util.function.BiConsumer<String, String> decTap = TEST_DECISION_TAP;
             if (decTap != null) decTap.accept(type, tier);
