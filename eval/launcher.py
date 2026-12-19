@@ -50,9 +50,10 @@ KINDS = {
 }
 OPENROUTER_PREFIXES = ("openrouter:", "jev:")     # models reached through openrouter.ai
 MODEL_PREFIXES = OPENROUTER_PREFIXES + ("claude-cli:",)
-# A whole model id: a known prefix, then letters, digits and . _ / : - only, never starting with a dash (no
-# whitespace or newline can ride into the child's environment or argv).
-MODEL_ID = re.compile(r"(?:%s)[A-Za-z0-9._/:][A-Za-z0-9._/:-]*\Z" % "|".join(map(re.escape, MODEL_PREFIXES)))
+# A whole model id: a known prefix, an optional leading ~ (an OpenRouter alias, "~vendor/model"), then letters,
+# digits and . _ / : - @ + only, never starting with a dash, @ or + (no whitespace, quote, newline or shell
+# metacharacter can ride into the child's environment or argv).
+MODEL_ID = re.compile(r"(?:%s)~?[A-Za-z0-9._/:][A-Za-z0-9._/:@+-]*\Z" % "|".join(map(re.escape, MODEL_PREFIXES)))
 PRECON_DIR = ("forge-gui", "res", "quest", "commanderprecons")
 COLORS = set("wubrg")
 TICK_OPENROUTER = "Send this game's state to openrouter.ai for this launch"

@@ -129,11 +129,18 @@ class PlanTest(unittest.TestCase):
 
     def test_a_model_id_must_match_the_strict_pattern(self):
         for bad in ("openrouter:acme/m1\nEVIL=1", "openrouter:acme/m 1", "openrouter:-acme/m1", "openrouter:",
-                    "claude-cli:", "jev:a b", "claude-cli:op\tus"):
+                    "claude-cli:", "jev:a b", "claude-cli:op\tus", "openrouter:acme/m'1", 'openrouter:acme/m"1',
+                    "openrouter:acme/m;rm", "openrouter:acme/$(x)", "openrouter:acme/m|x", "openrouter:~-acme/m",
+                    "openrouter:~~acme/m", "openrouter:acme/~m", "openrouter:@acme/m", "openrouter:+acme/m"):
             p = self.plan(format="constructed", players=2, consent_openrouter=True, consent_claude_cli=True,
                           seats=[seat("ai"), seat("llm", model=bad)])
             self.assertTrue(any("is not a model the harness can reach" in x for x in p["problems"]),
                             (bad, p["problems"]))
+        # OpenRouter alias ids begin with "~", and "@" and "+" occur inside ids (final review, 2026-12-19).
+        for good in ("openrouter:~acme/m1", "~acme/m1", "openrouter:acme/m1@2026-01", "openrouter:acme/m+1"):
+            p = self.plan(format="constructed", players=2, consent_openrouter=True,
+                          seats=[seat("ai"), seat("llm", model=good)])
+            self.assertEqual(p["problems"], [], good)
         with open(str(evalpath.EVAL / "pricing" / "prices.json")) as f:
             ids = list(json.load(f)["models"])
         self.assertTrue(ids)
