@@ -176,6 +176,7 @@ class MatchReviewTest(unittest.TestCase):
             rows = [dec("play", "smart", repeat="1/3"),
                     dec("play", "auto", "play(repeat 2/3)", repeat="2/3"),
                     dec("target", "auto", "target(repeat 2/3)", repeat="2/3"),
+                    dec("target", "auto", "target(unparsed)->first", repeat="3/3"),
                     {"t": "window", "turn": 3, "phase": "MAIN1", "active": True, "stack": 1, "reason": "repeat-wait",
                      "castable": 2},
                     {"t": "game", "seed": 1, "swap": False, "winner": "A", "repeats_a": 1, "repeats_b": 0,
@@ -184,7 +185,8 @@ class MatchReviewTest(unittest.TestCase):
                 f.write("".join(json.dumps(r) + "\n" for r in rows))
             r = mr.review(p)
             c = r["counts"]
-            self.assertEqual((c["TAKEN"], c["SKIP"], c["LOST"]), (0, 0, 0), r["findings"])
+            # Final review: the unparsed fallback beside a repeat marker is LOST, not the seat's repeat.
+            self.assertEqual((c["TAKEN"], c["SKIP"], c["LOST"]), (0, 0, 1), r["findings"])
             self.assertEqual(c["decisions answered by the seat's repeat"], 2)
             text = mr.render(r)
             self.assertIn("repeats: 1 iterations without an ask (A 1, B 0), 1 stopped early (A 1, B 0); 2 rows answered "

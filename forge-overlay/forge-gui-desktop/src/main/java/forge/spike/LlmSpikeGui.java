@@ -9892,10 +9892,16 @@ public final class LlmSpikeGui {
          *  or null when no model was consulted. */
         private void evalDec(String type, int nOptions, int choice, String tier, long ms, String fallback, List<String> options) {
             // A decision a repeat answered (the play again, or a question answered as last time): an automatic row, marked.
+            // Only the row the reuse answered carries the marker: a hook that still fell back after it (its decoding
+            // failed, an error path) keeps its own tier and fallback and gets no marker, so the scorers count it
+            // (final review, 2026-12-19).
             if (repeatRow != null) {
-                tier = "auto";
-                if (fallback == null) fallback = type + "(repeat " + repeatRow + ")";
-                REPEAT_ROW.set(",\"repeat\":\"" + repeatRow + "\"");
+                String own = type + "(repeat " + repeatRow + ")";
+                if (!"ai".equals(tier) && (fallback == null || fallback.equals(own))) {
+                    tier = "auto";
+                    fallback = own;
+                    REPEAT_ROW.set(",\"repeat\":\"" + repeatRow + "\"");
+                }
                 repeatRow = null;
             }
             java.util.function.BiConsumer<String, String> decTap = TEST_DECISION_TAP;

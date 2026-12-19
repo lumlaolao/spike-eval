@@ -565,11 +565,16 @@ def test_a_repeat_is_not_listed_as_a_fallback():
             rows.append(r)
         rows.append(dec(seat="model-a", dtype="play", tier="auto", n_options=3, choice=0, latency=0, prompt=None,
                         raw_reply=None, fallback="cli-timeout"))
+        # Final review: a hook that fell back inside a repeat keeps its fallback; the marker does not hide it.
+        r = dec(seat="model-a", dtype="target", tier="auto", n_options=3, choice=0, latency=0, prompt=None,
+                raw_reply=None, fallback="target(unparsed)->first")
+        r["repeat"] = "3/20"
+        rows.append(r)
         write_lines(dpath / "game-1-1000.jsonl", rows)
         write_text(dpath / "game-1-0.log", "")
         c = da.build_report([dpath])["combined"]
         check("no repeat fallback", not any("repeat" in k for k in c["fallback_by_kind"]), str(c["fallback_by_kind"]))
-        check("the real fallback is listed", sum(v["count"] for v in c["fallback_by_kind"].values()) == 1,
+        check("the real fallback is listed", sum(v["count"] for v in c["fallback_by_kind"].values()) == 2,
               str(c["fallback_by_kind"]))
         check("repeat rows counted apart", c.get("repeat_rows") == 19, str(c.get("repeat_rows")))
 

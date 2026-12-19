@@ -42,7 +42,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from aggregate import bridge_down_decisions, context_limit_decisions, log_game_file, log_write_failed
+from aggregate import bridge_down_decisions, context_limit_decisions, log_game_file, log_write_failed, repeated
 
 # ------------------------------------------------------------- log parsing
 #
@@ -335,7 +335,7 @@ def summarize(pairs, label, puzzles=()):
     repeat_rows = 0
     for d in decisions:
         fb = d.get("fallback")
-        if d.get("tier") == "auto" and d.get("repeat"):
+        if repeated(d):
             # The seat's own `repeat: N` carried out (review C1; aggregate.repeated): not a fallback.
             repeat_rows += 1
             continue

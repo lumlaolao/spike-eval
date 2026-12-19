@@ -1250,8 +1250,14 @@ def summarize_fallback_gate(games, decisions, max_rate, max_harness_rate=DEFAULT
 def repeated(d):
     """A row a seat's `repeat: N` carried out (design full-play #3; review C1): an iteration's play or a sub-ask
     answered as the seat answered it in the previous iteration. Tier auto with a fallback such as
-    "play(repeat 2/5)", but the seat's own choice: never a fallback (match_review.py reads it the same way)."""
-    return d.get("tier") == "auto" and bool(d.get("repeat"))
+    "play(repeat 2/5)", but the seat's own choice: never a fallback (match_review.py reads it the same way).
+    Only the repeat's own fallback text counts: a row in a repeat whose hook still fell back (for example
+    "target(unparsed)->first") keeps that fallback and is one (final review, 2026-12-19)."""
+    return d.get("tier") == "auto" and bool(d.get("repeat")) and bool(REPEAT_FALLBACK.search(d.get("fallback") or ""))
+
+
+# The fallback text the harness writes on a row a repeat answered: "<type>(repeat i/N)" (LlmSpikeGui.evalDec).
+REPEAT_FALLBACK = re.compile(r"\(repeat \d+/\d+\)$")
 
 
 def passed(d):

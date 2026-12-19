@@ -226,6 +226,37 @@ public class RepeatTest {
         Assert.assertEquals(rowsWith("\"repeat\":\"3/3\"").size(), 2, "the play and its reused target: " + rows);
     }
 
+    /** Final review: the repeat marker goes on the row the reuse answered, never on a row that fell back for another
+     *  reason (its tier and fallback stay its own, so the scorers count it). A decode failure after a reused answer is
+     *  not reachable through a script (the reused answer passed the spec's check), so the row writer is driven directly. */
+    @Test
+    public void aFallbackAfterAReusedAnswerKeepsItsOwnTierAndNoMarker() throws Exception {
+        game = bareGame(PhaseType.MAIN1);
+        me = game.getPlayers().get(0);
+        seat(new Script(p -> "{\"option\":1}"));
+        java.lang.reflect.Field at = LlmSpikeGui.PlayerControllerLLM.class.getDeclaredField("repeatRow");
+        at.setAccessible(true);
+        java.lang.reflect.Method row = LlmSpikeGui.PlayerControllerLLM.class.getDeclaredMethod("evalDec",
+                String.class, int.class, int.class, String.class, long.class, String.class, List.class);
+        row.setAccessible(true);
+        logged(() -> {
+            try {
+                at.set(ctrl, "2/3");
+                row.invoke(ctrl, "target", 2, 0, "ai", 0L, "target(unparsed)->first", null);
+                at.set(ctrl, "2/3");
+                row.invoke(ctrl, "target", 2, 0, "smart", 0L, null, null);
+            } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+        });
+        List<String> fell = rowsWith("target(unparsed)->first");
+        Assert.assertEquals(fell.size(), 1, rows.toString());
+        Assert.assertTrue(fell.get(0).contains("\"tier\":\"ai\""), "its own tier: " + fell.get(0));
+        Assert.assertFalse(fell.get(0).contains("\"repeat\":"), "no repeat marker: " + fell.get(0));
+        List<String> reused = rowsWith("\"repeat\":\"2/3\"");
+        Assert.assertEquals(reused.size(), 1, rows.toString());
+        Assert.assertTrue(reused.get(0).contains("\"tier\":\"auto\"") && reused.get(0).contains("target(repeat 2/3)"), reused.get(0));
+        Assert.assertNull(at.get(ctrl), "the marker is spent by the row it was meant for");
+    }
+
     /** Warrior en-Kor's target: the same two creatures are answered as last time; a third creature ends the repeat before
      *  the target question, which the seat is then asked. */
     @Test

@@ -37,6 +37,12 @@ from collections import Counter
 from jsonl_rows import read_rows
 import proposal_audit
 import tool_audit
+
+
+def repeated(r):
+    """aggregate.repeated (one reading of a repeat's row); imported late: aggregate imports this module."""
+    import aggregate
+    return aggregate.repeated(r)
 from defect_analyzer import SUBSET_TYPES
 
 FORCED = re.compile(r"forced|only-legal|\(forced\)", re.I)
@@ -164,7 +170,7 @@ def review(path):
                         r.get("type"), r.get("attempts"), looked, max(retries, 0), r.get("retry_ms"), r.get("finish_reason")))
             elif tier == "ai":
                 add("LOST", r, "%s decided by the FORGE AI: %s" % (r.get("type"), r.get("fallback")))
-            elif tier == "auto" and r.get("repeat"):
+            elif tier == "auto" and repeated(r):
                 # The seat's own `repeat: N` (the loop shortcut, design full-play #3): the play again, or a question
                 # answered as the seat answered it in the previous iteration. Its answer, not one the harness took.
                 out["counts"]["decisions answered by the seat's repeat"] += 1

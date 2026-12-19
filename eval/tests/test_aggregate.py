@@ -428,6 +428,18 @@ def test_a_repeat_does_not_trip_the_fallback_gate():
         check("its rows are counted apart", fg.get("n_repeat_rows") == 19, str(fg))
         check("they are not harness-decided", fg["n_harness_decided"] == 0, str(fg))
     with tempfile.TemporaryDirectory() as d:
+        # Final review: a row inside a repeat whose hook fell back anyway keeps its own fallback; the `repeat` field
+        # beside it does not hide it (aggregate.repeated reads the repeat's own "(repeat i/N)" fallback only).
+        rows = lines(0)
+        for _ in range(4):
+            rows.append({"t": "decision", "seat": "Identity-A", "tier": "auto", "type": "target", "latency_ms": 1,
+                         "fallback": "target(unparsed)->first", "repeat": "3/20"})
+        write_jsonl(d, "game-1-1000.jsonl", rows)
+        fg = aggregate.build_summary(Path(d), 200, 1, max_fallback_rate=0.10)["fallback_gate"]
+        check("a fallback beside a repeat marker trips the gate", fg["failed"] is True and fg["n_fallback"] == 4,
+              str(fg))
+        check("only the genuine repeat rows are counted apart", fg.get("n_repeat_rows") == 19, str(fg))
+    with tempfile.TemporaryDirectory() as d:
         write_jsonl(d, "game-1-1000.jsonl", lines(2))
         fg = aggregate.build_summary(Path(d), 200, 1, max_fallback_rate=0.10)["fallback_gate"]
         check("a real fallback still trips the gate", fg["failed"] is True and fg["n_fallback"] == 2, str(fg))

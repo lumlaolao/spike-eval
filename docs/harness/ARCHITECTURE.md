@@ -729,7 +729,9 @@ A text format that survives is logged as `[TEXT-FORMAT-LEAK]` and fails acceptan
   ends); `keep_untapped` is reused as given (it only
   holds sources back; a payment that then fails ends the repeat). Anything else ends it, and the next play ask
   carries `REPEAT_STOP_LINE` (done i of N, and why). Rows: the asked play carries `"repeat":"1/N"`; each later
-  iteration and each reused answer is a tier `auto` row with `"repeat":"i/N"` and a `[ROUTER] repeat i/N` line. A
+  iteration and each reused answer is a tier `auto` row with `"repeat":"i/N"`, fallback `<type>(repeat i/N)` and a
+  `[ROUTER] repeat i/N` line; a hook that still falls back after a reused answer keeps its own tier and fallback and
+  gets no marker, and the scorers read a row as a repeat only by that fallback text (`aggregate.repeated`). A
   repeated iteration is not counted against `MAX_PLAY_DECISIONS_PER_TURN_FAITHFUL`; the wall-clock cap and the
   budgets stand. The game line counts `repeats_a/_b` (iterations without an ask) and `repeat_stops_a/_b` (repeats
   ended before N); `match_review.py` counts these rows as the seat's own, never TAKEN, and `aggregate.py`'s fallback
