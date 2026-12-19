@@ -1,5 +1,16 @@
 # Scoring: panels, ratings, sanity arms and the benchmark version
 
+## The benchmark (the deliverable; moved here from CLAUDE.md, 2026-12-18)
+
+Three headline scores, each with its confidence interval and the trivial baseline it beats (a score without its floor
+is not a score; `.claude/rules/eval.md`, "the 88% lesson"):
+1. **STR-AI**: win rate against Forge's AI on the frozen panels (`eval/suites/panels-v1.json`, `eval/panel_score.py`).
+2. **STR-HELDOUT**: the same on seeds blocked from every training corpus (`eval/seed_policy.py`). Not built: no
+   held-out panel, launcher or scorer exists yet; `seed_policy.py` only reserves the seeds (ARCHITECTURE.md: it is to
+   become the private mined puzzle split).
+3. **PUZ**: the puzzle suite (`docs/eval/PUZZLES.md`, `eval/puzzles/puzzle_score.py`).
+
+
 This page says how a block of games becomes a score. The design and its reasons are in
 [research/2026-10-15-scoring-design.md](../../eval/research/2026-10-15-scoring-design.md) (sections 1, 2, 4,
 5); the synthesis is [BENCHMARK-RESEARCH.md](BENCHMARK-RESEARCH.md). Everything here is Python
@@ -25,8 +36,8 @@ stamps as `deck_sha`).
 - **Cross panel**: 16 cells of the cyclic Latin square *d* vs *d+5* (mod 16, pool sorted by name), so
   every deck appears once on each side. Each cell has an **AI-vs-AI control** on the same deck pair.
 
-Seeds come from the `stage3-holdout` eval-only bank (`seed_registry.json`), above the 7000-7799 that
-`stage3-v1.json` uses: the pilot plays `7800..7849` in both seat orders (100 games per cell), the
+Seeds come from the `stage3-holdout` eval-only bank (`seed_registry.json`), above the 7000-7799 that the
+retired student suite (`stage3-v1.json`, removed 2026-12-17) used: the pilot plays `7800..7849` in both seat orders (100 games per cell), the
 control `7800..7999`. They are not a `seed_policy.py` reserved block, so `seed_registry.py check` is
 what keeps them out of training corpora; it also reconciles a panels file's seeds. Every pilot
 plays the same list, so pilot-vs-pilot differences are seed-paired. A smaller block uses a subset.
@@ -87,10 +98,10 @@ python3 eval/panel_score.py runs/panel-mirror-deepseek --panel mirror [--score s
 
 | Number | Definition |
 |---|---|
-| cell score | wins / decisive games (`--score decisive`, the default and the `aggregate.py` convention), Wilson 95% CI; the strict score (wins + draws/2 over every started game, unfinished = 0) beside it; the seat-1 win share |
+| cell score | wins / decisive games (`--score decisive`, the default and the `aggregate.py` convention), a 95% CI from a bootstrap over the cell's seeds (both seat orders of a seed together: they share the shuffle; critique E11) and the Wilson interval beside it; the strict score (wins + draws/2 over every started game, unfinished = 0) beside it; the seat-1 win share |
 | pooled | mean of the cell scores, each cell weighted equally whatever its game count |
 | pooled CI | stratified: Var = Σ p̃(1−p̃)/n / M², with p̃ = (w + ½)/(n + 1) so a 0/n cell does not claim zero variance; and a cluster bootstrap resampling seeds (both seat orders together) within each cell |
-| spread | worst cell, best cell, number of cells whose Wilson CI lies wholly below 50% |
+| spread | worst cell, best cell, number of cells whose seed-bootstrap and Wilson CIs both lie wholly below 50% (the bootstrap alone reads 0/n as certain) |
 | margin (cross) | per cell WR(pilot on d vs AI on d') − WR(AI on d vs AI on d'), pooled the same way; its variance adds the control's |
 | STR_norm | (WR − WR_random) / (WR_AImirror − WR_random), **uncapped**. WR_random is the pooled random arm over the same cells; WR_AImirror is 0.5 (mirror) or the pooled control (cross). Not computed without a random arm in every cell |
 

@@ -175,6 +175,40 @@ class VerifyTapeLineTest(unittest.TestCase):
         self.assertFalse(seen["tape"].parent.exists(), "the tape's directory outlived the replay")
 
 
+class VerifyRecordTest(unittest.TestCase):
+    """E28: `verify --record` writes the epoch the lines replayed on and the active puzzles that did not replay, which
+    puzzle_score.py requires before it scores that epoch."""
+
+    def test_the_record_names_the_epoch_the_failures_and_the_puzzles_with_no_line(self):
+        manifest = {"suite": "s", "suite_sha256": "abc", "puzzles": [
+            {"id": "a", "status": "active"}, {"id": "b", "status": "active"}, {"id": "c", "status": "active"},
+            {"id": "d", "status": "retired"}]}
+        ver = lambda st: {"status": st, "harness_epoch": "harness-epoch-9"}
+        results = [{"id": "a", "verification": ver("verified")}, {"id": "b", "verification": ver("failed")},
+                   {"id": "d", "verification": ver("failed")}]
+        build = mock.Mock(overlay_sha="o1")
+        rec = pb.verification_record(manifest, results, build)
+        self.assertEqual((rec["harness_epoch"], rec["suite_sha256"], rec["overlay_sha"]), ("harness-epoch-9", "abc", "o1"))
+        self.assertEqual(rec["failed"], ["b"], "a retired puzzle's failure does not count")
+        self.assertEqual(rec["unverified"], ["c"], "an active puzzle with no line cannot be scored")
+        with tempfile.TemporaryDirectory() as d:
+            sp = Path(d) / "suite.json"
+            pb.pf.record_line_verification(sp, manifest, rec)
+            self.assertEqual(pb.pf.line_verification(sp, manifest, "harness-epoch-9")["failed"], ["b"])
+            self.assertIsNone(pb.pf.line_verification(sp, manifest, "harness-epoch-8"))
+            self.assertIsNone(pb.pf.line_verification(sp, dict(manifest, suite_sha256="other"), "harness-epoch-9"))
+            pb.pf.record_line_verification(sp, manifest, dict(rec, failed=[]))
+            self.assertEqual(pb.pf.line_verification(sp, manifest, "harness-epoch-9")["failed"], [], "the latest wins")
+
+    def test_replays_on_two_epochs_or_none_are_refused(self):
+        manifest = {"suite": "s", "suite_sha256": "abc", "puzzles": [{"id": "a", "status": "active"}]}
+        for epochs in (["e1", "e2"], [None]):
+            results = [{"id": "a%d" % i, "verification": {"status": "verified", "harness_epoch": e}}
+                       for i, e in enumerate(epochs)]
+            with self.assertRaises(SystemExit):
+                pb.verification_record(manifest, results, mock.Mock(overlay_sha="o"))
+
+
 class MinimalityTest(unittest.TestCase):
     """HARD-PUZZLES.md section 4, item 3: every solver action of a written line is needed; remove one, it fails."""
 
@@ -498,7 +532,7 @@ class BuildFreshnessTest(unittest.TestCase):
                                           "checkout_overlay_sha": "aaaaaaaaaaaa", "stale_build_allowed": False})
 
     def test_a_puzzle_game_never_inherits_a_condition_from_the_shell(self):
-        # Every condition run_batch.py pins (CONDITION_ENV_KEYS) and the shadow labeller it pins apart: a value in the
+        # Every condition run_batch.py pins (CONDITION_ENV_KEYS): a value in the
         # operator's shell never reaches a puzzle game unrecorded; puzzle_solve.py sets the ones a puzzle uses through
         # env_extra (#342 PROPOSE_AUDIT, #345 SHADOW_AI each needed a review round to close this by hand).
         b = pb.Build(self.make("b2", "aaaaaaaaaaaa"), self.forge)
@@ -506,7 +540,7 @@ class BuildFreshnessTest(unittest.TestCase):
         def call(cmd, **kw):
             seen.update(kw["env"])
             return 0
-        names = {n: "1" for n in run_batch.CONDITION_ENV_KEYS + ("SHADOW_AI",)}
+        names = {n: "1" for n in run_batch.CONDITION_ENV_KEYS}
         # A name added to PINNED_ENV_KEYS alone (the list the runner strips) must still be tested here.
         self.assertEqual(tuple(names), run_batch.PINNED_ENV_KEYS)
         with mock.patch.dict(os.environ, names), mock.patch.object(pb.subprocess, "call", call):

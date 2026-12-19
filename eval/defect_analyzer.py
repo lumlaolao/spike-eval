@@ -259,8 +259,7 @@ _FALLBACK_HOST = re.compile(r"\s*\[[^\]]*\]")
 
 def normalize_fallback(reason):
     """Group key for a fallback reason string: strip bracketed host-card
-    names, then everything after '->'/': '/' x<n>' (mirrors
-    analyze_corpus.normalize_fallback so the two tools agree on grouping)."""
+    names, then everything after '->'/': '/' x<n>'."""
     s = _FALLBACK_HOST.sub("", str(reason))
     for sep in ("->", ": "):
         i = s.find(sep)
@@ -469,9 +468,18 @@ def summarize(pairs, label, puzzles=()):
         if log_write_failed(r):
             log_cut["%s %s seed %s" % (r["_file"], r.get("id"), r.get("seed"))] = 1
 
+    # --- exceptions the harness caught and reported nowhere else (Swallow; CENSUS.md): reported, not yet a gate
+    swallowed = {}
+    for p in pairs:
+        for site, n in ((p["games"][-1].get("swallowed_sites") or {}) if p.get("games") else {}).items():
+            swallowed[site] = swallowed.get(site, 0) + n
+
     return {
         "label": label,
         "n_games": n_games,
+        "swallowed_total": sum(swallowed.values()),
+        "swallowed_unexpected": sum(n for k, n in swallowed.items() if not k.endswith("(expected)")),
+        "swallowed_sites": swallowed,
         "eval_log_write_failed_total": len(log_cut),
         "eval_log_write_failed_files": log_cut,
         "bridge_down_total": sum(bridge_down.values()),
@@ -582,6 +590,13 @@ def _render_scope(name, s):
     L.append("count=%d" % s["bridge_down_total"])
     for f, n in sorted(s["bridge_down_files"].items()):
         L.append("  VIOLATION %s lost %d" % (f, n))
+
+    L.append("")
+    L.append("--- exceptions the harness swallowed (reported, not yet a gate) ---")
+    L.append("count=%d" % s.get("swallowed_total", 0))
+    L.append("swallowed outside expected sites: count=%d" % s.get("swallowed_unexpected", 0))
+    for site, n in sorted((s.get("swallowed_sites") or {}).items(), key=lambda kv: -kv[1]):
+        L.append("  %s x%d" % (site, n))
 
     L.append("")
     L.append("--- games whose log failed to write (MUST be 0) ---")

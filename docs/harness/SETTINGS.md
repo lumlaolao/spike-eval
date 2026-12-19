@@ -1,7 +1,7 @@
 # Settings and operations
 
 The variables that set a game's condition and models, how the GUI is run and recorded, and operations: parallel
-games, the game cap, the shadow labeller, `secrets.env`. `eval/run_batch.py` sets the variables from its flags and
+games, the game cap, `secrets.env`. `eval/run_batch.py` sets the variables from its flags and
 stamps the condition on the game line; `play-vs-llm.sh` sets the seats, decks and transcripts itself. A Default
 below is the JVM's (and `run_batch.py`'s where it says so). The two raw launchers, `run-llm-headless.sh` and
 `run-llm-spike.sh`, pass the shell's values through but first default four of their own: `CONTEXT_PROFILE=v4-faithful`,
@@ -16,17 +16,19 @@ with none of them set plays with the lookups and the rules tool on. The variable
 | `SMART_MODEL` / `FAST_MODEL`, `_A` / `_B` | none: a model seat that names no model is refused (the JVM, `run_batch.py`) | model per tier and seat: `openrouter:<model>`, `jev:<model>` (a decision model), or `claude-cli:<model>` (Claude Code in print mode, answering by structured output: a development lane, only with `CLAUDE_CLI_SEAT=1`). A bare Claude name (`haiku`, `opus`), the retired text lane, is refused |
 | `CONTROLLER_A/B` | `llm` | `random` (uniform over the same menus), `floor` (fixed legal fallbacks), `ai` (Forge's AI), `human` (a person on Forge's match screen; GUI only, one seat, `play-vs-llm.sh`) |
 | `AI_PROFILE_A` / `AI_PROFILE_B` | empty: Forge's compiled `AiProps` defaults, the opponent of every recorded STR-AI score | the shipped Forge AI profile (`Cautious`, `Default`, `Experimental`, `Reckless`; `forge-gui/res/ai/*.ai`) for that identity's `ai` / `ai-log` seat. An unknown name, a "Random" entry, or a profile on any other seat (a `human` seat included) is refused at start; a panel or a cited run is refused (`run_batch.py`) and `panel_score.py` fails a cell that carries one. Stamped `ai_profile_a` / `ai_profile_b` and never pooled (`run_batch.py --ai-profile-a/-b`; ARCHITECTURE.md, "Zero-model arms and canaries") |
-| `CONTEXT_PROFILE` | `v4-faithful` (`run_batch.py` and the two raw launchers); `v1-compat` for a JVM started without it | the observation shape; `v1-compat` (coaching, a turn cap) runs only as a named arm; `v5-cache` is v4-faithful in the cache order (ARCHITECTURE.md section 4) |
+| `CONTEXT_PROFILE` | `v4-faithful` (`run_batch.py` and the two raw launchers); `v1-compat` for a JVM started without it, which a model seat refuses (critique E9) | the observation shape; `v1-compat` (coaching, a turn cap) runs only as a named arm; `v5-cache` is v4-faithful in the cache order (ARCHITECTURE.md section 4) |
 | `MEMORY_TOOLS` / `LOOKAHEAD` / `RULES_TOOL` | 0 (the two raw launchers: `MEMORY_TOOLS` and `RULES_TOOL` 1) | the lookups, the `simulate` preview and attack outlook, the rules lookup (needs `MEMORY_TOOLS=1` too) |
 | `NATIVE_TOOLS` / `ANSWER_TOOL` | 1 | tool calls for lookups and answers; 0 is the text protocol, for measurement only |
 | `ONE_TIER` | 1 | every decision on the reasoning tier; `run_batch.py --two-tier` is a measured arm |
-| `MULLIGAN_HEURISTIC` / `SKIP_HEURISTICS` / `PLAN_EXECUTE` | 0 | harness shortcuts, measurement arms only |
 | `PROPOSE_ACTIONS` | 0 | the hidden-menu arm: the seat proposes each play, its attack and its blocks (`answer.action`, `declare_attackers`, `declare_blockers`) and the engine checks them (`run_batch.py` / `puzzle_solve.py --propose-actions`; ARCHITECTURE.md, "The propose condition") |
 | `PROPOSE_TERSE` | 0 | with `PROPOSE_ACTIONS` only: a rules refusal says "ILLEGAL: that play is not legal now." with no rule (stamped `propose_terse`; `run_batch.py` / `puzzle_solve.py --propose-terse`; ARCHITECTURE.md, "The propose condition") |
 | `PROPOSE_NOTEBOOK` | 0 | with `PROPOSE_ACTIONS` only: each play, attack and blocks decision lists the game's earlier refused proposals that the seat was told, each as it was told (REFUSED EARLIER, every one; stamped `propose_notebook`; `run_batch.py` / `puzzle_solve.py --propose-notebook`; ARCHITECTURE.md, "The propose condition") |
 | `PROPOSE_AUDIT` | 0 | diagnostic, and a condition (stamped `propose_audit`; it registers handles early; `run_batch.py` pins it off, puzzles strip it, so it runs only in the keyword gauntlet): at every play decision, proposes each menu play and logs `[PROPOSE-AUDIT] MISS` for any that does not land on itself (ARCHITECTURE.md, "The checker audit") |
 | `GAME_SEED`, `SWAP_SEATS` | random, 0 | seeded shuffles; `1` seats identity B first (the paired flip) |
-| `DECK_A/B`, `DECK_A_NAME/B_NAME`, `PLAN_A/B` | eval decks | decklists, seat labels, deck framing (`PLAN_A=""` for none) |
+| `DECK_A/B`, `DECK_A_NAME/B_NAME`, `PLAN_A/B` | eval decks | decklists, seat labels, deck framing (unset or `PLAN_A=""`: none) |
+| `SMART_REASONING_EFFORT` | unset (no reasoning field) | an explicit reasoning effort the openrouter: smart tier sends (one the model accepts); stamped `reasoning_effort_a/_b`, a condition (critique V1); pinned by `run_batch.py`, which has no flag for it yet: a batch runs it unset |
+| `OPENROUTER_KEY_HOST` | unset | the one host besides openrouter.ai that may receive the API key (critique V20) |
+| `PLAN_SIDECAR` | 0 | 1 loads a deck's `<deck>.plan` strategy text into `<your_deck>` when `PLAN_A/B` is unset; off by default, since the text is advice the panel's seat never gets (critique E37, P44); a condition, recorded by the `plan_a/_b` text it adds and pinned by `run_batch.py` (no flag: a batch runs it off) |
 | `EVAL_OUT` | off | directory for the per-decision and game JSONL |
 | `TRANSCRIPTS` | 0 (1 in `puzzle_solve.py` and `play-vs-llm.sh`) | with `EVAL_OUT`, keeps every HTTP request and response byte for byte (`docs/eval/PUZZLES.md`, "Keeping a run") |
 | `FORGE_CP_FILE` | `/tmp/forge_cp.txt` | Forge's classpath list: written by `setup.sh`, read by `run-llm-spike.sh`, `run-llm-headless.sh` and `play-vs-llm.sh` |
@@ -36,7 +38,7 @@ with none of them set plays with the lookups and the rules tool on. The variable
 | `JEV_VARIANT` | `v4` | how a `jev:` seat is asked (`DecisionsBridge.VARIANTS`: `v3`, `v4`, and the pass-versus-play variants `v4-gate`, `v4-gate2`, `v4-passwords`, `v4-passcut`), stamped as `decisions_bridge_version_a` / `_b` and the puzzle row's `decisions_bridge_version` |
 | `JEV_LIST_MAX`, `JEV_THRESHOLDS`, `JEV_SHUFFLE` | 40; `keep` 0.30 (a guess from the paid games' keep nouls until there is labelled data), `companion`, `cancel`, `block` at 0.5, `gate_hi` 0.7, `gate_lo` 0.3, `pass` 0.12; unset | v4's switches (`JevAsk.Config`): the most keys a choice lists before a decision is split, the noul thresholds by question type (`keep=0.6,companion=0.4`), and a seed that shuffles the criteria order; each moved one is stamped on the bridge version (`+list=`, `+thr=`, `+shuffle=`) |
 | `JEV_SEARCH`, `JEV_SEARCH_DEPTH`, `JEV_SEARCH_WIDTH`, `JEV_SEARCH_GATE` | off; 1, 3, 0.85 | the exploratory "Jev + search" lane (`JevSearch`, needs `LOOKAHEAD=1`; `run_batch.py` needs `--exploratory`), stamped `+search=d<depth>w<width>g<gate>`; the scorers refuse its rows |
-| `JEV_HYBRID`, `JEV_PARTNER`, `JEV_HYBRID_T` | off; none; 0.6 (cascade) or 0.5 | Jev with an LLM partner on one seat (`HybridBridge`: `cascade`, `planner`, `verifier`), exploratory only, stamped `+hybrid=<mode>@<t>/<partner>` |
+| `JEV_HYBRID`, `JEV_PARTNER`, `JEV_HYBRID_T` | off; none; 0.6 (cascade) or 0.5 | Jev with an LLM partner on one seat (`HybridBridge`: `cascade`, `planner`, `verifier`; `cascade` with `JEV_SEARCH=1` and `--lookahead` gives the search lane the play menus), exploratory only, stamped `+hybrid=<mode>@<t>/<partner>` |
 | `JEV_PROBE_OUT`, `JEV_PROBE_VARIANTS` | unset (off); every variant | the offline probe set's recorder (`JevProbe.java`, run by `eval/jev_probe.py build`): every `answer` ask of any model seat is also written to this JSONL file as the Decisions request a `jev:` seat would send under each named variant (`DecisionsBridge.VARIANTS`), with the answer each question needs for the move the seat made. Recording only: the seat's own answer is unchanged |
 | `OPENROUTER_MODEL_CFG` | none | JSON override of the per-model config (`ModelCfg`: max tokens, timeouts, reasoning effort) |
 | `run_batch.AMBIENT_CONDITION_KEYS` | the JVM's defaults | `OPENROUTER_MODEL_CFG`, `SMART_BUDGET`, `FAST_BUDGET`, `OPENROUTER_TIMEOUT_MS`, `CLAUDE_DEADLINE_MS`, `OPENROUTER_PROVIDER_SORT`, `PROMPT_CACHE`, `PUZZLE`, `FORK_MODE`, `REPLAY_HANDOVER`: settings no `run_batch.py` flag sets that change what a seat is given or how its calls go; how a batch treats them is in ARCHITECTURE.md (`run_batch.py`) |
@@ -54,7 +56,7 @@ Read by the code named; the table above holds the ones a game's condition is usu
 
 | Var | Read by | Default | What |
 |---|---|---|---|
-| `ONE_CHAT`, `TURN_CHAT` | `ChatSessionBridge.java` | 0 | 1: the seat's decisions are one conversation for the game (`ONE_CHAT`) or for the game turn (`TURN_CHAT`); conditions (ARCHITECTURE.md, the chat seats) |
+| `TURN_CHAT` | `ChatSessionBridge.java` | 0 | 1: the seat's decisions are one conversation for the game turn (the whole-game `ONE_CHAT` arm was deleted on 2026-12-17); conditions (ARCHITECTURE.md, the chat seats) |
 | `NO_COACHING` | `LlmSpikeGui.java` | 0 | 1: the system prompt leaves out PRINCIPLES and the static reference (the harness's own advice); an assistance condition, stamped `no_coaching` |
 | `ANSWER_TOOL_STRICT` | `AnswerTool.java` | 0 | 1: the `answer` schema is sent as strict (per OpenRouter endpoint); the harness validates every call either way |
 | `TIER_FAST_TYPES` | `LlmSpikeGui.java` | empty | comma-separated decision types sent to the fast tier when two tiers run; a condition |
@@ -66,7 +68,7 @@ Read by the code named; the table above holds the ones a game's condition is usu
 | `OPENROUTER_ALLOW_EGRESS` | `LlmSpikeGui.java` | unset | `1` is the user's consent to send game state to openrouter.ai; without it an `openrouter:` spec is refused. Never set by an agent (CLAUDE.md) |
 | `OPENROUTER_MAX_PRICE`, `OPENROUTER_QUANTIZATIONS` | `LlmSpikeGui.java` | none | a price ceiling and a precision filter in the provider routing (`puzzle_solve.py --max-price-at-list` / `--quantizations` set them); stamped on the row, scrubbed by a batch |
 | `OPENROUTER_HTTP_REFERER`, `OPENROUTER_HTTP_TITLE` | `LlmSpikeGui.java` | none | the `HTTP-Referer` and `X-Title` headers sent to OpenRouter (attribution only) |
-| `ENGINE_SHA`, `OVERLAY_SHA`, `DECK_SHA`, `CHECKPOINT_SHA` | `LlmSpikeGui.java`, `LlmSpikeFork.java` | `unknown` | provenance `run_batch.py` sets and the game line records; a fork compares them with its source game's |
+| `ENGINE_SHA`, `OVERLAY_SHA`, `DECK_SHA`, `CHECKPOINT_SHA` | `LlmSpikeGui.java` | `unknown`; unset, the JVM reads `ENGINE_SHA` from its checkout's git HEAD and `DECK_SHA` as sha256[:12] of `DECK_A` (critique E10) | provenance `run_batch.py` sets and the game line records. A panel refuses games whose `overlay_sha` is `unknown` (`benchmark_version`) |
 | `RUN_DISCIPLINE`, `SEED_BANK` | `LlmSpikeGui.java` | `unspecified`, `unregistered` | provenance `run_batch.py` sets (`discipline`, `seed_bank` on the game line) |
 | `MATCH_GAMES` | `LlmSpikeGui.java` | 3 | games per GUI match (1 for a best-of-one) |
 | `RULES_FILE` | `LlmSpikeGui.java` | found from the working directory | the Comprehensive Rules text the rules tool reads |
@@ -79,13 +81,11 @@ Read by the code named; the table above holds the ones a game's condition is usu
 | `PZL_SUITE_SHA256` | `LlmSpikePuzzle.java` | none | the frozen suite an attempt ran for, recorded on its row (`puzzle_score.py` refuses to pool versions) |
 | `PZL_ALLOW_UNENFORCED_GOAL` | `LlmSpikePuzzle.java` | 0 | 1: run a puzzle whose goal Forge does not enforce, with a warning (otherwise refused) |
 | `REPLAY_FORCE` | `LlmSpikePuzzle.java` | empty | with `REPLAY_HANDOVER`: the step search's forced first steps |
-| `FORK_SOURCE`, `FORK_DECISION_INDEX` | `LlmSpikeFork.java` | none | the recorded game a fork replays and the decision it forks at |
-| `FORK_ROLLOUT_N`, `FORK_ROLLOUT_SEED_BASE`, `FORK_ROLLOUT_OPTION`, `FORK_ROLLOUT_J_OFFSET`, `FORK_ROLLOUT_DETERMINIZE`, `FORK_ROLLOUT_OUT` | `LlmSpikeFork.java` | 16, the game seed, `all`, 0, `library`, `EVAL_OUT` | rollouts per option, their seeds, which option, the key offset, whether the library is redrawn (`library` or `none`; anything else is refused), and where the rollouts go |
 | `JAVA` | `eval/puzzles/puzzle_baselines.py`, `eval/rl/mtg_env.py` | `java` | the JVM the puzzle runner and the RL environment start |
 | `HARNESS_ENV_SEED` | `eval/harness_env/harness_env_generate.py`, `harness_env_episode.py` | none | the secret seed of the held-out task set; required for the held-out split |
 | `HARNESS_DEPS_FILE` | `eval/harness_env/harness_env_task_grade.py` | found in the repository | the dependency classpath file the grader compiles against |
+| `HARNESS_CLASSPATH_CACHE` | `eval/harness_acceptance.sh` (classpath stage) | `~/.cache/spike-eval` | where a passing Maven dependency classpath is kept, keyed by the checkout's HEAD, `FORGE_COMMIT` and its poms; empty: never cached |
 | `GH_REPO` | `eval/harness_env/harness_env_tasks.py` | this repository | the GitHub repository the task miner reads issues from |
-| `IMPROVE_GAMES`, `IMPROVE_SEAT_A`, `IMPROVE_SEAT_B`, `IMPROVE_CONTROLLER`, `IMPROVE_SEED`, `IMPROVE_DECK`, `IMPROVE_BUDGET_USD` | `eval/improve_loop.py` | 2, its default seat, `floor`, 1, its deck, none | the defaults of the matching `improve_loop.py` flags |
 
 ## The GUI and recording
 
@@ -102,12 +102,15 @@ three; only the headless runner, or the GUI with `AUTO_EXIT=1`, writes the game 
 
 ## Operations
 
-- **Parallel games:** openrouter games 6 to 10 JVMs (RAM-bound, about 1 GB each, counted across all batches); floor 4
-  to 8; Claude CLI specs 1. Never rebuild the checkout while a game runs. `docs/eval/CONCURRENCY.md`.
+- **Parallel games:** openrouter games 6 to 10 JVMs (RAM-bound, about 1 GB each, counted across all batches; 7 measured
+  side by side with 75% of 24 GiB free); floor 4 to 8; Claude CLI specs 1. A scored panel runs with `--jobs` in that
+  range (`warn_parallel_jobs` warns above 10); the game-loop, which tests the harness, plays one game at a time.
+  `docs/eval/CONCURRENCY.md`.
+- **Games run from an isolated build:** `run_batch.py --build <OUT>` (default: the newest acceptance OUT under
+  `runs/harness-acceptance` compiled from the worktree's overlay; another overlay's is refused), so a rebuild never
+  changes a running game. Only `--from-checkout`, the GUI and `play-vs-llm.sh` run the checkout's classes: never
+  rebuild the checkout while one of those runs.
 - **A capped game** grants in-flight asks a grace window sized to the slowest model timeout before the JVM exits;
-  `run_batch.py`'s backstop stays wider than cap plus grace.
-- **The shadow labeller** (`SHADOW_AI`, `run_batch.py --shadow-ai`) has its own two-gate check: `bash eval/shadow_canary.sh`.
-  It is a condition, stamped `shadow_ai` on the game line: an AI timeout during its side evaluation weakens the
-  game's isolation (`[SHADOW] ... WEAKENED`), so a shadow-labelled game never pools with a plain one.
+  `run_batch.py`'s backstop is the cap plus 1,600 s (`backstop_s`), wider than cap plus grace.
 - `secrets.env` (git-ignored, mode 600, written by `setup.sh`; template `secrets.env.example`) is read by the eval
   drivers and `play-vs-llm.sh`; none of them writes the egress consent.

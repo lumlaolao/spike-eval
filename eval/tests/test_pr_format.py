@@ -1,6 +1,5 @@
 """scripts/pr_format.py: the accepted examples are real subjects from this repository's history.
 Lives in eval/tests/ so the acceptance pytests stage (every eval/tests/test_*.py) runs it."""
-import importlib.util
 import io
 import json
 import os
@@ -36,9 +35,7 @@ memory_tools_version evidence-tools-v2; native_tools stamped.
 
 ## Review
 
-- pr-review @ abc123456: LOW two nits, fixed
-- simplify @ abc123456: SUGGESTIONS applied 8 of 10
-- standards @ abc123456: CLEAN
+- review @ abc123456: LOW two nits, fixed
 
 ## Not done
 
@@ -107,9 +104,13 @@ class PrFormatTest(unittest.TestCase):
     def test_the_gate_refuses_a_stale_missing_or_blocking_review(self):
         t = "feat(tools): native calls"
         stale = pf.pr_problems(t, BODY, "fff000111222", ["eval/x.py"], gate=True)
-        self.assertEqual(len([p for p in stale if "review the current head" in p]), 3)
-        missing = pf.pr_problems(t, BODY.replace("- simplify @ abc123456: SUGGESTIONS applied 8 of 10\n", ""), "abc123456789", [], gate=True)
-        self.assertTrue(any("no `simplify` verdict" in p for p in missing))
+        self.assertEqual(len([p for p in stale if "review the current head" in p]), 1)
+        missing = pf.pr_problems(t, BODY.replace("- review @ abc123456: LOW two nits, fixed\n", ""), "abc123456789", [], gate=True)
+        self.assertTrue(any("no `review` verdict" in p for p in missing))
+        # A change made only of docs and tests needs no review (owner, 2026-12-18).
+        docs = pf.pr_problems(t, BODY.replace("- review @ abc123456: LOW two nits, fixed\n", ""), "abc123456789",
+                              ["docs/a.md", "eval/tests/test_x.py"], gate=True)
+        self.assertFalse(any("verdict" in p for p in docs), docs)
         blocking = pf.pr_problems(t, BODY.replace("LOW two nits, fixed", "HIGH budget is spent twice"), "abc123456789", [], gate=True)
         self.assertTrue(any("verdict is HIGH" in p for p in blocking))
         # Without --gate the same body is only checked for form.
@@ -202,68 +203,23 @@ class PrFormatTest(unittest.TestCase):
         self.assertTrue(any("full pass" in p for p in gate(line.replace("22/22", "20/20"), ["eval/x.py"])))
         self.assertTrue(any("full pass" in p for p in gate(line.replace("abc123456", "fff000111"), ["scripts/pr_merge.sh"])))
         self.assertEqual(gate(line, ["install.sh"]), [])
+        # The check tier (eval/acceptance_tiers.py): its pass is enough for a change no path rule sends to full, and
+        # never for one that is (the gate itself, an engine patch).
+        n = pf.stage_lines(pf.tiers().CHECK_STAGES)
+        check = line.replace("22/22 stages PASS", "%d/%d stages PASS, tier check" % (n, n))
+        self.assertEqual(gate(check, ["eval/x.py"]), [])
+        self.assertTrue(any("full pass" in p for p in gate(check, ["eval/harness_acceptance.sh"])))
+        self.assertTrue(any("full pass" in p for p in gate(check.replace("%d/%d" % (n, n), "4/4"), ["eval/x.py"])))
         self.assertEqual(gate("- read it twice", ["docs/a.md"]), [])
         # Every launcher at the root, so a new one cannot skip the acceptance requirement unnoticed.
         for launcher in sorted(p.name for p in evalpath.REPO.glob("*.sh")):
             self.assertTrue(any("has no line" in p for p in gate("- tried it", [launcher])), launcher)
 
-    def test_a_changed_script_still_on_the_untested_list_fails_the_gate(self):
-        # #247: the list only shrinks, so a PR that changes a listed script gives it a test and takes it off.
-        t, head = "feat(tools): native calls", "abc123456789"
-        listed = {"line_report.py", "model_sweep.py"}
-        p = pf.pr_problems(t, BODY, head, ["eval/line_report.py"], gate=True, untested=listed)
-        self.assertTrue(any("eval/line_report.py" in x and "UNTESTED.txt" in x for x in p), p)
-        # A script in a folder under eval/ is held to the list the same way.
-        p = pf.pr_problems(t, BODY, head, ["eval/demo/demo_cards.py"], gate=True, untested={"demo_cards.py"})
-        self.assertTrue(any("eval/demo/demo_cards.py" in x for x in p), p)
-        # Off the list at the head (the PR removed it), a script not listed, a file that is not a script: nothing.
-        for files, names in ((["eval/line_report.py"], {"model_sweep.py"}), (["eval/aggregate.py"], listed),
-                             (["eval/UNTESTED.txt"], listed)):
-            self.assertEqual(pf.pr_problems(t, BODY, head, files, gate=True, untested=names), [], files)
-        # The check is the gate's: a plain check-pr does not read the list.
-        self.assertEqual(pf.pr_problems(t, BODY, head, ["eval/line_report.py"], untested=listed), [])
-
-    def test_the_gate_reads_the_untested_list_at_the_pr_head(self):
-        with mock.patch.object(pf, "run", return_value="# a comment\nline_report.py\n\nmodel_sweep.py\n") as run:
-            self.assertEqual(pf.untested_at_head({"headRefOid": "abc123456789"}), {"line_report.py", "model_sweep.py"})
-        self.assertIn("eval/UNTESTED.txt?ref=abc123456789", " ".join(run.call_args[0]))
-        # Without the raw media type gh returns the JSON wrapper, which would match no name: the gate stops instead.
-        self.assertIn("Accept: application/vnd.github.raw", run.call_args[0])
-        with mock.patch.object(pf, "run", return_value='{"name": "UNTESTED.txt", "content": "bGluZV9yZXBvcnQucHk="}'):
-            with self.assertRaises(SystemExit):
-                pf.untested_at_head({"headRefOid": "abc123456789"})
-        # The gate reads the list as eval/tests/test_untested_list.py does.
-        spec = importlib.util.spec_from_file_location("untested_list", evalpath.EVAL / "tests" / "test_untested_list.py")
-        listing = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(listing)
-        self.assertEqual(pf.untested_names((evalpath.EVAL / "UNTESTED.txt").read_text()), listing.UNTESTED)
-
-    def test_check_pr_gate_hands_the_heads_list_to_the_gate(self):
-        pr = {"title": "feat(tools): native calls", "body": BODY, "headRefOid": "abc123456789",
-              "files": [{"path": "eval/line_report.py"}], "commits": []}
-        out = io.StringIO()
-        with mock.patch.object(pf, "gh_pr", return_value=pr), \
-                mock.patch.object(pf, "untested_at_head", return_value={"line_report.py"}), redirect_stdout(out):
-            rc = pf.main(["check-pr", "410", "--gate"])
-        self.assertEqual(rc, 1, out.getvalue())
-        self.assertIn("eval/line_report.py is changed but still on eval/UNTESTED.txt", out.getvalue())
-
-    def test_the_gate_refuses_a_what_that_misses_a_commit(self):
-        # #343 (standards, round 3): `## What` was written at the first commit and missed the three review-driven ones.
+    def test_what_is_prose_and_need_not_list_the_commits(self):
+        # Owner, 2026-12-18: `## What` is prose; the gate still audits each commit's message.
         t = "feat(tools): native calls"
-        commits = [("1a976281aa", "feat(tools): native calls\n\nwhy"), ("2b0000000a", "fix(tools): a later fix\n\nwhy"),
-                   ("3c0000000a", "Merge branch 'main' into feat/x")]
-        p = pf.pr_problems(t, BODY, "abc123456789", [], gate=True, commits=commits)
-        self.assertEqual([x for x in p if "`## What`" in x],
-                         ["`## What` does not list commit 2b0000000 (fix(tools): a later fix); list every commit subject"])
-        listed = BODY.replace("- feat(tools): native calls\n", "- feat(tools): native calls\n- fix(tools): a later fix\n")
-        self.assertEqual(pf.pr_problems(t, listed, "abc123456789", [], gate=True, commits=commits), [])
-        # A bullet, not a substring: "fix(tools): a later fix" is not listed by "fix(tools): a later fixture".
-        longer = BODY.replace("- feat(tools): native calls\n", "- feat(tools): native calls\n- fix(tools): a later fixture\n")
-        self.assertTrue(any("2b0000000" in x for x in pf.pr_problems(t, longer, "abc123456789", [], gate=True, commits=commits)))
-        # A subject wrapped across two lines of its bullet is still the subject.
-        wrapped = BODY.replace("- feat(tools): native calls\n", "- feat(tools): native calls\n- fix(tools): a later\n  fix\n")
-        self.assertEqual(pf.pr_problems(t, wrapped, "abc123456789", [], gate=True, commits=commits), [])
+        commits = [("1a976281aa", "feat(tools): native calls\n\nwhy"), ("2b0000000a", "fix(tools): a later fix\n\nwhy")]
+        self.assertEqual(pf.pr_problems(t, BODY, "abc123456789", [], gate=True, commits=commits), [])
 
     def test_a_merge_commit_with_a_typed_subject_is_not_asked_for_in_what(self):
         # #353 (standards): 50b7d17 merged main under "eval(propose): merge main; ..." and the gate demanded it in
@@ -288,11 +244,9 @@ class PrFormatTest(unittest.TestCase):
         self.assertEqual(pf.pr_problems(t, BODY, "abc123456789", [], gate=True, commits=good), [])
         self.assertTrue(any(p.startswith("commit deadbeef0") for p in
                             pf.pr_problems(t, BODY, "abc123456789", [], gate=True, commits=bad)))
-        # A standards VIOLATIONS verdict blocks; a pr-review verdict in simplify's words is refused.
-        v = pf.pr_problems(t, BODY.replace("standards @ abc123456: CLEAN", "standards @ abc123456: VIOLATIONS two rules"), "abc123456789", [], gate=True)
-        self.assertTrue(any("verdict is VIOLATIONS" in p for p in v))
-        w = pf.pr_problems(t, BODY.replace("pr-review @ abc123456: LOW", "pr-review @ abc123456: SUGGESTIONS"), "abc123456789", [], gate=True)
-        self.assertTrue(any("is not one of" in p for p in w))
+        # A verdict outside the review's words is refused.
+        w = pf.pr_problems(t, BODY.replace("review @ abc123456: LOW", "review @ abc123456: SUGGESTIONS"), "abc123456789", [], gate=True)
+        self.assertTrue(any("no `review` verdict" in p for p in w), w)
 
     def test_missing_empty_and_misordered_sections(self):
         self.assertTrue(any("no `## Why`" in p for p in pf.pr_problems("docs: x", BODY.replace("## Why", "## Reason"))))
@@ -328,13 +282,12 @@ class PrFormatTest(unittest.TestCase):
 
     def test_recording_replaces_the_line_by_heading_and_survives_odd_notes(self):
         body = BODY.replace("## Why\n", "## Why\n\nThe `## Review` section was empty before.\n")
-        new = pf.updated_body(body, "Review", "- pr-review @", "- pr-review @ abc123456: MEDIUM reach 87% vs 40%")
+        new = pf.updated_body(body, "Review", "- review @", "- review @ abc123456: MEDIUM reach 87% vs 40%")
         self.assertIn("The `## Review` section was empty before.", new)        # prose mentioning the heading survives
-        self.assertEqual(pf.reviews(new)["pr-review"], ("abc123456", "MEDIUM", "reach 87% vs 40%"))
-        self.assertEqual(pf.reviews(new)["standards"][1], "CLEAN")              # the other lines are kept
+        self.assertEqual(pf.reviews(new)["review"], ("abc123456", "MEDIUM", "reach 87% vs 40%"))
         self.assertEqual(list(pf.sections(new)), list(pf.sections(body)))
-        pending = BODY.replace("- pr-review @ abc123456: LOW two nits, fixed\n", "(pending: being reviewed)\n")
-        self.assertNotIn("(pending", pf.updated_body(pending, "Review", "- pr-review @", "- pr-review @ abc123456: CLEAN"))
+        pending = BODY.replace("- review @ abc123456: LOW two nits, fixed\n", "(pending: being reviewed)\n")
+        self.assertNotIn("(pending", pf.updated_body(pending, "Review", "- review @", "- review @ abc123456: CLEAN"))
         self.assertIsNone(pf.updated_body("## What\n\nx\n", "Review", "- x", "- y"))
 
     def test_a_model_identifier_is_refused_and_a_trailer_is_not(self):
@@ -366,7 +319,7 @@ class PrFormatTest(unittest.TestCase):
                                             "+  openrouter:%s\n" % slug), [])
 
     def test_latest_verdict_per_agent_is_read(self):
-        self.assertEqual(pf.reviews(BODY)["pr-review"], ("abc123456", "LOW", "two nits, fixed"))
+        self.assertEqual(pf.reviews(BODY)["review"], ("abc123456", "LOW", "two nits, fixed"))
 
 
 class RestOnlyTest(unittest.TestCase):
@@ -411,12 +364,12 @@ class RestOnlyTest(unittest.TestCase):
                                              ("c2" * 20, "docs: two")])
 
     def test_a_recorded_line_is_written_over_rest(self):
-        pf.record_line(7, "ab" * 20, "Review", "- pr-review @", "- pr-review @ {sha}: CLEAN")
+        pf.record_line(7, "ab" * 20, "Review", "- review @", "- review @ {sha}: CLEAN")
         cmd, kw = self.calls[-1]
         self.assertEqual(cmd[:2], ("gh", "api"), cmd)
         self.assertIn("PATCH", cmd)
         self.assertIn("repos/{owner}/{repo}/pulls/7", cmd)
-        self.assertIn("- pr-review @ %s: CLEAN" % ("ab" * 20)[:9], json.loads(kw["input"])["body"])
+        self.assertIn("- review @ %s: CLEAN" % ("ab" * 20)[:9], json.loads(kw["input"])["body"])
 
     def test_no_script_calls_a_graphql_gh_command(self):
         root = os.path.join(str(evalpath.REPO), "scripts")

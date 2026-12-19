@@ -100,8 +100,8 @@ public class MatchModelProbeTest {
         SeatObservation o = SeatObservationTest.observerFor(g, 0);
         int now = g.getPhaseHandler().getTurn();
         String r = o.render("seat", ContextProfile.V4_FAITHFUL, "", "hold up UU, counter their payoff", now - 1);
-        Assert.assertTrue(r.contains("\nYOUR PLAN (yours, stated at T" + (now - 1)), r);
-        Assert.assertTrue(r.contains("an earlier turn"), "a plan from an earlier turn must be flagged stale");
+        Assert.assertTrue(r.contains("\nYOUR PLAN (stated at T" + (now - 1)), r);
+        Assert.assertTrue(r.contains("1 turn ago"), "a plan from an earlier turn says its age");
     }
 
     @Test
@@ -110,7 +110,7 @@ public class MatchModelProbeTest {
         Player me = g.getPlayers().get(0);
         SeatObservationTest.card("Grizzly Bears", me, ZoneType.Battlefield);
         String r = SeatObservationTest.render(SeatObservationTest.observerFor(g, 0), "");
-        Assert.assertTrue(r.contains("FACTS (engine estimates, not truth):"), r);
+        Assert.assertTrue(r.contains("ESTIMATES (Forge AI's arithmetic, not certain):"), r);
         Assert.assertTrue(r.contains("your next combat:"), "the seat must be given its own clock");
         Assert.assertTrue(r.contains("instant speed"), "the opponent's instant-speed ceiling must be stated");
     }
@@ -149,7 +149,7 @@ public class MatchModelProbeTest {
         // v24: the notation is explained once, in the system prompt (SeatObservation.GUIDE), for every
         // section the observation prints.
         Assert.assertFalse(r.contains("LEGEND:"), r);
-        List<String> must = List.of("@N", "SPENT THIS TURN", "YOUR PLAN", "FACTS", "KNOWN IN HIDDEN ZONES", "SINCE YOUR LAST DECISION",
+        List<String> must = List.of("@N", "SPENT THIS TURN", "YOUR PLAN", "ESTIMATES", "KNOWN IN HIDDEN ZONES", "SINCE YOUR LAST DECISION",
                 "CAST THIS GAME", "NOT VISIBLE", "mana available");
         for (String s : must) Assert.assertTrue(SeatObservation.GUIDE.contains(s), "the guide must describe " + s);
     }

@@ -16,7 +16,6 @@ Forge enforces ("Win" or "Survive" by turn N).
 |---|---|
 | `eval/puzzles/puzzle_format.py` | the record and suite format, validation, the split, `forge-candidates`, `freeze`, `check` |
 | `eval/puzzles/puzzle_baselines.py` | the free arms (random, pass, first, floor, Forge AI), reference lines, tiers, `verify` |
-| `eval/puzzles/probe_walk.py` | prints the menu at the end of a misreading-probe prefix: the next decision's seat and bound, and with `--options` each value's play and probe verdict |
 | `eval/puzzles/puzzle_solve.py` | runs one model on one split of a frozen suite, k attempts per puzzle, with `--budget-usd` |
 | `eval/puzzles/puzzle_score.py` | scores one solver on one split, every number beside its floors |
 | `eval/puzzles/puzzle_watch.py` | reads a `puzzle_solve.py` run while it plays or after: per-puzzle state, cost and flags |
@@ -118,6 +117,13 @@ python3 eval/puzzles/puzzle_format.py check eval/suites/puzzles-forge-builtin-v1
   suite breaks the hash, and every tool then refuses it.
 - `puzzle_baselines.py verify --suite S` replays every stored line. Run it after an engine bump: a
   puzzle whose line no longer reaches the goal is retired.
+- **A score needs its lines replayed on its own epoch (E28).** A line is played through the seat's menus, so a menu or
+  payment change at a later harness epoch can hide one step, and the puzzle is then a certain failure scored as the
+  model's. `verify --suite S --record` writes the run to `verified/<suite>.json` beside the suite (the harness epoch
+  the lines replayed on, from the result rows; the suite version; the build's overlay; the active puzzles whose line
+  failed or that have none). `puzzle_score.py` refuses a score at an epoch with no record for that suite version, or
+  with an active puzzle of the split in either list, and names them. An `--ids` pilot is not a score and needs none.
+  Run `verify --record` on every suite after any change that moves `HARNESS_EPOCH`.
 
 ## Proving a puzzle against every opponent reply
 
@@ -279,20 +285,7 @@ without the puzzle's goal enforced are named as no evidence, never as rejected; 
 section is refused before the JVM starts. The row is `kind: probe`; `puzzle_score` refuses it as no attempt. A probe
 plays no model and costs nothing.
 
-`python3 eval/puzzles/probe_walk.py --build DIR --pzl <puzzle> --prefix "Solver:4:0" [--options] [--opponent search]`
-writes the line for you: the bound of a step is the decision's option count, which only a run shows. It probes the
-prefix plus a sentinel step (`Solver:99:0`, or `98` if the game really asks 99) and reads the next decision's seat and
-bound from the drift (`draw K: line has Solver:99:0, game asked Solver:B`; K must equal the prefix's length, else the
-prefix itself drifted). With `--options` it runs one probe per value `0..B-1` (one JVM each; more than
-`--max-options`, 64, is refused) and prints, for each value, the first `[ROUTER]` line of its `jvm.log` that differs
-from the other values' (the lines every value prints alike, the prefix's own plays and the menu's header, are skipped).
-When that line is a `target:` line the next `play:` line is appended (`target: ... | play: ...`), so values that differ
-only in the target stay apart; any other line (a scry, a mana choice) is shown as is, not the random finish's later
-play. `(no difference)` means the values' logs are identical. Each line ends with `probe_verdict`. RP_001 with prefix
-`""` prints `0 Ray of Revelation, 1 Plains, 2 Dark Depths, 3 PASS`, and after `Solver:4:0` the two-option menu `land
-Dark Depths`, `PASS`. A verdict is the prefix plus that one step plus one seeded random finish (above): a menu, not a
-proof. The build is the caller's. One invocation can start dozens of JVMs: hold the machine lock
-(`$HOME/.forge-agent-lock`, see the defect-hunt skill) around the whole command.
+The line writer for a probe (`probe_walk.py`) was deleted on 2026-12-18: nothing called it.
 
 ### The rules suite
 
@@ -559,7 +552,7 @@ clustered interval. `--against C D` gives the difference of differences, (B - A)
 the compute matches is for the reader to check on each run's budget line). The line is labelled `CROSS-K` with what each
 trivial arm gains from the change in k alone (`floors from k alone`), and pass@1 under two k is still refused. Runs of
 other puzzles, suites, splits, k, game caps or call deadlines are refused; a pair under two token caps is labelled
-`CROSS-MAX-TOKENS`. Lookups per condition: `eval/puzzles/puzzle_tool_use.py`.
+`CROSS-MAX-TOKENS`.
 
 `puzzle_score.py` refuses (exit 2) to:
 - pool the open and held-out splits;

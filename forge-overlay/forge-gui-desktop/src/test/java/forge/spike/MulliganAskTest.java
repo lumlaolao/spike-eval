@@ -71,11 +71,4 @@ public class MulliganAskTest {
         Assert.assertTrue(decision(model.prompts.get(model.prompts.size() - 1)).contains("you put 2 of them"),
                 "one more card each mulligan");
     }
-
-    /** The legacy profiles keep their bytes (frozen measurement definitions). */
-    @Test
-    public void theLegacyAskIsUnchanged() {
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.buildMulliganPrompt(7, 3, "a, b", true),
-                LlmSpikeGui.PlayerControllerLLM.buildMulliganPrompt(7, 3, "a, b", true, false));
-    }
 }

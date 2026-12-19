@@ -54,7 +54,7 @@ from pathlib import Path
 DEFAULT_RESAMPLES = 10_000
 DEFAULT_BOOTSTRAP_SEED = 20260715  # fixed for reproducible CIs
 DEFAULT_MAX_FALLBACK_RATE = 0.10
-# The command's exit codes, one per failed gate (the first that failed; build_report.py reads them). 0 is clean, 1 a
+# The command's exit codes, one per failed gate (the first that failed). 0 is clean, 1 a
 # usage or read error.
 EXIT_FALLBACK_GATE = 2
 EXIT_MODEL_IDENTITY_GATE = 3
@@ -62,8 +62,11 @@ EXIT_HARNESS_DECIDED_GATE = 4
 EXIT_SANITY_VIOLATION = 5
 EXIT_SANITY_MISSING = 6
 # The harness-decided share: decisions the harness made when the model could have (match_review's
-# TAKEN and LOST, and any Forge-AI row), over the llm identities' decisions. Forced picks (one legal
-# option) are not counted; the fallback rate above counts them, which hides this number.
+# TAKEN and LOST, and any Forge-AI row), over the llm identities' decisions that chose something: a play window the
+# seat passed is not counted (critique E7: hundreds of passes made 2% of all decisions most of those that mattered).
+# Forced picks (one legal option) are not counted; the fallback rate above counts them, which hides this number.
+# Besides the share, any harness-decided row in a turn where the seat cast or activated something fails the gate:
+# that is the turn a lost decision costs most (a combo turn).
 DEFAULT_MAX_HARNESS_DECIDED_RATE = 0.02
 
 # Default for fields the harness did not yet emit when the line was written.
@@ -120,6 +123,9 @@ PROVENANCE_FIELDS = (
     # Reasoning effort is part of the player's identity, like temperature.
     ("claude_effort_smart", MISSING),
     ("claude_effort_fast", MISSING),
+    # The openrouter: smart tier's effort (SMART_REASONING_EFFORT, critique V1); a game from before it sent none.
+    ("reasoning_effort_a", "provider-default"),
+    ("reasoning_effort_b", "provider-default"),
     # What the seat can do beyond answering: the tool protocol (native vs text) and each opt-in
     # tool are conditions and never pool (CLAUDE.md). native_tools_downgraded is an observation
     # (a provider refused function calling mid-game): such a game is not a clean native-tools
@@ -144,7 +150,8 @@ PROVENANCE_FIELDS = (
     # PRINCIPLES and the static reference left out of the system prompt (NO_COACHING): an
     # assistance condition (docs/STANDARDS.md section 8).
     ("no_coaching", MISSING),
-    # One conversation per seat (ONE_CHAT) vs a stateless ask per decision.
+    # One conversation per seat (ONE_CHAT, an arm deleted on 2026-12-17: lines since say false) vs a stateless ask.
+    # one_chat_version also records the carried-decision cap of a TURN_CHAT seat.
     ("one_chat", MISSING),
     ("one_chat_version", MISSING),
     # The conversation bounded by the game turn (TURN_CHAT).
@@ -174,8 +181,8 @@ PROVENANCE_FIELDS = (
     ("n_players", 2),
     # What the seat reads in such a game beyond the two-player stamps (MultiSeat.VERSION); none on a two-seat line.
     ("multi_opponent_version", "none"),
-    # Two opt-in switches that change how the seat plays (issue #117): PLAN_EXECUTE makes the harness
-    # play steps of the model's own stated turn plan, TIER_FAST_TYPES moves decision types off the
+    # Two opt-in switches that change how the seat plays (issue #117): PLAN_EXECUTE (deleted on 2026-12-17; lines
+    # since say false) made the harness play steps of the model's own stated turn plan, TIER_FAST_TYPES moves decision types off the
     # reasoning tier. Neither was stamped, keyed or pinned, so games played with them on and off pooled
     # into one experiment. A legacy line that carries neither reads MISSING, as a distinct condition.
     ("plan_execute", MISSING),
@@ -191,8 +198,8 @@ PROVENANCE_FIELDS = (
     ("ai_profile_b", ""),
     # PROPOSE_NOTEBOOK (harness-epoch-81): a proposal decision listed the game's earlier refusals; no line before it did.
     ("propose_notebook", False),
-    # SHADOW_AI asks Forge's AI on the side for a label (a DAgger corpus). Its targets are reset before the seat's cast
-    # and the RNG restored, but an AI timeout weakens that isolation ([SHADOW] ... WEAKENED): a condition (#345).
+    # SHADOW_AI asked Forge's AI on the side for a label (a DAgger corpus), and an AI timeout weakened the game's
+    # isolation: a condition (#345). The labeller was removed with the training track (2026-12-17); lines say false.
     ("shadow_ai", False),
 )
 
@@ -1157,7 +1164,8 @@ def summarize_fallback_gate(games, decisions, max_rate, max_harness_rate=DEFAULT
                 if name is not None:
                     llm_names.add(name)
 
-    denom = numer = harness = 0
+    denom = numer = harness = chose = 0
+    acting_turns, harness_turns = set(), set()
     for d in decisions:
         seat = d.get("seat")
         if seat not in llm_names:
@@ -1168,12 +1176,21 @@ def summarize_fallback_gate(games, decisions, max_rate, max_harness_rate=DEFAULT
             numer += 1
         elif tier in ("smart", "fast") and d.get("fallback") is not None:
             numer += 1
+        turn = (d.get("_file"), seat, d.get("turn"))
         if harness_decided(d):
             harness += 1
+            chose += 1
+            harness_turns.add(turn)
+        elif not passed(d):
+            chose += 1
+        if acted(d):
+            acting_turns.add(turn)
     rate = (numer / denom) if denom else None
     failed = bool(any_llm_arm and rate is not None and rate > max_rate)
-    hrate = (harness / denom) if denom else None
-    hfailed = bool(any_llm_arm and hrate is not None and hrate > max_harness_rate)
+    hrate = (harness / chose) if chose else None
+    lost_acting = sorted("%s %s turn %s" % t for t in harness_turns & acting_turns
+                         if all(x is not None for x in t))
+    hfailed = bool(any_llm_arm and ((hrate is not None and hrate > max_harness_rate) or lost_acting))
     return {
         "max_fallback_rate": max_rate,
         "any_llm_arm": any_llm_arm,
@@ -1185,9 +1202,24 @@ def summarize_fallback_gate(games, decisions, max_rate, max_harness_rate=DEFAULT
         "failed": failed,
         "max_harness_decided_rate": max_harness_rate,
         "n_harness_decided": harness,
+        "n_choosing_decisions": chose,
         "harness_decided_rate": hrate,
+        "harness_decided_in_acting_turns": lost_acting,
         "harness_failed": hfailed,
     }
+
+
+def passed(d):
+    """A play window the seat passed: the play menu does not list PASS, so its choice is -1."""
+    return d.get("type") == "play" and isinstance(d.get("choice"), int) and d["choice"] < 0
+
+
+def acted(d):
+    """A play decision that cast, activated or played something (the option chosen)."""
+    opts, ch = d.get("options") or [], d.get("choice")
+    if d.get("type") != "play" or not isinstance(ch, int) or not 0 <= ch < len(opts):
+        return False
+    return str(opts[ch]).split(" ", 1)[0] in ("CAST", "ACTIVATE", "PLAY")
 
 
 def harness_decided(d):
@@ -1216,7 +1248,7 @@ def harness_decided(d):
 # have no token record at all. Everything here is therefore "reported", never
 # "billed".
 
-TOOL_DENIED_PREFIX = "ERROR: tool budget exhausted"
+TOOL_DENIED_PREFIX = ("ERROR: tool budget exhausted", "ERROR: no lookups left")   # the old and the new wording (T10)
 TOOL_ERROR_PREFIX = "ERROR:"
 TOOL_ACCOUNTING_CAVEAT = (
     "Token counts are what the backend reported for the LAST transport attempt "
@@ -1707,9 +1739,12 @@ def print_fallback_gate(s):
         print("fallbacks: %d/%d = %s of llm-identity decisions (auto+ai plus "
               "smart/fast with a fallback reason)"
               % (fg["n_fallback"], fg["n_llm_decisions"], fmt_pct(fg["fallback_rate"])))
-        print("harness-decided: %d/%d = %s (TAKEN + LOST + Forge AI; forced picks excluded; ceiling %s)"
-              % (fg["n_harness_decided"], fg["n_llm_decisions"], fmt_pct(fg["harness_decided_rate"]),
+        print("harness-decided: %d/%d = %s of the decisions that chose something (TAKEN + LOST + Forge AI; passes "
+              "and forced picks excluded; ceiling %s)"
+              % (fg["n_harness_decided"], fg["n_choosing_decisions"], fmt_pct(fg["harness_decided_rate"]),
                  fmt_pct(fg["max_harness_decided_rate"])))
+        for t in fg["harness_decided_in_acting_turns"]:
+            print("  harness-decided in a turn the seat acted: %s" % t)
     print("gate: %s" % ("FAILED" if fg["failed"] or fg.get("harness_failed") else "passed"))
 
 
@@ -1954,6 +1989,8 @@ def main():
         print("FAILED HARNESS-DECIDED GATE: the harness made %s of the llm identities' choices "
               "(ceiling %s). The score measures the harness as much as the model."
               % (fmt_pct(fg["harness_decided_rate"]), fmt_pct(fg["max_harness_decided_rate"])), file=sys.stderr)
+        for t in fg.get("harness_decided_in_acting_turns") or ():
+            print("  and decided in a turn the seat acted: %s" % t, file=sys.stderr)
         print("!" * 60, file=sys.stderr)
     if fg["failed"]:
         sys.exit(EXIT_FALLBACK_GATE)

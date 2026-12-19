@@ -14,8 +14,7 @@
 Every GitHub call is a REST `gh api` call (GraphQL is refused in Claude cloud sessions).
 
 `check-pr --gate` also requires what a merge needs: all three review verdicts for the PR's current
-head commit, none BLOCKER or HIGH, an acceptance run named in Evidence when code changed, and no
-changed eval script still on eval/UNTESTED.txt at the PR head.
+head commit, none BLOCKER or HIGH, and an acceptance run named in Evidence when code changed.
 Exit 0 clean, 1 with one line per problem.
 """
 import functools
@@ -31,18 +30,17 @@ SUBJECT = re.compile(r"^(%s)(\([^()\n]{1,40}\))?: \S.*$" % "|".join(TYPES))
 SUBJECT_MAX = 100
 EXEMPT_SUBJECTS = ("Merge ", "Revert ")
 SECTIONS = ("What", "Why", "Evidence", "Provenance", "Review", "Not done")
-SKILLS = ("pr-review", "simplify", "standards")
+# One review (owner, 2026-12-18: the three review skills were merged into .claude/skills/review).
+SKILLS = ("review",)
 # Each skill reports in its own words; the gate refuses the blocking ones.
-SKILL_VERDICTS = {"pr-review": ("CLEAN", "LOW", "MEDIUM", "HIGH", "BLOCKER"),
-                  "simplify": ("CLEAN", "SUGGESTIONS"),
-                  "standards": ("CLEAN", "VIOLATIONS")}
+SKILL_VERDICTS = {"review": ("CLEAN", "LOW", "MEDIUM", "HIGH", "BLOCKER")}
 VERDICTS = tuple(sorted(set(v for vs in SKILL_VERDICTS.values() for v in vs)))
-BLOCKING = ("HIGH", "BLOCKER", "VIOLATIONS")
+BLOCKING = ("HIGH", "BLOCKER")
 REVIEW_LINE = re.compile(r"^- (%s) @ ([0-9a-f]{7,40}): (%s)\b(.*)$" % ("|".join(SKILLS), "|".join(VERDICTS)), re.M)
 CODE_PATHS = ("forge-overlay/", "engine-patches/", "eval/", "scripts/", "install.sh", "play-vs-llm.sh",
               "setup.sh")
 # `- acceptance @ <head sha>: OUT=<dir> <N>/<N> stages PASS ...`
-ACCEPTANCE = re.compile(r"^- acceptance @ ([0-9a-f]{7,40}): OUT=(\S+) (\d+)/(\d+) stages PASS\b", re.M)
+ACCEPTANCE = re.compile(r"^- acceptance @ ([0-9a-f]{7,40}): OUT=(\S+) (\d+)/(\d+) stages PASS\b(?:, tier (check|full))?", re.M)
 
 
 @functools.lru_cache(maxsize=None)
@@ -58,6 +56,37 @@ def all_stages():
 def full_stage_count():
     """PASS lines a full run writes: one per stage, and canary writes two (canary-floor, canary-random)."""
     return len(all_stages()) + ("canary" in all_stages())
+
+
+def tiers():
+    """eval/acceptance_tiers.py, the one source of the check tier and its path rules."""
+    import importlib.util
+    path = Path(__file__).resolve().parents[1] / "eval" / "acceptance_tiers.py"
+    spec = importlib.util.spec_from_file_location("acceptance_tiers", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def stage_lines(stages):
+    """PASS lines a run of `stages` writes: canary writes two."""
+    return len(stages) + ("canary" in stages)
+
+
+def tier_pass(passed, total, tier):
+    """A check-tier run is evidence when every line passed and it ran at least the check tier's stages."""
+    if tier != "check":
+        return full_pass(passed, total)
+    return passed == total and int(total) >= stage_lines(tiers().CHECK_STAGES)
+
+
+def run_tier(outdir):
+    """(tier, stages) a run's tier.txt records; ("full", all stages) for a run from before the tiers."""
+    f = Path(outdir) / "tier.txt"
+    if not f.is_file():
+        return "full", list(all_stages())
+    kv = dict(l.split("=", 1) for l in f.read_text(encoding="utf-8").splitlines() if "=" in l)
+    return kv.get("tier", "full"), kv.get("stages", "").split()
 
 
 def full_pass(passed, total):
@@ -99,7 +128,14 @@ def summary_problems(outdir, passed, total, sha=None):
         return ["%s not found: record-acceptance reads the run's own summary" % path]
     lines = [l for l in path.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()]
     problems = ["%s holds a FAIL line: %s" % (path, l[:80]) for l in lines if l.startswith("FAIL")]
-    for st in all_stages():
+    tier, ran = run_tier(path.parent)
+    want = all_stages() if tier != "check" else ran
+    if tier == "check":
+        problems += ["%s ran the check tier without stage %s" % (path.parent, st)
+                     for st in tiers().CHECK_STAGES if st not in ran]
+    elif tier == "custom":
+        problems.append("%s is a STAGES subset (tier custom), never the gate's evidence" % path.parent)
+    for st in want:
         if not any(re.match(r"PASS %s[-:]" % re.escape(st), l) for l in lines):
             problems.append("%s has no PASS line for stage %s" % (path, st))
     n = sum(l.startswith("PASS") for l in lines)
@@ -116,6 +152,7 @@ SIGNATURE = re.compile(r"^\s*(?:🤖\s*)?_?Generated with "
 # The `new-pr` skeleton's placeholders, matched exactly: a shape (any `<...>` line) also caught real
 # HTML such as `<img src=...>` and `<details open>`.
 PH_WHY = "<the evidence it was needed: file:line, a run directory, a count>"
+PH_WHAT = "<what is now true, in prose>"
 PH_OUT = "OUT=/tmp/<name>"
 PH_COUNT = "<N>/<N>"
 PH_JAVA = "<J> Java"
@@ -124,7 +161,7 @@ PH_MEASURE = "<measurement, next to its trivial baseline>"
 PH_PROVENANCE = "<which stamps moved, or: none>"
 PH_REVIEW = "<one line>"
 PH_NOT_DONE = "<left out on purpose, and what would reopen it>"
-PLACEHOLDERS = (PH_WHY, PH_OUT, PH_COUNT, PH_JAVA, PH_PYTHON, PH_MEASURE, PH_PROVENANCE, PH_REVIEW, PH_NOT_DONE)
+PLACEHOLDERS = (PH_WHAT, PH_WHY, PH_OUT, PH_COUNT, PH_JAVA, PH_PYTHON, PH_MEASURE, PH_PROVENANCE, PH_REVIEW, PH_NOT_DONE)
 CODE_SPAN = re.compile(r"`[^`\n]*`")
 # Refused: an `openrouter:` spec, and any slug under `models` in eval/pricing/prices.json. The
 # loopback stub (`fake/`) is no model: it sends nothing out, and the gauntlet docs name it.
@@ -225,7 +262,7 @@ def same_commit(a, b):
     return bool(a and b) and (a.startswith(b) or b.startswith(a))
 
 
-def pr_problems(title, body, head=None, files=(), gate=False, commits=(), untested=()):
+def pr_problems(title, body, head=None, files=(), gate=False, commits=()):
     out = ["title: " + p for p in subject_problems(title)]
     out += identifier_problems([title], "the title") + identifier_problems((body or "").splitlines(), "the body")
     secs = sections(body)
@@ -241,17 +278,11 @@ def pr_problems(title, body, head=None, files=(), gate=False, commits=(), untest
         out.append("sections are out of order; expected %s" % ", ".join(SECTIONS))
     if not gate:
         return out
-    # `## What`'s bullets, each with its wrapped lines joined: a subject is listed when a bullet is it, or starts with it.
-    bullets = [" ".join(b.split()) for b in re.split(r"(?m)^\s*-\s+", secs.get("What", ""))[1:]]
     for sha, message in commits:
         out += ["commit %s: %s" % (sha[:9], p) for p in commit_problems(message)]
-        # The body is the record the gate merges on: a commit pushed after review (#343) is listed like the first. A
-        # merge commit is not a change of its own (pr_commits drops two-parent ones; a "Merge " subject from a caller
-        # without parents is skipped here); a revert is, so it is listed.
-        subject = " ".join(message.strip().split("\n", 1)[0].split())
-        if subject and not subject.startswith("Merge ") and not any(
-                b == subject or b.startswith(subject + " ") for b in bullets):
-            out.append("`## What` does not list commit %s (%s); list every commit subject" % (sha[:9], subject))
+    # A change that touches only docs, tests or comments needs no review (the review skill says so).
+    if files and all(needs_no_review(f) for f in files):
+        return out + acceptance_problems(secs, head, files)
     got = reviews(body)
     for agent in SKILLS:
         if agent not in got:
@@ -264,22 +295,33 @@ def pr_problems(title, body, head=None, files=(), gate=False, commits=(), untest
             out.append("%s verdict %s is not one of %s" % (agent, verdict, "/".join(SKILL_VERDICTS[agent])))
         if verdict in BLOCKING:
             out.append("%s verdict is %s; fix it and review again" % (agent, verdict))
-    # eval/UNTESTED.txt only shrinks (docs/STANDARDS.md section 3, #247): a listed script the PR changes gets its test
-    # and leaves the list in the same PR. `untested` is the list at the PR head, so the PR that removes a name passes.
-    for f in files:
-        name = f.rsplit("/", 1)[-1]
-        if f.startswith("eval/") and f.endswith(".py") and name in untested:
-            out.append("%s is changed but still on eval/UNTESTED.txt; give it eval/tests/test_%s and take it off the list"
-                       % (f, name))
+    return out + acceptance_problems(secs, head, files)
+
+
+
+def needs_no_review(path):
+    """Docs, tests and the skills' prose: a change made only of these needs no review."""
+    return (path.endswith(".md") or path.startswith(("eval/tests/", "docs/"))
+            or "/src/test/" in path)
+
+
+def acceptance_problems(secs, head, files):
+    out = []
     if any(f.startswith(CODE_PATHS) for f in files):
         runs = ACCEPTANCE.findall(secs.get("Evidence", ""))
         if not runs:
             out.append("code changed but `## Evidence` has no line "
                        "`- acceptance @ <head sha>: OUT=<dir> <N>/<N> stages PASS`")
-        elif not any(full_pass(passed, total) and (not head or same_commit(head, sha))
-                     for sha, _, passed, total in runs):
-            out.append("no acceptance run in `## Evidence` is a full pass (every stage, at least %d) for the PR head %s"
-                       % (full_stage_count(), (head or "")[:9]))
+        else:
+            # A check-tier pass is enough unless the changed paths need the full tier (eval/acceptance_tiers.py).
+            needs_full = set(tiers().plan("check", list(files), None)[0]) == set(all_stages())
+            ok = [(sha, passed, total, tier) for sha, _, passed, total, tier in runs
+                  if (not head or same_commit(head, sha))
+                  and (full_pass(passed, total) if needs_full or tier != "check" else tier_pass(passed, total, "check"))]
+            if not ok:
+                out.append("no acceptance run in `## Evidence` is a %s for the PR head %s"
+                           % ("full pass (every stage, at least %d)" % full_stage_count() if needs_full
+                              else "check-tier or full pass", (head or "")[:9]))
     return out
 
 
@@ -329,21 +371,6 @@ def gh_pr(number):
             "files": [{"path": f["filename"]} for f in gh_pages(path + "/files")], "commits": commits}
 
 
-def untested_at_head(pr):
-    """The script names on eval/UNTESTED.txt as the PR head has it (not as this checkout has it). A script the PR
-    deletes is off it there too: eval/tests/test_untested_list.py fails a name that is listed but gone."""
-    text = run("gh", "api", "-H", "Accept: application/vnd.github.raw",
-               "repos/{owner}/{repo}/contents/eval/UNTESTED.txt?ref=%s" % pr["headRefOid"])
-    if text.lstrip().startswith("{"):   # the JSON wrapper, not the file: no name would match and the check would pass
-        sys.exit("check-pr: eval/UNTESTED.txt came back as JSON, not its text; the gate cannot read the list")
-    return untested_names(text)
-
-
-def untested_names(text):
-    """The names eval/UNTESTED.txt lists: every line but blanks and # comments."""
-    return {ln.strip() for ln in text.splitlines() if ln.strip() and not ln.startswith("#")}
-
-
 def pr_commits(pr):
     """(sha, full message) of the PR's commits as GitHub holds them, merges left out as check-branch leaves them out
     (`git log --no-merges`): a merge is known by its parents, whatever its subject (#353)."""
@@ -364,7 +391,7 @@ def skeleton(base):
     subjects = [m.splitlines()[0] for _, m in commits]
     title = subjects[-1] if len(subjects) == 1 else (subjects[0] if subjects else "type(scope): what is now true")
     head = run("git", "rev-parse", "--short=9", "HEAD").strip()
-    body = ["## What", ""] + ["- " + s for s in reversed(subjects)] + [
+    body = ["## What", "", PH_WHAT] + [
         "", "## Why", "", PH_WHY, "",
         "## Evidence", "", "- acceptance @ %s: %s %s stages PASS, %s, %s" % (head, PH_OUT, PH_COUNT, PH_JAVA, PH_PYTHON),
         "- " + PH_MEASURE, "",
@@ -433,7 +460,7 @@ def main(argv):
         gate = "--gate" in args
         pr = gh_pr([a for a in args if a != "--gate"][0])
         problems = pr_problems(pr["title"], pr["body"], pr["headRefOid"], [f["path"] for f in pr.get("files") or []],
-                               gate, pr_commits(pr) if gate else (), untested_at_head(pr) if gate else ()) + (
+                               gate, pr_commits(pr) if gate else ()) + (
                                    merge_problems(pr) if gate else [])
     elif cmd == "new-pr":
         title, body = skeleton(base_ref(args[0] if args else None))
@@ -447,15 +474,25 @@ def main(argv):
         print("%s %s" % (pr["state"], str(pr["isDraft"]).lower()))
         return 0
     elif cmd == "record-acceptance" and len(args) >= 5:
-        if not (args[3].isdigit() and args[4].isdigit()) or not full_pass(args[3], args[4]):
-            sys.exit("record-acceptance: %s/%s is not a full pass of all %d stage lines; a STAGES subset is reported "
-                     "as prose in Evidence, never as the gate's line" % (args[3], args[4], full_stage_count()))
+        out_dir = Path(args[2]) if Path(args[2]).is_absolute() else Path(__file__).resolve().parents[1] / args[2]
+        tier = run_tier(out_dir)[0]
+        if not (args[3].isdigit() and args[4].isdigit()) or not tier_pass(args[3], args[4], tier):
+            sys.exit("record-acceptance: %s/%s is not a full pass of every stage line of its tier (%s); a STAGES subset is "
+                     "reported as prose in Evidence, never as the gate's line" % (args[3], args[4], tier))
         problems = summary_problems(args[2], args[3], args[4], args[1])
+        if tier == "check" and not problems:
+            # A check-tier run is this PR's evidence only if it ran what the PR's paths ask for (a run with a later
+            # ACC_BASE plans fewer stages than the gate would): every stage the path rules add must be among its own.
+            need = tiers().plan("check", [f["path"] for f in gh_pr(args[0]).get("files") or []], None)[0]
+            ran = run_tier(out_dir)[1]
+            problems = ["the PR's paths need stage %s, which this check-tier run did not run (run TIER=full, or "
+                        "with ACC_BASE at the PR's base)" % st for st in need if st not in ran]
         if problems:
             sys.exit("record-acceptance: " + "; ".join(problems))
         record_line(args[0], args[1], "Evidence", "- acceptance @",
-                    "- acceptance @ {sha}: OUT=%s %s/%s stages PASS%s" % (
-                        args[2], args[3], args[4], (", " + " ".join(args[5:])) if args[5:] else ""))
+                    "- acceptance @ {sha}: OUT=%s %s/%s stages PASS, tier %s%s" % (
+                        args[2], args[3], args[4], "check" if tier == "check" else "full",
+                        (", " + " ".join(args[5:])) if args[5:] else ""))
         return 0
     elif cmd == "record-review" and len(args) >= 4:
         record_review(args[0], args[1], args[2], args[3], " ".join(args[4:]))

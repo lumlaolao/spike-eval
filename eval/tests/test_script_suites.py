@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the script-style test files under unittest, so the acceptance gate sees them.
 
-Ten eval/tests/test_*.py files predate unittest here: their checks are module-level `test_` functions
+Some eval/tests/test_*.py files predate unittest here: their checks are module-level `test_` functions
 driven by their own `main()`, which exits non-zero on a failure. `unittest discover` collects
 none of them, so `harness_acceptance.sh`'s pytests stage could not see them fail. This file runs
 each such script in a subprocess and requires exit 0.
@@ -47,8 +47,8 @@ class ScriptStyleSuites(unittest.TestCase):
         # A rename or a conversion to unittest moves this list on purpose; an empty or shrunken
         # list from a broken detector would otherwise make the next test pass vacuously.
         names = {p.name for p in script_style_tests()}
-        for expected in ("test_aggregate.py", "test_make_sft_data.py", "test_replay_match.py",
-                         "test_seed_policy.py", "test_sprt.py", "test_tournament.py"):
+        for expected in ("test_aggregate.py", "test_mine_puzzles.py", "test_seed_policy.py", "test_sprt.py",
+                         "test_tournament.py"):
             self.assertIn(expected, names)
         self.assertNotIn("test_defect_analyzer.py", names)
 

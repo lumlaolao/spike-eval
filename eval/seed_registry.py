@@ -308,8 +308,8 @@ def burned_contamination(registry, seeds_by_corpus):
 def check_suites(registry, suites_dir=None):
     """Do the frozen suites' declared arm seeds actually satisfy the registry?
 
-    eval/suites/*.json declare per-arm seed ranges, and stage3-v1's seed_policy
-    explicitly defers to this registry once it exists. Checking them here is
+    eval/suites/*.json declare per-arm seed ranges, and a suite's seed_policy
+    defers to this registry. Checking them here is
     what makes that deferral real: a suite arm whose range straddles a burned or
     training seed is a contaminated eval that nobody has run yet, which is the
     cheapest possible moment to find it.

@@ -23,10 +23,15 @@ final class ContextMemory {
     // v5 (2026-11-14, audit B3): a search result whose match lies past the entry's first 240 characters shows the 240
     // around it (an archived prompt's head is the same turn and life header in every state).
     // v6 (2026-11-14, audit B3): within one match quality a search lists reveals and notes before the archived states.
-    static final String VERSION = "evidence-tools-v6";
+    // v7 (2026-11-17, critique T9, M5): what is left of the lookup budget is said in each lookup's result, not at the
+    // top of every message; the archive lines show each reveal once and every note (up to NOTES_SHOWN).
+    // v8 (2026-11-17, critique T8, T10, T12): a report spends no lookup and up to 50 a game are kept; an exhausted
+    // budget has one wording; a read page is 4000 characters.
+    static final String VERSION = "evidence-tools-v8";
     static final int TOOLS_PER_ASK = 16;
     static final int TOOLS_PER_GAME = 1000;
-    static final int PAGE_CHARS = 20000;
+    // 4000 (was 20000, critique T12): one read added about 5,000 tokens of an old state to the conversation, 16 a decision.
+    static final int PAGE_CHARS = 4000;
     static final int SEARCH_PAGE = 50;
     static final int NOTE_CHARS = 2000;
     /** The longest command line the executor takes: a NOTE of {@link #NOTE_CHARS} plus its prefix. */
@@ -39,7 +44,8 @@ final class ContextMemory {
     /** Lookups served this game, against TOOLS_PER_GAME. */
     int lookupsUsed() { return toolsUsed; }
     /** The seat's reports that a question was broken (report_unclear_decision). */
-    static final int REPORTS_PER_GAME = 10;
+    // 50 (was 10): a seat that reports many broken questions is the signal wanted, not something to cap (critique T8).
+    static final int REPORTS_PER_GAME = 50;
     private final List<String> reports = new ArrayList<>();
     private java.util.function.Consumer<String> reporter = r -> { };
     void setReporter(java.util.function.Consumer<String> reporter) { this.reporter = reporter; }
@@ -79,7 +85,7 @@ final class ContextMemory {
     static String instructions() {
         return "MEMORY TOOLS " + VERSION + ": instead of an action, you may reply with exactly ONE line: "
                 + "MEMORY SEARCH <offset> <literal text> (50 matching evidence snippets per page), "
-                + "MEMORY READ <evidence id> <character offset> (20000 characters per page), or "
+                + "MEMORY READ <evidence id> <character offset> (4000 characters per page), or "
                 + "MEMORY NOTE <evidence id> <hypothesis or plan, max 2000 characters>. "
                 + "Offsets start at 0; evidence ids start at 1. At most 16 tools per ask and 1000 per game. "
                 + "GAME HISTORY / RECENT EVENTS cite canonical event ids as [E<n>] — `MEMORY SEARCH 0 [E<n>]` "
@@ -283,21 +289,30 @@ final class ContextMemory {
     String nativeBrief(int id) {
         StringBuilder out = new StringBuilder("This decision is saved as archive entry M").append(id).append(". The archive holds ")
                 .append(entries.size()).append(" entries (earlier states, events and reveals); search it with memory_search and "
-                + "read an entry with memory_read. Lookups left: ").append(Math.min(TOOLS_PER_ASK, TOOLS_PER_GAME - toolsUsed))
-                .append(" for this decision, ").append(TOOLS_PER_GAME - toolsUsed).append(" this game.\n");
+                + "read an entry with memory_read. Each decision allows ").append(Math.min(TOOLS_PER_ASK, TOOLS_PER_GAME - toolsUsed))
+                .append(" lookups.\n");
+        // The latest reveals, each text once: the same reveal ("named Lightning Bolt") filled two of the four lines while
+        // an older revealed hand was cut (critique M5).
         int shown = 0;
+        java.util.Set<String> seen = new java.util.HashSet<>();
         for (int i = entries.size() - 1; i >= 0 && shown < 4; i--) {
             Entry e = entries.get(i);
-            if (!"historical reveal".equals(e.kind)) continue;
+            if (!"historical reveal".equals(e.kind) || !seen.add(snippet(e.text))) continue;
             out.append("Earlier reveal [M").append(i + 1).append("]: ").append(snippet(e.text)).append('\n');
             shown++;
         }
         if (!notes.isEmpty()) {
-            out.append("Your notebook (your own unverified notes; latest 4 of ").append(notes.size()).append("):\n");
-            for (int i = Math.max(0, notes.size() - 4); i < notes.size(); i++) out.append(notes.get(i)).append('\n');
+            // Every note (they are short and the seat's own), up to NOTES_SHOWN (critique M5: "latest 4").
+            int from = Math.max(0, notes.size() - NOTES_SHOWN);
+            out.append("Your notebook (your own unverified notes").append(from > 0 ? "; latest " + NOTES_SHOWN + " of " + notes.size() : "")
+               .append("):\n");
+            for (int i = from; i < notes.size(); i++) out.append(notes.get(i)).append('\n');
         }
         return out.toString();
     }
+
+    /** The most notebook notes the archive lines show. */
+    static final int NOTES_SHOWN = 20;
 
     /** One native ask's lookup state: calls spent, and the once-per-ask preview and report. */
     final class NativeAsk {
@@ -315,7 +330,13 @@ final class ContextMemory {
         return new AnswerTool.Lookups() {
             public JsonArray definitions() { return NativeTools.definitions(inspector != null, rulesLookup != null, previews || simulate != null); }
             public boolean open(int round) { return st.open(round); }
-            public String serve(NativeTools.Call c, boolean open) { return ContextMemory.this.serve(c, st, open); }
+            public String serve(NativeTools.Call c, boolean open) {
+                // What is left is said in the result of each lookup, not at the top of every message, where it changed
+                // the message's prefix on every decision (critique T9).
+                String r = ContextMemory.this.serve(c, st, open);
+                return r.startsWith("ERROR:") ? r : r + "\n(Lookups left: " + Math.min(TOOLS_PER_ASK - st.used, TOOLS_PER_GAME - toolsUsed)
+                        + " for this decision, " + (TOOLS_PER_GAME - toolsUsed) + " this game.)";
+            }
         };
     }
 
@@ -325,9 +346,9 @@ final class ContextMemory {
         // tool_choice "none" is a request the provider may ignore. A call made anyway on a
         // forbidden round must not run: on the last round its result could never be read.
         if (!allow || st.used >= TOOLS_PER_ASK || toolsUsed >= TOOLS_PER_GAME)
-            return "ERROR: tool budget exhausted; no tool executed. Answer the original decision.";
+            return NativeTools.NO_LOOKUPS_LEFT;
         if (NativeTools.REPORT.equals(c.name)) {
-            // Not a lookup: it spends one of the ask's calls but none of the game's archive budget.
+            // Not a lookup: it spends none of the ask's or the game's lookups (critique T8: it took one of the decision's).
             String command = NativeTools.command(c.name, c.arguments);
             if (command.startsWith("ERROR:")) return command;
             if (st.reported) return "ERROR: one report per decision.";
@@ -335,7 +356,6 @@ final class ContextMemory {
             String problem = command.substring("REPORT ".length());
             reports.add(problem);
             reporter.accept(problem);
-            st.used++;
             st.reported = true;
             return "Recorded for the harness maintainers. Nothing in the game changed: answer the decision "
                     + "with the options as given; if none fits, pick the one closest to what you intended.";
@@ -353,7 +373,8 @@ final class ContextMemory {
         if (command.startsWith("ERROR:")) return command;
         st.used++;
         toolsUsed++;
-        return execute(command);
+        String result = execute(command);
+        return "rules_lookup".equals(c.name) ? NativeTools.rulesForFunction(result) : result;
     }
 
     String execute(String request) {

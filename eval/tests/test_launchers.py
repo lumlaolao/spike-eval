@@ -15,13 +15,13 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # eval/
 import evalpath  # noqa: E402,F401  (every eval script folder on sys.path)
+import run_batch  # noqa: E402
 
 LAUNCHERS = {
     # Pins every condition from its own flags and stamps it (the reference).
     "eval/run_batch.py": "pins",
     # Launches through run_batch.py, so it inherits the pinning.
-    "eval/improve_loop.py": "through run_batch",
-    # Strips run_batch.CONDITION_ENV_KEYS and SHADOW_AI, then sets its own (test_puzzle_baselines).
+    # Strips run_batch.CONDITION_ENV_KEYS, then sets its own (test_puzzle_baselines).
     "eval/puzzles/puzzle_baselines.py": "strips",
     "eval/tournament.py": "strips",   # _match_env (test_tournament; pr-review of #347)
     # The RL env: scrubbed_environ drops every OPENROUTER*/PZL_/FORK_/CLAUDE_ name and run_batch.PINNED_ENV_KEYS and
@@ -32,7 +32,6 @@ LAUNCHERS = {
     # Diagnostics that launch with the shell's environment: never scored; their games carry the game-line stamps.
     "eval/harness_acceptance.sh": "diagnostic",
     "eval/keyword_gauntlet.sh": "diagnostic",
-    "eval/shadow_canary.sh": "diagnostic",
     "eval/demo/demo_compare.py": "diagnostic",
     # The launchers themselves, and the installer that copies them into $FORGE_HOME.
     "forge-overlay/run-llm-headless.sh": "launcher",
@@ -130,14 +129,6 @@ class GauntletBuildTest(unittest.TestCase):
             self.assertEqual(p.returncode, 2, p.stdout)
             self.assertIn("this checkout's is unreadable", p.stdout)
 
-    def test_shadow_canary_builds_with_install(self):
-        # A game loads an engine patch from its module jar in ~/.m2: only `mvn install` writes it, and the launchers
-        # refuse a game whose jar is older than the patched source.
-        text = (evalpath.EVAL / "shadow_canary.sh").read_text()
-        build = text[text.index("build() {"):text.index("\n}\n", text.index("build() {"))]
-        self.assertRegex(build, r"mvn [^\n]* install >")
-        self.assertNotRegex(build, r"mvn [^\n]* compile ")
-
 
 def jvm_flags(text):
     """The --add-opens and -D flags a text passes, comments left out."""
@@ -163,17 +154,20 @@ class JvmFlagsTest(unittest.TestCase):
         sets = {"run-llm-headless.sh": jvm_flags(launcher("forge-overlay/run-llm-headless.sh")),
                 "run-llm-spike.sh": sorted(set(spike)),
                 "harness_acceptance.sh play()": jvm_flags(addopens + "\n" + play),
-                "keyword_gauntlet.sh": jvm_flags(game)}
+                "keyword_gauntlet.sh": jvm_flags(game),
+                "run_batch.py LAUNCHER_JVM_FLAGS": jvm_flags(" ".join(run_batch.LAUNCHER_JVM_FLAGS))}
         ref = sets["run-llm-headless.sh"]
+        # A paid game from an isolated build (run_batch.GameBuild) has the launcher's heap too, not only its flags.
+        heap = lambda t: re.findall(r"-Xmx\w+", t)
+        self.assertEqual(heap(" ".join(run_batch.LAUNCHER_JVM_FLAGS)), heap(launcher("forge-overlay/run-llm-headless.sh")))
         self.assertGreater(len(ref), 20)
         self.assertNotIn("-Djava.awt.headless=true", ref)
         for name, flags in sets.items():
             self.assertEqual(flags, ref, name)
-        # Outside the pinned set, still with headless=true: acceptance's scoring stand-in (the run-llm-headless.sh the
-        # `scoring` stage writes for its zero-model panel games, which check the scoring, not the JVM) and
-        # eval/demo/demo_compare.py (a demo replay, never a score).
-        self.assertIn("-Djava.awt.headless=true", read("eval/harness_acceptance.sh")[acc.index("\nplay() {") + 1:])
+        # Outside the pinned set, still with headless=true: eval/demo/demo_compare.py (a demo replay, never a score).
+        # Acceptance's scoring panel game runs through run_batch.py --build, so it has the pinned set.
         self.assertIn("-Djava.awt.headless=true", read("eval/demo/demo_compare.py"))
+        self.assertIn('--build "$(dirname "$CLASSES")"', acc)
 
 
 if __name__ == "__main__":

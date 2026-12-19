@@ -76,7 +76,7 @@ public class PlanAnytimeTest {
         ctrl.chooseSpellAbilityToPlay();
         Assert.assertTrue(b.prompts.size() > asked, "asked again");
         String next = b.prompts.get(asked);
-        Assert.assertTrue(next.contains("YOUR PLAN (yours, stated at T" + g.getPhaseHandler().getTurn() + " MAIN1, this turn"), next);
+        Assert.assertTrue(next.contains("YOUR PLAN (stated at T" + g.getPhaseHandler().getTurn() + " MAIN1, this turn"), next);
         Assert.assertTrue(next.contains("): GOAL: kill the Lions first NEXT: then attack\n"), next);
         Assert.assertFalse(next.contains("burn them out"), "the old plan is gone");
         Assert.assertFalse(next.contains("First state your plan"), "a plan stated this turn is not asked for again");

@@ -1,7 +1,6 @@
 # eval/: the batch driver, scoring and review tools
 
-Every Python script here is stdlib-only and has its tests in `eval/tests/test_<name>.py` (or is listed in
-`eval/UNTESTED.txt`). The core (running, scoring, review) sits at the top; three families have folders:
+Every Python script here is stdlib-only and has its tests in `eval/tests/test_<name>.py`. The core (running, scoring, review) sits at the top; three families have folders:
 `demo/` (the live demo), `harness_env/` (the harness-building environment) and `puzzles/` (the puzzle tools,
 beside the puzzle boards). `evalpath.py` puts every folder on `sys.path`, so a script imports any other by
 its module name. Where the rest is described:
@@ -94,8 +93,8 @@ enforces:
    mirror cancels deck strength so the delta is pure pilot skill. The one
    exception is a cross-panel cell (`--panel cross`): its two decks may differ,
    but both must still hash to the pins in the panels file.
-2. **Confounds off** — forces `MULLIGAN_HEURISTIC=0`, `SKIP_HEURISTICS=0`, and
-   empty `PLAN_A`/`PLAN_B` (plans inject expert knowledge). Overriding any of
+2. **Confounds off** — forces empty `PLAN_A`/`PLAN_B` (plans inject expert knowledge; the
+   heuristic arms are deleted). Overriding any of
    these via `--env`, or passing `--plan-a/--plan-b`, is refused.
 3. **No Claude CLI seat**: a `claude-cli:` seat is a development lane, never in a cited number, so cited mode
    refuses it (`cited_pre_guards`); a bare Claude name (`opus`, `haiku`) is refused in every mode. All-`openrouter:`
@@ -222,13 +221,8 @@ are citable only when they come from a validated suite run.
   the declaration is frozen and labeled, not hidden — so a held-out deck is
   a valid generalization measure only for models trained on corpora built
   after its declaration date.
-- `eval/check_holdouts.py` — audits `datasets/*/meta.jsonl` against the
-  registry: prints deck presence per dataset/split and derivable matchups,
-  warns on meta-less dataset dirs (invisible to the audit), and exits **1**
-  if a held-out deck leaks into a non-grandfathered dataset. Run it after
-  every corpus build.
 - `eval/seed_registry.json` + `eval/seed_registry.py` — the seed-side
-  equivalent, and the artifact `stage3-v1.json`'s `seed_policy` deferred to.
+  equivalent; a suite's `seed_policy` defers to it.
   Every seed band is declared `eval-only`, `train`, or `harness`; a band may
   also list `burned` seeds (harvested *before* the band was declared — the
   seed analogue of a deck's `grandfathered` list). `check` exits **1** if an
@@ -237,56 +231,17 @@ are citable only when they come from a validated suite run.
   `audit` retroactively labels every dir in `runs/` with how contaminated it
   was. `run_batch.py` refuses a cited batch on both counts: seeds outside an
   eval-only band, and seeds already present in a corpus.
-- `eval/run_suite.py` — validates a suite against the registry and the
-  `run_batch.py` CLI contract (role/deck-status consistency, disjoint
-  in-bank seed ranges, cited discipline, gates), then prints the exact
-  per-arm commands. Exit **2** on any violation. It launches nothing.
-
-- `eval/build_report.py` — the report builder. Points at the per-arm output
-  dirs (default `runs/<suite>-<arm>`, overridable with `--arm-dir`), shells
-  out to `aggregate.py --json` / `defect_analyzer.py` / `check_holdouts.py`
-  (no statistics are recomputed — those tools stay the single source), and
-  writes a frozen report folder: `suite.json` copy, `report.json`,
-  `report.md`, and per-arm defect evidence. Verdicts: **PASS** (every arm
-  present, all gates green) / **FAIL** (a gate broke — exit 1) /
-  **INCOMPLETE** (an arm has no usable data or fewer games than its seeds
-  name, or the holdout audit did not run — exit 3). Per-arm gates: fallback
-  rate, harness-decided rate and model identity (read from `aggregate.py
-  --json`), defect invariants (`defect_analyzer.py`'s exit code),
-  `discipline=cited`, unmixed provenance, and one experiment per arm dir.
-  One report per checkpoint; never quote arms added after the fact.
 
 ```bash
 python3 eval/seed_registry.py check                     # seed contamination gate
 python3 eval/seed_registry.py audit                     # label past runs
-python3 eval/check_holdouts.py                          # corpus audit
-# A self-hosted student needs a row priced at $0 in eval/pricing/prices.json first
-# ({"prompt": 0, "completion": 0}): run_batch.py refuses a model with no price row.
-python3 eval/run_suite.py eval/suites/stage3-v1.json \
-    --student openrouter:default_model                  # validate + plan
-# ... run the printed run_batch.py commands ...
-python3 eval/build_report.py eval/suites/stage3-v1.json \
-    --student openrouter:default_model                  # frozen report
 ```
 
-`eval/suites/stage3-v1.json` is the first suite: two cheap sanity arms
-(floor, random), two 200-pair in-distribution headline arms vs Forge AI
-(ur-delver, burn), one 200-pair generalization arm (painter, held-out
-2026-07-26), and a disabled teacher-mirror arm pending a frozen teacher
-spec. All arms are mirror-deck so they run under cited discipline;
-asymmetric student-deck-vs-AI-deck matchups need a `cited-nomirror` mode in
-`run_batch.py` (both deck SHAs pinned) and are deliberately not in v1.
+The student-training track (corpus builders, the stage3 student suite, its runner and report builder,
+`datasets/`) was removed on 2026-12-17: the repository is a benchmark.
 
-## Improvement loop
+## Review tools
 
-Two more stdlib-only scripts close the loop between "harness has a defect"
-and "harness is fixed, verify it stayed fixed":
-
-- `improve_loop.py` — plays a small, cheap batch (default: 2 games,
-  `--controller floor` — deterministic legal-fallback controller, free, no
-  API key needed) by shelling out to `run_batch.py` in `--exploratory` mode,
-  then runs `defect_analyzer.py` over the fresh output directory and writes
-  `metrics.json` + `summary.txt` next to the game files.
 - `defect_analyzer.py` — reads a directory of `game-*.jsonl` / `game-*.log`
   pairs and reports: fallback counts by kind, the `tier=ai` hard invariant
   (C1 — sacrifice/combat-damage delegated to Forge AI, MUST be 0), silent
@@ -296,42 +251,8 @@ and "harness is fixed, verify it stayed fixed":
   `evalDec()`), no-CHOICE/parse-fail counts by seat, latency percentiles by
   tier/seat, `finish_reason=length` counts, forced single-legal picks
   mislabeled `tier!=auto` (C6), and per-seat mulligan-row coverage (C7 —
-  `MULLIGAN_HEURISTIC` auto-keeps that never call `evalDec()`). Exits 1 if
+  auto-keeps that never call `evalDec()`). Exits 1 if
   `tier=ai` count > 0 or any silent-drop gap > 0 anywhere in the corpus.
 - `test_defect_analyzer.py` — synthetic-fixture self-test
   (`python3 eval/tests/test_defect_analyzer.py`).
 
-### The iterate cycle
-
-```bash
-# 1. Run one iteration (floor mode: free, deterministic, no API key).
-python3 eval/improve_loop.py --games 2 --controller floor
-# prints the output dir, e.g. runs/improve/20260721-120000/, then writes
-# runs/improve/20260721-120000/{metrics.json,summary.txt}
-
-# 2. Read the metrics: any hard-invariant failure (tier=ai>0, silent drops>0)
-# exits 1 and is spelled out in summary.txt with file/seat/turn detail.
-cat runs/improve/20260721-120000/summary.txt
-
-# 3. Fix the harness (forge-overlay/.../LlmSpikeGui.java), citing the exact
-# defect class the summary flagged.
-
-# 4. Rebuild with no game running (.claude/rules/forge-overlay.md):
-# FORGE_HOME=/root/forge bash install.sh, then
-# (cd /root/forge && mvn -q -pl forge-gui-desktop -am install -o -DskipTests -DskipLaunch4j).
-
-# 5. Rerun the same iteration and diff the two summary.txt files — a real
-# fix drives the flagged count (or the whole hard-invariant gate) to zero;
-# an unrelated regression shows up as a NEW count that wasn't there before.
-python3 eval/improve_loop.py --games 2 --controller floor
-```
-
-`--controller llm` runs real model calls (`--seat-a`/`--seat-b`, default
-`openrouter:google/gemini-3.5-flash` both — cheap) and refuses with a clear
-message if `OPENROUTER_API_KEY` is unset or no `--budget-usd` is given (passed
-on to `run_batch.py`, which refuses a paid model without one); `--dry-run` prints the exact
-`run_batch.py`/`defect_analyzer.py` commands it would run without launching
-anything, useful for checking flags before spending API budget or JVM time.
-`defect_analyzer.py` is also runnable standalone against any existing batch
-(including `runs/tournament-1/match-*/`) for one-off defect audits outside
-the loop.

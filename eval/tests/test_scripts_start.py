@@ -14,15 +14,21 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # eval/
 import evalpath  # noqa: E402  (every eval script folder on sys.path)
-import test_untested_list  # noqa: E402  (one rule for what an eval script is)
 
 REPO = evalpath.REPO
 MAIN_GUARD = re.compile(r"__name__\s*==\s*['\"]__main__['\"]")
 
 
+TESTS = REPO / "eval" / "tests"
+
+
+def eval_scripts():
+    """Every eval script: a .py under eval/ outside eval/tests/."""
+    return sorted(p for p in evalpath.EVAL.rglob("*.py") if "__pycache__" not in p.parts and TESTS not in p.parents)
+
+
 def scripts():
-    return sorted(test_untested_list.scripts()
-                  + [p for p in (REPO / "scripts").rglob("*.py") if "__pycache__" not in p.parts])
+    return sorted(eval_scripts() + [p for p in (REPO / "scripts").rglob("*.py") if "__pycache__" not in p.parts])
 
 
 def imported_modules(path):
@@ -75,6 +81,13 @@ class ScriptsStartTest(unittest.TestCase):
                                                     (p.stderr.strip().splitlines() or [""])[-1][:120]))
         self.assertEqual(failed, [])
 
+
+
+class EveryScriptHasATestTest(unittest.TestCase):
+    def test_every_eval_script_has_its_test(self):
+        # A script nothing calls is deleted with its test (docs/STANDARDS.md section 5); one that stays is tested.
+        missing = [str(p.relative_to(evalpath.EVAL)) for p in eval_scripts() if not (TESTS / ("test_" + p.name)).is_file()]
+        self.assertEqual(missing, [], "add eval/tests/test_<name>.py, or delete the script if nothing calls it")
 
 if __name__ == "__main__":
     unittest.main()

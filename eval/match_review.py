@@ -181,6 +181,10 @@ def review(path):
                 # of them): the seat's own answer repeated, not a guess (runs/loop/g09 T6: Rift Bolt's
                 # suspend trigger offered the identical upkeep spot twice).
                 out["counts"]["windows repeating a spot the seat passed"] += 1
+            elif r.get("reason") == "loop-guard":
+                # The play loop ended the window for the seat after WINDOW_LOOP_GUARD failed or cancelled plays. The
+                # plays were still on the menu (the row's castable is 0 only because the menu was not rebuilt).
+                add("SKIP", r, "%s window ended by the loop guard: the seat's failed or cancelled plays reached the cap" % r.get("phase"))
             elif (r.get("castable") or 0) > 0:
                 add("SKIP", r, "%s window passed without asking (%s) with %d usable" % (
                     r.get("phase"), r.get("reason"), r["castable"]))
@@ -208,6 +212,11 @@ def review(path):
                 add("TOOL", r, "%s  %s -> %s" % (kind, " ".join(str(r.get("request")).split())[:70],
                                                  " ".join(str(r.get("result")).split())[:90]))
                 out["counts"]["tool " + kind] += 1
+    if game and game.get("swallowed"):
+        # Exceptions the harness caught and reported nowhere else (Swallow; CENSUS.md): what the seat may have lost.
+        for site, n in sorted((game.get("swallowed_sites") or {}).items(), key=lambda kv: -kv[1]):
+            out["findings"].append(("LOG", 0, None, "swallowed exception at %s x%d" % (site, n)))
+            out["counts"]["LOG"] += 1
     log = None
     if game:
         log = os.path.join(os.path.dirname(path), "game-%s-%d.log" % (game.get("seed"), 1 if game.get("swap") else 0))

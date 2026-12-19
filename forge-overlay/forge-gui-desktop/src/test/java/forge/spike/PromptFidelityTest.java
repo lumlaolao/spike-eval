@@ -86,9 +86,6 @@ public class PromptFidelityTest {
     @Test
     public void theFastTierIsNotToldNotToReason() {
         Assert.assertFalse(LlmSpikeGui.PlayerControllerLLM.framing("Seat", "", true, false).contains("NO reasoning"));
-        LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
-        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.framing("Seat", "", true, false).contains("NO reasoning"),
-                "legacy profiles keep their bytes");
     }
 
     /** Sneak Attack's INSPECT text was cut at 90 characters, before "sacrifice the creature". */
@@ -161,45 +158,6 @@ public class PromptFidelityTest {
         Assert.assertTrue(p.indexOf("THE PLAY YOU CHOSE") < p.indexOf("DECISION: Choose the TARGET"), "shown before the decision");
         Assert.assertFalse(promptWith(asked, "DECISION: You have priority").contains("THE PLAY YOU CHOSE"),
                 "the play menu is where a new play is chosen, so it does not carry the old one");
-    }
-
-    /** Issue #108: under PLAN_EXECUTE the harness casts a step of the model's STEPS list without an ask,
-     *  and the target ask for that step carried the PREVIOUS play and its reason as "the play you chose
-     *  most recently": the Shock's target was asked under "cast Lightning Bolt ... Bolt the Lions". */
-    @Test
-    public void aPlanExecutedStepsTargetAskCarriesThatStep() {
-        boolean was = LlmSpikeGui.PlayerControllerLLM.PLAN_EXECUTE;
-        LlmSpikeGui.PlayerControllerLLM.PLAN_EXECUTE = true;
-        try {
-            Game g = bareGame(PhaseType.MAIN1);
-            Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
-            card("Mountain", me, ZoneType.Battlefield);
-            card("Mountain", me, ZoneType.Battlefield);
-            Card bolt = card("Lightning Bolt", me, ZoneType.Hand);
-            card("Shock", me, ZoneType.Hand);
-            card("Savannah Lions", rival, ZoneType.Battlefield);
-            card("Grizzly Bears", rival, ZoneType.Battlefield);
-            Recorder smart = new Recorder("Bolt the Lions first.\nPLAN: burn both of their creatures\nSTEPS: Lightning Bolt, Shock\nCHOICE: 1"),
-                    fast = new Recorder("CHOICE: 1");
-            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, smart, fast);
-            Assert.assertEquals(ctrl.chooseSpellAbilityToPlay().get(0).getHostCard(), bolt, "fixture: the model chose the Bolt");
-            g.getAction().moveToGraveyard(bolt, null); // it resolved; the plan's next step is the Shock
-            smart.prompts.clear();
-            fast.prompts.clear();
-
-            java.util.List<forge.game.spellability.SpellAbility> next = ctrl.chooseSpellAbilityToPlay();
-            Assert.assertEquals(next.get(0).getHostCard().getName(), "Shock", "fixture: the plan step was not executed");
-            Assert.assertFalse(smart.asked("DECISION: You have priority") || fast.asked("DECISION: You have priority"),
-                    "fixture: a plan-executed step asks no play menu");
-            Recorder asked = smart.asked("DECISION: Choose the TARGET") ? smart : fast;
-            String p = promptWith(asked, "DECISION: Choose the TARGET");
-            String carried = p.substring(p.indexOf("THE PLAY YOU CHOSE"), p.lastIndexOf("DECISION:"));
-            Assert.assertTrue(carried.contains("Shock"), carried);
-            Assert.assertFalse(carried.contains("Bolt the Lions first."), "the Bolt's reason was carried to the Shock: " + carried);
-            Assert.assertTrue(carried.contains("burn both of their creatures"), "the plan the step belongs to: " + carried);
-        } finally {
-            LlmSpikeGui.PlayerControllerLLM.PLAN_EXECUTE = was;
-        }
     }
 
     /** runs/loop/g06 and g07: at the target step the model no longer wanted the play and had no way
@@ -352,9 +310,11 @@ public class PromptFidelityTest {
     public void withoutCoachingTheSystemPromptHasNoPrinciplesOrReference() {
         String coached = LlmSpikeGui.PlayerControllerLLM.framing("Seat", null, false, true, true);
         String bare = LlmSpikeGui.PlayerControllerLLM.framing("Seat", null, false, true, false);
-        // Faithful (harness-epoch-8): no advice in either; NO_COACHING also drops the terms reference. Both
-        // keep how the interface works and how to read the state, which are information, not coaching.
-        Assert.assertTrue(coached.contains("<reference>"), coached);
+        // Faithful (harness-epoch-8): no advice in either; NO_COACHING also drops the terms reference, and the faithful
+        // profiles never send it (harness-epoch-106, critique batch 3: a Legacy glossary in every format). Both keep how
+        // the interface works and how to read the state, which are information, not coaching.
+        Assert.assertEquals(coached.contains("<reference>"),
+                !LlmSpikeGui.PlayerControllerLLM.profile().faithfulObservation, coached);
         Assert.assertFalse(bare.contains("<reference>"), bare);
         for (String p : new String[] {coached, bare}) {
             Assert.assertFalse(p.contains("PRINCIPLES") || p.contains("WORKED EXAMPLES"), p);
@@ -739,38 +699,32 @@ public class PromptFidelityTest {
         Assert.assertEquals(ctrl2.observer().ownTopText(), "", "a shuffle forgets the order");
     }
 
-    /** With the harness's shortcuts off, the seat says when it does not want to be asked: a PASS with
+    /** The seat says when it does not want to be asked: a PASS with
      *  YIELD: end-of-turn passes later empty-stack windows that turn, and an opponent's spell still asks. */
     @Test
     public void aYieldTheModelAskedForPassesQuietWindowsButNotTheOpponentsSpells() {
-        boolean was = LlmSpikeGui.PlayerControllerLLM.SKIP_HEUR;
-        LlmSpikeGui.PlayerControllerLLM.SKIP_HEUR = false;
-        try {
-            Game g = bareGame(PhaseType.MAIN1);
-            Player me = g.getPlayers().get(0);
-            card("Mountain", me, ZoneType.Battlefield);
-            card("Lightning Bolt", me, ZoneType.Hand);
-            Recorder model = new Recorder("") {
-                @Override public String ask(String prompt) {
-                    prompts.add(prompt);
-                    return "Nothing to do.\n" + choiceOf(prompt, "PASS") + "\nYIELD: end-of-turn";
-                }
-            };
-            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
-            Assert.assertNull(ctrl.chooseSpellAbilityToPlay());
-            Assert.assertEquals(model.prompts.size(), 1);
-            Assert.assertTrue(model.prompts.get(0).contains("YIELD: end-of-turn"), "the yield is offered");
-            g.getPhaseHandler().devModeSet(PhaseType.END_OF_TURN, me);
-            Assert.assertNull(ctrl.chooseSpellAbilityToPlay());
-            Assert.assertEquals(model.prompts.size(), 1, "a quiet window inside the yield was asked");
-            Assert.assertEquals(ctrl.windowSkips.get("yield:end-of-turn"), Integer.valueOf(1));
-            LineFindingProbeTest.rivalCasts(g, "Ponder", null);
-            g.getPhaseHandler().devModeSet(PhaseType.MAIN1, me);
-            ctrl.chooseSpellAbilityToPlay();
-            Assert.assertEquals(model.prompts.size(), 2, "the opponent's spell did not break the yield");
-        } finally {
-            LlmSpikeGui.PlayerControllerLLM.SKIP_HEUR = was;
-        }
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Mountain", me, ZoneType.Battlefield);
+        card("Lightning Bolt", me, ZoneType.Hand);
+        Recorder model = new Recorder("") {
+            @Override public String ask(String prompt) {
+                prompts.add(prompt);
+                return "Nothing to do.\n" + choiceOf(prompt, "PASS") + "\nYIELD: end-of-turn";
+            }
+        };
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        Assert.assertNull(ctrl.chooseSpellAbilityToPlay());
+        Assert.assertEquals(model.prompts.size(), 1);
+        Assert.assertTrue(model.prompts.get(0).contains("YIELD: end-of-turn"), "the yield is offered");
+        g.getPhaseHandler().devModeSet(PhaseType.END_OF_TURN, me);
+        Assert.assertNull(ctrl.chooseSpellAbilityToPlay());
+        Assert.assertEquals(model.prompts.size(), 1, "a quiet window inside the yield was asked");
+        Assert.assertEquals(ctrl.windowSkips.get("yield:end-of-turn"), Integer.valueOf(1));
+        LineFindingProbeTest.rivalCasts(g, "Ponder", null);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, me);
+        ctrl.chooseSpellAbilityToPlay();
+        Assert.assertEquals(model.prompts.size(), 2, "the opponent's spell did not break the yield");
     }
 
     /** runs/luna-v8/g3, turns 9 and 11: the seat passed at its own upkeep with YIELD: end-of-turn ("keep both
@@ -778,27 +732,96 @@ public class PromptFidelityTest {
      *  size. A yield never passes the seat's own main phase; its other quiet windows stay passed. */
     @Test
     public void aYieldAtTheSeatsOwnUpkeepStillAsksInItsMainPhase() {
-        boolean was = LlmSpikeGui.PlayerControllerLLM.SKIP_HEUR;
-        LlmSpikeGui.PlayerControllerLLM.SKIP_HEUR = false;
-        try {
-            Game g = bareGame(PhaseType.UPKEEP);
-            Player me = g.getPlayers().get(0);
-            card("Mountain", me, ZoneType.Battlefield);
-            card("Lightning Bolt", me, ZoneType.Hand);
-            card("Mountain", me, ZoneType.Hand);
-            Recorder model = new Recorder("Keep mana open.\nCHOICE: 99\nYIELD: end-of-turn");
-            LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
-            Assert.assertNull(ctrl.chooseSpellAbilityToPlay());
-            Assert.assertEquals(model.prompts.size(), 1);
-            g.getPhaseHandler().devModeSet(PhaseType.MAIN1, me);
-            ctrl.chooseSpellAbilityToPlay();
-            Assert.assertEquals(model.prompts.size(), 2, "the seat's own main phase was passed by its yield");
-            g.getPhaseHandler().devModeSet(PhaseType.END_OF_TURN, me);
-            ctrl.chooseSpellAbilityToPlay();
-            Assert.assertEquals(model.prompts.size(), 2, "its end step is still inside the yield");
-        } finally {
-            LlmSpikeGui.PlayerControllerLLM.SKIP_HEUR = was;
-        }
+        Game g = bareGame(PhaseType.UPKEEP);
+        Player me = g.getPlayers().get(0);
+        card("Mountain", me, ZoneType.Battlefield);
+        card("Lightning Bolt", me, ZoneType.Hand);
+        card("Mountain", me, ZoneType.Hand);
+        Recorder model = new Recorder("Keep mana open.\nCHOICE: 99\nYIELD: end-of-turn");
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        Assert.assertNull(ctrl.chooseSpellAbilityToPlay());
+        Assert.assertEquals(model.prompts.size(), 1);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, me);
+        ctrl.chooseSpellAbilityToPlay();
+        Assert.assertEquals(model.prompts.size(), 2, "the seat's own main phase was passed by its yield");
+        g.getPhaseHandler().devModeSet(PhaseType.END_OF_TURN, me);
+        ctrl.chooseSpellAbilityToPlay();
+        Assert.assertEquals(model.prompts.size(), 2, "its end step is still inside the yield");
+    }
+
+    /** Review R14: a yield woke only for an opponent's object on TOP of the stack. A spell or ability of the seat's
+     *  own on the stack, an attack declared against the seat, and an opponent's land played (no stack) passed by
+     *  unasked. Each wakes it now; a quiet window stays passed. */
+    @Test
+    public void aYieldWakesForAnyStackObjectAnAttackOnTheSeatAndAnOpponentsNewPermanent() {
+        Game g = bareGame(PhaseType.MAIN2);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Mountain", me, ZoneType.Battlefield);
+        card("Lightning Bolt", me, ZoneType.Hand);
+        Recorder model = new Recorder("Keep mana open.\nCHOICE: 99\nYIELD: my-next-turn");
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        Assert.assertNull(ctrl.chooseSpellAbilityToPlay());
+        Assert.assertEquals(model.prompts.size(), 1);
+        g.getPhaseHandler().devModeSet(PhaseType.END_OF_TURN, me);
+        ctrl.chooseSpellAbilityToPlay();
+        Assert.assertEquals(model.prompts.size(), 1, "a quiet window stays passed");
+        // The seat's own ability on the stack (a trigger of its own, say): the seat may respond to it.
+        Card ponder = card("Ponder", me, ZoneType.Hand);
+        forge.game.spellability.SpellAbility own = ponder.getFirstSpellAbility();
+        own.setActivatingPlayer(me);
+        own.setHostCard(g.getAction().moveToStack(ponder, own));
+        g.getStack().add(own);
+        ctrl.chooseSpellAbilityToPlay();
+        Assert.assertEquals(model.prompts.size(), 2, "the seat's own spell on the stack woke the yield");
+        while (!g.getStack().isEmpty()) g.getStack().resolveStack();
+        // The opponent's turn: a land played (no stack) wakes it.
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, rival);
+        ctrl.chooseSpellAbilityToPlay();
+        int before = model.prompts.size();
+        card("Mountain", rival, ZoneType.Battlefield);
+        ctrl.chooseSpellAbilityToPlay();
+        Assert.assertEquals(model.prompts.size(), before + 1, "the opponent's land woke the yield");
+        ctrl.chooseSpellAbilityToPlay();
+        Assert.assertEquals(model.prompts.size(), before + 1, "the same board does not wake it again");
+        // An attack declared against the seat wakes it.
+        Card bear = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        ctrl.chooseSpellAbilityToPlay();   // the bear's arrival woke it; now the attack
+        int atAttack = model.prompts.size();
+        g.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_ATTACKERS, rival);
+        forge.game.combat.Combat combat = new forge.game.combat.Combat(rival);
+        combat.addAttacker(bear, me);
+        g.getPhaseHandler().setCombat(combat);
+        ctrl.chooseSpellAbilityToPlay();
+        Assert.assertEquals(model.prompts.size(), atAttack + 1, "the attack on the seat woke the yield");
+    }
+
+    /** Review L4: the field says "none" is asked at every window. A PASS with no yield ends a standing one. */
+    @Test
+    public void aPassWithNoYieldEndsAStandingYield() {
+        Game g = bareGame(PhaseType.MAIN2);
+        Player me = g.getPlayers().get(0);
+        card("Mountain", me, ZoneType.Battlefield);
+        card("Lightning Bolt", me, ZoneType.Hand);
+        Recorder model = new Recorder("") {
+            @Override public String ask(String prompt) {
+                prompts.add(prompt);
+                return prompts.size() == 1 ? "CHOICE: 99\nYIELD: my-next-turn" : "CHOICE: 99";
+            }
+        };
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
+        ctrl.chooseSpellAbilityToPlay();
+        Card ponder = card("Ponder", me, ZoneType.Hand);   // the seat's own spell on the stack wakes the yield
+        forge.game.spellability.SpellAbility own = ponder.getFirstSpellAbility();
+        own.setActivatingPlayer(me);
+        own.setHostCard(g.getAction().moveToStack(ponder, own));
+        g.getStack().add(own);
+        g.getPhaseHandler().devModeSet(PhaseType.END_OF_TURN, me);
+        ctrl.chooseSpellAbilityToPlay();
+        Assert.assertEquals(model.prompts.size(), 2);
+        while (!g.getStack().isEmpty()) g.getStack().resolveStack();   // Ponder's own asks
+        int before = model.prompts.size();
+        ctrl.chooseSpellAbilityToPlay();
+        Assert.assertEquals(model.prompts.size(), before + 1, "the PASS with no yield ended it: a quiet window asks");
     }
 
     /** The plan and profile asks named Grixis Reanimator's line in every deck's prompt, and the
@@ -820,8 +843,6 @@ public class PromptFidelityTest {
         String neutral = LlmSpikeGui.PlayerControllerLLM.buildMulliganPrompt(7, 1, "Island, Brainstorm, Ponder", false, true);
         Assert.assertTrue(neutral.contains("on the draw") && neutral.contains("new hand of 6 cards") && neutral.endsWith("KEEP or MULLIGAN."),
                 "plain sentences, the facts, and the answer words (PROMPT-AUDIT.md D1): " + neutral);
-        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.buildMulliganPrompt(7, 1, "x", true).contains("combo deck"),
-                "legacy profiles keep their bytes");
     }
 
     /** docs/STANDARDS.md section 8, the golden check over several decision types at once: every ask

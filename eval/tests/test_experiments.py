@@ -413,11 +413,17 @@ class GameLineStampCoverageTest(unittest.TestCase):
         "JEV_THRESHOLDS": "decisions_bridge_version_a", "JEV_SHUFFLE": "decisions_bridge_version_a",
         # The exploratory search lane's budget (JevSearch.stamp, "+search=d<depth>w<width>g<gate>").
         "JEV_SEARCH_DEPTH": "decisions_bridge_version_a", "JEV_SEARCH_WIDTH": "decisions_bridge_version_a",
+        "JEV_SEARCH_GATE": "decisions_bridge_version_a",
+        # The smart tier's reasoning effort, as sent (ModelCfg or SMART_REASONING_EFFORT; critique V1).
+        "SMART_REASONING_EFFORT": "reasoning_effort_a",
+        # A deck's strategy sidecar (.plan) loads only with PLAN_SIDECAR=1: the plan text it adds is plan_a / plan_b.
+        "PLAN_SIDECAR": "plan_a",
     }
     # Read by the harness, but not a condition: each entry says why it changes nothing the seat reads or decides
     # (STANDARDS section 4; test_every_allowlist_entry_says_why). One that ever did would need a stamp.
     NON_CONDITION_ENV = {
         "AUTO_EXIT": "process control: the JVM exits when the game ends",
+        "OPENROUTER_KEY_HOST": "credentials: which host may receive the API key",
         "CLAUDE_BIN": "transport: which claude executable a claude-cli: seat runs",
         "EVAL_OUT": "recording: the directory the rows are written to",
         "MATCH_GAMES": "process control: games per match; each game is its own game line",
@@ -438,7 +444,6 @@ class GameLineStampCoverageTest(unittest.TestCase):
                "NativeTools.java", "HttpDeadline.java", "DemoFeed.java", "Transcript.java", "DecisionsBridge.java",
                "JevAsk.java", "JevSearch.java")
     NOT_GAME_LINE = {
-        "LlmSpikeFork.java": "the fork tool: its rollouts write their own rows, not a game line",
         "LlmSpikeHeadless.java": "the launcher: picks a game, a puzzle or a fork; GAME_CAP_MS is stamped by the game",
         "LlmSpikePuzzle.java": "the puzzle runner: its row stamps its own condition (puzzle_score.BRIDGE_CONDITIONS)",
         "PuzzleArms.java": "the puzzle search arms: a search budget, not the seat",
@@ -461,6 +466,16 @@ class GameLineStampCoverageTest(unittest.TestCase):
     # required to have a stamp -- the sha is what partitions those experiments.
     CONTEXT_PREFIX = "CTX_"
 
+    def test_effort_and_the_plan_sidecar_are_stamped_and_pinned_conditions(self):
+        # Review of the landing (F): both change what the seat is sent, so neither is a non-condition; each is
+        # recorded on the game line and pinned by run_batch, so a run directory never mixes two values.
+        keys = set(game_line_keys())
+        for name in ("SMART_REASONING_EFFORT", "PLAN_SIDECAR"):
+            self.assertNotIn(name, self.NON_CONDITION_ENV)
+            self.assertIn(self.STAMPED_ALIASES[name], keys, name)
+            self.assertIn(name, run_batch.CONDITION_ENV_KEYS, name)
+            self.assertIn(name, self.env_reads(), name)
+
     def test_every_allowlist_entry_says_why(self):
         for name, why in self.NON_CONDITION_ENV.items():
             self.assertTrue(why and why.strip(), name)
@@ -472,10 +487,11 @@ class GameLineStampCoverageTest(unittest.TestCase):
         self.assertIn("RULES_FILE", self.RECORDED_ELSEWHERE)
         self.assertIn("rules_effective", set(game_line_keys()))
 
-    def test_the_shadow_label_is_a_stamped_condition(self):
-        # A shadow eval that hits the AI timeout weakens the game's isolation (LlmSpikeGui, "[SHADOW] ... WEAKENED").
-        self.assertNotIn("SHADOW_AI", self.NON_CONDITION_ENV)
+    def test_the_removed_shadow_labeller_still_stamps_its_field(self):
+        # The labeller is gone (2026-12-17); the game line keeps shadow_ai, always false (JSONL is additive-only), and
+        # nothing reads SHADOW_AI any more.
         self.assertIn("shadow_ai", set(game_line_keys()))
+        self.assertNotIn("SHADOW_AI", self.env_reads())
 
     def test_the_terse_refusal_is_a_stamped_condition(self):
         # PROPOSE_TERSE changes what an illegal proposal is told: stamped, keyed, never pooled with the detailed arm.
@@ -503,7 +519,7 @@ class GameLineStampCoverageTest(unittest.TestCase):
         **{k: "a jev: seat's way of asking (DecisionsBridge.condition): the launchers have no flag for it, so a shell "
               "value reaches the JVM and is stamped in decisions_bridge_version_a / _b and the puzzle row, which "
               "never pool two values" for k in ("JEV_VARIANT", "JEV_LIST_MAX", "JEV_THRESHOLDS", "JEV_SHUFFLE",
-                                             "JEV_SEARCH_DEPTH", "JEV_SEARCH_WIDTH")},
+                                             "JEV_SEARCH_DEPTH", "JEV_SEARCH_WIDTH", "JEV_SEARCH_GATE")},
         "CLAUDE_CLI_SEAT": "consent: the development lane's opt-in is the operator's to give; stamped dev_lane",
         "CLAUDE_DEADLINE_MS": "development lane only (a claude-cli: seat, never a score); stamped claude_deadline_ms; "
                               "puzzle_solve.py sets and records it per puzzle; the puzzle runner strips the "
@@ -536,9 +552,9 @@ class GameLineStampCoverageTest(unittest.TestCase):
         """Every env name the SCANNED files read, by every form they read one in."""
         java = "".join((GUI.parent / n).read_text(encoding="utf-8") for n in self.SCANNED)
         # Every env-reading form in the SCANNED files: System.getenv("X"), the getOrDefault fallbacks, the
-        # envInt / intEnv helpers (which read a name their caller passes), and the effort ternary. A read
-        # through a NEW helper must be added here with the helper.
-        names = set(re.findall(r'(?:System\.getenv|envInt|intEnv)\((?:fastTier \? )?"([A-Z_0-9]+)"', java))
+        # envInt / envLong / intEnv helpers (which read a name their caller passes), and the effort ternary. A read
+        # through a NEW helper must be added here with the helper (test_every_env_helper_is_scanned fails until it is).
+        names = set(re.findall(r'(?:System\.getenv|envInt|envLong|intEnv|dblEnv)\((?:fastTier \? )?"([A-Z_0-9]+)"', java))
         names |= set(re.findall(r'System\.getenv\(fastTier \? "[A-Z_0-9]+" : "([A-Z_0-9]+)"\)', java))
         names |= set(re.findall(r'System\.getenv\(\)\.getOrDefault\("([A-Z_0-9]+)"', java))
         # buildPlayers(env) reads its map (env.get / env.getOrDefault); the env("X") helper reads a test's override.
@@ -548,9 +564,19 @@ class GameLineStampCoverageTest(unittest.TestCase):
             if re.search(r'(?:System\.getenv|env)\((?:ClaudeCliBridge\.)?%s\)' % k, java):
                 names.add(v)
         for probe in ("TIER_FAST_TYPES", "CTX_RECENT_EVENTS", "CLAUDE_BRIDGE_EFFORT_SMART", "DECK_A", "CLAUDE_CLI_SEAT",
-                      "CLAUDE_CLI_THINKING_TOKENS", "ONE_CHAT_TURNS", "OPENROUTER_IDLE_MS"):
+                      "CLAUDE_CLI_THINKING_TOKENS", "ONE_CHAT_TURNS", "OPENROUTER_IDLE_MS", "GAME_SEED"):
             self.assertIn(probe, names)              # each form was actually read
         return names
+
+    # env("X") is read by its own pattern in env_reads.
+    SCANNED_HELPERS = {"envInt", "envLong", "intEnv", "dblEnv", "env"}
+
+    def test_every_env_helper_is_scanned(self):
+        # Review of the landing: GAME_SEED moved to envLong, which the scan did not read, and left the scan unseen.
+        java = "".join((GUI.parent / n).read_text(encoding="utf-8") for n in self.SCANNED)
+        helpers = set(re.findall(r'static (?:int|long|double|String|boolean) ((?:env|intEnv|dblEnv)\w*)\(String', java))
+        self.assertEqual(sorted(helpers - self.SCANNED_HELPERS), [],
+                         "an env helper that takes a name: add it to env_reads' pattern and SCANNED_HELPERS")
 
     def test_every_env_read_is_stamped_or_allowlisted(self):
         names = self.env_reads()

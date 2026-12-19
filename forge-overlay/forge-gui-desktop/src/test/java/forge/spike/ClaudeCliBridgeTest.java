@@ -538,6 +538,7 @@ public class ClaudeCliBridgeTest {
                 Assert.assertTrue(e.getMessage().contains(ClaudeCliBridge.OPT_IN + "=1"), e.getMessage());
             }
             LlmSpikeGui.envOverride.put(ClaudeCliBridge.OPT_IN, "1");
+            LlmSpikeGui.envOverride.put("CONTEXT_PROFILE", "v4-faithful");   // a model seat needs one (critique E9)
             try {
                 LlmSpikeGui.PlayerControllerLLM ok = new LlmSpikeGui.PlayerControllerLLM(g, me, lp, "Seat", "", "claude-cli:opus",
                         "claude-cli:opus", "llm");
@@ -660,7 +661,7 @@ public class ClaudeCliBridgeTest {
         Assert.assertTrue(b.supportsNativeTools(), "the seat offers `answer` only to a bridge that takes a call");
         Assert.assertTrue(AnswerTool.usedBy("claude-cli:claude-opus-5-5"));
         Assert.assertFalse(NativeTools.usedBy("claude-cli:claude-opus-5-5"));
-        String[] named = {"MEMORY_TOOLS", "LOOKAHEAD", "ANSWER_TOOL", "ONE_CHAT"};
+        String[] named = {"MEMORY_TOOLS", "LOOKAHEAD", "ANSWER_TOOL", "TURN_CHAT"};
         boolean[][] flags = {{true, false, true, false}, {false, true, true, false}, {false, false, false, false},
                 {false, false, true, true}};
         for (int i = 0; i < flags.length; i++) {

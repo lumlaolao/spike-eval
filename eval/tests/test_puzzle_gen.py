@@ -893,7 +893,9 @@ class LandfallSearchTest(unittest.TestCase):
             1 for m in moves if m[0] in ("land", "crack")))
 
     def test_a_landfall_board_holds_the_bar(self):
-        check_drawn_board(self, "landfall", 5, 3000)
+        # Seed 41 draws a board that holds the bar first (Valakut, Coralhelm, Lotus Cobra in hand, both plain plans);
+        # seed 5 drew 377 failed boards first (21 s).
+        check_drawn_board(self, "landfall", 41, 50)
 
 
 class TokenSearchTest(unittest.TestCase):
@@ -946,13 +948,37 @@ class TokenSearchTest(unittest.TestCase):
         self.assertEqual((dealt, n, left), (2, 4, 0))
 
     def test_a_tokens_board_holds_the_bar(self):
-        check_drawn_board(self, "tokens", 3, 3000)
+        # Seed 2 draws one in its first few tries (Krenko, Siege-Gang, Tremors, Roastmaster, Mayhem Devil out); seed 3
+        # drew 78 failed boards first (10 s).
+        check_drawn_board(self, "tokens", 2, 50)
+
+
+def searched_once():
+    """Within it, each gen3 family's exhaustive search runs once per board and plan: drawing a board, `research` and
+    `written_from_record` each ran the same search over the same board (tokens: 0.4 s a board). The searches are pure
+    functions of their inputs, so a repeat returns the first result; everything the tests compare is still computed."""
+    cache = {}
+
+    def once(search):
+        def run(start, plan=None):
+            key = (search.__name__, json.dumps(start, sort_keys=True), plan)
+            if key not in cache:
+                cache[key] = search(start, plan=plan)
+            return cache[key]
+        return run
+    return mock.patch.multiple(pg, **{f: once(getattr(pg, f)) for f in ("token_search", "landfall_search",
+                                                                        "infect_search", "equip_search")})
 
 
 def check_drawn_board(test, family, seed, tries):
     """The first board the family draws from the seed holds the bar: its goal (poison for infect, life otherwise) is
     the exhaustive maximum in the steps it states with nothing left unused, 13 to 15 steps, and the best plain plan
     falls 1 to 3 short. An infect board's goal is a win."""
+    with searched_once():
+        check_drawn_board_searched(test, family, seed, tries)
+
+
+def check_drawn_board_searched(test, family, seed, tries):
     b = next(iter(pg.iter_boards(family, 1, seed, tries=tries)))
     text = b["text"]("x")
     rec = pg.board_record(text)
@@ -976,23 +1002,28 @@ def check_gen3_family(test, family):
     plan falls 1 to 3 short, and the written line is the one the record writes."""
     paths = sorted(GEN3.glob(family + "_*.pzl"))
     test.assertTrue(paths, "no %s boards in %s" % (family, GEN3))
-    for p in paths:
-        text = p.read_text(encoding="utf-8")
-        rec = pg.board_record(text)
-        test.assertEqual(rec["family"], family, p.name)
-        test.assertTrue(13 <= rec["steps"] <= 15, (p.name, rec["steps"]))
-        best, steps, unused, plain = pg.research(rec)
-        goal = 10 - rec["poison"] if family == "infect" else rec["life"]
-        test.assertEqual((best, steps), (goal, rec["steps"]), "%s: the goal is the search's maximum" % p.name)
-        test.assertEqual(unused, 0, "%s: nothing is left unused" % p.name)
-        test.assertEqual(plain, rec["trap"]["plans"], "%s: the plain plans are recomputed" % p.name)
-        test.assertEqual(max(plain.values()), rec["trap"]["best"], "%s: the trap's best is the plans' best" % p.name)
-        test.assertTrue(1 <= goal - rec["trap"]["best"] <= 3, (p.name, rec["trap"]))
-        rule = [l for l in text.splitlines() if l.startswith("Rule:")][0]
-        test.assertIn("%d short" % (goal - rec["trap"]["best"]), rule)
-        written = [l for l in solution(text) if not l.startswith("#")]
-        test.assertEqual(written, pg.written_from_record(rec), "%s: the line is the writer's" % p.name)
+    with searched_once():
+        for p in paths:
+            check_gen3_board(test, family, p)
     return paths
+
+
+def check_gen3_board(test, family, p):
+    text = p.read_text(encoding="utf-8")
+    rec = pg.board_record(text)
+    test.assertEqual(rec["family"], family, p.name)
+    test.assertTrue(13 <= rec["steps"] <= 15, (p.name, rec["steps"]))
+    best, steps, unused, plain = pg.research(rec)
+    goal = 10 - rec["poison"] if family == "infect" else rec["life"]
+    test.assertEqual((best, steps), (goal, rec["steps"]), "%s: the goal is the search's maximum" % p.name)
+    test.assertEqual(unused, 0, "%s: nothing is left unused" % p.name)
+    test.assertEqual(plain, rec["trap"]["plans"], "%s: the plain plans are recomputed" % p.name)
+    test.assertEqual(max(plain.values()), rec["trap"]["best"], "%s: the trap's best is the plans' best" % p.name)
+    test.assertTrue(1 <= goal - rec["trap"]["best"] <= 3, (p.name, rec["trap"]))
+    rule = [l for l in text.splitlines() if l.startswith("Rule:")][0]
+    test.assertIn("%d short" % (goal - rec["trap"]["best"]), rule)
+    written = [l for l in solution(text) if not l.startswith("#")]
+    test.assertEqual(written, pg.written_from_record(rec), "%s: the line is the writer's" % p.name)
 
 
 if __name__ == "__main__":

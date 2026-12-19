@@ -353,9 +353,9 @@ public class SurfaceResolutionChoicesTest {
         SpellAbility mana = island.getManaAbilities().iterator().next();
         mana.setActivatingPlayer(me);
         ctrl.playSpellAbilityNoStack(mana, true);
-        Assert.assertTrue(model.asked("Accept this optional triggered ability"),
+        Assert.assertTrue(model.asked("Use this optional triggered ability"),
                 "the may was asked: " + decisionsTail(model));
-        String ask = PromptFidelityTest.promptWith(model, "Accept this optional triggered ability");
+        String ask = PromptFidelityTest.promptWith(model, "Use this optional triggered ability");
         Assert.assertTrue(ask.contains("Whenever an Island is tapped for mana"), "the trigger's own text was missing:\n" + ask);
         boolean snowfallMana = false;
         for (forge.game.mana.Mana m : me.getManaPool())
@@ -370,9 +370,6 @@ public class SurfaceResolutionChoicesTest {
     /** Runs last: a model has answered every surface hook this class owns through the live controller. */
     @Test(priority = 1000)
     public void theSurfaceHooksAreAskedAndAnsweredByTheModel() {
-        Set<String> missing = new TreeSet<>(HOOKS);
-        missing.removeAll(ANSWERED);
-        Assert.assertTrue(missing.isEmpty(),
-                "surface hooks no test here drives through the live controller: " + missing);
+        SurfaceHooks.assertEveryHookAnswered(HOOKS, ANSWERED);
     }
 }

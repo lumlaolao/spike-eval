@@ -1,0 +1,268 @@
+package forge.spike;
+
+import static forge.spike.LineFindingProbeTest.bareGame;
+import static forge.spike.LineFindingProbeTest.card;
+
+import java.util.Arrays;
+import java.util.List;
+
+import org.testng.Assert;
+import org.testng.annotations.AfterClass;
+import org.testng.annotations.AfterMethod;
+import org.testng.annotations.BeforeClass;
+import org.testng.annotations.BeforeMethod;
+import org.testng.annotations.Test;
+
+import forge.ai.LobbyPlayerAi;
+import forge.game.Game;
+import forge.game.card.Card;
+import forge.game.phase.PhaseType;
+import forge.game.player.Player;
+import forge.game.zone.ZoneType;
+
+/** The menus the seat picks from (critique batch 5). */
+public class MenuTruthTest {
+
+    @BeforeClass
+    public void quickRetries() { QuickRetries.on(); }
+
+    @AfterClass(alwaysRun = true)
+    public void realRetries() { QuickRetries.off(); }
+
+    @BeforeClass
+    public void init() { new LineFindingProbeTest().initializeModel(); }
+
+    @BeforeMethod
+    public void faithful() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = LlmSpikeGui.ContextProfile.V4_FAITHFUL; }
+
+    @AfterMethod(alwaysRun = true)
+    public void legacy() { LlmSpikeGui.PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+
+    private static LlmSpikeGui.PlayerControllerLLM seat(Game g, LineFindingProbeTest.Recorder model) {
+        Player me = g.getPlayers().get(0);
+        LlmSpikeGui.PlayerControllerLLM ctrl = new LlmSpikeGui.PlayerControllerLLM(g, me,
+                new LobbyPlayerAi("Seat", null), "Seat", "", model, model, "llm");
+        me.dangerouslySetController(ctrl);
+        return ctrl;
+    }
+
+    private static String decision(String prompt) { return prompt.substring(prompt.lastIndexOf("DECISION:")); }
+
+    /** O18: Swords to Plowshares listed the seat's own creatures first. The opponents' come first. */
+    @Test
+    public void aTargetListPutsTheOpponentsObjectsFirst() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Serra Angel", rival, ZoneType.Battlefield);
+        card("Swords to Plowshares", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Swords to Plowshares"));
+        seat(g, model).chooseSpellAbilityToPlay();
+        String ask = model.prompts.stream().filter(p -> p.contains("Choose the TARGET")).findFirst().orElse("");
+        String d = decision(ask);
+        Assert.assertTrue(d.indexOf("Serra Angel") >= 0 && d.indexOf("Serra Angel") < d.indexOf("Grizzly Bears"), d);
+    }
+
+    /** O3: attackers were "Name (P/T)", unlike every other option; they are named by handle and state. */
+    @Test
+    public void anAttackerIsNamedByItsHandle() {
+        Game g = bareGame(PhaseType.COMBAT_DECLARE_ATTACKERS);
+        Player me = g.getPlayers().get(0);
+        card("Grizzly Bears", me, ZoneType.Battlefield).setSickness(false);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("PICKS: none");
+        seat(g, model).declareAttackers(me, new forge.game.combat.Combat(me));
+        String d = decision(model.prompts.get(0));
+        Assert.assertTrue(d.matches("(?s).*1\\) Grizzly Bears 2/2[^\\n]*@\\d+.*"), d);
+    }
+
+    /** C16: a multi-target play could not be cancelled; a single-target one could. */
+    @Test
+    public void aMultiTargetPlayCanBeCancelled() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Mountain", me, ZoneType.Battlefield);
+        card("Serra Angel", rival, ZoneType.Battlefield);
+        card("Forked Bolt", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99")
+                .on("You have priority", p -> p.contains("cancelled") ? "CHOICE: 99" : GoldenChecksTest.choice("CAST Forked Bolt").apply(p))
+                .on("Choose TARGETS", p -> "PICKS: " + GoldenChecksTest.opt(p, "CANCEL"));
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        ctrl.chooseSpellAbilityToPlay();
+        Assert.assertTrue(model.prompts.stream().anyMatch(p -> p.contains("Choose TARGETS") && p.contains("CANCEL")), "offered");
+        Assert.assertEquals(g.getStack().size(), 0, "nothing was cast");
+        Assert.assertEquals(rival.getLife(), 20);
+    }
+
+    /** C22: first fit gave a green-white creature {G} and left a mono-green pick paying nothing. */
+    @Test
+    public void convokeSymbolsAreMatchedToTheMostPicks() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card selesnya = card("Qasali Pridemage", me, ZoneType.Battlefield);   // green-white
+        Card elf = card("Llanowar Elves", me, ZoneType.Battlefield);          // green
+        List<Card> opts = Arrays.asList(selesnya, elf);
+        List<forge.card.mana.ManaCostShard> shards = Arrays.asList(forge.card.mana.ManaCostShard.GREEN, forge.card.mana.ManaCostShard.WHITE);
+        java.util.Map<Card, forge.card.mana.ManaCostShard> got = LlmSpikeGui.PlayerControllerLLM.assignConvoke(opts, Arrays.asList(0, 1), shards, true);
+        Assert.assertEquals(got.size(), 2, "both pay: " + got);
+        Assert.assertEquals(got.get(elf), forge.card.mana.ManaCostShard.GREEN);
+        Assert.assertEquals(got.get(selesnya), forge.card.mana.ManaCostShard.WHITE);
+    }
+
+    private static String menu(GoldenChecksTest.Script model) {
+        return model.prompts.stream().filter(p -> p.contains("You have priority")).map(MenuTruthTest::decision).findFirst().orElse("");
+    }
+
+    /** Review D5: a modal double-faced card with two land faces offered only its first, so a Pathway's back face could
+     *  never be played. Both faces are offered, each under its own name, and the back face is the one played. */
+    @Test
+    public void bothLandFacesOfAPathwayAreOfferedAndTheBackIsPlayable() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Brightclimb Pathway", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99")
+                .on("You have priority", GoldenChecksTest.choice("PLAY LAND Grimclimb Pathway"));
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        String m = menu(model);
+        Assert.assertTrue(m.contains("PLAY LAND Brightclimb Pathway"), "the front face: " + m);
+        Assert.assertTrue(m.contains("PLAY LAND Grimclimb Pathway"), "the back face, by its own name: " + m);
+        Assert.assertNotNull(r, "a land was chosen: " + m);
+        ctrl.playChosenSpellAbility(r.get(0));
+        Card played = me.getCardsIn(ZoneType.Battlefield).get(0);
+        Assert.assertEquals(played.getName(), "Grimclimb Pathway", "the face the seat named was played");
+    }
+
+    /** Review D5: a spell-front, land-back card's land play was labelled with the spell's name. */
+    @Test
+    public void aSpellFrontCardsLandFaceIsLabelledWithTheLandsName() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Valakut Awakening", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99");
+        seat(g, model).chooseSpellAbilityToPlay();
+        String m = menu(model);
+        Assert.assertTrue(m.contains("PLAY LAND Valakut Stoneforge"), "the land face's name: " + m);
+        Assert.assertFalse(m.contains("PLAY LAND Valakut Awakening"), "not the spell's: " + m);
+    }
+
+    /** Review R6: a floatable mana ability was offered once per card name, so of two Llanowar Elves, one with a +1/+1
+     *  counter, only one could be tapped from the menu. Copies a player can tell apart are each offered; identical
+     *  copies stay one option. */
+    @Test
+    public void manaSourcesThatDifferAreEachOfferedAndIdenticalOnesAreOne() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Llanowar Elves", me, ZoneType.Battlefield);
+        card("Llanowar Elves", me, ZoneType.Battlefield).setCounters(forge.game.card.CounterEnumType.P1P1, 1);
+        card("Forest", me, ZoneType.Battlefield);
+        card("Forest", me, ZoneType.Battlefield);
+        card("Elvish Mystic", me, ZoneType.Hand);   // something to cast, so the menu is not PASS only
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99");
+        seat(g, model).chooseSpellAbilityToPlay();
+        String m = menu(model);
+        long elves = m.lines().filter(l -> l.contains("Llanowar Elves")).count();
+        long forests = m.lines().filter(l -> l.contains("Forest")).count();
+        Assert.assertEquals(elves, 2L, "the Elves with a counter and the one without: " + m);
+        Assert.assertEquals(forests, 1L, "two identical Forests are one option: " + m);
+    }
+
+    /** Review R2: a play whose target another player chooses ("gain control of target creature of an opponent's choice
+     *  they control") took Forge AI's play path, and the seat itself picked the opponent's creature at the menu. Now
+     *  the seat's own routine plays it, the seat names which opponent chooses, and that opponent's controller chooses. */
+    @Test
+    public void anOpponentsChoiceOfTargetIsTheOpponentsAndWhichOpponentIsTheSeats() {
+        Game g = bareGame(PhaseType.MAIN1, 3);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1), third = g.getPlayers().get(2);
+        for (int i = 0; i < 5; i++) card("Plains", me, ZoneType.Battlefield);
+        card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card angel = card("Serra Angel", third, ZoneType.Battlefield);
+        card("Evangelize", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Evangelize"))
+                .on("Choose the TARGET", GoldenChecksTest.choice("Grizzly Bears"))
+                .on("opponent chooses", GoldenChecksTest.choice("opponent (Third)"));
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "Evangelize was chosen: " + PromptFidelityTest.decisions(model));
+        ctrl.playChosenSpellAbility(r.get(0));
+        Assert.assertTrue(model.prompts.stream().noneMatch(p -> decision(p).contains("Choose the TARGET")),
+                "the seat did not choose the opponent's creature");
+        Assert.assertTrue(model.prompts.stream().anyMatch(p -> decision(p).contains("opponent chooses")),
+                "the seat named which opponent chooses");
+        while (!g.getStack().isEmpty()) g.getStack().resolveStack();
+        Assert.assertEquals(angel.getController(), me, "the creature the chosen opponent chose changed control");
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+    }
+
+    /** Review M4 (b): Volcanic Offering mixes the caster's targets with an opponent's. Forge's AI opponent, asked for
+     *  its part, walked the chain and re-picked the seat's own targets; they are kept. */
+    @Test
+    public void theSeatsOwnTargetsSurviveTheOpponentsChoiceOnVolcanicOffering() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 5; i++) card("Mountain", me, ZoneType.Battlefield);
+        card("Volcanic Island", rival, ZoneType.Battlefield);
+        card("Tropical Island", rival, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        card("Serra Angel", rival, ZoneType.Battlefield);
+        card("Volcanic Offering", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Volcanic Offering"))
+                .on("nonbasic land", GoldenChecksTest.choice("Volcanic Island"))
+                .on("creature", GoldenChecksTest.choice("Grizzly Bears"));
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, PromptFidelityTest.decisions(model));
+        ctrl.playChosenSpellAbility(r.get(0));
+        Assert.assertEquals(g.getStack().size(), 1, "cast: " + PromptFidelityTest.decisions(model));
+        forge.game.spellability.SpellAbility cast = g.getStack().peekAbility();
+        for (forge.game.spellability.SpellAbility part = cast; part != null; part = part.getSubAbility()) {
+            if (!part.usesTargeting() || part.hasParam("TargetingPlayer")) continue;
+            String want = "DealDamage".equals(String.valueOf(part.getApi())) ? "Grizzly Bears" : "Volcanic Island";
+            Assert.assertEquals(part.getTargets().getFirstTargetedCard() == null ? null : part.getTargets().getFirstTargetedCard().getName(),
+                    want, "the seat's own target of " + part.getApi() + " was kept");
+        }
+        Assert.assertTrue(bears.isInPlay());
+    }
+
+    /** Review M4 (a): the seat, as the opponent who chooses a target of another player's Volcanic Offering, is asked
+     *  for that part alone; the caster's later parts are not targeted by it. */
+    @Test
+    public void theSeatChoosingForAnotherPlayersSpellTargetsOnlyItsPart() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Volcanic Island", me, ZoneType.Battlefield);
+        card("Tropical Island", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card offering = card("Volcanic Offering", rival, ZoneType.Hand);
+        forge.game.spellability.SpellAbility sa = offering.getFirstSpellAbility();
+        sa.setActivatingPlayer(rival);
+        forge.game.spellability.SpellAbility mine = null, later = null;
+        for (forge.game.spellability.SpellAbility p = sa; p != null; p = p.getSubAbility()) {
+            if (p.hasParam("TargetingPlayer") && mine == null) mine = p;
+            else if (mine != null && p.usesTargeting() && !p.hasParam("TargetingPlayer") && later == null) later = p;
+        }
+        Assert.assertNotNull(mine); Assert.assertNotNull(later);
+        mine.setTargetingPlayer(me);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("TARGET", GoldenChecksTest.choice("Tropical Island"));
+        LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model);
+        ctrl.chooseTargetsFor(mine);
+        Assert.assertEquals(mine.getTargets().getFirstTargetedCard().getName(), "Tropical Island", PromptFidelityTest.decisions(model));
+        Assert.assertTrue(later.getTargets() == null || later.getTargets().isEmpty(), "the caster's own part was not targeted");
+    }
+
+    /** Review L1: a play whose target another player chooses is not offered when no such player has a legal target. */
+    @Test
+    public void anOpponentsChoiceWithNothingToChooseIsNotOffered() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 5; i++) card("Plains", me, ZoneType.Battlefield);
+        card("Evangelize", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99");
+        seat(g, model).chooseSpellAbilityToPlay();
+        Assert.assertFalse(model.prompts.stream().anyMatch(p -> decision(p).contains("CAST Evangelize")), "offered with no creature");
+    }
+}

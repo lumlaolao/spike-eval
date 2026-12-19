@@ -1287,7 +1287,7 @@ public class ProposeActionsTest {
         LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
         ctrl.declareAttackers(me, new Combat(me));
         Assert.assertFalse(model.prompts.stream().anyMatch(p -> p.contains("declare_attackers")), "a combat proposal off the arm");
-        Assert.assertTrue(model.prompts.stream().anyMatch(p -> p.contains("Hill Giant (3/3)")), "the menu lists the attackers");
+        Assert.assertTrue(model.prompts.stream().anyMatch(p -> p.contains(") Hill Giant 3/3 [untapped] @")), "the menu lists the attackers");
     }
 
     // ------------------------------------------------------------------ the terse refusal (PROPOSE_TERSE)

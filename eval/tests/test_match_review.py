@@ -60,6 +60,18 @@ class MatchReviewTest(unittest.TestCase):
         self.assertNotIn("Voice of Victory", text, "a forced pick is counted, not listed")
         self.assertLess(text.index("LOST"), text.index("TAKEN x"), "lost decisions are listed first")
 
+    def test_swallowed_exceptions_are_listed_as_log_lines(self):
+        game = {"t": "game", "seed": 1, "swap": False, "swallowed": 3,
+                "swallowed_sites": {"SeatObservation.describe#2": 2, "LlmSpikeGui.offerable#1": 1}}
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "game-1-0.jsonl")
+            with open(p, "w") as f:
+                f.write(json.dumps(game) + "\n")
+            r = mr.review(p)
+        text = mr.render(r)
+        self.assertIn("swallowed exception at SeatObservation.describe#2 x2", text)
+        self.assertIn("swallowed exception at LlmSpikeGui.offerable#1 x1", text)
+
     def test_refused_proposals_are_the_models_and_not_a_lost_answer(self):
         rows = [dec("play", "smart", "play(unparsed)->PASS", answer_via="lost", answer_invalid=4,
                     proposals=[{"action": {"verb": "cast", "card": "@3"}, "verdict": "illegal", "category": "timing"}] * 4),
@@ -123,13 +135,15 @@ class MatchReviewTest(unittest.TestCase):
                     {"t": "window", "turn": 4, "phase": "DRAW", "reason": "window-gate", "castable": 0},
                     {"t": "window", "turn": 4, "phase": "END_OF_TURN", "reason": "yield:end-of-turn", "castable": 3},
                     {"t": "window", "turn": 4, "phase": "UPKEEP", "reason": "last-sig", "castable": 1},
+                    {"t": "window", "turn": 5, "phase": "MAIN1", "reason": "loop-guard", "castable": 0},
                     {"t": "game", "seed": 1, "swap": False, "winner": "A"}]
             with open(p, "w") as f:
                 f.write("".join(json.dumps(r) + "\n" for r in rows))
             r = mr.review(p)
             self.assertEqual((r["counts"]["SKIP"], r["counts"]["windows with nothing usable"],
                               r["counts"]["windows the seat yielded"],
-                              r["counts"]["windows repeating a spot the seat passed"]), (1, 1, 1, 1))
+                              r["counts"]["windows repeating a spot the seat passed"]), (2, 1, 1, 1))
+            self.assertIn("MAIN1 window ended by the loop guard", mr.render(r))
             self.assertIn("UPKEEP window passed without asking (window-gate) with 2 usable", mr.render(r))
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(mr.main([d, "--fail-on-defect"]), 1)

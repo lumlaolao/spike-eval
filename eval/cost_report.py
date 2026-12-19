@@ -17,8 +17,15 @@ list price and at the budget alike. A CLI process killed at its deadline reports
 
   python3 eval/cost_report.py runs/lines/ctl2/native runs/lines/ctl2/native-lookahead
   python3 eval/cost_report.py --plan 16 runs/lines/ctl2/native     # what 16 more games like these would cost
+  python3 eval/cost_report.py --by-decision runs/loop/g40          # calls, $ and seconds by decision type
+
+Each run's dollars are split into uncached input, cached input read, cache write and output (reasoning included).
+`--by-decision` is the time view (it replaced latency_report.py): calls, tokens, dollars and the calls' own wall seconds
+by decision type and by round kind, the decisions that took a round only for a plan, play windows passed and yielded,
+stalls, retries, and the ten slowest calls.
 """
 import argparse
+import ast
 import datetime
 import glob
 import json
@@ -217,11 +224,23 @@ def game_usage(path):
     return {"game": game, "tiers": ctx or dec}
 
 
+# The four parts of a bill, in the order a report prints them. `output` includes reasoning tokens: a provider bills
+# them as completion tokens. `reported` is a seat priced by the cost it reported itself (claude-cli:), never split.
+PARTS = ("uncached", "cache_read", "cache_write", "output")
+PART_LABELS = {"uncached": "uncached input", "cache_read": "cached input read", "cache_write": "cache write",
+               "output": "output/reasoning", "reported": "CLI-reported"}
+
+
+def usd_parts(p, pin, pout, cached=0, written=0):
+    """{part: dollars} for one bucket of tokens (PARTS). `cached` and `written` are counted inside `pin`."""
+    full = max(0, pin - cached - written)
+    return {"uncached": full * p["prompt"], "cache_read": cached * p.get("input_cache_read", p["prompt"]),
+            "cache_write": written * p.get("input_cache_write", p["prompt"]), "output": pout * p["completion"]}
+
+
 def usd_of(p, pin, pout, cached=0, written=0):
     """Dollars for one bucket of tokens. `cached` and `written` are counted inside `pin`."""
-    full = max(0, pin - cached - written)
-    return (full * p["prompt"] + cached * p.get("input_cache_read", p["prompt"])
-            + written * p.get("input_cache_write", p["prompt"]) + pout * p["completion"])
+    return sum(usd_parts(p, pin, pout, cached, written).values())
 
 
 def price_of(prices, spec):
@@ -238,8 +257,9 @@ def identities_of(g, seat):
 
 
 def report_dir(run_dir, prices):
-    out = {"dir": run_dir, "games": 0, "calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "cached_tokens": 0, "usd": 0.0, "unfinished": 0,
-           "unpriced": set(), "models": set(), "checked": set()}
+    out = {"dir": run_dir, "games": 0, "calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "cached_tokens": 0,
+           "cache_write_tokens": 0, "usd": 0.0, "usd_parts": dict.fromkeys(PARTS + ("reported",), 0.0), "row_cost_usd": 0.0,
+           "unfinished": 0, "unpriced": set(), "models": set(), "checked": set()}
     # A game that was killed or capped has no game row but was billed all the same: its tiers are
     # priced from the batch manifest, and it is counted as unfinished.
     manifest = {}
@@ -257,6 +277,8 @@ def report_dir(run_dir, prices):
             out["calls"] += calls
             out["prompt_tokens"] += pin
             out["cached_tokens"] += cached
+            out["cache_write_tokens"] += written
+            out["row_cost_usd"] += reported
             out["completion_tokens"] += pout
             # Priced by the calling seat's own spec: under seat A's, a model-B-vs-ai batch reads as $0 and
             # --budget-usd never stops it. A name both seats share is priced at the dearer spec (an upper bound).
@@ -264,20 +286,226 @@ def report_dir(run_dir, prices):
             cli = [s for s in specs if is_cli(s)]
             priced = {s: p for s, p in ((s, price_of(prices, s)) for s in specs) if p is not None}
             out["unpriced"].update(model_id(s) for s in specs if s not in priced and model_id(s))
-            usd = {s: usd_of(p, pin, pout, cached, written) for s, p in priced.items()}
+            parts = {s: usd_parts(p, pin, pout, cached, written) for s, p in priced.items()}
             if cli:
                 # The CLI's own figure for every row it reported (ClaudeCliBridge), plus a name-sharing token-priced
                 # seat's rows (those with no cost_usd) at that seat's price: the two seats' spends add.
                 others = [usd_of(p, *unreported) for s, p in priced.items()]
-                usd = {cli[0]: reported + max(others or [0.0])}
+                parts = {cli[0]: {"reported": reported + max(others or [0.0])}}
                 priced[cli[0]] = {"checked": "CLI-reported"}
-            if not usd:
+            if not parts:
                 continue
-            spec = max(usd, key=usd.get)
+            spec = max(parts, key=lambda s: sum(parts[s].values()))
             out["models"].add(model_id(spec) or spec)
             out["checked"].add(priced[spec].get("checked", "?"))
-            out["usd"] += usd[spec]
+            out["usd"] += sum(parts[spec].values())
+            for k, v in parts[spec].items():
+                out["usd_parts"][k] += v
     return out
+
+
+# ---------------------------------------------------------------- --by-decision: where the calls and seconds go
+# A call slower than this is counted as a stall (a provider holding the request, not the model thinking: g01's eight
+# stalls were held to the 300 s deadline, and its retries answered in about 10 s).
+STALL_S = 60
+TOOL_CALL = re.compile(r"^TOOL CALL (\S+)", re.M)
+ANSWER, PLAN = "answer", "set_plan"
+
+
+def round_kind(reply):
+    """What one model round did, from its context_call `raw_reply`: `answer` (it answered, with or without a plan or a
+    lookup), `plan-only` (only set_plan: the decision needs another round), `lookup` (only lookups), `no-call` (text and
+    no call: a nudge follows) or `failed` (no reply)."""
+    if reply is None:
+        return "failed"
+    names = set(TOOL_CALL.findall(reply))
+    if ANSWER in names:
+        return "answer"
+    if names == {PLAN}:
+        return "plan-only"
+    return "lookup" if names else "no-call"
+
+
+def options_of(d):
+    """A decision row's option labels (written as a Python list literal), or []."""
+    o = d.get("options")
+    if isinstance(o, list):
+        return o
+    try:
+        v = ast.literal_eval(o or "[]")
+        return v if isinstance(v, list) else []
+    except (ValueError, SyntaxError):
+        return []
+
+
+def is_pass(d):
+    """A play-window decision that passed: the play row writes a PASS as choice -1 (LlmSpikeGui, evalDec("play", ...));
+    one with a fallback (`play(unparsed)->PASS`) was not the model's pass."""
+    opts, c = options_of(d), d.get("choice")
+    if c == -1:
+        return not d.get("fallback")
+    return isinstance(c, int) and 0 <= c < len(opts) and str(opts[c]).startswith("PASS")
+
+
+def call_price(g, seat, tier, prices):
+    """The price a model round of `seat` at `tier` is billed at (the dearer spec when both identities share the name;
+    report_dir's rule), and whether that seat is a claude-cli: seat (priced by its rows' cost_usd)."""
+    specs = [g.get("%s_%s" % ("smart" if tier == "smart" else "fast", i)) for i in identities_of(g, seat)]
+    priced = [p for p in (price_of(prices, s) for s in specs) if p]
+    return (max(priced, key=lambda p: p["prompt"] + p["completion"]) if priced else None), any(is_cli(s) for s in specs)
+
+
+def _tok(r, k):
+    return max(0, r.get(k) or 0)
+
+
+def decision_calls(rows):
+    """[(decision row or None, [call rows])] of one game file, in order. A game with context_call rows (MEMORY_TOOLS=1)
+    attributes each seat's calls to that seat's next decision row (the rows are written in that order); calls left at
+    the end answered nothing. A game without them counts each smart/fast decision row as its own one call."""
+    if not any(r.get("t") == "context_call" for r in rows):
+        return [(r, [r]) for r in rows if r.get("t") == "decision" and r.get("tier") in ("smart", "fast")]
+    out, pending = [], {}
+    for r in rows:
+        t = r.get("t")
+        if t == "context_call":
+            pending.setdefault(r.get("seat"), []).append(r)
+        elif t == "decision":
+            calls = pending.pop(r.get("seat"), [])
+            if calls or r.get("tier") in ("smart", "fast", "plan"):
+                out.append((r, calls))
+    out.extend((None, calls) for calls in pending.values() if calls)
+    return out
+
+
+def decision_split(run_dir, prices, stall_s=STALL_S):
+    """Calls, tokens, dollars (list price) and wall seconds of one run directory by decision type and by round kind
+    (round_kind), the slowest calls, and the counts that rank the cost and speed levers: decisions that took a round
+    only for a plan, play windows passed, yields given and the windows they skipped, stalls and retries."""
+    from aggregate import unscorable               # aggregate imports nothing of this file; loaded only when asked
+    manifest = {}
+    try:
+        with open(os.path.join(run_dir, "batch-manifest.json")) as f:
+            manifest = json.load(f).get("condition") or {}
+    except (OSError, ValueError):
+        pass
+
+    def bucket():
+        return {"decisions": 0, "calls": 0, "prompt_tokens": 0, "cached_tokens": 0, "completion_tokens": 0, "usd": 0.0,
+                "wall_s": 0.0, "retried": 0, "completions": []}
+    by_type, by_round, calls_all = {}, {}, []
+    out = {"dir": run_dir, "games": 0, "unscorable": 0, "turns": 0, "model_decisions": 0, "plan_only_decisions": 0,
+           "plan_only_rounds": 0, "play_decisions": 0, "play_passes": 0, "play_yields": 0, "windows_yield_skipped": 0,
+           "stalls": 0, "stall_s": stall_s, "stall_wait_s": 0.0, "retried_decisions": 0, "retry_s": 0.0,
+           "bridge_down_decisions": 0}
+    for path in sorted(glob.glob(os.path.join(run_dir, "*.jsonl"))):
+        rows = []
+        with open(path, errors="replace") as f:
+            for line in f:
+                try:
+                    rows.append(json.loads(line))
+                except ValueError:
+                    continue
+        game = next((r for r in rows if r.get("t") == "game"), None)
+        g = game or manifest
+        if game:
+            out["games"] += 1
+            out["turns"] += game.get("turns") or 0
+            out["unscorable"] += 1 if unscorable(dict(game, _file=os.path.basename(path)), run_dir) else 0
+            out["bridge_down_decisions"] += sum(game.get(k) or 0 for k in ("bridge_down_decisions_a",
+                                                                               "bridge_down_decisions_b"))
+        out["windows_yield_skipped"] += sum(1 for r in rows if r.get("t") == "window"
+                                            and str(r.get("reason", "")).startswith("yield"))
+        for d, calls in decision_calls(rows):
+            dtype = "(answered nothing)" if d is None else "plan" if d.get("tier") == "plan" else d.get("type") or "?"
+            tb = by_type.setdefault(dtype, bucket())
+            retried = bool(d and (d.get("retry_ms") or 0) > 0)
+            if d is not None:
+                tb["decisions"] += 1
+                out["model_decisions"] += 1
+                if retried:
+                    tb["retried"] += 1
+                    out["retried_decisions"] += 1
+                    out["retry_s"] += d["retry_ms"] / 1000.0
+                if d.get("type") == "play" and d.get("tier") != "plan":
+                    out["play_decisions"] += 1
+                    out["play_passes"] += 1 if is_pass(d) else 0
+                    out["play_yields"] += 1 if "YIELD:" in str(d.get("raw_reply") or "") else 0
+            kinds = [round_kind(c.get("raw_reply")) if c.get("t") == "context_call" else "decision-row" for c in calls]
+            if "plan-only" in kinds:
+                out["plan_only_decisions"] += 1
+                out["plan_only_rounds"] += kinds.count("plan-only")
+            for c, kind in zip(calls, kinds):
+                p, cli = call_price(g, c.get("seat"), c.get("tier"), prices)
+                pin, pout = _tok(c, "prompt_tokens"), _tok(c, "completion_tokens")
+                cached, written = _tok(c, "cached_tokens"), _tok(c, "cache_write_tokens")
+                usd = max(0.0, c.get("cost_usd") or 0.0) if cli else usd_of(p, pin, pout, cached, written) if p else 0.0
+                ms = c["elapsed_ms"] if c.get("t") == "context_call" else (c.get("latency_ms") or 0) + (c.get("retry_ms") or 0)
+                wall = max(0, ms or 0) / 1000.0
+                for b in (tb, by_round.setdefault(kind, bucket())):
+                    b["calls"] += 1
+                    b["prompt_tokens"] += pin
+                    b["cached_tokens"] += cached
+                    b["completion_tokens"] += pout
+                    b["usd"] += usd
+                    b["wall_s"] += wall
+                    b["completions"].append(pout)
+                if wall >= stall_s:
+                    out["stalls"] += 1
+                    out["stall_wait_s"] += wall
+                calls_all.append({"file": os.path.basename(path), "seat": c.get("seat"), "turn": c.get("turn"),
+                                  "type": dtype, "round": c.get("round"), "kind": kind, "wall_s": wall,
+                                  "retried": retried, "attempts": d.get("attempts") if d else None,
+                                  "rounds": len(calls), "retry_s": (d.get("retry_ms") or 0) / 1000.0 if d else 0.0,
+                                  "provider": c.get("provider")})
+    for b in list(by_type.values()) + list(by_round.values()):
+        comp = sorted(b.pop("completions"))
+        b["completion_median"] = comp[len(comp) // 2] if comp else None
+        b["completion_max"] = comp[-1] if comp else None
+    out["by_type"], out["by_round"] = by_type, by_round
+    out["calls"] = len(calls_all)
+    out["wall_s"] = sum(c["wall_s"] for c in calls_all)
+    out["slowest"] = sorted(calls_all, key=lambda c: -c["wall_s"])[:10]
+    return out
+
+
+def pct(n, d):
+    return "%.0f%%" % (100.0 * n / d) if d else "n/a"
+
+
+def fmt_split(r):
+    """The --by-decision text of one run directory."""
+    lines = ["%s: %d games (%d unscorable), %d turns, %d model decisions, %d model calls (%s per turn), %.0f s in calls"
+             % (r["dir"].rstrip("/"), r["games"], r["unscorable"], r["turns"], r["model_decisions"], r["calls"],
+                "%.1f" % (r["calls"] / float(r["turns"])) if r["turns"] else "n/a", r["wall_s"])]
+    head = "    %-20s %5s %6s %10s %7s %9s %11s %9s %8s %7s"
+    row = "    %-20s %5s %6d %10d %7s %9d %11s %9.4f %8.0f %7d"
+    for title, table, key in (("by decision type", r["by_type"], "decisions"), ("by round kind", r["by_round"], None)):
+        lines.append("  " + title + ":")
+        lines.append(head % ("", "dec" if key else "", "calls", "prompt", "cached", "complet.", "comp med/max",
+                             "usd", "wall s", "retried"))
+        for k in sorted(table, key=lambda k: -table[k]["usd"] - table[k]["wall_s"] / 1e6):
+            b = table[k]
+            lines.append(row % (k[:20], b["decisions"] if key else "", b["calls"], b["prompt_tokens"],
+                                pct(b["cached_tokens"], b["prompt_tokens"]), b["completion_tokens"],
+                                "%s/%s" % (b["completion_median"], b["completion_max"]), b["usd"], b["wall_s"],
+                                b["retried"]))
+    lines.append("  a round only for a plan: %d decisions of %d (%s), %d rounds"
+                 % (r["plan_only_decisions"], r["model_decisions"], pct(r["plan_only_decisions"], r["model_decisions"]),
+                    r["plan_only_rounds"]))
+    lines.append("  play windows asked: %d, passed %d (%s), answered with a yield %d (%s); windows skipped by a yield: %d"
+                 % (r["play_decisions"], r["play_passes"], pct(r["play_passes"], r["play_decisions"]), r["play_yields"],
+                    pct(r["play_yields"], r["play_decisions"]), r["windows_yield_skipped"]))
+    lines.append("  stalls (a call of %d s or more): %d, %.0f s; decisions retried: %d, %.0f s of retry; "
+                 "decisions lost to a dead bridge: %d" % (r["stall_s"], r["stalls"], r["stall_wait_s"],
+                                                          r["retried_decisions"], r["retry_s"], r["bridge_down_decisions"]))
+    lines.append("  slowest calls:")
+    for c in r["slowest"]:
+        lines.append("    %6.1f s  %s %s turn %s %s round %s (%s)%s%s" % (
+            c["wall_s"], c["file"], c["seat"], c["turn"], c["type"], c["round"], c["kind"],
+            "  RETRIED: %s attempts over %d rounds, %.1f s of retry" % (c["attempts"], c["rounds"], c["retry_s"])
+            if c["retried"] else "", "  [%s]" % c["provider"] if c["provider"] else ""))
+    return "\n".join(lines)
 
 
 def fmt(r):
@@ -289,7 +517,33 @@ def fmt(r):
         line += "  [NOT PRICED: %s -- add to eval/pricing/prices.json]" % ", ".join(sorted(r["unpriced"]))
     if r.get("cached_tokens"):
         line += "  (%.0f%% of prompt tokens read from cache)" % (100.0 * r["cached_tokens"] / max(1, r["prompt_tokens"]))
+    line += "\n    " + split_line(r)
+    if r.get("row_cost_usd") and not r["usd_parts"].get("reported"):
+        line += "; the rows' own cost_usd (the provider's figure) sums to $%.4f" % r["row_cost_usd"]
     return line
+
+
+def split_line(r):
+    """Where a run's dollars went: each part of the bill (PARTS, then a CLI-reported sum) and the cached share of its
+    input tokens. A part a row never reports (cache tokens before 2026-10-15) is billed as uncached input."""
+    parts = r.get("usd_parts") or {}
+    shown = [k for k in PARTS + ("reported",) if k in PARTS or parts.get(k)]
+    return "%s; input tokens: %.1f%% cached, %.1f%% cache write" % (
+        ", ".join("%s $%.4f" % (PART_LABELS[k], parts.get(k, 0.0)) for k in shown),
+        100.0 * r.get("cached_tokens", 0) / max(1, r.get("prompt_tokens", 0)),
+        100.0 * r.get("cache_write_tokens", 0) / max(1, r.get("prompt_tokens", 0)))
+
+
+def summed(rows):
+    """The run reports of `rows` added into one (its `dir` is TOTAL)."""
+    t = {"dir": "TOTAL", "usd_parts": dict.fromkeys(PARTS + ("reported",), 0.0)}
+    for r in rows:
+        for k in ("games", "unfinished", "calls", "prompt_tokens", "completion_tokens", "cached_tokens",
+                  "cache_write_tokens", "usd", "row_cost_usd"):
+            t[k] = t.get(k, 0) + r.get(k, 0)
+        for k, v in r["usd_parts"].items():
+            t["usd_parts"][k] += v
+    return t
 
 
 def main(argv=None):
@@ -298,8 +552,17 @@ def main(argv=None):
     ap.add_argument("--plan", type=int, default=0, metavar="N",
                     help="also print what N more games at each directory's per-game cost would be")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--by-decision", action="store_true",
+                    help="split calls, tokens, dollars and wall seconds by decision type and by round kind, and list "
+                         "the slowest calls (replaces latency_report.py)")
+    ap.add_argument("--stall-seconds", type=float, default=STALL_S, metavar="S",
+                    help="with --by-decision: a call this slow counts as a stall (default %(default)s)")
     a = ap.parse_args(argv)
     prices = load_prices()
+    if a.by_decision:
+        splits = [decision_split(d, prices, a.stall_seconds) for d in a.dirs]
+        print(json.dumps(splits, indent=1) if a.json else "\n\n".join(fmt_split(s) for s in splits))
+        return 0
     rows = [report_dir(d, prices) for d in a.dirs]
     if a.json:
         print(json.dumps([dict(r, unpriced=sorted(r["unpriced"]), models=sorted(r["models"]), checked=sorted(r["checked"]),
@@ -311,8 +574,9 @@ def main(argv=None):
         if a.plan and r["games"] + r["unfinished"]:
             print("    %d more games like these: about $%.2f" % (a.plan, a.plan * r["usd"] / (r["games"] + r["unfinished"])))
     if len(rows) > 1:
-        print("TOTAL: %d games + %d unfinished, $%.2f" % (sum(r["games"] for r in rows), sum(r["unfinished"] for r in rows),
-                                                          sum(r["usd"] for r in rows)))
+        t = summed(rows)
+        print("TOTAL: %d games + %d unfinished, $%.2f" % (t["games"], t["unfinished"], t["usd"]))
+        print("    " + split_line(t))
     checked = sorted(set(c for r in rows for c in r["checked"]))
     print("prices checked %s; cached prompt tokens priced at the cache rate where rows record them; "
           "calls with no row are not counted" % (", ".join(checked) or "n/a"))

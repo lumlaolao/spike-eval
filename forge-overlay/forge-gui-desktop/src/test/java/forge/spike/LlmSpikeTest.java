@@ -10,7 +10,6 @@ import com.google.common.collect.Lists;
 
 import org.apache.commons.lang3.tuple.ImmutablePair;
 
-import forge.GuiDesktop;
 import forge.LobbyPlayer;
 import forge.StaticData;
 import forge.ai.LobbyPlayerAi;
@@ -33,9 +32,7 @@ import forge.game.player.PlayerActionConfirmMode;
 import forge.game.player.RegisteredPlayer;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
-import forge.gui.GuiBase;
 import forge.item.IPaperCard;
-import forge.localinstance.properties.ForgePreferences.FPref;
 import forge.model.FModel;
 import forge.util.ITriggerEvent;
 
@@ -54,7 +51,6 @@ import org.testng.annotations.Test;
  * counter and delegates to the built-in AI so the game still plays legally.
  */
 public class LlmSpikeTest {
-    private static boolean initialized = false;
 
     @BeforeClass
     public void quickRetries() { QuickRetries.on(); }
@@ -64,14 +60,7 @@ public class LlmSpikeTest {
 
     @BeforeClass
     public void initializeModel() {
-        if (initialized) return;
-        GuiBase.setInterface(new GuiDesktop());
-        FModel.initialize(null, preferences -> {
-            preferences.setPref(FPref.LOAD_CARD_SCRIPTS_LAZILY, false);
-            preferences.setPref(FPref.UI_LANGUAGE, "en-US");
-            return null;
-        });
-        initialized = true;
+        new LineFindingProbeTest().initializeModel();   // one model per JVM: every test class shares its guard
     }
 
     /** Counters proving our controller was actually driven by the engine. */
@@ -131,7 +120,7 @@ public class LlmSpikeTest {
         }
     }
 
-    @Test(timeOut = 180000)
+    @Test(timeOut = 180000, groups = "slow")   // a whole game: the full tier only (eval/acceptance_tiers.py)
     public void injectsCustomControllerIntoFullGame() throws Exception {
         // Two random constructed decks (one call each), same generator the AI uses.
         Deck deckLLM = DeckgenUtil.getRandomColorDeck(true);
@@ -1164,21 +1153,6 @@ public class LlmSpikeTest {
     /** The tier routing table is OPT-IN. With TIER_FAST_TYPES unset -- the test environment, and every
      *  default run -- EVERY decision type must still go to the smart tier; otherwise a latency tweak
      *  would silently change the eval condition of every existing comparison. */
-    /** Regression for a REAL misplay (2026-10-13): plan-then-execute matched "Shallow Grave" in a
-     *  plan that read "HOLD Shallow Grave (graveyard has no creatures)" and cast it. Only an explicit
-     *  STEPS list is honoured now, and its matching is EXACT, never substring. */
-    @Test
-    public void planStepMatchingIsExactNotSubstring() {
-        java.util.List<String> names = java.util.List.of("Lightning Bolt", "Shallow Grave", "Dark Ritual");
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.planStepIndex(names, "Shallow Grave"), 1);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.planStepIndex(names, "shallow grave"), 1);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.planStepIndex(names, "Bolt"), -1,
-                "a substring must never match: 'Bolt' firing 'Lightning Bolt' is a real misplay");
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.planStepIndex(names, "Grave"), -1);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.planStepIndex(names, ""), -1);
-        Assert.assertEquals(LlmSpikeGui.PlayerControllerLLM.planStepIndex(names, null), -1);
-    }
-
     @Test
     public void tierRoutingDefaultsToSmartForEveryType() {
         for (String t : new String[] {"play", "attackers", "mulligan", "targets", "target",
@@ -1406,30 +1380,14 @@ public class LlmSpikeTest {
     //      wire format. These pins are the byte-for-byte contract both seats emit.
 
     @Test
-    public void buildMulliganPrompt_matchesTheMulliganWireFormatExactly() {
-        String got = LlmSpikeGui.PlayerControllerLLM.buildMulliganPrompt(7, 1, "Island, Brainstorm, Ponder", true);
-        String expect = "MULLIGAN DECISION. You are ON THE PLAY (you go first)."
-                + " This is a 7-card hand with 1 land(s): Island, Brainstorm, Ponder"
-                + ". If you MULLIGAN you will look at a NEW hand of only 6"
-                + " cards (each mulligan costs you a card), and you can never go below 5. If you KEEP you play this "
-                + "7-card hand as-is. Keeping a workable hand almost always beats shrinking it. "
-                + "For a combo deck, a hand with your enablers + a payoff is a KEEP even on few lands; only ship a hand "
-                + "that genuinely cannot function. Keep or mulligan? End with EXACTLY one word: KEEP or MULLIGAN.";
-        Assert.assertEquals(got, expect, "mulligan prompt template drifted");
-    }
-
-    @Test
     public void buildAttackersQuestion_matchesTheAttackersQuestionWireFormatExactly() {
-        // Non-infect: life-based lethal hint, poisonNeeded = 10 - oppPoison, no infect parenthetical.
-        String got = LlmSpikeGui.PlayerControllerLLM.buildAttackersQuestion("Bob", 18, 0, false);
-        String expect = "COMBAT: declare attackers against Bob (life 18). Choose which creatures attack; you may attack "
-                + "with none. LETHAL: they are at 18 life and 0/10 poison, so 18 damage or 10 poison wins.";
-        Assert.assertEquals(got, expect, "attackers question template drifted");
-        // Infect present + existing poison: parenthetical appears, poisonNeeded reflects counters.
-        String gotInf = LlmSpikeGui.PlayerControllerLLM.buildAttackersQuestion("Bob", 20, 3, true);
-        Assert.assertTrue(gotInf.contains("20 life and 3/10 poison, so 20 damage or 7 poison wins"
-                + " (infect attackers deal poison, not life loss)"),
-                "infect attackers add the poison parenthetical and correct poisonNeeded");
+        // The faithful profile states the win as a fact, never a "LETHAL:" label (critique P4, harness-epoch-106).
+        String faithful = LlmSpikeGui.PlayerControllerLLM.buildAttackersQuestion("Bob", 18, 0, false, "", true);
+        Assert.assertEquals(faithful, "COMBAT: declare attackers against Bob (life 18). Choose which creatures attack; you "
+                + "may attack with none. To win by damage: 18 (or 10 poison).", "the faithful attackers question drifted");
+        String faithfulInf = LlmSpikeGui.PlayerControllerLLM.buildAttackersQuestion("Bob", 20, 3, true, "", true);
+        Assert.assertTrue(faithfulInf.contains("To win by damage: 20 (or 7 poison; infect attackers deal poison, not life loss)."),
+                faithfulInf);
     }
 
     @Test
@@ -1555,95 +1513,6 @@ public class LlmSpikeTest {
             file.delete();
             dir.delete();
         }
-    }
-
-    @Test(timeOut = 280000) // above the 180 s + 60 s of stopGameThread, so its message is what a slow run shows
-    public void aiLogging_fullGame_everyEnumerableAiTeacherRowIsValid() throws Exception {
-        java.io.File dir = TestTmp.dir("ai-log-test").toFile();
-        long seed = 4242L;
-        forge.util.MyRandom.setRandom(new java.util.Random(seed));
-        LlmSpikeGui.EvalLog.closeForTest();
-        LlmSpikeGui.EvalLog.initToDir(dir.getAbsolutePath(), seed);
-        try {
-            Deck d1 = DeckgenUtil.getRandomColorDeck(true);
-            Deck d2 = DeckgenUtil.getRandomColorDeck(true);
-            List<RegisteredPlayer> players = Lists.newArrayList();
-            players.add(new RegisteredPlayer(d1).setPlayer(new LlmSpikeGui.LobbyPlayerAiLogging("AiLog-A")));
-            players.add(new RegisteredPlayer(d2).setPlayer(new LlmSpikeGui.LobbyPlayerAiLogging("AiLog-B")));
-            GameRules rules = new GameRules(GameType.Constructed);
-            Match match = new Match(rules, players, "AiLogTest");
-            final Game game = match.createGame();
-            Thread worker = new Thread(() -> {
-                try { match.startGame(game); }
-                catch (Throwable t) { System.out.println("[AI-LOG-TEST] game thread threw: " + t); }
-            }, "forge-game-ailog");
-            worker.start();
-            stopGameThread(worker, () -> {
-                System.out.println("[AI-LOG-TEST] game still running after 180 s: aborted as a draw");
-                game.setGameOver(GameEndReason.Draw);
-            }, 180000, 60000);
-        } finally {
-            LlmSpikeGui.EvalLog.closeForTest();
-        }
-
-        java.io.File[] files = dir.listFiles((d, n) -> n.endsWith(".jsonl"));
-        Assert.assertNotNull(files, "no jsonl produced");
-        Assert.assertTrue(files.length >= 1, "expected a per-game jsonl file");
-
-        java.util.Set<String> INDEX_STYLE = java.util.Set.of(
-                "ability-to-play", "entity", "zone-change", "targets", "number", "card-name", "mulligan");
-        int aiTeacher = 0, enumerable = 0, promptChecked = 0, passRows = 0;
-        java.util.Map<String, Integer> byType = new java.util.HashMap<>();
-        for (java.io.File f : files) {
-            for (String line : wholeJsonRows(java.nio.file.Files.readAllLines(f.toPath()), f.getName())) {
-                if (!line.contains("\"tier\":\"ai-teacher\"")) continue;
-                aiTeacher++;
-                String type = jstr(line, "type");
-                int nOpt = jint(line, "n_options");
-                int choice = jint(line, "choice");
-                byType.merge(type, 1, Integer::sum);
-                if (nOpt > 0) {
-                    enumerable++;
-                    Assert.assertTrue(line.contains("\"options\":[\""),
-                            "enumerable ai-teacher row must have a non-empty options list: " + line);
-                    // BLOCKER fix: the prompt must be the FULL templated prompt (snapshot + question +
-                    // numbered menu), not a bare board snapshot. Assert against the RAW line (jstr's regex
-                    // truncates a JSON string at the first escaped quote). raw_reply is null on ai-teacher
-                    // rows, so these markers can only come from the prompt field.
-                    Assert.assertFalse(line.contains("\"prompt\":null"),
-                            "enumerable ai-teacher row must carry a non-null prompt: " + line);
-                    Assert.assertTrue(line.contains("DECISION") || line.contains("COMBAT")
-                                    || line.contains("MULLIGAN"),
-                            "ai-teacher prompt must carry the decision framing, not a bare snapshot: " + line);
-                    Assert.assertTrue(line.contains("1)") || line.contains("KEEP or MULLIGAN")
-                                    || line.contains("BLOCKS:"),
-                            "ai-teacher prompt must carry the numbered/keyword option menu: " + line);
-                    promptChecked++;
-                    if ("play".equals(type)) {
-                        // The play row's PASS is logged as choice=-1 (mirrors the LLM seat); every real
-                        // action is a 0-based index into the labels (incl. PASS slot), i.e. < n_options.
-                        Assert.assertTrue(choice == -1 || (choice >= 0 && choice < nOpt),
-                                "play choice must be -1 (PASS) or in [0,n_options): " + line);
-                        if (choice == -1) passRows++;
-                    } else if (INDEX_STYLE.contains(type)) {
-                        Assert.assertTrue(choice >= 0,
-                                "index-style ai-teacher row must never carry a degenerate choice=-1: " + line);
-                        Assert.assertTrue(choice < nOpt,
-                                "index-style choice must be in [0,n_options): " + line);
-                    } else {
-                        Assert.assertTrue(choice >= 0,
-                                "count-style ai-teacher row must never carry a degenerate choice=-1: " + line);
-                        Assert.assertTrue(choice <= nOpt,
-                                "count-style choice must be in [0,n_options] (subset size): " + line);
-                    }
-                }
-            }
-        }
-        System.out.println("[AI-LOG-TEST] ai-teacher rows=" + aiTeacher + " enumerable=" + enumerable
-                + " prompt-checked=" + promptChecked + " play-PASS=" + passRows + " byType=" + byType);
-        Assert.assertTrue(aiTeacher > 0, "the ai-logging seat must emit ai-teacher rows");
-        Assert.assertTrue(enumerable > 0, "at least some ai-teacher rows must be enumerable (n_options>0)");
-        Assert.assertTrue(promptChecked > 0, "at least some ai-teacher rows must carry a full templated prompt");
     }
 
     private static int jint(String line, String key) {

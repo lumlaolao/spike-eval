@@ -6,16 +6,16 @@ Versions are not in the model's prompt: the model gains nothing from them, and a
 
 | stamp | value | game line | a change means |
 |---|---|---|---|
-| `LlmSpikeGui.HARNESS_EPOCH` | `harness-epoch-105` | `harness_epoch` | the interface the model plays through, as one number: any change to what the seat is asked or shown, or to how its answer is carried out. Results pool only within one epoch. |
-| `SeatObservation.VERSION` | `observation-faithful-v46` | `observation_version` | the faithful state the seat reads: the blocks, their labels and their order. |
+| `LlmSpikeGui.HARNESS_EPOCH` | `harness-epoch-107` | `harness_epoch` | the interface the model plays through, as one number: any change to what the seat is asked or shown, or to how its answer is carried out. Results pool only within one epoch. |
+| `SeatObservation.VERSION` | `observation-faithful-v49` | `observation_version` | the faithful state the seat reads: the blocks, their labels and their order. |
 | `SeatObservation.CACHE_VERSION` | `cache-v2` | (`observation_version` under `CONTEXT_PROFILE=v5-cache`: `VERSION+CACHE_VERSION`) | the cache order of that state: the append-only record it opens with (finished turns, card text when first seen), where the archive lines go, reveals printed once, and the guide's words for them. |
-| `MultiSeat.VERSION` | `multi-opponent-v1` | (`multi_opponent_version`, only on the line of a game of more than two players or Commander) | what the seat reads and is asked beyond the two-player stamps in such a game: FACTS per opponent, owner-named labels, the attack outlook per opponent, the multiplayer mulligan and system prompt, commander tax and damage. |
-| `AnswerTool.VERSION` | `answer-tool-v20` | `answer_tool_version` | the `answer` and `set_plan` functions and their validation. |
-| `NativeTools.VERSION` | `seat-tools-v12` | `native_tools_version` | the lookup tools' definitions (inspect, search, read, simulate). |
-| `ContextMemory.VERSION` | `evidence-tools-v6` | `memory_tools_version` | what the evidence lookups return. |
-| `PlayerLookahead.VERSION` | `lookahead-preview-v18` | `lookahead_version` | the `simulate` preview and the attack outlook. |
-| `RulesTool.VERSION` | `rules-tool-v2` | `rules_tool_version` | the comprehensive-rules lookup. |
-| `ChatSessionBridge.VERSION` | `one-chat-v4` | `one_chat_version` | the one-conversation-per-seat arm (ONE_CHAT). |
+| `MultiSeat.VERSION` | `multi-opponent-v3` | (`multi_opponent_version`, only on the line of a game of more than two players or Commander) | what the seat reads and is asked beyond the two-player stamps in such a game: FACTS per opponent, owner-named labels, the attack outlook per opponent, the multiplayer mulligan and system prompt, commander tax and damage. |
+| `AnswerTool.VERSION` | `answer-tool-v24` | `answer_tool_version` | the `answer` and `set_plan` functions and their validation. |
+| `NativeTools.VERSION` | `seat-tools-v13` | `native_tools_version` | the lookup tools' definitions (inspect, search, read, simulate). |
+| `ContextMemory.VERSION` | `evidence-tools-v8` | `memory_tools_version` | what the evidence lookups return. |
+| `PlayerLookahead.VERSION` | `lookahead-preview-v20` | `lookahead_version` | the `simulate` preview and the attack outlook. |
+| `RulesTool.VERSION` | `rules-tool-v3` | `rules_tool_version` | the comprehensive-rules lookup. |
+| `ChatSessionBridge.VERSION` | `one-chat-v4` | `one_chat_version` | the carried-decision cap of a chat seat (TURN_CHAT; the whole-game ONE_CHAT arm was deleted on 2026-12-17). |
 | `ChatSessionBridge.TURN_VERSION` | `turn-chat-v2` | `turn_chat_version` | the conversation bounded by the turn (TURN_CHAT). |
 | `DecisionsBridge.VERSION` | `decisions-bridge-v4` | (`decisions_bridge_version_a` / `_b`; puzzle row `decisions_bridge_version`) | the typed questions a `jev:` decision-model seat is asked and how its answers become `answer` calls (on a game line or puzzle row only where a `jev:` seat plays). |
 | `JevProbe.VERSION` | `jev-probe-v1` | (probe rows, `eval/jev_probe.py`) | the offline probe set's rows: the request a `jev:` seat would send for each ask of a solving line, per bridge variant, and the answer each question needs for the line's move (recording only, off unless JEV_PROBE_OUT is set: no seat is sent anything new, so it is not a condition and does not move HARNESS_EPOCH). |
@@ -24,6 +24,6 @@ Versions are not in the model's prompt: the model gains nothing from them, and a
 | `Transcript.VERSION` | `transcript-v1` | (puzzle row `transcript_version`, puzzle manifest `record.transcript_version`) | the run's full record kept beside the rows (TRANSCRIPTS=1, on for every puzzle_solve.py run): the exact HTTP body of every model request and response, and each game's whole Forge log. Recording only: what the model is sent does not change with it, so it is not a condition and does not move HARNESS_EPOCH. |
 | `FORGE_COMMIT` | `34a8662b7966` | `engine_sha` | the pinned Forge engine; results compare only within one engine version. |
 
-Also on every game line: `context_profile` and `context_sha` (the observation profile and a hash of its template), `overlay_sha` (every overlay source, and each engine patch as the file it makes), `deck_sha`, and, for a panel, the benchmark version (`eval/benchmark_version.py`).
+Also on every game line: `context_profile` and `context_sha` (the observation profile and a hash of its template), `overlay_sha` (every overlay source, and each engine patch as the file it makes), `deck_sha`, and, for a panel, the benchmark version (`eval/benchmark_version.py`). The legacy profiles (`v1-compat`, `v2-memory`, `v3-compact`) are frozen as of 2026-12-17: they stay runnable, their bytes are not maintained and no test is required to pin them, and a run under one is never compared with a run from before the freeze (`docs/STANDARDS.md` section 4).
 
 `overlay_sha` does not hash a checkout's `res/`, so the card scripts of a twin puzzle (`eval/puzzles/puzzle_twin.py`) are stamped on the puzzle record instead: `twin_set_sha256`, the hash of the sha256 of every generated script the twin needs (`twin_cards`). It is in `suite_sha256` (with the twin-only `twin_of` and `original_pzl_sha256`) and in the puzzle manifest's `record`, and a game or baseline run on a twin refuses unless the installed scripts match it.

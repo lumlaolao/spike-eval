@@ -27,7 +27,7 @@
 #              eval/play_gaps.txt may only shrink
 #   pytests    every eval/tests/test_*.py through python3 -m unittest, in shards run side by side (PYTEST_SHARDS:
 #              each file in exactly one, or the stage fails); eval/tests/test_script_suites.py runs the script-style
-#              files (module-level test_ functions, no TestCase: test_aggregate, test_make_sft_data, ...) in it; fails
+#              files (module-level test_ functions, no TestCase: test_aggregate, test_seed_policy, ...) in it; fails
 #              on any failing shard, on no unittest verdict line, on more skips (summed) than pytests.skipped_max,
 #              and when anything is left in the tests' TMPDIR ($OUT/pytests-tmp) at the end (eval/tests/module_tmp.py)
 #   canary     seed-42 floor/floor and random/random games on the freshly compiled classes; asserts the JVM
@@ -100,8 +100,29 @@ export JAVA_HOME JAVA
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 OUT="${OUT:-$REPO/runs/harness-acceptance/$STAMP}"
 ALL_STAGES="preflight classpath compile javatests surfaces pytests canary commander gaming faketool faithful lookahead nativetool nativerefuse answertool cacheorder turnchat rules lines scoring jev"
+# The tier (eval/acceptance_tiers.py; docs/harness/ACCEPTANCE.md, "Tiers"): TIER=check, the default, runs the build,
+# the fast tests, both canaries and the scored default path, plus what the changed paths need (against ACC_BASE, default
+# origin/main); TIER=full runs every stage and test. An explicit STAGES runs those stages with every test (TIER=custom).
+# A child run of the pool inherits the parent's choice through the exported variables.
+if [ -z "${ACC_CHILD:-}" ]; then
+  if [ -z "${STAGES:-}" ]; then
+    TIER="${TIER:-check}"
+    case "$TIER" in check|full) ;; *) echo "TIER='$TIER' is check or full" >&2; exit 2;; esac
+    TIER_PLAN="$(cd "$REPO" && python3 eval/acceptance_tiers.py plan --tier "$TIER" --base "${ACC_BASE:-origin/main}")" || exit 2
+    eval "$TIER_PLAN"
+    STAGES="$TIER_STAGES"
+    [ -z "$JAVA_SLOW$PY_SLOW" ] && [ "$STAGES" = "$ALL_STAGES" ] && TIER=full
+  else
+    TIER=custom; JAVA_SLOW=""; PY_SLOW=""; SWEEP_SMOKE_OF=0
+  fi
+  export TIER JAVA_SLOW PY_SLOW SWEEP_SMOKE_OF
+fi
+JAVA_SLOW="${JAVA_SLOW:-}"; PY_SLOW="${PY_SLOW:-}"; SWEEP_SMOKE_OF="${SWEEP_SMOKE_OF:-0}"; TIER="${TIER:-custom}"
 STAGES="${STAGES:-$ALL_STAGES}"
 EXPECTED="$REPO/eval/harness_acceptance.expected"
+# The harness epoch every played stage's game line must carry: one pin, moved WITH LlmSpikeGui.HARNESS_EPOCH (the
+# stages read it from the environment).
+export HARNESS_EPOCH_PIN="harness-epoch-107"
 OVERLAY="$REPO/forge-overlay/forge-gui-desktop/src"
 LEDGER="$REPO/docs/harness/controller-ownership.tsv"
 DECK_A_FILE="$REPO/eval/decks/grixis-reanimator.txt"
@@ -120,6 +141,10 @@ if [ -z "${ACC_CHILD:-}" ]; then
   ACC_DIRTY="$(git -C "$REPO" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
   [ "$ACC_HEAD" = unknown ] && ACC_DIRTY=unknown
   printf '%s\n%s\n' "$ACC_HEAD" "$ACC_DIRTY" > "$OUT/head.txt"
+  # The tier and the stages it ran (scripts/pr_format.py record-acceptance records them; pr_merge.sh reads them), and
+  # the worktree compiled, so a run's evidence names what it built.
+  printf 'tier=%s\nstages=%s\nrepo=%s\n' "$TIER" "$STAGES" "$REPO" > "$OUT/tier.txt"
+  echo "tier $TIER: $STAGES (worktree $REPO)"
   case "$ACC_DIRTY" in 0) ;; *) echo "$ACC_DIRTY uncommitted changes: this run cannot be recorded" ;; esac
 fi
 FAILED=0
@@ -233,32 +258,70 @@ fi
 CP_FILE="$OUT/classpath.txt"
 if has_stage classpath; then
   DEPS="$OUT/deps.txt"
+  # The dependency classpath depends only on the checkout's commit and its poms (Maven runs offline), so a passing
+  # Maven run is kept under that key (HARNESS_CLASSPATH_CACHE, "" for none) and reused while every entry it names
+  # still exists: about 6 s a run. A checkout that is not a git work tree is never cached.
+  CP_CACHE_DIR="${HARNESS_CLASSPATH_CACHE-${XDG_CACHE_HOME:-$HOME/.cache}/spike-eval}"
+  CP_KEY=""
+  # Only a checkout that is its own git work tree: a directory inside another repository would read that one's HEAD.
+  if [ -n "$CP_CACHE_DIR" ] && FORGE_HEAD="$(git -C "$FORGE" rev-parse HEAD 2>/dev/null)" \
+     && [ "$(cd "$(git -C "$FORGE" rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null && pwd -P)" = "$(cd "$FORGE" && pwd -P)" ]; then
+    CP_KEY="$( { echo "$FORGE_HEAD"; cat "$REPO/FORGE_COMMIT" 2>/dev/null
+                 (cd "$FORGE" && find . -maxdepth 2 -name pom.xml | LC_ALL=C sort) | while read -r p; do
+                   echo "== $p"; cat "$FORGE/$p"; done; } | digest)"
+  fi
+  CP_CACHED="${CP_KEY:+$CP_CACHE_DIR/deps-$CP_KEY.txt}"
   if [ -n "${HARNESS_DEPS_FILE:-}" ] && [ -f "$HARNESS_DEPS_FILE" ]; then
     cp "$HARNESS_DEPS_FILE" "$DEPS"
+  elif [ -n "$CP_CACHED" ] && [ -s "$CP_CACHED" ] && tr ':' '\n' < "$CP_CACHED" | while IFS= read -r e || [ -n "$e" ]; do
+         [ -z "$e" ] || [ -e "$e" ] || exit 1; done; then
+    cp "$CP_CACHED" "$DEPS"
+    CP_REUSED=" (reused: $CP_CACHED)"
   else
     # Two guards, because target/ is gitignored in the checkout: git status catches source edits,
     # and a mtime marker catches ANY file Maven writes under the engine's target/ trees (a rebuild
-    # of the pinned classes would be invisible to git and must fail this stage).
+    # of the pinned classes would be invisible to git and must fail this stage). The marker is dated two
+    # seconds back, so a file Maven writes in the marker's own second is newer than it on any clock.
     BEFORE="$(git -C "$FORGE" status --porcelain 2>/dev/null | digest)"
-    MARK="$OUT/.mvn-marker"; touch "$MARK"; sleep 1
+    MARK="$OUT/.mvn-marker"; touch "$MARK"
+    python3 -c 'import os, sys, time; t = time.time() - 2; os.utime(sys.argv[1], (t, t))' "$MARK"
     # A reused OUT keeps an earlier run's deps.txt: Maven failing now must not pass on that one.
     rm -f "$DEPS"
     ( cd "$FORGE" && mvn -o -q -pl forge-gui-desktop -am dependency:build-classpath -Dmdep.outputFile="$DEPS" -Dmdep.includeScope=test ) >"$OUT/mvn-classpath.log" 2>&1
     MVN_RC=$?
     [ "$MVN_RC" = 0 ] || fail classpath "mvn dependency:build-classpath exited $MVN_RC (see $OUT/mvn-classpath.log): $(tail -1 "$OUT/mvn-classpath.log" | cut -c1-200)"
     AFTER="$(git -C "$FORGE" status --porcelain 2>/dev/null | digest)"
-    if [ -z "$BEFORE" ]; then fail classpath "no md5 or md5sum on PATH: cannot check the Forge working tree"
-    elif [ "$BEFORE" != "$AFTER" ]; then fail classpath "mvn dependency:build-classpath changed the Forge working tree"; fi
+    CP_OK=1
+    if [ -z "$BEFORE" ]; then fail classpath "no md5 or md5sum on PATH: cannot check the Forge working tree"; CP_OK=0
+    elif [ "$BEFORE" != "$AFTER" ]; then fail classpath "mvn dependency:build-classpath changed the Forge working tree"; CP_OK=0; fi
     TOUCHED="$(find "$FORGE"/forge-*/target -type f -newer "$MARK" 2>/dev/null | head -3)"
-    [ -z "$TOUCHED" ] || fail classpath "Maven wrote into the engine's target/ trees (pinned classes may have been rebuilt): $TOUCHED"
+    [ -z "$TOUCHED" ] || { fail classpath "Maven wrote into the engine's target/ trees (pinned classes may have been rebuilt): $TOUCHED"; CP_OK=0; }
+    # Kept only from a run that passed every guard; written whole, then renamed, so a reader never sees half a file.
+    if [ "$MVN_RC" = 0 ] && [ "$CP_OK" = 1 ] && [ -n "$CP_CACHED" ] && [ -s "$DEPS" ] && mkdir -p "$CP_CACHE_DIR" 2>/dev/null; then
+      cp "$DEPS" "$CP_CACHED.$$" && mv -f "$CP_CACHED.$$" "$CP_CACHED"
+    fi
   fi
   if [ "${MVN_RC:-0}" != 0 ]; then :   # named above
   elif [ -s "$DEPS" ]; then
-    MODS=""
-    for m in forge-gui-desktop forge-core forge-game forge-ai forge-gui; do MODS="$MODS$FORGE/$m/target/classes:"; done
+    # A build carries every class it plays: the five module class trees are copied into OUT and the classpath names
+    # the copies, so a game or test from this OUT loads no class from the checkout, whose target/ another agent's
+    # mvn may rewrite (run_batch.GameBuild checks the class-load log). forge-home.txt names the checkout (its res/,
+    # card scripts included, is still read from it at run time) and its HEAD.
+    ENG="$OUT/engine-classes"; rm -rf "$ENG"; mkdir -p "$ENG"; MODS=""; MISSING=""; T0="$(date +%s)"
+    for m in forge-gui-desktop forge-core forge-game forge-ai forge-gui; do
+      if [ -d "$FORGE/$m/target/classes" ] && cp -R "$FORGE/$m/target/classes" "$ENG/$m"; then MODS="$MODS$ENG/$m:"
+      else MISSING="$MISSING $m"; fi
+    done
+    # The checkout's own forge/spike classes are whatever overlay `install.sh` + `mvn` last built there, perhaps
+    # another worktree's. This run compiles its overlay itself, so they are dropped: a class this overlay no longer
+    # has then fails the compile instead of resolving to the stale copy, and no run needs an install first.
+    rm -rf "$ENG"/*/forge/spike
+    COPY="$(du -sm "$ENG" | cut -f1) MB of module classes copied in $(( $(date +%s) - T0 )) s"
+    printf '%s\n%s\n' "$(cd "$FORGE" && pwd -P)" "$(git -C "$FORGE" rev-parse HEAD 2>/dev/null)" > "$OUT/forge-home.txt"
     printf '%s%s' "$MODS" "$(cat "$DEPS")" > "$CP_FILE"
     N="$(tr ':' '\n' < "$CP_FILE" | wc -l | tr -d ' ')"
-    if tr ':' '\n' < "$CP_FILE" | grep -q 'testng'; then pass classpath "$N entries (module target/classes first), TestNG present"
+    if [ -n "$MISSING" ]; then fail classpath "no built classes for$MISSING in $FORGE (build the checkout once)"
+    elif tr ':' '\n' < "$CP_FILE" | grep -q 'testng'; then pass classpath "$N entries (module classes first, copied: $COPY), TestNG present${CP_REUSED:-}"
     else fail classpath "TestNG not on the dependency classpath"; fi
   else
     fail classpath "could not build the offline dependency classpath (see $OUT/mvn-classpath.log)"
@@ -292,7 +355,11 @@ if has_stage compile; then
     # The checkout build (checkstyle) rejects unused and duplicate imports; this javac does not.
     python3 "$REPO/eval/java_imports.py" "$OVERLAY" >"$OUT/java_imports.log" 2>&1; IRC=$?
     if [ $PRC -ne 0 ]; then fail compile "engine patches do not apply: $(tail -3 "$OUT/engine_patches.log" | tr '\n' ' ')"
+      rm -rf "$CLASSES"   # as below: no later stage runs on an engine without its patches
     elif [ $RC -ne 0 ] || [ ! -f "$CLASSES/forge/spike/LlmSpikeGui.class" ]; then fail compile "javac rc=$RC (see $OUT/javac.log)"
+      # javac still writes the classes of the files that compiled. Left there, every later stage ran on that partial
+      # build for minutes and failed for reasons that hid this one: with no classes each fails at once, on the build.
+      rm -rf "$CLASSES"
     elif [ -z "$SRC_SHA" ] || [ "$(overlay_sha)" != "$SRC_SHA" ]; then fail compile "no overlay hash, or overlay sources changed during the compile (was ${SRC_SHA:-none}): compile again"
     elif [ $IRC -ne 0 ]; then fail compile "imports the Forge checkout build rejects: $(head -3 "$OUT/java_imports.log" | tr '\n' ' ')"
     else echo "$SRC_SHA" > "$SRC_SHA_FILE"
@@ -350,15 +417,24 @@ fi
 # ---------------------------------------------------------------- javatests
 if has_stage javatests; then
   if [ ! -f "$CLASSES/forge/spike/LlmSpikeGui.class" ]; then fail javatests "no compiled classes"; else
-    TCLASSES="$(ls "$OVERLAY"/test/java/forge/spike/*Test.java | xargs -n1 basename | sed 's/\.java$//;s/^/forge.spike./' | paste -sd, -)"
+    # The check tier leaves out JAVA_SLOW's classes (the sweep runs as a smoke subset instead) and every @Test in
+    # TestNG group "slow" (-excludegroups slow); DECLARED counts what the tier runs.
+    TFILES=""; for f in "$OVERLAY"/test/java/forge/spike/*Test.java; do
+      c="$(basename "$f" .java)"
+      case " $JAVA_SLOW " in *" $c "*) [ "$c" = KeywordSurfaceSweepTest ] || continue;; esac
+      TFILES="$TFILES $f"
+    done
+    TCLASSES="$(for f in $TFILES; do basename "$f" .java; done | sed 's/^/forge.spike./' | paste -sd, -)"
+    EXCLUDE_SLOW=""; [ "$TIER" = check ] && EXCLUDE_SLOW=1
     # A test class that extends another runs the parent's tests too (GoldenChecksToolTest reruns every golden
     # check on the tool protocol), so its parent's @Test methods are declared once more for it.
-    DECLARED="$(python3 - "$OVERLAY"/test/java/forge/spike/*Test.java <<'PYEOF'
+    DECLARED="$(EXCLUDE_SLOW="$EXCLUDE_SLOW" python3 - $TFILES <<'PYEOF'
 import re,sys,os
 count={}; parent={}
+slow=os.environ.get("EXCLUDE_SLOW")=="1"
 for f in sys.argv[1:]:
     t=open(f,encoding="utf-8").read(); n=os.path.basename(f)[:-5]
-    count[n]=len(re.findall(r"(?m)^[ \t]+@Test", t))
+    count[n]=len([m for m in re.findall(r"(?m)^[ \t]+@Test(\([^)]*\))?", t) if not (slow and 'groups = "slow"' in m)])
     m=re.search(r"class "+n+r" extends (\w+Test)\b", t)
     if m: parent[n]=m.group(1)
 def total(n, seen=()):
@@ -371,6 +447,7 @@ PYEOF
     # the sweep's @Test once, so the declared count grows by the extra shards.
     # One JVM when the run is one stage after another (ACCEPTANCE_JOBS=1), two beside the other groups.
     SWEEP_SHARDS="${SWEEP_SHARDS:-$([ "$ACCEPTANCE_JOBS" -gt 1 ] && echo 2 || echo 1)}"
+    [ "$SWEEP_SMOKE_OF" -gt 0 ] && SWEEP_SHARDS=1   # the smoke subset: one JVM sweeping shard 0 of SWEEP_SMOKE_OF
     case "$SWEEP_SHARDS" in ''|*[!0-9]*|0) fail javatests "SWEEP_SHARDS='$SWEEP_SHARDS' must be a number >= 1"; SWEEP_SHARDS=1;; esac
     # A reused OUT keeps an earlier run's results: a shard that crashed now must not be filled in by one from then.
     rm -rf "$OUT"/testng-* "$OUT"/surfaces-*.tsv "$OUT"/javatests-*.log "$OUT"/keyword-sweep-*.tsv
@@ -397,12 +474,13 @@ PYEOF
       local name="$1" classes="$2"; shift 2
       ( cd "$FORGE/forge-gui-desktop" && env -u EVAL_OUT TMPDIR="$JTMP" MEMORY_TOOLS=1 "$JAVA" $ACC_JVM "$@" -Djava.io.tmpdir="$JTMP" -Dapple.awt.UIElement=true \
           -Dharness.ownership.tsv="$LEDGER" -Dharness.surface.report="$OUT/surfaces-$name.tsv" -Dharness.engine.patched="${ACC_BUILD:-$OUT}/patched-engine" -Dharness.rules.file="$REPO/data/rules/MagicCompRules.txt" -Dharness.decks.dir="$REPO/eval/decks" -Dharness.tooluse.json="$REPO/eval/tooluse/tools.json" -cp "$CLASSES:$(cat "$CP_FILE")" \
-          org.testng.TestNG -testclass "$classes" -d "$OUT/testng-$name" ) >"$OUT/javatests-$name.log" 2>&1
+          org.testng.TestNG ${EXCLUDE_SLOW:+-excludegroups slow} -testclass "$classes" -d "$OUT/testng-$name" ) >"$OUT/javatests-$name.log" 2>&1
     }
     TPIDS=""
     k=0; for l in $MAIN_LISTS; do testng "main$k" "$l" $ACC_C1 & TPIDS="$TPIDS $!"; k=$((k + 1)); done
     k=0; while [ "$k" -lt "$SWEEP_SHARDS" ]; do
-      testng "sweep$k" "$SWEEP" -Dharness.keyword.shard="$k/$SWEEP_SHARDS" -Dharness.keyword.report="$OUT/keyword-sweep-$k.tsv" &
+      sh="$k/$SWEEP_SHARDS"; [ "$SWEEP_SMOKE_OF" -gt 0 ] && sh="0/$SWEEP_SMOKE_OF"
+      testng "sweep$k" "$SWEEP" -Dharness.keyword.shard="$sh" -Dharness.keyword.report="$OUT/keyword-sweep-$k.tsv" &
       TPIDS="$TPIDS $!"; k=$((k + 1))
     done
     for pid in $TPIDS; do wait "$pid"; done
@@ -442,11 +520,12 @@ EOF
       fail javatests "no ownership.silent_ai_strategic_max pin in $EXPECTED (a deleted pin must not turn the check off)"
     elif [ "$OWN_N" != "$OWN_EXP" ]; then
       fail javatests "ownership count $OWN_N != pinned $OWN_EXP (update harness_acceptance.expected AND ControllerOwnershipTest deliberately)"
-    # The jev: seat's question version, by literal value, from a loopback answer DecisionsBridgeTest drew through it.
-    elif ! grep -qF "] decisions-bridge-v4 ONE -> answer" "$OUT/javatests.log"; then
+    # The jev: seat's question version, by literal value, from a loopback answer DecisionsBridgeTest drew through it
+    # (when that class ran: in the check tier it is slow unless a path rule adds it).
+    elif echo "$TCLASSES" | grep -q DecisionsBridgeTest && ! grep -qF "] decisions-bridge-v4 ONE -> answer" "$OUT/javatests.log"; then
       fail javatests "no [JEV] answer stamped decisions-bridge-v4 (move this pin WITH DecisionsBridge.VERSION)"
     # The claude-cli: seat's bridge version, by literal value, from a fake-CLI answer ClaudeCliBridgeTest drew through it.
-    elif ! grep -qF "] claude-cli-bridge-v2 -> TOOL CALL answer" "$OUT/javatests.log"; then
+    elif echo "$TCLASSES" | grep -q ClaudeCliBridgeTest && ! grep -qF "] claude-cli-bridge-v2 -> TOOL CALL answer" "$OUT/javatests.log"; then
       fail javatests "no [CLAUDE-CLI] answer stamped claude-cli-bridge-v2 (move this pin WITH ClaudeCliBridge.VERSION)"
     # The run record's version, by literal value, from TranscriptTest's byte-equal loopback round-trip.
     elif ! grep -qF "[TRANSCRIPT] transcript-v1 byte-equal" "$OUT/javatests.log"; then
@@ -474,13 +553,21 @@ fi
 # fails unless every eval/tests/test_*.py is in exactly one of them, so a new file is never left unrun.
 # PYTEST_SHARDS ('|' between shards, REST for the rest) may be set in the environment; the tests of this stage do.
 if has_stage pytests; then
-  PYTEST_SHARDS="${PYTEST_SHARDS:-test_puzzle_gen.py|test_harness_env_task_grade.py test_harness_env_episode.py test_mtg_env.py test_play_vs_llm.py test_setup.py|REST}"
+  # Seconds alone (2026-12-17): test_puzzle_gen 48, test_mtg_env 22; task_grade 43-58, setup 15, play_vs_llm 7, episode 2;
+  # REST about 87.
+  # The check tier leaves out PY_SLOW's files and splits the rest into two shards.
+  if [ -n "$PY_SLOW" ]; then
+    PYTEST_SHARDS="${PYTEST_SHARDS:-HALF1|HALF2}"
+  else
+    PYTEST_SHARDS="${PYTEST_SHARDS:-test_puzzle_gen.py test_mtg_env.py|test_harness_env_task_grade.py test_harness_env_episode.py test_play_vs_llm.py test_setup.py|REST}"
+  fi
   ALL_PY="$(cd "$REPO/eval/tests" && ls test_*.py 2>/dev/null | sort)"
+  for f in $PY_SLOW; do ALL_PY="$(echo "$ALL_PY" | grep -vxF "$f")"; done
   OLDIFS="$IFS"; IFS='|'; set -- $PYTEST_SHARDS; IFS="$OLDIFS"
   NAMED=""; SHARD_PROBLEMS=""
   for spec in "$@"; do
     for f in $spec; do
-      [ "$f" = REST ] && continue
+      case "$f" in REST|HALF1|HALF2) continue;; esac
       NAMED="${NAMED:+$NAMED
 }$f"
       echo "$ALL_PY" | grep -qxF "$f" || SHARD_PROBLEMS="$SHARD_PROBLEMS $f(no such test file)"
@@ -494,7 +581,11 @@ if has_stage pytests; then
   PYTMP="$OUT/pytests-tmp"; rm -rf "$PYTMP"; mkdir -p "$PYTMP"
   for spec in "$@"; do
     i=$((i + 1))
-    files=""; for f in $spec; do if [ "$f" = REST ]; then files="$files $REST_PY"; else files="$files $f"; fi; done
+    files=""; for f in $spec; do case "$f" in
+      REST) files="$files $REST_PY";;
+      HALF1) files="$files $(echo "$REST_PY" | awk 'NR % 2 == 1')";;
+      HALF2) files="$files $(echo "$REST_PY" | awk 'NR % 2 == 0')";;
+      *) files="$files $f";; esac; done
     files="$(echo $files)"
     [ -n "$files" ] || continue
     COVERED="$COVERED $files"
@@ -589,8 +680,11 @@ if has_stage canary; then
       ( cd "$REPO" && python3 eval/defect_analyzer.py "$dir" --json "$dir/defects.json" ) >"$dir/defects.txt" 2>&1; ARC=$?
       AI="$(grep -A1 'tier=ai hard invariant' "$dir/defects.txt" | grep -o 'count=[0-9]*')"
       DROP="$(grep -o 'total silent drops=[0-9]*' "$dir/defects.txt")"
+      # A swallowed exception outside the (expected) sites (Swallow.java; CENSUS.md): state or a play the seat lost.
+      SW="$(grep -o 'swallowed outside expected sites: count=[0-9]*' "$dir/defects.txt")"
       EW="$(want $arm.winner)"; ET="$(want $arm.turns)"; ED="$(want $arm.decisions)"
       if [ $ARC -ne 0 ]; then fail "canary-$arm" "defect_analyzer rc=$ARC ($AI, $DROP; see $dir/defects.txt)"
+      elif [ "${SW##*=}" != "0" ]; then fail "canary-$arm" "${SW:-no swallowed count} (see [SWALLOWED] in $dir/game.log)"
       elif [ "$W" != "$EW" ] || [ "$T" != "$ET" ] || [ "$D" != "$ED" ]; then
         fail "canary-$arm" "outcome winner=$W turns=$T decisions=$D differs from pinned winner=$EW turns=$ET decisions=$ED, $(pinset $arm) (re-pin deliberately if an auto/floor path changed)"
       else pass "canary-$arm" "seed $seed: winner=$W turns=$T decisions=$D as pinned ($(pinset $arm)); $AI $DROP; build verified via class-load log"; fi
@@ -600,11 +694,14 @@ fi
 
 # ---------------------------------------------------------------- commander
 # Four seats, Commander rules, Forge's own precons: the engine path the multiplayer work stands on. The seeds replay
-# (two runs of each gave the same game), so the outcome and every seat's place are pinned like the canaries'.
+# (two runs of each gave the same game), so the outcome and every seat's place are pinned like the canaries'. The seeds
+# are the shortest of 1-9 (perf/acceptance-under-6): 51 and 37 turns, about 135 s of CPU for both, against 234 for seed 1.
 if has_stage commander; then
   if [ ! -f "$CLASSES/forge/spike/LlmSpikeGui.class" ]; then fail commander "no compiled classes"; else
     PRE="$FORGE/forge-gui/res/quest/commanderprecons"
     CPROBS=""; CFACTS=""
+    # The two games run side by side: the stage was the pool's last long unit, its two games one after the other.
+    CPIDS=""; CARMS=""
     for arm in ai random; do
       seed="$(want commander-$arm.seed)"
       case "$seed" in ''|*[!0-9]*) CPROBS="$CPROBS $arm: seed pin '$seed' missing or not a number;"; continue;; esac
@@ -614,7 +711,12 @@ if has_stage commander; then
           DECK_B="$PRE/Breed Lethality [C16] [2016].dck" DECK_B_NAME="Breed Lethality" \
           DECK_C="$PRE/Coven Counters [MIC] [2021].dck" DECK_C_NAME="Coven Counters" \
           DECK_D="$PRE/Dungeons of Death [AFC] [2021].dck" DECK_D_NAME="Dungeons of Death" \
-          CONTROLLER_A=$arm CONTROLLER_B=ai CONTROLLER_C=ai CONTROLLER_D=ai MULLIGAN_HEURISTIC=0 SKIP_HEURISTICS=0
+          CONTROLLER_A=$arm CONTROLLER_B=ai CONTROLLER_C=ai CONTROLLER_D=ai &
+      CPIDS="$CPIDS $!"; CARMS="$CARMS $arm"
+    done
+    for pid in $CPIDS; do wait "$pid"; done
+    for arm in $CARMS; do
+      seed="$(want commander-$arm.seed)"
       dir="$OUT/commander-$arm"
       if ! check_build_loaded "$dir"; then CPROBS="$CPROBS $arm: the JVM did not load this build;"; continue; fi
       facts="$(game_facts "$dir")"; set -- $facts
@@ -629,7 +731,7 @@ EOF
       ( cd "$REPO" && python3 eval/defect_analyzer.py "$dir" --json "$dir/defects.json" ) >"$dir/defects.txt" 2>&1; ARC=$?
       MV="${PLACES##* }"; PLACES="${PLACES% *}"
       # The multiplayer read's stamp (MultiSeat.VERSION): move this pin WITH it.
-      [ "$MV" = "multi-opponent-v1" ] || CPROBS="$CPROBS $arm: multi_opponent_version=$MV;"
+      [ "$MV" = "multi-opponent-v3" ] || CPROBS="$CPROBS $arm: multi_opponent_version=$MV;"
       got="winner=$1 turns=$2 decisions=$3 places=$(echo $PLACES | tr ' ' ,)"
       pin="winner=$(want commander-$arm.winner) turns=$(want commander-$arm.turns) decisions=$(want commander-$arm.decisions) places=$(want commander-$arm.places)"
       if [ $ARC -ne 0 ]; then CPROBS="$CPROBS $arm: defect_analyzer rc=$ARC (see $dir/defects.txt);"
@@ -648,8 +750,8 @@ fi
 if has_stage gaming; then
   if [ ! -f "$CLASSES/forge/spike/LlmSpikeGui.class" ]; then fail gaming "no compiled classes"; else
     say "gaming: floor seat vs Forge AI, then empty-reply, garbage-reply and out-of-credits (402) LLM seats vs Forge AI (seed 42)"
-    # MULLIGAN_HEURISTIC=0 SKIP_HEURISTICS=0: the recipe scored games use, so nothing is decided for the seat.
-    play gaming-floor 42 CONTROLLER_A=floor CONTROLLER_B=ai MULLIGAN_HEURISTIC=0 SKIP_HEURISTICS=0
+    #: the recipe scored games use, so nothing is decided for the seat.
+    play gaming-floor 42 CONTROLLER_A=floor CONTROLLER_B=ai
     # 402: out of credits, a transport failure the game line counts (issue #369); empty and garbage are the model's.
     for pol in empty garbage 402; do
       sdir="$OUT/gaming-$pol-server"; mkdir -p "$sdir"; : > "$sdir/fake_requests.jsonl"
@@ -658,7 +760,7 @@ if has_stage gaming; then
       FAKE_PID=$!
       PORT=""; for i in 1 2 3 4 5 6 7 8 9 10; do PORT="$(awk '/^LISTENING/{print $2}' "$sdir/fake_server.out" 2>/dev/null)"; [ -n "$PORT" ] && break; sleep 0.5; done
       play gaming-$pol 42 CONTROLLER_A=llm CONTROLLER_B=ai SMART_MODEL=openrouter:fake/harness-model FAST_MODEL=openrouter:fake/harness-model \
-          OPENROUTER_BASE_URL="http://127.0.0.1:$PORT/v1" OPENROUTER_TIMEOUT_MS=4000 CONTEXT_PROFILE=v4-faithful SMART_BUDGET=400 FAST_BUDGET=400 MULLIGAN_HEURISTIC=0 SKIP_HEURISTICS=0
+          OPENROUTER_BASE_URL="http://127.0.0.1:$PORT/v1" OPENROUTER_TIMEOUT_MS=4000 CONTEXT_PROFILE=v4-faithful SMART_BUDGET=400 FAST_BUDGET=400
       kill $FAKE_PID 2>/dev/null; wait $FAKE_PID 2>/dev/null
     done
     GVERDICT="$(cd "$REPO/eval" && python3 - "$OUT" <<'PYEOF'
@@ -735,7 +837,8 @@ if has_stage faketool; then
     if [ -z "$PORT" ]; then fail faketool "fake model server did not start"; kill $FAKE_PID 2>/dev/null; else
       say "faketool: LLM seat A on loopback fake model at port $PORT (B = floor), MEMORY_TOOLS=1, one 9s stall vs 4s deadline"
       play faketool 42 CONTROLLER_A=llm CONTROLLER_B=floor SMART_MODEL=openrouter:fake/harness-model FAST_MODEL=openrouter:fake/harness-model \
-          OPENROUTER_BASE_URL="http://127.0.0.1:$PORT/v1" OPENROUTER_TIMEOUT_MS=4000 MEMORY_TOOLS=1 NATIVE_TOOLS=0 SMART_BUDGET=60 FAST_BUDGET=60
+          OPENROUTER_BASE_URL="http://127.0.0.1:$PORT/v1" OPENROUTER_TIMEOUT_MS=4000 MEMORY_TOOLS=1 NATIVE_TOOLS=0 SMART_BUDGET=60 FAST_BUDGET=60 \
+          CONTEXT_PROFILE=v1-compat
       kill $FAKE_PID 2>/dev/null; wait $FAKE_PID 2>/dev/null
       if ! check_build_loaded "$dir"; then fail faketool "JVM did not load LlmSpikeGui from $CLASSES"; else
         ( cd "$REPO" && python3 eval/defect_analyzer.py "$dir" --json "$dir/defects.json" ) >"$dir/defects.txt" 2>&1; ARC=$?
@@ -803,7 +906,7 @@ if has_stage lookahead; then
     if [ -z "$PORT" ]; then fail lookahead "fake model server did not start"; kill $FAKE_PID 2>/dev/null; else
       say "lookahead: LLM seat A on loopback fake model (policy simulate), LOOKAHEAD=1 (burn mirror)"
       play lookahead 42 CONTROLLER_A=llm CONTROLLER_B=floor SMART_MODEL=openrouter:fake/harness-model FAST_MODEL=openrouter:fake/harness-model \
-          OPENROUTER_BASE_URL="http://127.0.0.1:$PORT/v1" LOOKAHEAD=1 ANSWER_TOOL=0 GAME_CAP_MS=120000 \
+          OPENROUTER_BASE_URL="http://127.0.0.1:$PORT/v1" LOOKAHEAD=1 ANSWER_TOOL=0 GAME_CAP_MS=120000 CONTEXT_PROFILE=v1-compat \
           DECK_A="$REPO/eval/decks/burn.txt" DECK_B="$REPO/eval/decks/burn.txt" DECK_A_NAME=Burn DECK_B_NAME=BurnB
       kill $FAKE_PID 2>/dev/null; wait $FAKE_PID 2>/dev/null
       if ! check_build_loaded "$dir"; then fail lookahead "JVM did not load LlmSpikeGui from $CLASSES"; else
@@ -877,11 +980,11 @@ game=next((r for r in rows if r.get("t")=="game"),None)
 if not game: problems.append("no game line")
 else:
     if game.get("native_tools") is not True: problems.append("native_tools=%r not stamped"%game.get("native_tools"))
-    if game.get("native_tools_version")!="seat-tools-v12": problems.append("native_tools_version=%r (expected seat-tools-v12; move this pin WITH NativeTools.VERSION)"%game.get("native_tools_version"))
+    if game.get("native_tools_version")!="seat-tools-v13": problems.append("native_tools_version=%r (expected seat-tools-v13; move this pin WITH NativeTools.VERSION)"%game.get("native_tools_version"))
     for k in ("decisions_bridge_version_a", "decisions_bridge_version_b", "claude_cli_bridge_version_a", "claude_cli_bridge_version_b", "claude_cli_thinking_tokens_a", "claude_cli_thinking_tokens_b", "dev_lane"):
         if k in game: problems.append("%s=%r on a game with no jev: or claude-cli: seat (it is stamped only where one plays)"%(k, game.get(k)))
-    if game.get("memory_tools_version")!="evidence-tools-v6": problems.append("memory_tools_version=%r (expected evidence-tools-v6; move this pin WITH ContextMemory.VERSION)"%game.get("memory_tools_version"))
-    if game.get("lookahead_version")!="lookahead-preview-v18" or game.get("lookahead") is not True: problems.append("lookahead=%r lookahead_version=%r (expected True, lookahead-preview-v18; move this pin WITH PlayerLookahead.VERSION)"%(game.get("lookahead"),game.get("lookahead_version")))
+    if game.get("memory_tools_version")!="evidence-tools-v8": problems.append("memory_tools_version=%r (expected evidence-tools-v8; move this pin WITH ContextMemory.VERSION)"%game.get("memory_tools_version"))
+    if game.get("lookahead_version")!="lookahead-preview-v20" or game.get("lookahead") is not True: problems.append("lookahead=%r lookahead_version=%r (expected True, lookahead-preview-v20; move this pin WITH PlayerLookahead.VERSION)"%(game.get("lookahead"),game.get("lookahead_version")))
     if game.get("native_tools_seats")!="A/smart,A/fast": problems.append("native_tools_seats=%r"%game.get("native_tools_seats"))
 calls=[r for r in rows if r.get("t")=="context_call"]
 tools=[r for r in rows if r.get("t")=="context_tool"]
@@ -1009,12 +1112,12 @@ if has_stage answertool; then
       say "answertool: LLM seat A on loopback fake model answering by calls (policy first), ANSWER_TOOL=1 MEMORY_TOOLS=1 under v4-faithful"
       play answertool 42 CONTROLLER_A=llm CONTROLLER_B=floor SMART_MODEL=openrouter:fake/harness-model FAST_MODEL=openrouter:fake/harness-model \
           OPENROUTER_BASE_URL="http://127.0.0.1:$PORT/v1" ANSWER_TOOL=1 MEMORY_TOOLS=1 CONTEXT_PROFILE=v4-faithful \
-          MULLIGAN_HEURISTIC=0 SMART_BUDGET=150 FAST_BUDGET=150 GAME_CAP_MS=180000
+          SMART_BUDGET=150 FAST_BUDGET=150 GAME_CAP_MS=180000
       kill $FAKE_PID 2>/dev/null; wait $FAKE_PID 2>/dev/null
       if ! check_build_loaded "$dir"; then fail answertool "JVM did not load LlmSpikeGui from $CLASSES"; else
         ( cd "$REPO" && python3 eval/defect_analyzer.py "$dir" --json "$dir/defects.json" ) >"$dir/defects.txt" 2>&1; ARC=$?
         VERDICT="$(cd "$REPO/eval" && python3 - "$dir" "$sdir" "$ARC" <<'EOF'
-import collections,glob,json,sys
+import collections,glob,json,os,sys
 import match_review
 d,sdir,arc=sys.argv[1],sys.argv[2],int(sys.argv[3]); problems=[]
 files=glob.glob(d+"/game-*.jsonl")
@@ -1027,9 +1130,9 @@ game=next((r for r in rows if r.get("t")=="game"),None)
 if not game: problems.append("no game line")
 else:
     if game.get("answer_tool") is not True: problems.append("answer_tool=%r not stamped"%game.get("answer_tool"))
-    if game.get("answer_tool_version")!="answer-tool-v20": problems.append("answer_tool_version=%r (move this pin WITH AnswerTool.VERSION)"%game.get("answer_tool_version"))
+    if game.get("answer_tool_version")!="answer-tool-v24": problems.append("answer_tool_version=%r (move this pin WITH AnswerTool.VERSION)"%game.get("answer_tool_version"))
     if game.get("answer_tool_seats")!="A/smart,A/fast": problems.append("answer_tool_seats=%r"%game.get("answer_tool_seats"))
-    if game.get("harness_epoch")!="harness-epoch-105": problems.append("harness_epoch=%r (move this pin WITH HARNESS_EPOCH)"%game.get("harness_epoch"))
+    if game.get("harness_epoch")!=os.environ["HARNESS_EPOCH_PIN"]: problems.append("harness_epoch=%r (move HARNESS_EPOCH_PIN WITH HARNESS_EPOCH)"%game.get("harness_epoch"))
 dec=[r for r in rows if r.get("t")=="decision"]
 model=[r for r in dec if r.get("tier") in ("smart","fast")]
 via=collections.Counter(r.get("answer_via") for r in model)
@@ -1100,7 +1203,7 @@ if has_stage cacheorder; then
       say "cacheorder: LLM seat A on loopback fake model answering by calls, ANSWER_TOOL=1 MEMORY_TOOLS=1 under v5-cache"
       play cacheorder 42 CONTROLLER_A=llm CONTROLLER_B=floor SMART_MODEL=openrouter:fake/harness-model FAST_MODEL=openrouter:fake/harness-model \
           OPENROUTER_BASE_URL="http://127.0.0.1:$PORT/v1" ANSWER_TOOL=1 MEMORY_TOOLS=1 CONTEXT_PROFILE=v5-cache \
-          MULLIGAN_HEURISTIC=0 SMART_BUDGET=150 FAST_BUDGET=150 GAME_CAP_MS=180000
+          SMART_BUDGET=150 FAST_BUDGET=150 GAME_CAP_MS=180000
       kill $FAKE_PID 2>/dev/null; wait $FAKE_PID 2>/dev/null
       if ! check_build_loaded "$dir"; then fail cacheorder "JVM did not load LlmSpikeGui from $CLASSES"; else
         ( cd "$REPO" && python3 eval/defect_analyzer.py "$dir" --json "$dir/defects.json" ) >"$dir/defects.txt" 2>&1; ARC=$?
@@ -1117,7 +1220,7 @@ game=next((r for r in rows if r.get("t")=="game"),None)
 if not game: problems.append("no game line")
 else:
     if game.get("context_profile")!="v5-cache": problems.append("context_profile=%r"%game.get("context_profile"))
-    if game.get("observation_version")!="observation-faithful-v46+cache-v2":
+    if game.get("observation_version")!="observation-faithful-v49+cache-v2":
         problems.append("observation_version=%r (move this pin WITH SeatObservation.VERSION/CACHE_VERSION)"%game.get("observation_version"))
 model=[r for r in rows if r.get("t")=="decision" and r.get("tier") in ("smart","fast")]
 if len(model)<10: problems.append("only %d model decisions"%len(model))
@@ -1136,7 +1239,7 @@ if late: problems.append("%d messages with a record lack the archive lines after
 early=[p for p in asks if "<archive>\n" in p and "== Turn " not in p.split("<archive>\n")[0]]
 if early: problems.append("%d messages put the archive lines before the state"%len(early))
 log=open(d+"/game.log",errors="replace").read()
-if "[OBSERVATION] observation-faithful-v46+cache-v2 " not in log: problems.append("observer never announced the cache order in the log")
+if "[OBSERVATION] observation-faithful-v49+cache-v2 " not in log: problems.append("observer never announced the cache order in the log")
 if "[FALLBACK->AI]" in log: problems.append("[FALLBACK->AI] in log")
 if "[TEXT-PARSE]" in log: problems.append("[TEXT-PARSE] in log")
 if arc!=0: problems.append("defect_analyzer rc=%d"%arc)
@@ -1173,7 +1276,7 @@ if has_stage faithful; then
       if ! check_build_loaded "$dir"; then fail faithful "JVM did not load LlmSpikeGui from $CLASSES"; else
         ( cd "$REPO" && python3 eval/defect_analyzer.py "$dir" --json "$dir/defects.json" ) >"$dir/defects.txt" 2>&1; ARC=$?
         VERDICT="$(python3 - "$dir" "$ARC" <<'EOF'
-import glob,json,sys,re
+import glob,json,os,sys,re
 d=sys.argv[1]; arc=int(sys.argv[2]); problems=[]; facts=[]
 files=glob.glob(d+"/game-*.jsonl")
 if len(files)!=1: print("FAIL jsonl files=%d"%len(files)); sys.exit(0)
@@ -1192,7 +1295,7 @@ if game is None: problems.append("no game row")
 else:
     if game.get("context_profile")!="v4-faithful": problems.append("context_profile=%s"%game.get("context_profile"))
     if game.get("memory_tools") is not True: problems.append("memory_tools not stamped")
-    if game.get("harness_epoch")!="harness-epoch-105": problems.append("harness_epoch=%s"%game.get("harness_epoch"))
+    if game.get("harness_epoch")!=os.environ["HARNESS_EPOCH_PIN"]: problems.append("harness_epoch=%s"%game.get("harness_epoch"))
     facts.append("winner=%s turns=%s context_sha=%s"%(game.get("winner"),game.get("turns"),game.get("context_sha")))
 if ai_rows: problems.append("%d tier=ai rows"%ai_rows)
 if model_rows<5: problems.append("only %d model-tier rows"%model_rows)
@@ -1223,7 +1326,7 @@ if rules_leak: problems.append("%d faithful prompts advertised RULES TOOL withou
 ok_tools=[x for x in tools if not str(x.get("result","")).startswith("ERROR")]
 if len(ok_tools)<2: problems.append("successful tool rows %d (<2)"%len(ok_tools))
 log=open(d+"/game.log",errors="replace").read()
-if "[OBSERVATION] observation-faithful-v46" not in log: problems.append("observer never announced itself in the log")
+if "[OBSERVATION] observation-faithful-v49" not in log: problems.append("observer never announced itself in the log")
 if "state unavailable" in log or "state unavailable" in "".join((r.get("prompt") or "") for r in calls): problems.append("renderer threw (state unavailable)")
 if "[FALLBACK->AI]" in log: problems.append("[FALLBACK->AI] present")
 if arc!=0: problems.append("defect_analyzer rc=%d"%arc)
@@ -1275,7 +1378,7 @@ for line in open(files[0]):
 if game is None: problems.append("no game row")
 else:
     if game.get("rules_tool") is not True: problems.append("rules_tool not stamped true (%s)"%game.get("rules_tool"))
-    if game.get("rules_tool_version")!="rules-tool-v2": problems.append("rules_tool_version=%s"%game.get("rules_tool_version"))
+    if game.get("rules_tool_version")!="rules-tool-v3": problems.append("rules_tool_version=%s"%game.get("rules_tool_version"))
     if game.get("rules_effective")!="September 25, 2026": problems.append("rules_effective=%s"%game.get("rules_effective"))
     facts.append("winner=%s turns=%s rules_effective=%s"%(game.get("winner"),game.get("turns"),game.get("rules_effective")))
 if ai_rows: problems.append("%d tier=ai rows"%ai_rows)
@@ -1289,10 +1392,10 @@ else:
     big=[x for x in ok if len(str(x.get("result","")))>1500]
     if big: problems.append("%d RULES results exceed the page cap (<1500 chars)"%len(big))
     facts.append("rules_tool_rows=%d/%d first_result=%d_chars"%(len(ok),len(rtools),len(res)))
-offered=sum(1 for r in calls if "RULES TOOL rules-tool-v2" in (r.get("prompt") or ""))
+offered=sum(1 for r in calls if "RULES TOOL rules-tool-v3" in (r.get("prompt") or ""))
 if calls and offered<len(calls): problems.append("%d/%d prompts lack the RULES grammar line"%(len(calls)-offered,len(calls)))
 log=open(d+"/game.log",errors="replace").read()
-if "[RULES] rules-tool-v2 wired" not in log: problems.append("the tool never announced itself in the log")
+if "[RULES] rules-tool-v3 wired" not in log: problems.append("the tool never announced itself in the log")
 if "[FALLBACK->AI]" in log: problems.append("[FALLBACK->AI] present")
 if arc!=0: problems.append("defect_analyzer rc=%d"%arc)
 facts.append("context_calls=%d rules_prompts=%d/%d"%(len(calls),offered,len(calls)))
@@ -1340,7 +1443,7 @@ game=next((r for r in rows if r.get("t")=="game"),None)
 if not game: problems.append("no game line")
 elif game.get("turn_chat") is not True or game.get("turn_chat_version")!="turn-chat-v2":
     problems.append("turn_chat=%r version=%r"%(game.get("turn_chat"),game.get("turn_chat_version")))
-# The ONE_CHAT stamp is on every game line; pinned here, the one stage that runs the chat bridge (move it WITH
+# The chat stamp (one_chat_version, the carried-decision cap) is on every game line; pinned here, the one stage that runs the chat bridge (move it WITH
 # ChatSessionBridge.VERSION; eval/tests/test_versions.py checks every stamp is pinned).
 if game and game.get("one_chat_version")!="one-chat-v4":
     problems.append("one_chat_version=%r"%game.get("one_chat_version"))
@@ -1389,14 +1492,14 @@ if has_stage lines; then
     # The model seat's result row carries the epoch puzzle_score.py refuses to pool across, and what the attempt spent
     # (pr-review of #282: nothing failed when either was dropped).
     ROWP=$(python3 - "$dir/played/puzzle-results.jsonl" <<'PY'
-import json, sys
+import json, os, sys
 try:
     rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
 except Exception as e:
     print("no result rows: %s" % e); sys.exit()
 r = rows[-1] if rows and isinstance(rows[-1], dict) else {}
 p = []
-if r.get("harness_epoch") != "harness-epoch-105": p.append("harness_epoch=%r (move this pin WITH HARNESS_EPOCH)" % r.get("harness_epoch"))
+if r.get("harness_epoch") != os.environ["HARNESS_EPOCH_PIN"]: p.append("harness_epoch=%r (move HARNESS_EPOCH_PIN WITH HARNESS_EPOCH)" % r.get("harness_epoch"))
 for k in ("model_calls", "prompt_tokens", "completion_tokens", "model_ms", "lookups"):
     if not isinstance(r.get(k), int): p.append("%s=%r" % (k, r.get(k)))
 if isinstance(r.get("model_calls"), int) and r["model_calls"] < 1: p.append("model_calls=0 for a played line")
@@ -1423,11 +1526,10 @@ fi
 # not stamp a game line panel_score.py accepts (deck pin, engine, overlay, benchmark version, condition,
 # gates); the puzzle directory lacks its full record (Transcript: one answered call per loopback request, the
 # engine log, archive_run.check_record clean); or the overlay the launcher ran is not this checkout (drift).
-# The panel launcher is a stand-in Forge home that runs the isolated classes from the real checkout, which is
-# never written.
+# The panel game runs from this build through run_batch.py --build, as a paid game does; the checkout is never written.
 if has_stage scoring; then
   if [ ! -f "$CLASSES/forge/spike/LlmSpikePuzzle.class" ]; then fail scoring "no compiled classes"; else
-    dir="$OUT/scoring"; rm -rf "$dir"; mkdir -p "$dir/forge-home"
+    dir="$OUT/scoring"; rm -rf "$dir"; mkdir -p "$dir"
     : > "$dir/fake_requests.jsonl"
     python3 "$REPO/eval/fake_model_server.py" --port 0 --policy first --answer-tool \
         --log "$dir/fake_requests.jsonl" >"$dir/fake_server.out" 2>&1 &
@@ -1443,23 +1545,14 @@ if has_stage scoring; then
       ( cd "$REPO" && python3 eval/puzzles/puzzle_score.py --suite eval/suites/puzzles-forge-builtin-v1.json --split open --k 1 \
           --ids forge-PP20 --json "$dir/puzzle_score.json" "$dir/puzzle" ) >"$dir/puzzle_score.log" 2>&1; SRC=$?
       say "scoring: one mirror panel cell (random pilot, one seed, both seats) through run_batch.py --panel"
-      cp -R "$REPO/forge-overlay/." "$dir/forge-home/"
-      python3 "$REPO/eval/engine_patches.py" apply --forge "$FORGE" --out "$dir/forge-home" >"$dir/engine_patches.log" 2>&1 \
-        || fail scoring "engine patches: $(tail -2 "$dir/engine_patches.log")"
-      ln -s "$FORGE/.git" "$dir/forge-home/.git"
-      cat > "$dir/forge-home/run-llm-headless.sh" <<EOF
-#!/bin/bash
-cd "$FORGE/forge-gui-desktop"
-exec "$JAVA" $ADDOPENS -Xmx2048m -Dio.netty.tryReflectionSetAccessible=true -Dfile.encoding=UTF-8 \
-  -Djava.util.Arrays.useLegacyMergeSort=true -Dsun.java2d.d3d=false -Dapple.awt.UIElement=true -Djava.awt.headless=true \
-  -Xlog:class+load=info:file="$dir/panel-classload.log" -cp "$CLASSES:$(cat "$CP_FILE")" forge.spike.LlmSpikeHeadless
-EOF
+      # From this build, as a paid game runs (run_batch.GameBuild): the launcher's JVM flags, the Forge checkout never
+      # written, and the game counted only when its class-load log shows the harness loaded from $CLASSES.
       ( cd "$REPO" && python3 eval/run_batch.py --panel mirror --panel-cells ant-storm --seeds 7800 --exploratory --jobs 1 \
-          --budget-usd 0.01 --controller-a random --forge-home "$dir/forge-home" --out "$dir/panel" --cap-minutes 10 --retries 0 ) \
-          >"$dir/panel_batch.log" 2>&1; BRC=$?
+          --budget-usd 0.01 --controller-a random --build "$(dirname "$CLASSES")" --forge-home "$FORGE" --out "$dir/panel" \
+          --cap-minutes 10 --retries 0 ) >"$dir/panel_batch.log" 2>&1; BRC=$?
       ( cd "$REPO" && python3 eval/panel_score.py "$dir/panel" --panel mirror --json ) >"$dir/panel_score.json" 2>"$dir/panel_score.err"
-      if ! grep -Fq "forge.spike.LlmSpikeGui source: file:$CLASSES/" "$dir/panel-classload.log" 2>/dev/null; then
-        fail scoring "the panel launcher did not load LlmSpikeGui from $CLASSES"
+      if ! find "$dir/panel" -name 'classload-*.log' -exec grep -Fl "forge.spike.LlmSpikeGui source: file:$CLASSES/" {} + 2>/dev/null | grep -q .; then
+        fail scoring "the panel game did not load LlmSpikeGui from $CLASSES"
       else
         VERDICT="$(REPO="$REPO" python3 - "$dir" "$PRC" "$SRC" "$BRC" <<'EOF'
 import json,os,sys
@@ -1525,7 +1618,7 @@ if has_stage jev; then
       NPUZ="$(wc -l < "$dir/requests.jsonl" | tr -d ' ')"
       play jev-game 42 CONTROLLER_A=llm CONTROLLER_B=floor SMART_MODEL=jev:fake/harness-model FAST_MODEL=jev:fake/harness-model \
           OPENROUTER_BASE_URL="http://127.0.0.1:$PORT/v1" ANSWER_TOOL=1 CONTEXT_PROFILE=v4-faithful \
-          MULLIGAN_HEURISTIC=0 SMART_BUDGET=150 FAST_BUDGET=150 GAME_CAP_MS=180000 JEV_PROBE_OUT="$OUT/jev-game/probe.jsonl"
+          SMART_BUDGET=150 FAST_BUDGET=150 GAME_CAP_MS=180000 JEV_PROBE_OUT="$OUT/jev-game/probe.jsonl"
       kill $FAKE_PID 2>/dev/null; wait $FAKE_PID 2>/dev/null
       if ! check_build_loaded "$OUT/jev-game"; then fail jev "JVM did not load LlmSpikeGui from $CLASSES"; else
         ( cd "$REPO" && python3 eval/defect_analyzer.py "$OUT/jev-game" --json "$OUT/jev-game/defects.json" ) >"$OUT/jev-game/defects.txt" 2>&1; ARC=$?

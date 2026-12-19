@@ -149,7 +149,7 @@ overridden: reveals delivered to the seat become `[private reveal to you]` strea
 same way. `INSPECT @N` / `INSPECT <card name>` is a third memory tool sharing the MEMORY
 budget: current public characteristics, an explicit HISTORICAL answer once the object is
 gone or hidden, or public card-database text labelled as such. Legacy profiles
-(`v1-compat`, `v2-memory`, `v3-compact`) are untouched byte-for-byte; `v4-faithful` has its
+(`v1-compat`, `v2-memory`, `v3-compact`) were left unchanged then (they are frozen since 2026-12-17, not pinned); `v4-faithful` has its
 own `context.v3|...|observation=observation-faithful-v9` identity and sha.
 
 `SeatObservationTest` drives the live implementation against real engine games: two
@@ -230,7 +230,7 @@ costs no extra model call. One shared `planText` helper is used by both renderer
 one test covers the boundary (`thePlanSurvivesTheTurnBoundaryAndIsMarkedStale`).
 
 **2026-10-13 — engine facts (`observation-faithful-v6`).** The faithful renderer now prints a
-`FACTS (engine estimates, not truth):` line built from Forge's OWN arithmetic: each side's
+`ESTIMATES (Forge AI's arithmetic, not certain):` line built from Forge's OWN arithmetic: each side's
 next-combat clock (`CombatUtil.canAttackNextTurn` + `ComputerUtilCombat.sumDamageIfUnblocked`, so it
 is meaningful at every priority window, not only inside declare-attackers) and the opponent's
 instant-speed mana (`ComputerUtilMana.getAvailableManaEstimate`). It uses only public primitives and

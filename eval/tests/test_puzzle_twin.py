@@ -678,8 +678,9 @@ class TwinSuiteTest(unittest.TestCase):
             sfile = Path(tmp) / "suite.json"
             sfile.write_text(json.dumps(suite))
             with self.assertRaises(SystemExit):
+                # Outside runs/ whatever TMPDIR is (an acceptance run's temp folder is under runs/).
                 tw.main(["suite", "--manifest", str(out / tw.MANIFEST), "--suite", str(sfile),
-                         "--out", str(Path(tmp) / "elsewhere.json")])
+                         "--out", str(evalpath.REPO / "docs" / ("twin-suite-test-%d.json" % os.getpid()))])
             target = evalpath.REPO / "runs" / ("twin-suite-test-%d.json" % os.getpid())
             self.addCleanup(lambda: target.unlink() if target.exists() else None)
             real = tw.twin_records

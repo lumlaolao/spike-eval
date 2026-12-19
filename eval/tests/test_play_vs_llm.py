@@ -71,6 +71,9 @@ class PlayVsLlmTest(unittest.TestCase):
         fields = json.loads((REPO / "eval/suites/panels-v1.json").read_text())["pilot_condition"]["fields"]
         e = self.dry_env(self.consented(LOOKAHEAD="0", RULES_TOOL="1", CONTEXT_PROFILE="v1-compat", GAME_FORMAT="x"))
         for k, v in fields.items():
+            if k in ("one_chat", "plan_execute"):   # arms deleted on 2026-12-17: nothing reads them, nothing sets them
+                self.assertNotIn(k.upper(), e, k)
+                continue
             self.assertEqual(e[k.upper()], ("1" if v else "0") if isinstance(v, bool) else v, k)
         self.assertNotIn("GAME_FORMAT", e, "a condition the pilot does not set is unset, not inherited")
         self.assertEqual(e["LOOKAHEAD"], "1")
@@ -98,7 +101,7 @@ class PlayVsLlmTest(unittest.TestCase):
         return p, got
 
     def test_shortcuts_plans_and_overrides_from_the_shell_never_reach_the_seat(self):
-        leaks = dict(MULLIGAN_HEURISTIC="1", SKIP_HEURISTICS="1", PLAN_B="win", CTX_RECENT="9", SHADOW_AI="1",
+        leaks = dict(PLAN_B="win", CTX_RECENT="9",
                      AUTO_EXIT="1", SMART_MODEL="other", SWAP_SEATS="1", ANSWER_SCHEMA="per-decision",
                      ANSWER_TOOL_CHOICE="auto", OPENROUTER_MODEL_CFG="{}", PROMPT_CACHE="0", DECKLIST="0",
                      PUZZLE="x.pzl", FORK_MODE="check", PZL_SEEDS="3", SMART_BUDGET="50", FAST_BUDGET="50",

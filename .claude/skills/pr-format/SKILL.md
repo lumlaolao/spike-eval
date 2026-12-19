@@ -45,15 +45,14 @@ how the gate is to be run there before merging.
 
 ## Review, then merge
 
-Run all three skills on the PR's current head, in this order, and record each verdict:
+Run the `review` skill on the PR's current head (not needed when the PR touches only docs, tests or comments) and
+record its verdict:
 
 ```bash
-# skills: pr-review, simplify, standards  (.claude/skills/)
+# skill: review  (.claude/skills/review/)
 # <sha> is the commit that was tested / the HEAD: line of the skill's report; refused if it is not the PR head
 python3 scripts/pr_format.py record-acceptance <n> <sha> /tmp/<OUT dir> 19 19 "1088 Java, 1116 Python"   # every stage; a subset is refused
-python3 scripts/pr_format.py record-review <n> <sha> pr-review LOW "two nits"      # CLEAN/LOW/MEDIUM/HIGH/BLOCKER
-python3 scripts/pr_format.py record-review <n> <sha> simplify SUGGESTIONS "8 of 10 applied"   # or CLEAN
-python3 scripts/pr_format.py record-review <n> <sha> standards CLEAN                # or VIOLATIONS
+python3 scripts/pr_format.py record-review <n> <sha> review LOW "two nits"         # CLEAN/LOW/MEDIUM/HIGH/BLOCKER
 bash scripts/pr_merge.sh <n>                  # refuses unless the gate passes; merge commit, never squash
 ```
 

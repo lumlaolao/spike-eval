@@ -89,6 +89,14 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   the activation it found (`prepayTapTypeManaAbilities`), the seat choosing the cards among those the rest of the
   payment does not need. Druid-twice payments the engine could not plan are the seat's too, no longer Forge AI's choice
   of Elves (harness-epoch-83).
+- A play whose target another player chooses ("target creature of an opponent's choice they control": Evangelize,
+  Preacher) is offered whatever the seat controls, and is played by the seat's own routine: that player's controller
+  chooses the target after modes and before costs, and the seat names which opponent where there are several
+  (`othersChooseTargets`, harness-epoch-107, review R2: it took Forge AI's play path and the seat picked the
+  opponent's creature itself). Only a player with a legal target is named, and the play is not offered when none has
+  one (`targetersWithChoice`). The other parts keep their targets while that player chooses (Forge's AI re-picked the
+  whole chain of Volcanic Offering), and the seat, choosing for another player's spell, targets its part alone
+  (review M4).
 - A cost may be paid with the ability's own target, as a human may (Goblin Bombardment sacrificing the creature it
   aims at).
 - Who crews, and which creatures that share a type tap, are the seat's.
@@ -103,7 +111,13 @@ issue, not harness").** Whether something is offered is the engine's legality, n
 - **The one exception is a measurement arm:** under `PROPOSE_ACTIONS=1` the play menu is built as always but not
   shown; the seat proposes its play, its attack and its blocks, and the engine checks them (section 6, "The propose
   condition"). Nothing legal is refused there either: a proposal is accepted exactly when the menu's own checks allow it.
-- Mana abilities are on the menu, one per card name and ability, so mana can be floated.
+- Mana abilities are on the menu so mana can be floated: one per ability of copies a player cannot tell apart
+  (`visibleKey`: name, zone, tapped, P/T and summoning sickness of a creature, counters, attachments), so twenty basic
+  lands are five options while an enchanted, animated or countered copy is its own (harness-epoch-107, review R6). A
+  land to play is one option per name and zone (a land in the graveyard under Crucible of Worlds is not the hand's),
+  and one per land face: a Pathway offers both faces and a spell-front card its land face, each under the face's own
+  name ("PLAY LAND Grimclimb Pathway (the land face of Brightclimb Pathway ...)"; review D5: the back face was never
+  offered and a spell-front card's land play carried the spell's name).
 - What a choice offers is also only what can be paid: a keyword cost's count (conspire, multikicker, squad,
   replicate), escalate's modes and strive's targets stop at what the engine says the cast can pay, so no answer
   the seat may give fails the cast (harness-epoch-43).
@@ -233,8 +247,8 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   under every profile. A splice set the check passes can still fail at payment; that set is refused for the rest
   of the window. Under the faithful profile a failed payment is also told to the seat, once, on its next play
   menu (naming the splice set), as a cancel is; every such note is printed once and then dropped (a land drop
-  keeps the window, and the note was repeated on every menu after it). A legacy profile gets no new note, so its
-  prompts stay byte-identical.
+  keeps the window, and the note was repeated on every menu after it). A legacy profile gets no new note (the legacy
+  profiles are frozen: new seat text goes to the faithful profile only).
   A play that fails to pay, is cancelled at its cost, has no mode chosen or is refused by the stack for want of a
   target is undone by the engine's own rollback (`GameActionUtil.rollbackAbility`, the human path's): the card goes
   back to the zone it was cast from and the mana paid is refunded; a non-mana cost already paid (a tap, life) is
@@ -251,8 +265,9 @@ issue, not harness").** Whether something is offered is the engine's legality, n
 Anything new asks again: an opponent's spell or ability, every attack and block, a trigger, a new option.
 - *Why:* skipping a window the model could act in, keeping a hand for it, or picking its play is a
   heuristic standing in for the model. The old shortcuts (mulligan heuristic and five-card floor, skip heuristics, a cheap
-  fast tier) remain only as opt-in measurement switches (`MULLIGAN_HEURISTIC=1`, `SKIP_HEURISTICS=1`,
-  `ONE_TIER=0`).
+  fast tier): the two-tier split remains as a named condition (`ONE_TIER=0`); the mulligan and skip heuristics,
+  plan execution and the whole-game chat were measurement arms, deleted with their flags on 2026-12-17 (their
+  game-line fields stay, always off).
 
 **Combo lines (2026-10-16, harness-epoch-32):** every step of a combo turn is the seat's and can be taken when the rules
 allow: a mana ability that costs more than tapping (Lion's Eye Diamond, a Spirit Guide, Lotus Petal) is on the play menu,
@@ -278,6 +293,24 @@ checks found Luna's Force of Will "countering" a Dark Ritual that then resolved 
 counters only targeted spell abilities), Disrupting Shoal's pitch failing at X = 0, and the pitch labelled with the
 mana cost it replaces.
 
+**Every cost part with a choice is the seat's (2026-12-17, harness-epoch-107, review D1):** `LlmCostDecision` asks
+the seat which cards or permanents a cost takes for sacrifice, exile, discard, return, tap, reveal, behold, collect
+evidence, exert, enlist, forage, gain control, put to library, put a counter, untap, unattach, exile from the stack and
+exiled to graveyard; which opponent is promised a gift or gains life; and, one counter at a time, which permanent loses
+a counter (and which kind, where it holds several, by name). Within an overridden visit the shapes are the seat's too:
+exile with a total mana value (The Capitoline Triad), discard with different names (Ormos) or the same name (Sphinx of
+the Chimes), exile from one player's graveyard; the shapes with no choice that Forge's AI class refused, so the play
+could never be paid (exile the top of a graveyard, sacrifice all), are paid as Forge's human path pays them
+(`SurfaceCostChoicesTest.SHAPES`, review M1). A part with exactly one legal way is paid without an ask (a
+`(forced-only-legal)` row). CANCEL is offered at every one of these asks while the play is not committed, the
+opponent and counter-kind asks included. A pick that breaks the cost's rule (collect evidence short of its total,
+forage neither one Food nor three graveyard cards, a same-colour reveal, a name rule) is asked once more with the rule;
+a second miss on a play not yet committed is not paid, so the seat chooses again from the menu (as crew), and on an
+effect takes a fixed legal set recorded `(lost)`. Only the parts with no choice stay `AiCostDecision`'s, each named
+with the reason in `LlmCostDecision.NO_CHOICE`; `SurfaceCostChoicesTest` fails on a `visit` the engine adds that is on
+neither side. A new route that throws is not paid, an `(err:...)` row (review M2: it went to Forge's AI). *Why:*
+fourteen kinds were picked by Forge's AI with no ask, no row and `ai=0` (a gift went to a random opponent).
+
 **Ways to play a card (2026-10-16, harness-epoch-35):** every way the engine lists (Forge's `AlternativeCost` and
 `OptionalCost`) is offered and paid as the human path does it. Optional costs (kicker, multikicker, buyback, entwine,
 bargain) are asked after the seat picks the play (`withOptionalCosts`, CR 601.2b), from the menu and from effects
@@ -298,6 +331,16 @@ Since harness-epoch-39 all 44 are played by a golden check (`eval/play_gaps.txt`
   the text of the face being cast; the engine's description is only the cost and its reminder. The cost shown is the
   cost paid (a Defiler's reduction taken off), and alternative costs keep their printed names (Web-slinging).
 
+**The menus (harness-epoch-106, critique batch 5).** An attacker is named by its handle and state, as every other
+option is; a target list puts the opponents' objects first, then the rest, then the seat's own (`opponentsFirst`; the
+arms keep engine order); a multi-target play may be cancelled at its target ask, as a single-target one may; a play
+that failed (unpaid, forbidden, no target left) stays on the menu labelled for the rest of the window however often it
+fails, and CANCEL stays offered (harness-epoch-107, item 7: it left after a second failure, and CANCEL after two
+cancels); a loop guard of 30 failed or cancelled plays in one window ends it as a logged `loop-guard` window
+(`WINDOW_LOOP_GUARD`), and the seat is told why each kind failed; a pile split's single card is asked
+(`chooseCardsForEffect` forced only when every card must be taken); X is searched by doubling and halving with no cap
+at 99; convoke symbols are matched to the most picks.
+
 **When the model gives no usable answer:** one rule for every cause (no budget left, the turn's loop guard, a dead
 bridge, a lost or unreadable answer, a hook that threw): the do-nothing option where one exists (PASS, no attack, no
 block, decline, keep on top), a play not yet made is not made (its target ask had CANCEL on the list: the window
@@ -313,7 +356,12 @@ tax is not paid, an optional static does not apply, harmonize taps the smallest 
 least (they were the "do it" option); an answer the harness cannot use is asked once more with the reason, then
 completed from the seat's own picks first (convoke, a discard-unless set, a priced mode set), and a crew pick short
 of the power is not paid; a hook that throws names the exception on its fallback row (`(err:<class>)`); an empty
-numeric range from the engine is answered with its minimum instead of an exception.
+numeric range from the engine is answered with its minimum instead of an exception. Since harness-epoch-106 a
+repeatable modal takes its fewest modes too (A32), a text-lane PICKS answer with an out-of-range number or too many
+picks is asked again rather than trimmed (A33), an unless-cost another player has paid is still asked and the faithful
+ask says it was paid (U8; owner rule: no heuristic skips a decision), and a
+number in the environment that does not read (`GAME_CAP_MS=30m`, a mistyped `GAME_SEED`, a cap of 0) stops the JVM
+with exit 2 (`envLong`, A36).
 
 **An either-or confirm shows the engine's two captions** (Discover: "Cast" / "Hand"; a library position: "Top" /
 "Bottom"), as the human controller does; YES/NO only for a yes-or-no question (critique C21). **A pile is hidden only
@@ -332,10 +380,22 @@ seat was shown the opposite, and the golden check encoded it).
 - **The mulligan ask states the engine's rule** (harness-epoch-104, 2026-12-05; critique P1, P2): under the faithful
   profile the two-player ask says what a mulligan does under the London rule (the hand is shuffled away, 7 are drawn,
   and one more card than last time goes on the bottom: `PlayerControllerLLM.nextMulliganBottom`) and no longer says
-  "you cannot go below 5", a floor that exists only under `MULLIGAN_HEURISTIC=1`. A paid `jev:` game kept an empty hand
-  after the old ask (`MulliganAskTest`). The legacy profiles keep their bytes; the multiplayer ask
-  (`MultiSeat.mulliganPrompt`) is unchanged here.
+  "you cannot go below 5", a floor that existed only under the since-deleted `MULLIGAN_HEURISTIC=1`. A paid `jev:` game kept an empty hand
+  after the old ask (`MulliganAskTest`). The legacy profiles keep the old ask. The multiplayer ask
+  (`MultiSeat.mulliganPrompt`) states the same rule since harness-epoch-106 (multi-opponent-v2, v3 at the same epoch): its first mulligan bottoms
+  nothing, and it had the same false floor.
 
+**Smaller and labelled for what it is (observation-faithful-v49, harness-epoch-106, critique batch 4).** A search of
+the seat's own library (a reveal of the whole library) is one history line ("you looked through your library (N
+cards...)") and, from then on, one current `library (N cards, unordered, ...)` line under the hand, listing only the
+cards seen at the search that are still there ("N of M" once others entered; no line once none is); a partial reveal (cascade, a dig) is
+named in its reveal line and never shows the rest: each search printed the whole library into GAME
+HISTORY and REVEALS TO YOU, and one "engine presented" line per card, re-sent at every later decision (two thirds of a
+turn-25 prompt; `OWN_LIBRARY_SEARCH`, `ownLibraryText`). "(was @k)" is printed the turn of the move only. A permanent
+shows every keyword the engine says it has (printed or "(granted)"), none of the casting-only ones (`CAST_ONLY`), and a
+changed P/T its base. Forge AI's arithmetic is headed ESTIMATES (it was FACTS), with one opponent or several (the
+per-opponent clocks came with the Commander seat, harness-epoch-103). LANDS PLAYED lists only lands no longer in play; SPENT THIS TURN is on the seat's own turn only; a turn's digest keeps its order,
+collapsing only repeats in a row.
 
 **`SeatObservation` (faithful profile, `CONTEXT_PROFILE=v4-faithful`).**
 - The state as the seat's player could know it:
@@ -399,7 +459,7 @@ seat was shown the opposite, and the golden check encoded it).
 
 **Every block says where it comes from.**
 - The header of each block names its source:
-  - engine state: YOU, OPP, `STACK (engine, ...)`, COMBAT, `FACTS (engine estimates ...)`;
+  - engine state: YOU, OPP, `STACK (engine, ...)`, COMBAT, `ESTIMATES (Forge AI's arithmetic ...)`;
   - Forge's game log: `GAME HISTORY (Forge game log, ...)`, `SINCE YOUR LAST DECISION (Forge game log, ...)`,
     REVEALS TO YOU;
   - the card database: OPPONENT CARDS YOU HAVE SEEN, and, on a puzzle's solver seat, YOUR CARDS SINCE THE START;
@@ -409,7 +469,7 @@ seat was shown the opposite, and the golden check encoded it).
 - *Why:* the log is in the engine's words and names players. A line like "Rival scries 1", or one naming
   the seat's own player, could be read as a message to the seat or as its own earlier output. The owner
   asked that what comes from the Forge log never be confused with agent output.
-- Legacy profiles keep their bytes; only the faithful profile carries the labels (`GameHistoryTest`).
+- Only the faithful profile carries the labels (`GameHistoryTest`); the frozen legacy profiles do not.
 
 **Every public facet of the state is shown (2026-10-16, observation-faithful-v35).** Probed facet by facet against the
 engine's state (`SeatObservationTest.everyPublicStateFacetIsShown`, `whatAPermanentRemembersIsShown`,
@@ -429,15 +489,41 @@ battlefield (a suspended card's time counters, an adventure, foretold, plotted).
 **System message, fixed for the whole game** (`seatFraming`):
 - the role;
 - `<your_deck>`: the deck's plan and list;
-- `<how_this_works>`: the engine, the tools, answering by call;
+- `<how_this_works>`: the engine, the step order and what PASS does (`PRIORITY_RULES`: passing on an empty stack moves
+  the game on, so to attack the seat passes in its first main phase; passing with something on the stack lets it
+  resolve; an attack does not use the stack), the tools, answering by call and what an answer never given becomes;
 - `<reading_the_state>`: the guide;
 - `<reference>`: terms and keywords, the same in every format and in a puzzle. It named the Legacy eval pool's
   archetypes until harness-epoch-30, which told only a Legacy seat what it could face (review 2026-10-16).
 
+**What an ask says is a fact, never advice (harness-epoch-106, critique batch 2).** Under the faithful profile:
+the mulligan states the London rule (since harness-epoch-104, section 4) and a faithful hand list is joined with
+"; " (card names hold commas); no ask advises (the mulligan bottom, cleanup discard,
+hand strip, optional costs, reveal and edict sacrifice each carried a sentence of strategy; `AskContract.ADVICE`
+lints them); the attack ask states what wins ("To win by damage: 20 (or 10 poison)."), never a "LETHAL:" label, and
+FACTS gives what attackers would deal "if none is blocked" beside the life; PASS says what it does in its window; an
+ordered move says the last card listed ends on top; an optional trigger says its targets and costs come next; a
+once-only keyword cost is "Pay" / "Do not pay"; a card-name ask says its source, constraint and target once; a cost
+names the ability, not the card; a deck's `.plan` sidecar (strategy text) loads only with `PLAN_SIDECAR=1`. The
+frozen legacy profiles keep their old wording.
+
+**Said once, not in every message (harness-epoch-106, critique batch 3).** The faithful profile asks for a plan only
+while the seat has none and for the opponent profile only while it is empty (the seat replaces either when it wants);
+the ANSWER line is one sentence (no `set_plan` and lookup reminders); the yield is explained by its field's
+description, not a hint on every play ask; the mana caveat, NOT VISIBLE's fixed sentences and what a plan is are in the
+guide, and the plan line says how many turns ago it was stated; what is left of the lookup budget comes with each
+lookup's result, and the archive lines show each reveal once and every note (`NOTES_SHOWN`); the `<reference>`
+glossary is not sent in the faithful profiles; a zone-change pick says where the card goes and which pick it is, a
+type list longer than `TYPE_MENU_MAX` is named (the types on the seat's own cards listed first) and checked against the
+legal list, and the mana-pool ask says what it pays and tells restricted or uncounterable mana apart. A model seat
+(`openrouter:`, `claude-cli:`, `jev:`) with no `CONTEXT_PROFILE` is refused: the JVM's v1-compat default is named
+explicitly where a stage wants it.
+
 A puzzle replaces the role with `<puzzle>`: the author's goal and what the solver is told. For a Forge puzzle that is
 Forge's description from its goal line on (goal, turn limit, text; the name and difficulty label are dropped since
 epoch 69, the neutral brief of BENCHMARK-V2 section 3); a rules puzzle (an `[acceptance]` section) gets only its
-turn limit and description (`LlmSpikePuzzle.seatBrief`, epoch 67), because its Forge goal is just the turn bound
+turn limit (said in words since epoch 103: which turns, and that the state is judged when the last ends, whoever has
+won) and description (`LlmSpikePuzzle.seatBrief`, epoch 67), because its Forge goal is just the turn bound
 (148 of the 526 converted puzzles in `eval/puzzles/rules-pilot/manifest.jsonl` say `Goal:Survive` and have `life p1 <= 0`
 in their `[acceptance]` section, 2026-10-20) and its name states the rule it tests. The
 Puzzle Goal card, which `inspect` reads, carries the same brief (`tellGoalCard`), and Forge's HumanControl warning
@@ -526,7 +612,7 @@ was text that only grows, written again on every decision because the first byte
 
 **`AnswerTool`: one fixed `answer` function for every decision.** All its fields are optional:
 - the answer fields: `option`, `options`, `blocks`, `amounts`, `keep`, `number`, `card`;
-- the play extras: `steps` under `PLAN_EXECUTE`, `yield`, `profile`, `lines`, `keep_untapped`;
+- the play extras: `yield`, `profile`, `lines`, `keep_untapped` (`steps` went with `PLAN_EXECUTE`, 2026-12-17);
 - `why`, one sentence for the record.
 
 Each call is validated against the decision it answers. A reply's answer is its first `answer` call that
@@ -562,9 +648,15 @@ A text format that survives is logged as `[TEXT-FORMAT-LEAK]` and fails acceptan
   also passed that turn's main phases, so the seat lost its land drop and every sorcery-speed play
   (`runs/luna-v8/g3`, two turns). The main phases with an empty stack always ask (answer-tool-v9).
   The yield's own text says so (answer-tool-v19, #399): the seat's own main phase asks again once the stack is
-  empty, so a window there with its own trigger or spell pending is passed, and `end-of-turn` lasts through this
-  turn's end step (#399 has the recorded windows behind it). The text arm's `YIELD_HINT` keeps its words (a legacy
-  profile's bytes).
+  empty, and `end-of-turn` lasts through this turn's end step (#399 has the recorded windows behind it).
+- *What wakes a yield (answer-tool-v24, harness-epoch-107, review R14):* a yield passes only quiet windows. Any
+  spell or ability on the stack asks, the seat's own included (it woke only for an opponent's object on top, so a
+  pending trigger of the seat's own, or the opponent's spell under it, passed by); so do attackers declared against
+  the seat or what it controls, and an opponent's permanent that is new or turned face up since the seat's last
+  window (a land played or a morph turned up uses no stack) (`yieldWake`; a check that fails asks, logged). A play,
+  or a PASS without a yield, ends a standing yield, as "none" says (review L4). `AnswerTool.YIELD_RULE` says exactly
+  this, and the text arm's `YIELD_HINT` now uses it too (the legacy profiles are frozen). *Why:* a yield must never
+  cost the seat a response it could not have predicted when it gave it.
 
 **No text alternative (answer-tool-v7).**
 - A reply that calls nothing is reminded up to twice in the same conversation, then the decision is lost.
@@ -674,7 +766,7 @@ the engine checks it, and a rejected proposal comes back with the rule it breaks
   something other than passing is legal. *Why accepted:* asking every priority window would multiply the calls
   several times and make the arms incomparable.
 - **No preview:** `simulate` takes menu numbers, so it is not offered; `run_batch.py` refuses `--propose-actions` with
-  `--lookahead`, with `--plan-execute` (its steps are menu numbers), with `--text-answers` and outside `--exploratory`.
+  `--lookahead`, with `--text-answers` and outside `--exploratory`.
 - **Costs (epoch 76):** `cost` names another way to cast a card, matched by its exact name ("flash" is not
   Flashback). An optional additional cost (Kicker, buyback, entwine) or "normal" names the normal cast, whose cost
   ask follows as under the menu: refusing it would count a legal cast as a rules error (pr-review of #342). A cast
@@ -708,11 +800,10 @@ the engine checks it, and a rejected proposal comes back with the rule it breaks
   in shards: its class comment. Always-on tests: `RulesProbeLabelTest`. Items, floors, contrast pairs and audit
   samples: `eval/rules_probe.py` (`engine`, `engine-report`, `audit-sample`). Results:
   `eval/research/2026-11-05-rules-probe.md`, section 9.
-- **Side-effect settings are conditions too.** The shadow labeller (`SHADOW_AI`, `run_batch.py --shadow-ai`) asks
-  Forge's AI on the side for a DAgger label; its targets are reset before the seat's cast, but an AI timeout weakens
-  the game's isolation (`[SHADOW] ... WEAKENED`), so it is stamped `shadow_ai` on the game line, keyed by
-  `aggregate.PROVENANCE_FIELDS`, expected on resume, and stripped from puzzle games (PR #345; STANDARDS section 4).
-  The puzzle runner strips every condition `run_batch.py` pins (`CONDITION_ENV_KEYS`) and `SHADOW_AI` from the
+- **Side-effect settings are conditions too.** The shadow labeller (`SHADOW_AI`, a DAgger label from Forge's AI on
+  the side) was one (PR #345); it was removed with the student-training track (2026-12-17), and the game line still
+  writes `shadow_ai` (always false) and each decision row `shadow_choice` (null), so older lines compare.
+  The puzzle runner strips every condition `run_batch.py` pins (`CONDITION_ENV_KEYS`) from the
   shell, so a puzzle game runs only the condition `puzzle_solve.py` sets for it; the tournament (`tournament.py`)
   strips the same list, so a bracket game runs at the JVM's defaults (`eval/tests/test_launchers.py` lists every
   launcher and how its games get their conditions). A tournament match runs in its own process group: a backstop
@@ -765,6 +856,15 @@ lookahead seat, declared on every ask. A call that does not apply gets an error 
 
 ## 7. What the model can look up or do: native tools
 
+**Batch 6 of the critique (harness-epoch-106; answer-tool-v23, seat-tools-v13, evidence-tools-v8, rules-tool-v3).**
+`answer` reads slips of form as meant instead of spending a try on them (an unknown field is ignored, `options: [n]`
+answers an `option` decision, "true"/"false" text answers `keep`); `steps` is declared only under PLAN_EXECUTE.
+`memory_read` pages are 4000 characters; `report_unclear_decision` spends no lookup (50 a game); one wording for an
+exhausted budget (`NativeTools.NO_LOOKUPS_LEFT`). `simulate`'s description says the opponent does not respond on the
+copy and that Forge's AI chooses what the seat did not give there. `rules_lookup` search also finds rules holding every
+word in any order (first-sentence matches first), a Glossary term is found from a plural or hyphenated form and an
+unknown one falls back to a search, and results name the function (`rulesForFunction`), not the RULES text grammar.
+
 **Function definitions in `NativeTools`**, mirrored in `eval/tooluse/tools.json`:
 
 | Tool | What it does |
@@ -795,6 +895,11 @@ Limits: 16 calls an ask, 1,000 a game. These are loop guards, not rationing.
 - *Why no MCP in the seat:* MCP is a transport for tools. The tools are already native definitions in
   the request, so a server would add latency and give no new capability.
 
+**A preview keeps what the seat knows (lookahead-preview-v19, harness-epoch-106, critique O4, U7).** `determinize`
+keeps the cards at the top of the seat's library that it knows in order (its library-top line) and only shuffles the
+rest, and keeps in an opponent's hand the cards KNOWN IN HIDDEN ZONES puts there, re-dealing only the rest from that
+hand plus library; every other player's hand is hidden, a teammate's too.
+
 ## 8. Memory across decisions
 
 - **The archive (`ContextMemory`):** every event the seat saw, searchable with `memory_search`. Each ask
@@ -805,7 +910,7 @@ Limits: 16 calls an ask, 1,000 a game. These are loop guards, not rationing.
   the model's words (answer-tool-v20).
   - *Why a note:* every decision is re-made on the state then. The agent guides of Anthropic, OpenAI, Google and
     xAI all describe a loop in which the model sees the environment's result before each step. A plan carried out
-    without asking again (`PLAN_EXECUTE`, opt-in for measurement only) is a predefined workflow, and Magic has
+    without asking again (`PLAN_EXECUTE`, a measurement arm deleted on 2026-12-17) is a predefined workflow, and Magic has
     hidden information and an opponent acting in between (WORK-PLAN item 16).
 - **The opponent read and the card lines:** fields of the play answer.
 - *Why an archive and not a growing transcript:* a full transcript grows without bound and drowns the
@@ -816,8 +921,8 @@ Limits: 16 calls an ask, 1,000 a game. These are loop guards, not rationing.
   39% worse in multi-turn conversations than single-turn (Laban et al., ICLR 2026) and less reliable as the
   input grows (Chroma, context rot). The research is in `docs/harness/REVIEW-2026-10-16.md`, phase 1b.
 - **Conversations as conditions:** `TURN_CHAT=1` keeps this turn's earlier decisions in the conversation
-  (a multi-step line in one train of thought) and starts over each turn; `ONE_CHAT=1` keeps the whole game
-  (`ONE_CHAT_TURNS=N` keeps the last N pairs under either, stamped `one_chat_version` `+turns=N` when a chat is on;
+  (a multi-step line in one train of thought) and starts over each turn; the whole-game `ONE_CHAT=1` arm was deleted
+  on 2026-12-17 (`ONE_CHAT_TURNS=N` keeps the last N pairs, stamped `one_chat_version` `+turns=N` when the chat is on;
   the scored launchers scrub it: `SETTINGS.md`, the `ANSWER_SCHEMA` row).
   Both replay a decision as it happened: its DECISION part, the model's assistant messages unchanged with
   their tool calls and `reasoning_details`, and a result for every call (OpenRouter's reasoning guide: pass
@@ -845,8 +950,6 @@ Limits: 16 calls an ask, 1,000 a game. These are loop guards, not rationing.
     list is `MANDATORY_REASONING_FLOOR` in `LlmSpikeGui.java`, hashed into `model_cfg_sha`) is never sent
     `enabled:false`, which it refuses: wherever "none" would be sent (the fast tier, the truncation retry) it gets its
     lowest effort, and its truncation retry keeps the whole token budget, since it still reasons.
-    `eval/tool_use_suite.py` sends the same reasoning field wherever "none" is sent, and its floored retry keeps its
-    budget (its copy of the table is pinned to the Java map by its test); its budgets are its own.
   - prices: `eval/pricing/prices.json` holds each model's list price, which reports use, and under `max` its dearest
     endpoint that takes tools, which `--budget-usd` checks against (latency routing may land on a priority tier).
     Each price carries the date it was checked; `cost_report.py` warns when a priced model's list or `max` date is
@@ -896,7 +999,7 @@ Limits: 16 calls an ask, 1,000 a game. These are loop guards, not rationing.
     timeout, 15-25 minutes a game; a fresh connection answers in seconds.
 - **The bare-name CLI text lane is retired** (owner, 2026-10-25). A bare Claude name (`opus`, `haiku`) as a model seat
   is refused, saying to use `claude-cli:<model>` with `CLAUDE_CLI_SEAT=1` (`LLMBridgeFactory.create` and
-  `requireCliOptIn`, `run_batch.py`, `puzzle_solve.py`, `run_suite.py`). It answered in text, which the owner's
+  `requireCliOptIn`, `run_batch.py`, `puzzle_solve.py`). It answered in text, which the owner's
   tool-call rule forbids for a backend that can call. It also inherited the whole shell, and it was unstamped and
   unpriced. A recorded game line that names one still reads (`cost_report.is_cli_lane`), and `panel_score.py` refuses it.
 - **No default model.** A model seat (controller `llm`) whose tier names no model (`SMART_MODEL_X` / `FAST_MODEL_X`,
@@ -1097,6 +1200,8 @@ refuses it without `--exploratory` or in a panel, and both scorers refuse its ro
 (`[HYBRID]`).
 - `cascade`: Jev answers when its confidence (`DecisionsBridge.lastConfidence`: the smallest chosen-key probability,
   or noul distance from even, over the decision's requests) is at `JEV_HYBRID_T` (0.6) or above; else the partner.
+  With `JEV_SEARCH=1` and `LOOKAHEAD=1` ("search + cascade", 2026-12-08) a play menu is the search lane's
+  (`JevSearch.takes`) and only the other asks cascade; the partner then has `simulate` too.
 - `planner`: once a turn the partner is asked the turn's first decision; its `set_plan` (else its pick, in words) is
   Jev's `plan` state field, and Jev answers every decision.
 - `verifier`: the partner answers; at a one-option decision Jev is asked one noul about it (`candidate`), and below
@@ -1229,13 +1334,37 @@ anything runs):
 - **No lookups, no `simulate`:** `MEMORY_TOOLS=1` or `LOOKAHEAD=1` is refused. Phase 2 would expose `NativeTools`
   through an MCP stdio server the CLI calls (`--mcp-config`). That needs the seat's lookup executor to be reachable from
   a separate process.
-- **No text answer:** `ANSWER_TOOL=0` or `NATIVE_TOOLS=0` is refused. So is a kept conversation (`ONE_CHAT`,
-  `TURN_CHAT`), which wraps only an OpenRouter bridge.
+- **No text answer:** `ANSWER_TOOL=0` or `NATIVE_TOOLS=0` is refused. So is a kept conversation
+  (`TURN_CHAT`), which wraps only an OpenRouter bridge.
 - **Parallel CLIs:** `puzzle_solve.py` requires one JVM at a time for it (`-j 1`); `run_batch.py` warns above `--jobs 1`.
 
 **Egress:** the lane sends the game state to Anthropic under the operator's own CLI login, not to openrouter.ai.
 `OPENROUTER_ALLOW_EGRESS` is consent for openrouter.ai and is not asked for. The lane's own consent is its explicit
 opt-in, `CLAUDE_CLI_SEAT=1` (owner, 2026-10-24).
+
+**Batch 8 of the critique (harness-epoch-106).** A reply truncated at `max_tokens` is retried once with the same
+reasoning and twice the room (it was retried with reasoning off, so the hardest decisions were decided without
+thinking, unstamped; V2). `SMART_REASONING_EFFORT` sends an explicit effort for the smart tier and stamps it
+(`reasoning_effort_a/_b`, a condition in `aggregate.PROVENANCE_FIELDS`; V1); unset, no field is sent, as before. A
+provider's 429 or 5xx is retried after 5 s and 20 s with jitter (`PROVIDER_RETRY_BACKOFF_MS`; V5). The connect timeout is
+10 s (V9). The API key goes only to openrouter.ai or the host `OPENROUTER_KEY_HOST` names (V20). A bad
+`OPENROUTER_MODEL_CFG` stops the run (V7). No default model name (V15). The Claude CLI lane no longer passes
+NODE_OPTIONS to the child (V16).
+
+**The critique landing (harness-epoch-106).** Batches 2-8 landed together on the Jev search + cascade base, at one
+epoch (their branches had claimed 104..110). Four defects their own tests showed were fixed there: a deck line naming
+a card the engine lacks is refused (CardPool.add puts an "unsupported card" placeholder in, so a count check never
+fired); a script line the engine has no keyword for (Keyword.UNDEFINED, e.g. Pithing Needle's
+"ETBReplacement:Other:DBNameCard") is not shown as a keyword; an unset base URL gets the API key; and a replay seat
+handed over to the search keeps the seat's target order (`opponentsFirst`), so the first decision after the handover
+matches its recorded row.
+Under the same epoch the multiplayer asks moved (multi-opponent-v3: a faithful mulligan's hand joined with "; ", the
+attackers question without "LETHAL:" and with attackers named by handle and state), and so did a `jev:` seat's
+attacker labels and slugs ("name P/T [state] @N"), with no DecisionsBridge stamp of their own.
+Review fixes on the landing: the reworded asks are pinned in their faithful wording (`FaithfulAskWordingTest`; the
+legacy profiles are frozen as of 2026-12-17 and not pinned), a keyword is
+shown in the engine's words ("enchant creature you control", "equip {3} (legendary creature)"), and the attackers
+site's decision type is cleared even when its ask returns early.
 
 ## 10. Costs
 
@@ -1261,6 +1390,12 @@ opt-in, `CLAUDE_CLI_SEAT=1` (owner, 2026-10-24).
   beside the replay.
 - The owner rule is a small block first, with the expected cost stated before it starts.
 - *Why:* small per-game costs add up unseen; `eval/cost_report.py` prices any run, and `--plan N` the next N games.
+- `cost_report.py` splits each run's dollars into uncached input, cached input read, cache write and output
+  (reasoning included), with the cached share of input tokens; `--by-decision` splits calls, tokens, dollars and the
+  calls' wall seconds by decision type and by round kind (`lookup`, `plan-only`, `answer`, `no-call`), counts the
+  decisions that took a round only for a plan, play windows passed and yielded, stalls and retries, and lists the ten
+  slowest calls. A memory-tools game's `context_call` rows go to the seat's next decision row. It replaced
+  `latency_report.py` (2026-12-17).
 
 ## 11. Zero-model arms and canaries
 
@@ -1272,7 +1407,7 @@ opt-in, `CLAUDE_CLI_SEAT=1` (owner, 2026-10-24).
 | `human` | a person, on Forge's own human controller and match screen (`play-vs-llm.sh`). Only the GUI match seats one (`LlmSpikeGui.buildPlayers(true)`); `buildPlayers()` (the headless and fork runners) and `seatFor` (the puzzle runner's seats) refuse it, and `run_batch.py`'s `--controller-a/b` does not offer it, so no person's game reaches a score. One seat at most. With a person seated, Forge's "AI can't play these cards well" list is not shown (`guiRules`): no Forge AI plays the model's seat. The model's seat is unchanged |
 | `pass`, `first`, `script` | puzzle arms |
 | `greedy:` (a model spec, `CONTROLLER_A=llm`, `LOOKAHEAD=1`) | the one-move-deep floor (`GreedyBridge`): on an empty stack, previews each cast and non-mana activation with the seat's `simulate` and takes the largest drop in the opponent's life, else passes (a preview also resolves what is already on the stack, so with something there, or without the faithful STACK line, it passes); attacks with everything; a target ask takes what the chosen play's preview assumed (the opponent's copy of a name first, each used once across a chain's asks), else ranks the opponent's side first and the seat's own last, below declining an "up to" ask, never CANCEL; any other ask the do-nothing answer; plays no land. Its stored rate carries its env and harness epoch |
-| `script:<file>` (a model spec, `CONTROLLER_A=llm`) | a written solution line played by the model seat (`ScriptBridge`): each line names the option the seat is shown, the bridge answers `answer` with it, and a line no option fits is a drift, never a guess |
+| `script:<file>` (a model spec, `CONTROLLER_A=llm`) | a written solution line played by the model seat (`ScriptBridge`): each line names the option the seat is shown, the bridge answers `answer` with it, and a line no option fits is a drift, never a guess. What kind of question it is (the play menu and its PASS option, a decline, the mana-sources ask, an attack, the answer field, the ranges, the block lists, the turn and step) is read from the `AnswerTool.Spec` the seat hands every bridge (`what`, `turn`, `phase`, `pass`, `decline`; K14), not from the prompt's wording, so a reworded ask moves no line; only the option labels are matched as shown. `GreedyBridge` reads the same Spec |
 | `replay:<game.jsonl or attempt dir>` (a model spec, `CONTROLLER_A=llm`) | a recorded attempt played again by the model seat (`ReplayBridge`, step regret step 1): each `context_call` row of the seat is one model turn, served back with its calls exactly as recorded (`answer` with every side field, `set_plan`), so skips, side effects and RNG draws are the recorded game's. Each ask must be the recorded one (answer field, option labels in order, the `N = ...` lists such as blockers and attackers, the answer range with both ends ("exactly N" or "between N and M" picks, "an integer from N through M", "N numbers ... summing to S"), the DECISION line, turn and step, message count, no new refusal), each decision row must equal the recorded row (type, n_options, choice, options; checked through the fork hook by the puzzle runner, which refuses a replay with the game log off since no row is written then), and, when the attempt's `puzzle-results.jsonl` row is beside its game log, the game must end with its status and `log_sha256`. The first difference is a drift: the runner ends the game at once, on the game thread, and the row's `status` is `drift`. A replay row (`replay_version`) is never scored: `puzzle_score.py` refuses it as no attempt. Prompt wording that differs on the same question is counted (`replay_prompt_diffs`), not a drift. A dir is read for the seed played (`game-<seed>-*.jsonl`). Only the puzzle runner checks rows and outcomes and ends the game at a drift; elsewhere (`LlmSpikeHeadless` matches) a replay seat only logs `[REPLAY] DRIFT` and answers the do-nothing option from then on. Run: `PUZZLE=<attempt dir>/<id>.pzl CONTROLLER_A=llm CONTROLLER_B=ai SMART_MODEL_A=replay:<attempt dir> FAST_MODEL_A=replay:<attempt dir> PZL_SEEDS=<the recorded seeds> EVAL_OUT=<out> TRANSCRIPTS=1`, with the recording manifest's `condition.env`. Measured (PR #365): the 14 finished claude-cli attempts of the thinking-vs-sampling study (`runs/tvs/{A-low-k1,B-max-k1,C-low-k3}`, epoch 80, storm and splice boards) replay on epoch 82 to the recorded status, `log_sha256` and engine log; those recordings hold only `play` and `target` model decisions (plus harness-auto rows), so lookups, `yield`, `keep_untapped`, blocks and multi-picks are carried by the same path but not yet shown to replay |
 | `replay:` + `REPLAY_HANDOVER=K` (step regret step 2) | the replay seat for its first K decision rows, then the same seat handed to the search arm (`LlmSpikePuzzle.stepSearch`): after the K-th row matches, `ReplayBridge` runs the seat's `handOverToSearch`, which puts `PuzzleArms.Search` in `rnd` (no longer final) with no draw from the engine RNG (the search arm's own constructor draws one long, which would shift the rest of the game against the recording) and drops a yield the recording asked for; every later hook takes the arm's branches, so the search line's first draw is the first decision after K. The switch happens inside row K's write, so the rest of that hook already takes the arm's branches (its yield is dropped, no CANCEL is offered, its action intent is skipped); every rollout therefore checks that the first decision after the handover is the recording's row K+1 (same type, menu size and options, one search draw unless a multi-pick) or ends as a drift. After that first row no row is checked, no outcome is compared, and any ask is a drift. Each rollout replays the prefix (game log on, into a discarded sink, so the fork hook checks every row) and searches the rest against Forge AI on the recorded seed: `proven` (a line found and replayed once more), `unwinnable` (every line played, none capped by `PZL_SEARCH_MAX_DRAWS` or the wall clock), `not_found`, `drift`. `REPLAY_FORCE=o` forces the first decision after K (a probe rollout must find it to be the recording's row K+1, same type and options, one draw, bound n or n+1, the row's choice the draw's value; a multi-pick is refused in v1); `all` does each option. Rows go to `step-search.jsonl` (`step-search-v1`), never `puzzle-results.jsonl`. `eval/puzzles/step_regret.py` scans the positions before each model decision from the end until one is proven (W never comes back against a deterministic opponent), names the regret decision when the next position is `unwinnable` (a bracket when `not_found` lies between) and its floor (options kept / n, exact only when every option is decided) |
 | `search` | the puzzle prover: both seats draw from one shared line of choices (`PuzzleArms.Search`), and `PuzzleSearch` replays prefixes to find a winning line and beat every opponent reply on it, then (rules puzzles) searches each solver deviation for a second solution; a rule puzzle's `[acceptance]` section (`PuzzleAcceptance`) decides what a solve is. A repeatable-mode choice is drawn as a count from its minimum (zero when the card allows it) to its cap, then a multiset in non-decreasing order (`PuzzleArms.repeatModes`, epoch 93, #269): "choose up to N" (the Seasons, Hela's Arcanum, Moment of Reckoning) is tried with fewer modes, and orders of the same modes are one branch; the random arm keeps its stream; `PZL_PROBE` plays one fixed line to game end and reads it against `[acceptance]` (the misreading probe, `LlmSpikePuzzle.probeRun`; `docs/eval/PUZZLES.md`) |
@@ -1317,7 +1452,13 @@ lists for six formats (Legacy, Modern, Pioneer, Standard, Pauper, Vintage; `eval
 - The engine plays any deck, so the format is what the seat is told (`GAME_FORMAT`, in the system prompt)
   and what the game line records (`game_format`, an experiment condition: formats never pool).
 - `eval/deck_legality.py` checks a deck against the pinned engine's own format data (legal sets, ban lists,
-  Pauper's rarities); `--format` refuses a deck that is not legal.
+  Pauper's rarities); `--format` refuses a deck that is not legal. It refuses a checkout off `FORGE_COMMIT`, sums
+  two lines of one card, and reads the copy limit a card's own script lifts (Relentless Rats, Seven Dwarves).
+- One grammar for a deck file, read alike by the JVM (`LlmSpikeGui.deckEntries`) and the legality check
+  (`deck_legality.parse_deck`), both tested on `eval/tests/deck_grammar_cases.json` (critique A41): `N Name` lines;
+  `#` starts a comment; a `Sideboard` line, or the first blank line after a card, starts the sideboard; any other
+  line is refused with its number, and the JVM refuses a card name the engine does not know. *Why:* a comment or a
+  blank line anywhere sent the rest of the list to the JVM's sideboard while the check still counted it as main.
 - A deck with no `.plan` gets no plan text, only its decklist and card texts. *Why:* the fallback used to be
   the default decks' plan, so a Standard deck was told it was Grixis Reanimator.
 
@@ -1344,22 +1485,35 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   egress) cover seats A and B, so the model seat is A or B. `--pairs` is refused: a game of more seats is rotated, not
   swapped. The derived cap is 30 minutes with no model seat and 120 + 90 a model seat (four Forge AI seats played 56-77
   turns in 37-84 s; the study estimates 70-100 minutes for one model seat among three AI).
-- What the seat reads with more than one opponent (harness-epoch-103, `multi_opponent_version` multi-opponent-v1 on
+- What the seat reads with more than one opponent (harness-epoch-103, `multi_opponent_version` multi-opponent-v1, v2 and v3 since epoch 106, on
   the game line; `MultiSeat.many`, a game of more than two players): the state already had an `OPP [name]` block per opponent; FACTS gives the clocks
   and instant-speed mana against each opponent by name; an opponent's object is labelled with its owner (`[Battlefield,
   Rival's]`, not `opponent's`); the attackers question names each opponent's life and poison and gives the engine
   outlook against each; the plan signature covers every opponent; the mulligan ask states the multiplayer rules (the
   first mulligan is free, every player draws on their first turn); the system prompt says how many opponents and how a
   free-for-all is won; the proposal arm names an opponent instead of "your opponent" and refuses a bare "opponent";
-  the lookahead resolves the copy's stack with the seat's next opponent (index 1, kept for two players, may be the
-  seat itself; in a two-player game it is for seat B, not changed here). A Commander game (two seats too) states its rules in the system prompt, and each player line shows each
+  the lookahead resolves the copy's stack with the seat's next opponent, in every game (lookahead-preview-v20, review
+  D4: a two-player game used index 1, which for seat B of a swapped game was the seat itself). A Commander game (two seats too) states its rules in the system prompt, and each player line shows each
   commander's casts and tax and the commander damage taken (n/21); the engine's "Commander Effect" object is left out
   of the command zone. A two-player Constructed game asks and shows the same bytes. Not done: the v1 snapshot
-  (`buildSnapshot`, a legacy profile kept byte-identical) still reads the first opponent.
+  (`buildSnapshot`, a frozen legacy profile) still reads the first opponent.
 - The `commander` acceptance stage plays two pinned four-seat games on four precons, four Forge AI seats and then a
   random seat A among three; both seeds replay to the same game.
 
 - **`run_batch.py`** launches games:
+  - each game runs from an isolated build (`run_batch.GameBuild`, puzzle_baselines.Build's rule): an acceptance OUT's
+    `classes/` and `classpath.txt`, by `--build <OUT>` or else the newest one under `runs/harness-acceptance` whose
+    `overlay-sha.txt` is this worktree's overlay hash. A build of another overlay (or an unknown one) is refused with no
+    override; the game line's `overlay_sha` is the build's; the JVM starts from the Forge checkout, which it never
+    writes, with the launcher's flags (`LAUNCHER_JVM_FLAGS`, kept equal to `run-llm-headless.sh` by
+    `test_launchers.py`) and a class-load log (`classload-<seed>-<swap>.log`); a game whose log does not show
+    `LlmSpikeGui` loaded from the build is not counted (`build-not-loaded`), and a build recompiled into the same OUT
+    stops the next game (`build-changed`). `build.json` beside the games names the build. `--from-checkout` keeps the
+    old path (the checkout's `run-llm-headless.sh`, after `install.sh` and `mvn install`, with the drift refusal below);
+    - *Why:* a game no longer holds the checkout for its whole length, a rebuild cannot change a running game, and
+      the stamp names the classes that played (engine-speed review, finding 2);
+  - a wedged JVM is killed at its cap plus 1,600 s (`run_batch.backstop_s`: `GRACE_S`, the JVM's post-cap grace, and
+    600 s of start-up and shutdown), not at twice the cap plus that (8.4 hours for the 240-minute default);
   - it pins every condition explicitly (ambient environment is scrubbed) and records provenance;
   - provenance: `overlay_sha` hashes every overlay source (`forge-overlay/*/src/main/**`, the harness
     classes) and every engine patch as the file it makes (`engine-patches/`), and cited mode refuses when
@@ -1394,9 +1548,7 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
 - **`aggregate.py`** reports win rates with confidence intervals, kept apart per condition. A file with no game line
   is a started game (0 in the strict score) only for a (seed, seat order) that holds no game line, and only in a
   directory of one condition; in a mixed one it is counted and charged to none (`docs/eval/SCORING.md`, "Started
-  games"). **`build_report.py`** gives a suite PASS only when the holdout audit ran and every arm played its seeds'
-  games and passed every gate; an audit that did not run or a short arm is INCOMPLETE, a failed gate FAIL.
-  **`defect_analyzer.py`** is the run oracle: its four hard invariants (`docs/STANDARDS.md` section 4) hold, or the
+  games"). **`defect_analyzer.py`** is the run oracle: its four hard invariants (`docs/STANDARDS.md` section 4) hold, or the
   run fails. Its crash check gives every log of the
   directory exactly one owner: the game file its `[EVAL] jsonl` line names when that file is in the directory, else
   the file `pair_dir` paired it with (seat order, one claim per log), else none; a file's crash is the crash its owned
@@ -1448,16 +1600,25 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
     `already_done` replays it on `--resume` and its summary flags `LOG-CUT`, `puzzle_watch.py` flags `LOG-CUT`,
     `run_batch.py`'s `combo_status` / `set_aside_dead_bridge` set the game aside and play it again, `mtg_env.py`
     marks the episode invalid, and `defect_analyzer.py` fails on it (`eval_log_write_failed_total`). The game line is
-    itself a row: a failure on it alone leaves a log with no game line, which is already counted invalid.
-  - A training build (`make_sft_data.py`) refuses a game on a seed of `seed_policy`'s reserved blocks or of an
-    eval-only bank of `eval/seed_registry.json` (the panels' 7800-7999), unless `--allow-reserved-seeds`.
-  - The readers that take no score read it too (issue #430): `make_sft_data.py` (`load_complete_games` skips the game,
-    with a warning, so no training example comes from a dead bridge's fallbacks or a cut jsonl; the same loader feeds
-    `replay_match.py`, `process_metrics.py` and `puzzles/mine_puzzles.py`, which therefore skip it too), `line_compare.py`
-    (counted apart as `left out, unscorable`), `analyze_ab_stage0.py` (`unscorable=` beside `non-decisive=`, never a
-    pair), `sanity_arms.py` (`aggregate.scored_winner`: an unscorable game is `invalid`, not an arm win, and any arm with
+    itself a row: a failure on it alone leaves a log with no game line, which is already counted invalid. A decision
+    row that cannot be built (a missing game or phase handler) counts the same: `EvalLog.rowLost` prints `[EVAL] row
+    lost: <type>` and sets the flag, and the row's thread-local fields (proposals, `declared`, `lost_reason`) are
+    cleared in a `finally` so they never land on the next row (critique A39).
+  - An exception the harness catches and reports nowhere else (an empty catch: 207 sites, most in the menu builder and
+    the observation) is noted by site (`Swallow.note`, a tag of class, method and ordinal; `(expected)` for a parse
+    probe or an interrupted sleep). The first three per site and class print `[SWALLOWED] site Class: message @ frame`;
+    the game line carries `swallowed` and `swallowed_sites` (additive), `match_review.py` lists them as LOG lines and
+    `defect_analyzer.py` reports them. *Why:* a swallow in the observation is state silently missing from what the
+    model reads, in the menu builder a legal action silently missing (research_notes/plan/CENSUS.md). Pinned: the
+    canaries fail on a swallow outside the `(expected)` sites (`defect_analyzer.py`: "swallowed outside expected
+    sites"), and the keyword gauntlet's scan fails on any other `[SWALLOWED]` line (a ceiling of 0) and counts the
+    expected ones. The `(expected)` tag in the code is the one list of allowed sites.
+  - A game whose outcome cannot be read is `invalid`, not a draw: the game line's winner starts `invalid` and is
+    `draw` only when the outcome says draw (`outcomeWinner`, critique A38).
+  - The readers that take no score read it too (issue #430): `puzzles/mine_puzzles.py` (`load_complete_games` skips
+    the game, with a warning, so no puzzle is mined from a dead bridge's fallbacks or a cut jsonl), `sanity_arms.py` (`aggregate.scored_winner`: an unscorable game is `invalid`, not an arm win, and any arm with
     one fails the check, so neither "the floor won" nor "a fake arm beat the floor" is hidden by the `invalid` reading),
-    `gauntlet_scan.py` (a defect line: a gauntlet game whose model bridge died under load now exits 1), `model_sweep.py` (not a completed game) and `latency_report.py` (its decisions
+    `gauntlet_scan.py` (a defect line: a gauntlet game whose model bridge died under load now exits 1) and `cost_report.py --by-decision` (its calls
     stay, because latency is per decision and a dead bridge's retries are the point; the game is named `unscorable=`
     and its winner is not shown). `rating.bridge_down_problems` and `defect_analyzer.py` keep their own two checks:
     each reports the dead bridge and the cut log as separate refusals and separate JSON totals
@@ -1624,7 +1785,7 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   refused when it counts a hook name fewer times than the engine's file (any count gates the benchmark to 0). Ours
   (`HarnessEnvOurs`) scores 0.979; the default bridge, the ablations and the toys 0 (2026-10-22,
   `HARNESS-ENV-FRAMEWORK.md` section 4.9).
-  `harness_env_episode.py` runs an episode end to end and `harness_env_calibrate.py` compares scoring settings.
+  `harness_env_episode.py` runs an episode end to end.
   The candidate's seat still runs inside the grader's JVM and could rewrite its report (an open hole, framework
   section 4.7), so an episode emits a candidate's number only with `--trust-candidate`; intake scores 0 a
   submission with an unmarked engine patch or a class in `forge.harnessenv`.
@@ -1726,9 +1887,7 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
    - every reply must be a call with a legal option, a cast must not fill in a yield, forcing must keep the
      reasoning, and a free spell (Force of Will, no land) must be answerable;
    - skipped in every ordinary run, so the suite stays free.
-4. **`eval/tool_use_suite.py`:** tool reach, correctness and restraint, each beside its trivial
-   baseline, before any game is played.
-5. **One game at a time** (the `game-loop` skill): play it, read it decision by decision, fix what the
+4. **One game at a time** (the `game-loop` skill): play it, read it decision by decision, fix what the
    harness did wrong, then play the next. A batch is not how the harness is tested.
 
 - *Why this order:* cheapest first. The rule the canary history earned: before trusting a green gate,

@@ -76,7 +76,7 @@ game() { # $1 deck A tag, $2 deck B tag
       DECK_A_NAME="$1" DECK_B_NAME="$2-ai" GAME_CAP_MS=300000 CONTROLLER_A=llm CONTROLLER_B=ai \
       SMART_MODEL=openrouter:fake/harness-model FAST_MODEL=openrouter:fake/harness-model \
       OPENROUTER_BASE_URL="http://127.0.0.1:$port/v1" OPENROUTER_TIMEOUT_MS=4000 CONTEXT_PROFILE=v4-faithful \
-      SMART_BUDGET=100000 FAST_BUDGET=100000 MULLIGAN_HEURISTIC=0 SKIP_HEURISTICS=0 MEMORY_TOOLS="$TOOLS" LOOKAHEAD="$TOOLS" \
+      SMART_BUDGET=100000 FAST_BUDGET=100000 MEMORY_TOOLS="$TOOLS" LOOKAHEAD="$TOOLS" \
       "$JAVA" $JVM_FLAGS -cp "$CLASSES:$(cat "$CP_FILE")" forge.spike.LlmSpikeHeadless ) >"$dir/game.log" 2>&1
   echo $? >"$dir/exit_code"
   kill $fp 2>/dev/null; wait $fp 2>/dev/null

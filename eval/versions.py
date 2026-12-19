@@ -39,7 +39,7 @@ STAMPS = (
     ("ContextMemory.java", "VERSION", "memory_tools_version", "what the evidence lookups return."),
     ("PlayerLookahead.java", "VERSION", "lookahead_version", "the `simulate` preview and the attack outlook."),
     ("RulesTool.java", "VERSION", "rules_tool_version", "the comprehensive-rules lookup."),
-    ("ChatSessionBridge.java", "VERSION", "one_chat_version", "the one-conversation-per-seat arm (ONE_CHAT)."),
+    ("ChatSessionBridge.java", "VERSION", "one_chat_version", "the carried-decision cap of a chat seat (TURN_CHAT; the whole-game ONE_CHAT arm was deleted on 2026-12-17)."),
     ("ChatSessionBridge.java", "TURN_VERSION", "turn_chat_version", "the conversation bounded by the turn (TURN_CHAT)."),
     ("DecisionsBridge.java", "VERSION", "(`decisions_bridge_version_a` / `_b`; puzzle row `decisions_bridge_version`)",
      "the typed questions a `jev:` decision-model seat is asked and how its answers become `answer` calls "
@@ -89,7 +89,9 @@ def render(rows):
     out += ["", "Also on every game line: `context_profile` and `context_sha` (the observation profile and a hash of its "
             "template), `overlay_sha` (every overlay source, and each engine patch as the file it makes), `deck_sha`, "
             "and, for a panel, the benchmark version "
-            "(`eval/benchmark_version.py`).", "",
+            "(`eval/benchmark_version.py`). The legacy profiles (`v1-compat`, `v2-memory`, `v3-compact`) are frozen as of "
+            "2026-12-17: they stay runnable, their bytes are not maintained and no test is required to pin them, and a "
+            "run under one is never compared with a run from before the freeze (`docs/STANDARDS.md` section 4).", "",
             "`overlay_sha` does not hash a checkout's `res/`, so the card scripts of a twin puzzle (`eval/puzzles/puzzle_twin.py`) "
             "are stamped on the puzzle record instead: `twin_set_sha256`, the hash of the sha256 of every generated script the "
             "twin needs (`twin_cards`). It is in `suite_sha256` (with the twin-only `twin_of` and `original_pzl_sha256`) and in the puzzle manifest's `record`, and a game or baseline "

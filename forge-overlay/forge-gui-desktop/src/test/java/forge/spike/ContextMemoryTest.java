@@ -51,7 +51,7 @@ public class ContextMemoryTest {
             recovered.append(page.substring(page.indexOf('\n') + 1));
         }
         Assert.assertEquals(recovered.toString(), full);
-        Assert.assertTrue(memory.execute("MEMORY READ 1 40000").contains("next=END"));
+        Assert.assertTrue(memory.execute("MEMORY READ 1 44000").contains("next=END"));
     }
 
     /** Audit B3: every decision's whole prompt is an archived state, so a card's name matched each state that showed
@@ -238,13 +238,14 @@ public class ContextMemoryTest {
     public void theToolBudgetsAreLoopGuardsNotDecisionLimits() {
         Assert.assertEquals(ContextMemory.TOOLS_PER_ASK, 16);
         Assert.assertEquals(ContextMemory.TOOLS_PER_GAME, 1000);
-        Assert.assertEquals(ContextMemory.PAGE_CHARS, 20000);
+        Assert.assertEquals(ContextMemory.PAGE_CHARS, 4000); // critique T12: 20000 added ~5,000 tokens a read
         Assert.assertEquals(ContextMemory.SEARCH_PAGE, 50);
         Assert.assertEquals(ContextMemory.NOTE_CHARS, 2000);
-        // A 17000-character observation (the longest recorded prompt was 17,608) is one READ.
+        // A 17000-character observation (the longest recorded prompt was 17,608) is five READ pages.
         ContextMemory memory = new ContextMemory();
         memory.observe("x".repeat(17000));
-        Assert.assertTrue(memory.execute("MEMORY READ 1 0").contains("next=END"));
+        Assert.assertFalse(memory.execute("MEMORY READ 1 0").contains("next=END"));
+        Assert.assertTrue(memory.execute("MEMORY READ 1 16000").contains("next=END"));
         // A 2000-character note is kept whole.
         String note = "n".repeat(ContextMemory.NOTE_CHARS);
         Assert.assertTrue(memory.execute("MEMORY NOTE 1 " + note).startsWith("Saved hypothesis"));

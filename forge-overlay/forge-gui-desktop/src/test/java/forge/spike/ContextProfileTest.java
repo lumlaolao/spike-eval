@@ -9,35 +9,11 @@ import forge.spike.LlmSpikeGui.ContextProfile;
  * Guards the context profile as a MEASUREMENT IDENTITY, not just a config struct.
  *
  * The property that matters is not "the code runs" — it is that a run's context shape can never
- * change without its recorded identity changing too, and that the default shape is bit-for-bit the
- * pre-profile harness. A profile system that silently drifts is strictly worse than the hardcoded
+ * change without its recorded identity changing too. The legacy profiles are frozen (docs/STANDARDS.md
+ * section 4): their bytes are not pinned here. A profile system that silently drifts is strictly worse than the hardcoded
  * literals it replaced, because it looks like provenance while providing none.
  */
 public class ContextProfileTest {
-
-    /** v1-compat's knobs ARE the definition of every measurement taken before profiles existed.
-     *  Each literal here was read off the call site it replaced. If this test fails, either someone
-     *  "improved" the default — which silently invalidates every artifact on disk — or a knob was
-     *  renamed without thinking about what that does to comparability. Neither is a test to update
-     *  casually; add a NEW profile instead. */
-    @Test
-    public void v1CompatPinsThePreProfileHarnessExactly() {
-        ContextProfile p = ContextProfile.V1_COMPAT;
-        Assert.assertEquals(p.name, "v1-compat");
-        Assert.assertEquals(p.recentEvents, 10, "the historical RECENT EVENTS tail");
-        Assert.assertEquals(p.intelCap, 16, "the historical INTEL deque cap");
-        Assert.assertEquals(p.yardCap, 30, "the historical graveyard render cap");
-        Assert.assertEquals(p.exileCap, 30, "the historical exile render cap");
-        Assert.assertEquals(p.castHistoryCap, 25, "the historical OPP CAST distinct-name cap");
-    }
-
-    /** The sha is the field that lands in run provenance, so it must be STABLE across builds — a
-     *  sha that drifts makes every historical context_sha unmatchable. Pinned literally, which is
-     *  the only way this assertion can fail on an accidental change to canonical(). */
-    @Test
-    public void v1CompatShaIsPinned() {
-        Assert.assertEquals(ContextProfile.V1_COMPAT.sha(), "73b94c6d03c7");
-    }
 
     /** Two profiles that differ in ANY knob must differ in sha; otherwise provenance cannot
      *  distinguish the measurements and pooling them looks legal. */
@@ -62,10 +38,10 @@ public class ContextProfileTest {
     }
 
     /** v4-faithful is a different MEASUREMENT (a different renderer, not just different caps), so its
-     *  identity carries the observation schema; every legacy profile keeps its context.v2 preimage
-     *  byte-for-byte so the context_sha already stamped on artifacts on disk still matches. */
+     *  identity carries the observation schema; the legacy profiles keep their context.v2 preimage form (frozen
+     *  2026-12-17, docs/STANDARDS.md section 4: their sha is not pinned). */
     @Test
-    public void faithfulProfileCarriesTheObservationVersionAndLegacyPreimagesAreUntouched() {
+    public void faithfulProfileCarriesTheObservationVersionAndLegacyProfilesDoNot() {
         Assert.assertTrue(ContextProfile.V4_FAITHFUL.faithfulObservation);
         String c = ContextProfile.V4_FAITHFUL.canonical();
         Assert.assertTrue(c.startsWith("context.v3|"), c);
@@ -76,7 +52,6 @@ public class ContextProfileTest {
             Assert.assertTrue(legacy.canonical().startsWith("context.v2|"), legacy.canonical());
             Assert.assertFalse(legacy.canonical().contains("observation="), legacy.canonical());
         }
-        Assert.assertEquals(ContextProfile.V1_COMPAT.sha(), "73b94c6d03c7", "legacy sha moved: artifacts on disk no longer match");
         Assert.assertEquals(ContextProfile.resolve("v4-faithful").name, "v4-faithful");
     }
 

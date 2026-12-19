@@ -2,7 +2,6 @@ package forge.spike;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -193,8 +192,7 @@ final class GameHistory {
 
     // ---- mode 1: the historical fixed tail -------------------------------------------------------
 
-    /** BYTE-IDENTICAL to the pre-extraction block. Any change here silently invalidates every
-     *  artifact recorded under v1-compat; add a mode instead. */
+    /** The pre-extraction block, the frozen v1-compat history (docs/STANDARDS.md section 4: not maintained). */
     private static String renderFixedTail(List<Ev> evs, ContextProfile ctx) {
         int n = Math.min(ctx.recentEvents, evs.size());
         if (n <= 0) return "";
@@ -213,7 +211,7 @@ final class GameHistory {
         int n = Math.min(gap, ctx.recentEventsMax);
         if (n <= 0) return "";
         StringBuilder s = new StringBuilder("RECENT EVENTS (oldest->newest):\n");
-        if (gap > n) s.append("  - (...older events this turn omitted...)\n");
+        if (gap > n) s.append("  - (...older events omitted...)\n");
         for (int i = evs.size() - n; i < evs.size(); i++) {
             s.append("  - ").append(evs.get(i).msg).append('\n');
         }
@@ -343,19 +341,21 @@ final class GameHistory {
     /**
      * One digest line for events [from, to], labelled and carrying its canonical id range.
      *
-     * Repeated messages collapse to "msg xN" — a turn that logs the same trigger six times is one
-     * fact, not six — and TURN entries themselves are dropped, since the label already says which
-     * turn this is.
+     * A message repeated in a row collapses to "msg xN" (a trigger logged six times is one fact, not six); the same
+     * message later in the turn is listed again where it happened, so the order is kept (critique O22: "A attacks; B
+     * blocks; A attacks" read "A attacks x2; B blocks"). TURN entries are dropped: the label says which turn it is.
      */
     private static String digestLine(List<Ev> evs, int from, int to, String label,
                                      int cap, boolean highSignalOnly) {
-        LinkedHashMap<String, Integer> counts = new LinkedHashMap<>();
+        List<Map.Entry<String, Integer>> counts = new ArrayList<>();
         for (int i = from; i <= to; i++) {
             Ev e = evs.get(i);
             if (e.type == GameLogEntryType.TURN) continue;
             if (highSignalOnly && !HIGH_SIGNAL.contains(e.type)) continue;
             if (e.msg == null || e.msg.isEmpty()) continue;
-            counts.merge(e.msg, 1, Integer::sum);
+            Map.Entry<String, Integer> last = counts.isEmpty() ? null : counts.get(counts.size() - 1);
+            if (last != null && last.getKey().equals(e.msg)) last.setValue(last.getValue() + 1);
+            else counts.add(new java.util.AbstractMap.SimpleEntry<>(e.msg, 1));
         }
         String ids = "[E" + evs.get(from).id + "-E" + evs.get(to).id + "]";
         if (counts.isEmpty()) {
@@ -365,7 +365,7 @@ final class GameHistory {
         }
         StringBuilder b = new StringBuilder(label).append(' ').append(ids).append(": ");
         int shown = 0;
-        for (Map.Entry<String, Integer> e : counts.entrySet()) {
+        for (Map.Entry<String, Integer> e : counts) {
             if (shown == cap) {
                 b.append("; ...(").append(counts.size() - cap).append(" more)");
                 break;

@@ -6,8 +6,8 @@ game per file, written by the harness) and emits CANDIDATE puzzle positions:
 cheap text-regex hypotheses over the `prompt` state snapshot + `options`
 menu. Candidates carry no `answer_key` — they are unverified. Verification
 (exhaustive enumeration or N-rollout win-probability) is a separate later
-stage (LlmSpikeFork.java, Phase 1) that re-reaches the position by
-deterministic replay and adjudicates it. Miner precision only affects YIELD
+stage that re-reaches the position by deterministic replay and adjudicates it
+(the fork verifier that did, LlmSpikeFork.java, was removed on 2026-12-17). Miner precision only affects YIELD
 (how many candidates survive verification), never correctness — a wrong
 guess here just gets rejected downstream, so heuristics here are allowed to
 be broad/approximate as long as that's stated.
@@ -73,7 +73,7 @@ from pathlib import Path
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # eval/
 import evalpath  # noqa: E402,F401  (every eval script folder on sys.path)
-from make_sft_data import iter_game_dirs, load_complete_games  # noqa: E402
+import aggregate  # noqa: E402
 
 try:
     import seed_policy
@@ -143,6 +143,87 @@ _INCOMING_RE = re.compile(r"Incoming: (.*?)\.\s*Your blockers:")
 _STACK_RE = re.compile(r"stack \(top first\): (.*)")
 _STACK_ENTRY_RE = re.compile(r"#\d+ (.+?) \(([^()]+)\)")
 
+
+
+# Game loading (moved here from make_sft_data.py when the training track was removed, 2026-12-17).
+
+def load_complete_games(dir_path):
+    """Yield one dict per COMPLETE game in dir_path.
+
+    A file is complete iff it contains a game-summary line (t=="game"); files
+    without one are in-flight (live batches append these) and are skipped
+    entirely. One game per file is assumed (the harness writes game-<seed>-<ms>);
+    a file with several game lines is skipped with a warning because its
+    decisions cannot be unambiguously attributed.
+
+    Reruns of the same (seed, swap) are deduped keeping the newest file (glob
+    sorts by the trailing epoch-millis), matching aggregate.py semantics.
+
+    Returns (games, warnings) where each game is:
+      {"file", "game": <game line>, "decisions": [<decision rows in file order>]}
+    """
+    warnings = []
+    by_key = {}   # (seed, swap) -> game dict (last wins)
+    for fp in sorted(Path(dir_path).glob("game-*.jsonl")):
+        game_lines, decisions, n_bad = [], [], 0
+        try:
+            with open(fp, "r", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        rec = json.loads(line)
+                    except (json.JSONDecodeError, ValueError):
+                        n_bad += 1
+                        continue
+                    if not isinstance(rec, dict):
+                        n_bad += 1
+                        continue
+                    if rec.get("t") == "decision":
+                        decisions.append(rec)
+                    elif rec.get("t") == "game":
+                        game_lines.append(rec)
+        except OSError as e:
+            warnings.append("unreadable %s: %s" % (fp.name, e))
+            continue
+        if n_bad:
+            warnings.append("%s: skipped %d malformed line(s)" % (fp.name, n_bad))
+        if not game_lines:
+            # In-flight file (no summary line yet) — skip silently; these are
+            # expected while live batches run.
+            continue
+        if len(game_lines) > 1:
+            warnings.append("%s: %d game lines in one file -> skipped (cannot "
+                            "attribute decisions)" % (fp.name, len(game_lines)))
+            continue
+        g = game_lines[0]
+        # A dead bridge's fallbacks were not the model's, and a cut jsonl (a full disk) is a game with rows missing:
+        # neither is mined (aggregate.unscorable, #430).
+        if aggregate.unscorable(dict(g, _file=fp.name), dir_path):
+            warnings.append("%s: unscorable game (dead bridge or cut log) -> not mined" % fp.name)
+            continue
+        key = (g.get("seed"), bool(g.get("swap", False)))
+        if key in by_key:
+            warnings.append("dup (seed=%s swap=%s): keeping %s over %s"
+                            % (key[0], key[1], fp.name, by_key[key]["file"]))
+        by_key[key] = {"file": fp.name, "game": g, "decisions": decisions}
+    return list(by_key.values()), warnings
+
+
+def iter_game_dirs(root):
+    """Directories under `root` (inclusive) that contain game-*.jsonl files.
+
+    A run may be a tree (runs/tournament-1/match-*/game-*.jsonl) or keep its files at the top level. Grouped by
+    containing dir so the (seed, swap) rerun-dedup in load_complete_games stays per-matchup."""
+    root = Path(root)
+    dirs = set()
+    if root.is_dir():
+        if any(root.glob("game-*.jsonl")):
+            dirs.add(root)
+        for fp in root.rglob("game-*.jsonl"):
+            dirs.add(fp.parent)
+    return sorted(dirs, key=str)
 
 def _first_int(rx, text):
     m = rx.search(text)

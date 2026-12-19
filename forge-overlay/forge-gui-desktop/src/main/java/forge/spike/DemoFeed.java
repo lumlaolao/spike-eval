@@ -150,7 +150,7 @@ final class DemoFeed {
             row.addProperty("phase", String.valueOf(game.getPhaseHandler().getPhase()));
             Player turn = game.getPhaseHandler().getPlayerTurn();
             row.addProperty("active", turn == null ? null : turn.getName());
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("DemoFeed.snapshot#1", ignore); }
         JsonArray players = new JsonArray();
         for (Player p : game.getPlayers()) {
             JsonObject o = new JsonObject();

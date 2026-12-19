@@ -228,7 +228,7 @@ public class SeatObservationTest {
         String before = render(o, "");
         Assert.assertTrue(before.contains("SPENT THIS TURN:"), before);
         Assert.assertTrue(before.contains("land drop AVAILABLE"), before);
-        Assert.assertTrue(before.contains("attackers declared none"), before);
+        Assert.assertTrue(before.contains("no attack declared yet"), before);
         me.setLandsPlayedThisTurn(me.getMaxLandPlays());
         String after = render(o, "");
         Assert.assertTrue(after.contains("land drop USED"), after);
@@ -247,11 +247,11 @@ public class SeatObservationTest {
         int now = g.getPhaseHandler().getTurn();
         Assert.assertFalse(o.render("seat", ContextProfile.V4_FAITHFUL, "", null, -1).contains("\nYOUR PLAN"));
         String sameTurn = o.render("seat", ContextProfile.V4_FAITHFUL, "", "hold up UU, counter their payoff", now);
-        Assert.assertTrue(sameTurn.contains("\nYOUR PLAN (yours, stated at T" + now), sameTurn);
-        Assert.assertTrue(sameTurn.contains(", this turn;"), sameTurn);
-        Assert.assertTrue(sameTurn.contains("It is a note, not a commitment: check it against the state above at this decision"), "it says the plan can change: " + sameTurn);
+        Assert.assertTrue(sameTurn.contains("\nYOUR PLAN (stated at T" + now), sameTurn);
+        Assert.assertTrue(sameTurn.contains(", this turn)"), sameTurn);
+        // What a plan is and when to replace it is the guide's, said once (critique M3, P8; AskNoiseTest).
         String previous = o.render("seat", ContextProfile.V4_FAITHFUL, "", "hold up UU, counter their payoff", now - 1);
-        Assert.assertTrue(previous.contains(", an earlier turn;"), previous);
+        Assert.assertTrue(previous.contains(", 1 turn ago)"), previous);
         Assert.assertTrue(previous.contains("hold up UU"), previous);
     }
 
@@ -266,9 +266,9 @@ public class SeatObservationTest {
         card("Grizzly Bears", me, ZoneType.Battlefield);
         SeatObservation o = observerFor(g, 0);
         String r = render(o, "");
-        Assert.assertTrue(r.contains("FACTS (engine estimates, not truth):"), r);
+        Assert.assertTrue(r.contains("ESTIMATES (Forge AI's arithmetic, not certain):"), r);
         Assert.assertTrue(r.contains("your next combat:"), r);
-        Assert.assertTrue(r.contains("unblocked; their life"), r);
+        Assert.assertTrue(r.contains("if none is blocked; their life"), r);
         Assert.assertTrue(r.contains("instant speed"), r);
     }
 
@@ -286,7 +286,7 @@ public class SeatObservationTest {
         SeatObservation o = observerFor(g, 0);
         g.getPhaseHandler().devModeSet(PhaseType.MAIN2, me, 1);
         String game = render(o, "");
-        Assert.assertTrue(game.contains("your next combat: 2 attacker(s) dealing 3 unblocked; their life 2 -> 0 = LETHAL"), game);
+        Assert.assertTrue(game.contains("your next combat: 2 attacker(s) dealing 3 if none is blocked; their life 2"), game);
         try {
             LlmSpikeGui.puzzleLastTurn = 1;
             g.getPhaseHandler().devModeSet(PhaseType.COMBAT_END, me, 1);
@@ -298,13 +298,13 @@ public class SeatObservationTest {
             Assert.assertFalse(after.contains("= LETHAL"), after);
             g.getPhaseHandler().devModeSet(PhaseType.MAIN1, me, 1);
             String before = render(o, "");
-            Assert.assertTrue(before.contains("your next combat: 2 attacker(s) dealing 3 unblocked; their life 2 -> 0 = LETHAL"), before);
+            Assert.assertTrue(before.contains("your next combat: 2 attacker(s) dealing 3 if none is blocked; their life 2"), before);
             Assert.assertTrue(before.contains("their next combat: none before the puzzle's turn limit"), before);
             LlmSpikeGui.puzzleLastTurn = 2;
             g.getPhaseHandler().devModeSet(PhaseType.MAIN2, me, 1);
             String next = render(o, "");
             Assert.assertTrue(next.contains("your next combat: none before the puzzle's turn limit"), next);
-            Assert.assertTrue(next.contains("their next combat: 1 attacker(s) dealing 2 unblocked; YOUR life 2 -> 0 = LETHAL"), next);
+            Assert.assertTrue(next.contains("their next combat: 1 attacker(s) dealing 2 if none is blocked; YOUR life 2"), next);
         } finally {
             LlmSpikeGui.puzzleLastTurn = -1;
         }
@@ -351,7 +351,12 @@ public class SeatObservationTest {
         Assert.assertTrue(copy.isCopiedSpell());
         Assert.assertTrue(r.contains("CAST THIS GAME: Brainstorm, a face-down spell"), r);
         Assert.assertFalse(r.contains("Lightning Bolt") || r.contains("Exalted Angel"), r);
-        Assert.assertTrue(r.contains("LANDS PLAYED: Mountain"), r);
+        // A land still in play is on the board; LANDS PLAYED lists only those no longer in play (critique O10).
+        Assert.assertFalse(r.contains("LANDS PLAYED"), r);
+        g.getAction().moveToGraveyard(land, null);
+        o.capture();
+        r = render(o, "");
+        Assert.assertTrue(r.contains("LANDS PLAYED, NOT IN PLAY NOW: Mountain"), r);
     }
 
     /** A card of {@code who}'s in the game's stack zone (the stack is not a player's zone). */
@@ -974,7 +979,7 @@ public class SeatObservationTest {
         card("Unmask", me, ZoneType.Hand);
         card("Griselbrand", me, ZoneType.Hand);
         LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true);
-        List<String> labels = LlmSpikeGui.PlayerControllerLLM.buildPlayLabels(po.spells, po.landCards);
+        List<String> labels = LlmSpikeGui.PlayerControllerLLM.buildPlayLabels(po.spells, po.landPlays);
         Assert.assertTrue(labels.stream().anyMatch(l -> l.contains("Unmask")), labels.toString());
     }
 
@@ -990,7 +995,7 @@ public class SeatObservationTest {
                 "Urza's Bauble", "Welding Jar"};
         for (String n : hand) card(n, me, ZoneType.Hand);
         LlmSpikeGui.PlayerControllerLLM.PlayOptions po = LlmSpikeGui.PlayerControllerLLM.enumeratePlayOptions(me, true);
-        List<String> labels = LlmSpikeGui.PlayerControllerLLM.buildPlayLabels(po.spells, po.landCards);
+        List<String> labels = LlmSpikeGui.PlayerControllerLLM.buildPlayLabels(po.spells, po.landPlays);
         for (String n : hand)
             Assert.assertTrue(labels.stream().anyMatch(l -> l.startsWith("CAST " + n + " ")), n + " missing from " + labels);
     }
@@ -1044,8 +1049,8 @@ public class SeatObservationTest {
         String more = PlayerControllerLLM.manaAvailable(me);
         Assert.assertTrue(more.startsWith("{U:1 R:1 C:9} up to 10 mana (5 untapped sources;"), more);
         Assert.assertTrue(more.contains("Ancient Tomb makes 2"), more);
-        Assert.assertTrue(SeatObservation.manaLine(me).contains("5 untapped sources; each counts its mana under every colour"),
-                SeatObservation.manaLine(me));
+        // The caveat on counting a source under every colour is the guide's, said once (critique P8; AskNoiseTest).
+        Assert.assertTrue(SeatObservation.manaLine(me).contains("5 untapped sources"), SeatObservation.manaLine(me));
     }
 
     /** runs/c3/ant-storm-default T11: Chrome Mox with Brainstorm imprinted makes blue, the menu offered Ponder {U} as
@@ -1307,11 +1312,15 @@ public class SeatObservationTest {
     @Test
     public void theLegacyFaithfulStateAndGuideKeepTheirBytes() {
         String r = pinnedState().render("seat", ContextProfile.V4_FAITHFUL, PINNED_HISTORY, "hold up mana", 1);
-        Assert.assertEquals(sha12(r), "77ce3d34c686", r);
-        Assert.assertEquals(sha12(SeatObservation.guide()), "79f4023f6055", SeatObservation.guide());
+        // 2026-11-17 (critique P4, observation-faithful-v47): FACTS' combat line changed for every faithful profile.
+        // 2026-12-12 (critique batches 3-4, observation-faithful-v49, harness-epoch-106): the plan line says only its age,
+        // FACTS is headed ESTIMATES, the mana caveat and NOT VISIBLE's fixed text moved to the guide, on purpose.
+        Assert.assertEquals(sha12(r), "37abe78ee8ad", r);
+        Assert.assertEquals(sha12(SeatObservation.guide()), "8520a45b1b7c", SeatObservation.guide());
         Assert.assertEquals(SeatObservation.guide(ContextProfile.V4_FAITHFUL), SeatObservation.guide());
         Assert.assertEquals(SeatObservation.version(ContextProfile.V4_FAITHFUL), SeatObservation.VERSION);
-        Assert.assertEquals(ContextProfile.V4_FAITHFUL.sha(), "6a7daaaaef43", "v4-faithful's context_sha moved");
+        // 2026-11-17: moved with observation-faithful-v47 (critique P4), on purpose; 2026-12-12 with v49 (batches 3-4).
+        Assert.assertEquals(ContextProfile.V4_FAITHFUL.sha(), "aaea42753f8f", "v4-faithful's context_sha moved");
     }
 
     /** The cache order opens the state with a record that only grows: a decision's state starts with the previous

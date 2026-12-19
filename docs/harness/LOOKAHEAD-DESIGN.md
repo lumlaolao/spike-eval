@@ -62,9 +62,9 @@ How the code meets it (`PlayerLookahead.java`):
 
 ## Not built
 
-- **A multi-turn or sampled rollout.** `LlmSpikeFork.runRollout()` (`FORK_MODE=rollout`, the offline answer-key
-  generator, `FORK_ROLLOUT_DETERMINIZE=library`) replays a deterministic prefix from turn 1 in a fresh match, so it
-  cannot serve a live seat whose prefix holds model decisions. A live rollout would have to run future turns on the
+- **A multi-turn or sampled rollout.** The offline rollout tool (`LlmSpikeFork`, removed with the training track on
+  2026-12-17) replayed a deterministic prefix from turn 1 in a fresh match, so it could not serve a live seat whose
+  prefix holds model decisions. A live rollout would have to run future turns on the
   copy, with the determinization caveat applying to every turn it plays.
 - **Many sampled worlds (ISMCTS).** A preview samples one world from a fixed seed.
 - **A per-attacker breakdown at the block decision** (what each block saves).

@@ -1,5 +1,17 @@
 package forge.spike;
 
+import com.google.common.collect.HashMultiset;
+import com.google.common.collect.Multiset;
+import forge.game.ability.AbilityUtils;
+import forge.game.card.CounterEnumType;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
@@ -13,7 +25,29 @@ import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardLists;
 import forge.game.card.CardPredicates;
+import forge.game.GameEntityCounterTable;
+import forge.game.card.CounterType;
+import forge.game.cost.CostBehold;
+import forge.game.cost.CostBeholdExile;
+import forge.game.cost.CostCollectEvidence;
 import forge.game.cost.CostDiscard;
+import forge.game.cost.CostEnlist;
+import forge.game.cost.CostExert;
+import forge.game.cost.CostExileFromStack;
+import forge.game.cost.CostExiledMoveToGrave;
+import forge.game.cost.CostForage;
+import forge.game.cost.CostGainControl;
+import forge.game.cost.CostGainLife;
+import forge.game.cost.CostPromiseGift;
+import forge.game.cost.CostPutCardToLib;
+import forge.game.cost.CostPutCounter;
+import forge.game.cost.CostRemoveAnyCounter;
+import forge.game.cost.CostRemoveCounter;
+import forge.game.cost.CostReveal;
+import forge.game.cost.CostUnattach;
+import forge.game.cost.CostUntapType;
+import forge.game.player.PlayerCollection;
+import forge.game.spellability.SpellAbilityStackInstance;
 import forge.game.cost.CostExile;
 import forge.game.cost.CostReturn;
 import forge.game.cost.CostSacrifice;
@@ -26,13 +60,37 @@ import forge.game.zone.ZoneType;
 
 /**
  * Cost decision maker for the LLM seat. It routes the CARD-CHOOSING non-mana costs — what a cost
- * sacrifices, exiles, returns to hand or taps (see each visit) — to the model-owned controller hooks,
- * and delegates every other cost type to {@link AiCostDecision}.
+ * sacrifices, exiles, returns to hand or taps, and every other cost type with a choice in it (see each
+ * visit) — to the model-owned controller hooks. The types left to {@link AiCostDecision} are on
+ * {@link #NO_CHOICE}, each with why it has no choice (review D1: fourteen kinds were Forge's AI's).
  */
 final class LlmCostDecision extends AiCostDecision {
     /** Marks a sacrifice the seat is paying as a COST (as opposed to one an effect forces on it), so
      *  the controller can ask the right question. */
     static final String COST_MESSAGE = "Sacrifice as a cost";
+
+    /** The cost types whose {@code visit} stays Forge's {@link AiCostDecision}, each with why no player choice is in
+     *  it (SurfaceCostChoicesTest reads this list against every visit the AI class declares). */
+    static final Map<String, String> NO_CHOICE = new TreeMap<>();
+    static {
+        NO_CHOICE.put("CostAddMana", "adds a fixed amount of mana to a player's pool");
+        NO_CHOICE.put("CostChooseColor", "the AI class asks the controller's chooseColors, the seat's hook");
+        NO_CHOICE.put("CostChooseCreatureType", "the AI class asks the controller's chooseSomeType, the seat's hook");
+        NO_CHOICE.put("CostDamage", "a fixed amount of damage to the payer");
+        NO_CHOICE.put("CostDraw", "the players who draw are fixed by the card; whether to pay is asked before");
+        NO_CHOICE.put("CostFlipCoin", "a number of coin flips");
+        NO_CHOICE.put("CostRollDice", "a number of dice rolls");
+        NO_CHOICE.put("CostMill", "the top cards of the payer's library, a fixed number");
+        NO_CHOICE.put("CostPartMana", "the mana part: paid by the seat's own payManaCost");
+        NO_CHOICE.put("CostPayLife", "a fixed amount of life");
+        NO_CHOICE.put("CostPayEnergy", "a fixed amount of energy");
+        NO_CHOICE.put("CostPayShards", "a fixed amount of shards");
+        NO_CHOICE.put("CostPutCounterYou", "a fixed number of counters on the payer");
+        NO_CHOICE.put("CostRevealChosen", "reveals what was chosen earlier, nothing new to choose");
+        NO_CHOICE.put("CostTap", "taps the source itself");
+        NO_CHOICE.put("CostUntap", "untaps the source itself");
+        NO_CHOICE.put("CostBlight", "Forge's AI class pays it through visit(CostPutCounter), which the seat overrides");
+    }
 
     /** What this cost's earlier tap parts already took, so a later one cannot take them again. */
     private final CardCollection tapped = new CardCollection();
@@ -74,9 +132,16 @@ final class LlmCostDecision extends AiCostDecision {
      *  pick falls back to the engine's decision. */
     @Override
     public PaymentDecision visit(CostSacrifice cost) {
-        // Forced / no-choice shapes stay with the engine (pay-from-source, original host, sacrifice-all).
-        if (cost.payCostFromSource() || "OriginalHost".equals(cost.getType()) || "All".equals(cost.getAmount())) {
-            return super.visit(cost);
+        // Forced / no-choice shapes stay with the engine (pay-from-source, original host).
+        if (cost.payCostFromSource() || "OriginalHost".equals(cost.getType())) return super.visit(cost);
+        // "Sacrifice all X": no choice, but Forge's AI class declines it (null), so the play could never be paid.
+        // Paid as Forge's human path pays it: every valid permanent (review M1).
+        if ("All".equals(cost.getAmount())) {
+            try {
+                CardCollection all = new CardCollection(CardLists.filter(CardLists.getValidCards(player.getCardsIn(ZoneType.Battlefield),
+                        cost.getType().split(";"), player, source, ability), CardPredicates.canBeSacrificedBy(ability, isEffect())));
+                return PaymentDecision.card(all);
+            } catch (Exception e) { return failed("sacrifice-all-cost", e); }
         }
         CardCollection candidates = null;
         int need = 0;
@@ -118,25 +183,26 @@ final class LlmCostDecision extends AiCostDecision {
             return firstLegal(candidates, need, "sacrifice", "empty pick");
         } catch (Exception e) {
             if (candidates != null) return firstLegal(candidates, need, "sacrifice", e.getClass().getSimpleName());
-            fellBack("sacrifice-cost", e.getClass().getSimpleName());
+            return failed("sacrifice-cost", e);
         }
-        return super.visit(cost);
     }
 
     /** Which card an exile cost takes (Unmask and Force of Will exile a card from hand, others from a
      *  graveyard). Forge's AI exiles the lowest-power legal card, so with Griselbrand and Thoughtseize
      *  in hand it decides what the seat keeps, with no row and no log line (runs/loop/g08 follow-up).
-     *  Candidates are {@code ComputerUtil.chooseExileFrom}'s; the shapes with no choice in them
-     *  (from the source, all, top of a graveyard, library, a total-mana-value bound, any one zone)
-     *  stay the engine's. */
+     *  Candidates are {@code ComputerUtil.chooseExileFrom}'s; the shapes with no choice in them (from the source,
+     *  all, the library's top) stay the engine's. A total-mana-value bound, the top of a graveyard and "from one
+     *  zone" are the seat's or paid as Forge's human path pays them (review M1). */
     @Override
     public PaymentDecision visit(CostExile cost) {
         String type = cost.getType();
-        if (cost.payCostFromSource() || "All".equals(type) || type.contains("FromTopGrave") || type.contains("+withTotalCMCGE")
-                || cost.zoneRestriction == 0
+        if (cost.payCostFromSource() || "All".equals(type)
                 || (cost.getFrom().size() == 1 && cost.getFrom().get(0) == ZoneType.Library)) {
             return super.visit(cost);
         }
+        if (type.contains("+withTotalCMCGE") || type.contains("+withTotalCMCEQ")) return exileByTotal(cost);
+        if (type.contains("FromTopGrave")) return exileFromTopGrave(cost);
+        if (cost.zoneRestriction == 0) return exileFromOneZone(cost);
         CardCollection candidates = null;
         int need = 0;
         try {
@@ -151,16 +217,576 @@ final class LlmCostDecision extends AiCostDecision {
             need = amount;
 
             String from = (cost.zoneRestriction == 1 ? "your " : "any player's ") + zonesInWords(cost.getFrom());
-            CardCollectionView pick = ask(typeList, amount, "exile", "COST: to pay for " + source.getName()
+            CardCollectionView pick = ask(typeList, amount, "exile", "COST: to pay for " + costFor()
                     + " you must EXILE " + amount + " of these cards from " + from
                     + ". They leave now, as the cost is paid. Choose which");
-            if (pick != null) return PaymentDecision.card(pick);
-            if (cancelled) return null;
+            return pick == null ? null : PaymentDecision.card(pick);   // null: the seat cancelled
         } catch (Exception e) {
             if (candidates != null) return firstLegal(candidates, need, "exile", e.getClass().getSimpleName());
-            fellBack("exile-cost", e.getClass().getSimpleName());
+            return failed("exile-cost", e);
         }
-        return super.visit(cost);
+    }
+
+    // ------------------------------------------------------------------ review D1: the rest of the cost types
+
+    /** Reveal (and behold, which is a reveal from hand or battlefield): which cards. The shapes with no choice in them
+     *  (the source, the whole hand) stay the engine's. "Two cards that share a colour" is the seat's too: Forge's AI
+     *  could not pay it at all. */
+    @Override
+    public PaymentDecision visit(CostReveal cost) {
+        if (cost.payCostFromSource() || "Hand".equals(cost.getType())) return super.visit(cost);
+        boolean behold = cost instanceof CostBehold;
+        String kind = cost instanceof CostBeholdExile ? "behold-exile" : behold ? "behold" : "reveal";
+        try {
+            final int num = cost.getAbilityAmount(ability);
+            boolean sameColor = "SameColor".equals(cost.getType());
+            CardCollection hand = new CardCollection(player.getCardsIn(cost.getRevealFrom()));
+            CardCollection list;
+            if (sameColor) {
+                list = new CardCollection(CardLists.filter(hand, c -> hand.stream().anyMatch(o -> o != c && o.sharesColorWith(c))));
+            } else {
+                list = new CardCollection(CardLists.getValidCards(hand, cost.getType().split(";"), player, source, ability));
+            }
+            if (num <= 0 || list.size() < num) return super.visit(cost);   // nothing to choose, or not payable
+            if (list.size() == num && !sameColor) return forced(list, kind);
+            String what = behold ? "BEHOLD " + num + " of these (a card you control, or a card in your hand you reveal)"
+                    + (cost instanceof CostBeholdExile ? "; the card you behold is then EXILED" : "")
+                    : "REVEAL " + num + " of these cards from your " + zonesInWords(cost.getRevealFrom())
+                    + (sameColor ? "; they must share a colour" : "");
+            Predicate<CardCollectionView> ok = sameColor ? LlmCostDecision::shareAColour : p -> true;
+            CardCollectionView pick = askValid(list, num, num, kind, "COST: to pay for " + costFor() + " you must " + what
+                    + ". Choose which", ok, "they must share a colour", () -> {
+                        for (Card a : list) {
+                            CardCollection set = new CardCollection(a);
+                            for (Card o : list) if (o != a && set.size() < num && set.stream().allMatch(x -> x.sharesColorWith(o))) set.add(o);
+                            if (set.size() == num) return set;
+                        }
+                        return null;
+                    });
+            return pick == null ? null : PaymentDecision.card(pick);
+        } catch (Exception e) {
+            return failed(kind + "-cost", e);
+        }
+    }
+
+    private static boolean shareAColour(CardCollectionView pick) {
+        for (Card a : pick) for (Card b : pick) if (a != b && !a.sharesColorWith(b)) return false;
+        return true;
+    }
+
+    @Override
+    public PaymentDecision visit(CostBehold cost) { return visit((CostReveal) cost); }
+
+    @Override
+    public PaymentDecision visit(CostBeholdExile cost) { return visit((CostReveal) cost); }
+
+    /** Collect evidence N: exile graveyard cards with total mana value N or more. Which cards was
+     *  {@code ComputerUtil.chooseCollectEvidence}'s. A lost decision takes the highest mana values first. */
+    @Override
+    public PaymentDecision visit(CostCollectEvidence cost) {
+        try {
+            final int total = cost.getAbilityAmount(ability);
+            CardCollection list = new CardCollection(CardLists.filter(player.getCardsIn(ZoneType.Graveyard),
+                    CardPredicates.canExiledBy(ability, isEffect())));
+            if (total <= 0 || CardLists.getTotalCMC(list) < total) return super.visit(cost);
+            boolean allNeeded = list.stream().allMatch(c -> CardLists.getTotalCMC(list) - c.getCMC() < total);
+            if (allNeeded) return forced(list, "collect-evidence");
+            CardCollectionView pick = askValid(list, 1, list.size(), "collect-evidence", "COST: to pay for " + costFor()
+                    + " you must COLLECT EVIDENCE " + total + ": exile cards from your graveyard with total mana value "
+                    + total + " or more. Choose which", p -> CardLists.getTotalCMC(new CardCollection(p)) >= total,
+                    "their total mana value must be " + total + " or more", () -> {
+                        CardCollection byMv = new CardCollection(list);
+                        byMv.sort((a, b) -> Integer.compare(b.getCMC(), a.getCMC()));
+                        CardCollection out = new CardCollection();
+                        for (Card c : byMv) { if (CardLists.getTotalCMC(out) >= total) break; out.add(c); }
+                        return out;
+                    });
+            return pick == null ? null : PaymentDecision.card(pick);
+        } catch (Exception e) {
+            return failed("collect-evidence-cost", e);
+        }
+    }
+
+    /** Gift: which opponent is promised the gift. Forge's AI promised it to a random one. */
+    @Override
+    public PaymentDecision visit(CostPromiseGift cost) {
+        try {
+            if (!cost.canPay(ability, player, isEffect())) return null;
+            PlayerCollection opps = cost.getPotentialPlayers(player, ability);
+            if (opps.size() <= 1) return super.visit(cost);   // one opponent: no choice
+            Player p = askPlayer(opps, "gift", "COST: to pay for " + costFor() + " you PROMISE A GIFT to an opponent. Choose which");
+            return p == null ? null : PaymentDecision.players(Arrays.asList(p));
+        } catch (Exception e) {
+            return failed("gift-cost", e);
+        }
+    }
+
+    /** "An opponent gains N life": which opponent, unless every opponent does. */
+    @Override
+    public PaymentDecision visit(CostGainLife cost) {
+        try {
+            List<Player> able = new ArrayList<>();
+            for (Player o : cost.getPotentialTargets(player, ability)) if (o.canGainLife()) able.add(o);
+            if (cost.getCntPlayers() == Integer.MAX_VALUE || able.size() <= 1) return super.visit(cost);
+            Player p = askPlayer(new PlayerCollection(able), "gain-life", "COST: to pay for " + costFor()
+                    + " an opponent GAINS LIFE. Choose which");
+            return p == null ? null : PaymentDecision.players(Arrays.asList(p));
+        } catch (Exception e) {
+            return failed("gain-life-cost", e);
+        }
+    }
+
+    /** Exile spells from the stack (Counterbalance-style costs): which ones. Forge's AI exiled every matching spell. */
+    @Override
+    public PaymentDecision visit(CostExileFromStack cost) {
+        if ("All".equals(cost.getType())) return super.visit(cost);   // every matching spell: no choice
+        try {
+            List<SpellAbility> sas = new ArrayList<>();
+            CardCollection cards = new CardCollection();
+            for (SpellAbilityStackInstance si : source.getGame().getStack()) {
+                SpellAbility sp = si.getSpellAbility().getRootAbility();
+                Card c = si.getSourceCard();
+                if (c.isValid(cost.getType().split(";"), source.getController(), source, sp) && sp.isSpell() && !cards.contains(c)) {
+                    sas.add(sp); cards.add(c);
+                }
+            }
+            final int amount = cost.getAbilityAmount(ability);
+            if (amount <= 0 || cards.size() < amount) return super.visit(cost);
+            if (cards.size() == amount) { forced(cards, "exile-from-stack"); return PaymentDecision.spellabilities(sas); }
+            CardCollectionView pick = ask(cards, amount, "exile-from-stack", "COST: to pay for " + costFor()
+                    + " you must EXILE " + amount + " of these spells from the stack. Choose which");
+            if (pick == null) return null;
+            List<SpellAbility> out = new ArrayList<>();
+            for (Card c : pick) out.add(sas.get(cards.indexOf(c)));
+            return PaymentDecision.spellabilities(out);
+        } catch (Exception e) {
+            return failed("exile-from-stack-cost", e);
+        }
+    }
+
+    /** Put exiled cards into their owners' graveyards: which ones. */
+    @Override
+    public PaymentDecision visit(CostExiledMoveToGrave cost) {
+        try {
+            final int amount = cost.getAbilityAmount(ability);
+            CardCollection list = new CardCollection(CardLists.getValidCards(player.getGame().getCardsIn(ZoneType.Exile),
+                    cost.getType().split(";"), player, source, ability));
+            return pickCards(list, amount, "exiled-to-graveyard", "put " + amount
+                    + " of these exiled cards into their owner's graveyard");
+        } catch (Exception e) {
+            return failed("exiled-to-graveyard-cost", e);
+        }
+    }
+
+    /** Exert other creatures: which ones (exerting the source itself is no choice). */
+    @Override
+    public PaymentDecision visit(CostExert cost) {
+        if (cost.payCostFromSource()) return super.visit(cost);
+        try {
+            final int amount = cost.getAbilityAmount(ability);
+            CardCollection list = new CardCollection(CardLists.getValidCards(player.getCardsIn(ZoneType.Battlefield),
+                    cost.getType().split(";"), player, source, ability));
+            return pickCards(list, amount, "exert", "EXERT " + amount
+                    + " of these creatures (an exerted creature does not untap during your next untap step)");
+        } catch (Exception e) {
+            return failed("exert-cost", e);
+        }
+    }
+
+    /** Enlist: which creature sits out to add its power. */
+    @Override
+    public PaymentDecision visit(CostEnlist cost) {
+        try {
+            CardCollection list = new CardCollection(CostEnlist.getCardsForEnlisting(player));
+            return pickCards(list, 1, "enlist", "ENLIST one of these creatures (it taps, and adds its power"
+                    + " to the attacking creature until end of turn)");
+        } catch (Exception e) {
+            return failed("enlist-cost", e);
+        }
+    }
+
+    /** Forage: sacrifice a Food, or exile three cards from your graveyard; which, and which cards. A lost decision
+     *  takes the first Food, else the first three graveyard cards. */
+    @Override
+    public PaymentDecision visit(CostForage cost) {
+        try {
+            CardCollection food = new CardCollection(CardLists.filter(player.getCardsIn(ZoneType.Battlefield),
+                    CardPredicates.isType("Food"), CardPredicates.canBeSacrificedBy(ability, isEffect())));
+            CardCollection gy = new CardCollection(CardLists.filter(player.getCardsIn(ZoneType.Graveyard),
+                    CardPredicates.canExiledBy(ability, isEffect())));
+            boolean byGy = gy.size() >= 3;
+            if (food.isEmpty() && !byGy) return super.visit(cost);
+            if (food.isEmpty() && gy.size() == 3) return forced(gy, "forage");
+            if (food.size() == 1 && !byGy) return forced(food, "forage");
+            CardCollection all = new CardCollection(food);
+            if (byGy) all.addAll(gy);
+            CardCollectionView pick = askValid(all, 1, Math.min(3, all.size()), "forage", "COST: to pay for " + costFor()
+                    + " you must FORAGE: choose ONE Food you control to sacrifice, or THREE cards from your graveyard to exile",
+                    p -> (p.size() == 1 && food.contains(p.get(0))) || (p.size() == 3 && p.stream().allMatch(gy::contains)),
+                    "one Food, or three graveyard cards", () -> food.isEmpty() ? new CardCollection(gy.subList(0, 3))
+                            : new CardCollection(food.get(0)));
+            return pick == null ? null : PaymentDecision.card(pick);
+        } catch (Exception e) {
+            return failed("forage-cost", e);
+        }
+    }
+
+    /** Gain control of permanents as a cost (give them to the payer): which ones. */
+    @Override
+    public PaymentDecision visit(CostGainControl cost) {
+        if (cost.payCostFromSource()) return super.visit(cost);
+        try {
+            final int amount = cost.getAbilityAmount(ability);
+            CardCollection list = new CardCollection(CardLists.filter(CardLists.getValidCards(
+                    player.getGame().getCardsIn(ZoneType.Battlefield), cost.getType().split(";"), player, source, ability),
+                    c -> c.canBeControlledBy(player)));
+            return pickCards(list, amount, "gain-control", "GAIN CONTROL of " + amount + " of these permanents");
+        } catch (Exception e) {
+            return failed("gain-control-cost", e);
+        }
+    }
+
+    /** Put cards from a zone on the library: which ones (from the same graveyard: all from one owner). */
+    @Override
+    public PaymentDecision visit(CostPutCardToLib cost) {
+        if (cost.payCostFromSource()) return super.visit(cost);
+        try {
+            final int amount = cost.getAbilityAmount(ability);
+            CardCollection valid = new CardCollection(CardLists.getValidCards(cost.isSameZone()
+                    ? player.getGame().getCardsIn(cost.getFrom()) : player.getCardsIn(cost.getFrom()),
+                    cost.getType().split(";"), player, source, ability));
+            // From one player's graveyard: only owners with enough cards are offered (the engine's own filter).
+            final CardCollection list = cost.isSameZone() ? ownersWithEnough(valid, amount) : valid;
+            if (amount <= 0 || list.size() < amount) return super.visit(cost);
+            if (list.size() == amount && !cost.isSameZone()) return forced(list, "put-to-library");
+            String q = "COST: to pay for " + costFor() + " you must PUT " + amount + " of these cards from "
+                    + cost.getFrom().name().toLowerCase() + " into the library" + (cost.isSameZone() ? " (all from one player's "
+                    + cost.getFrom().name().toLowerCase() + ")" : "") + ". Choose which";
+            CardCollectionView pick = askValid(list, amount, amount, "put-to-library", q,
+                    p -> !cost.isSameZone() || oneOwner(p), "all from one player's " + cost.getFrom().name().toLowerCase(),
+                    () -> firstOfOneOwner(list, amount));
+            return pick == null ? null : PaymentDecision.card(pick);
+        } catch (Exception e) {
+            return failed("put-to-library-cost", e);
+        }
+    }
+
+    /** Put a counter on a permanent (Blight too): which one. */
+    @Override
+    public PaymentDecision visit(CostPutCounter cost) {
+        if (cost.payCostFromSource()) return super.visit(cost);
+        try {
+            CardCollection list = new CardCollection(CardLists.filter(CardLists.getValidCards(
+                    player.getGame().getCardsIn(ZoneType.Battlefield), cost.getType().split(";"), player, source, ability),
+                    CardPredicates.canReceiveCounters(cost.getCounter())));
+            return pickCards(list, 1, "put-counter", "PUT " + cost.getAbilityAmount(ability) + " "
+                    + cost.getCounter().getName() + " counter(s) on one of these permanents");
+        } catch (Exception e) {
+            return failed("put-counter-cost", e);
+        }
+    }
+
+    /** Untap permanents as a cost: which ones. */
+    @Override
+    public PaymentDecision visit(CostUntapType cost) {
+        try {
+            final int amount = cost.getAbilityAmount(ability);
+            CardCollection list = new CardCollection(CardLists.filter(CardLists.getValidCards(
+                    player.getGame().getCardsIn(ZoneType.Battlefield), cost.getType().split(";"), player, source, ability),
+                    c -> c.isTapped() && c.canUntap(null, false)
+                            && (c.getCounters(CounterEnumType.STUN) == 0
+                                || c.canRemoveCounters(CounterEnumType.STUN))));
+            if (!cost.canUntapSource) list.remove(source);
+            return pickCards(list, amount, "untap", "UNTAP " + amount + " of these tapped permanents");
+        } catch (Exception e) {
+            return failed("untap-cost", e);
+        }
+    }
+
+    /** Unattach an Equipment or Aura: which one. Forge's AI took the first. */
+    @Override
+    public PaymentDecision visit(CostUnattach cost) {
+        try {
+            CardCollection list = new CardCollection(cost.findCardToUnattach(source, player, ability));
+            return pickCards(list, 1, "unattach", "UNATTACH one of these");
+        } catch (Exception e) {
+            return failed("unattach-cost", e);
+        }
+    }
+
+    /** Remove N counters from among permanents (Quilled Greatwurm's six from among creatures you control): which
+     *  permanent, and which kind of counter where it has several, one counter at a time. When every counter there is
+     *  must go there is no choice. */
+    @Override
+    public PaymentDecision visit(CostRemoveAnyCounter cost) {
+        try {
+            CardCollection list = cost.payCostFromSource() ? new CardCollection(source)
+                    : new CardCollection(CardLists.getValidCards(player.getCardsIn(ZoneType.Battlefield),
+                    cost.getType().split(";"), player, source, ability));
+            return removeCounters(list, cost.getAbilityAmount(ability), cost.counter);
+        } catch (Exception e) {
+            return failed("remove-counters-cost", e);
+        }
+    }
+
+    /** Remove N counters of a kind from one permanent that is not the source: which permanent. */
+    @Override
+    public PaymentDecision visit(CostRemoveCounter cost) {
+        if (cost.payCostFromSource() || "OriginalHost".equals(cost.getType()) || "All".equals(cost.getAmount())
+                || cost.counter == null) return super.visit(cost);
+        try {
+            final int c = cost.getAbilityAmount(ability);
+            CardCollection list = new CardCollection(CardLists.filter(CardLists.getValidCards(player.getCardsIn(cost.zone),
+                    cost.getType().split(";"), player, source, ability), x -> x.getCounters(cost.counter) >= c));
+            if (c <= 0 || list.size() <= 1) return super.visit(cost);
+            CardCollectionView pick = ask(list, 1, "remove-counters", "COST: to pay for " + costFor() + " you must REMOVE "
+                    + c + " " + cost.counter.getName() + " counter(s) from one of these. Choose which");
+            if (pick == null) return null;
+            GameEntityCounterTable t = new GameEntityCounterTable();
+            t.put(null, pick.get(0), cost.counter, c);
+            return PaymentDecision.counters(t);
+        } catch (Exception e) {
+            return failed("remove-counters-cost", e);
+        }
+    }
+
+    /** A route of the seat's that threw: the part is not paid (the play is not made), logged and counted as a lost
+     *  decision. Never Forge's AI (review M2: the catch handed the choice to {@code super.visit}). */
+    private PaymentDecision failed(String kind, Exception e) {
+        LlmSpikeGui.PlayerControllerLLM seat = seat();
+        if (seat != null) seat.costDecisionDefault(kind + "(err:" + e.getClass().getSimpleName() + ")->not paid");
+        return null;
+    }
+
+    /** Exile cards with total mana value N or more (or exactly N): The Capitoline Triad. Forge's AI took the lowest
+     *  mana values first, with no ask. */
+    private PaymentDecision exileByTotal(CostExile cost) {
+        try {
+            String type = cost.getType();
+            boolean ge = type.contains("+withTotalCMCGE");
+            String key = ge ? "withTotalCMCGE" : "withTotalCMCEQ";
+            String totalM = type.split(key)[1];
+            type = type.replace("+" + key + totalM, "");
+            final int total = AbilityUtils.calculateAmount(source, totalM, ability);
+            String amt = cost.getAmount().split("\\+")[0];
+            final int min = amt.matches("\\d+") ? Integer.parseInt(amt) : 1;
+            CardCollection list = new CardCollection(CardLists.filter(CardLists.getValidCards(cost.zoneRestriction != 1
+                    ? player.getGame().getCardsIn(cost.getFrom()) : player.getCardsIn(cost.getFrom()), type.split(";"),
+                    player, source, ability), CardPredicates.canExiledBy(ability, isEffect())));
+            Predicate<CardCollectionView> ok = p -> p.size() >= min
+                    && (ge ? CardLists.getTotalCMC(new CardCollection(p)) >= total : CardLists.getTotalCMC(new CardCollection(p)) == total);
+            if (list.size() < min || (ge && CardLists.getTotalCMC(list) < total)) return null;
+            CardCollectionView pick = askValid(list, min, list.size(), "exile", "COST: to pay for " + costFor()
+                    + " you must EXILE cards from " + zonesInWords(cost.getFrom()) + " with total mana value "
+                    + (ge ? total + " or more" : "exactly " + total) + ". Choose which", ok,
+                    "their total mana value must be " + (ge ? total + " or more" : "exactly " + total), () -> {
+                        CardCollection byMv = new CardCollection(list);
+                        byMv.sort((a, b) -> Integer.compare(b.getCMC(), a.getCMC()));
+                        CardCollection out = new CardCollection();
+                        for (Card c : byMv) { if (ok.test(out)) break; out.add(c); }
+                        return out;
+                    });
+            return pick == null ? null : PaymentDecision.card(pick);
+        } catch (Exception e) { return failed("exile-cost", e); }
+    }
+
+    /** Exile the top N cards of a type from a graveyard: no choice; Forge's AI class declined it (null), so the play
+     *  could never be paid. Paid as Forge's human path pays it. */
+    private PaymentDecision exileFromTopGrave(CostExile cost) {
+        try {
+            final int c = cost.getAbilityAmount(ability);
+            CardCollection list = new CardCollection(CardLists.filter(CardLists.getValidCards(player.getCardsIn(cost.getFrom()),
+                    cost.getType().replace("+FromTopGrave", "").replace("FromTopGrave", "").split(";"), player, source, ability),
+                    CardPredicates.canExiledBy(ability, isEffect())));
+            if (list.size() < c) return null;
+            Collections.reverse(list);
+            return PaymentDecision.card(new CardCollection(list.subList(0, c)));
+        } catch (Exception e) { return failed("exile-cost", e); }
+    }
+
+    /** Exile N cards from one player's graveyard (ExileSameGrave): which, all from one owner. Forge's AI class
+     *  declined it (null), so the play could never be paid. */
+    private PaymentDecision exileFromOneZone(CostExile cost) {
+        try {
+            final int c = cost.getAbilityAmount(ability);
+            CardCollection list = new CardCollection(CardLists.filter(CardLists.getValidCards(player.getGame().getCardsIn(cost.getFrom()),
+                    cost.getType().split(";"), player, source, ability), CardPredicates.canExiledBy(ability, isEffect())));
+            list = ownersWithEnough(list, c);
+            if (c <= 0) return PaymentDecision.number(0);
+            if (list.size() < c) return null;
+            CardCollection l = list;
+            CardCollectionView pick = askValid(list, c, c, "exile", "COST: to pay for " + costFor() + " you must EXILE " + c
+                    + " of these cards, all from one player's " + zonesInWords(cost.getFrom()) + ". Choose which",
+                    LlmCostDecision::oneOwner, "all from one player's " + zonesInWords(cost.getFrom()), () -> firstOfOneOwner(l, c));
+            return pick == null ? null : PaymentDecision.card(pick);
+        } catch (Exception e) { return failed("exile-cost", e); }
+    }
+
+    /** Discard N cards with the same name (Sphinx of the Chimes: Forge's AI class declined it) or with different names
+     *  (Ormos: Forge's AI picked). Which cards is the seat's. */
+    private PaymentDecision discardByNames(CostDiscard cost) {
+        try {
+            boolean same = cost.getType().contains("WithSameName");
+            String type = cost.getType().replace("+WithSameName", "").replace("+WithDifferentNames", "");
+            final int c = cost.getAbilityAmount(ability);
+            CardCollection hand = new CardCollection(CardLists.getValidCards(player.getCardsIn(ZoneType.Hand),
+                    type.split(";"), player, source, ability));
+            if (same) {
+                CardCollection h = hand;
+                hand = new CardCollection(CardLists.filter(h, x -> h.stream().anyMatch(o -> o != x && o.getName().equals(x.getName()))));
+            }
+            if (c <= 0) return PaymentDecision.number(0);
+            Predicate<CardCollectionView> ok = same
+                    ? p -> p.stream().allMatch(x -> x.getName().equals(p.get(0).getName()))
+                    : p -> p.stream().map(Card::getName).distinct().count() == p.size();
+            CardCollection h = hand;
+            Supplier<CardCollection> legal = () -> {
+                CardCollection out = new CardCollection();
+                for (Card a : h) {
+                    out.clear();
+                    for (Card o : h) if (out.size() < c && (same ? o.getName().equals(a.getName()) : out.stream().noneMatch(x -> x.getName().equals(o.getName())))) out.add(o);
+                    if (out.size() == c) return out;
+                }
+                return null;
+            };
+            if (legal.get() == null) return null;
+            CardCollectionView pick = askValid(hand, c, c, "discard", "COST: to pay for " + costFor() + " you must DISCARD " + c
+                    + " of these cards, " + (same ? "all with the same name" : "each with a different name") + ". Choose which",
+                    ok, same ? "they must have the same name" : "their names must all differ", legal);
+            return pick == null ? null : PaymentDecision.card(pick);
+        } catch (Exception e) { return failed("discard-cost", e); }
+    }
+
+    private static boolean oneOwner(CardCollectionView p) {
+        return p.stream().allMatch(c -> c.getOwner() == p.get(0).getOwner());
+    }
+
+    /** The cards of {@code list} whose owner has at least {@code c} of them (the engine's own filter, CostPutCardToLib
+     *  and HumanCostDecision's exile from the same zone). */
+    private CardCollection ownersWithEnough(CardCollection list, int c) {
+        CardCollection out = new CardCollection();
+        for (Player o : player.getGame().getPlayers()) {
+            CardCollection own = new CardCollection(CardLists.filter(list, x -> x.getOwner() == o));
+            if (own.size() >= c) out.addAll(own);
+        }
+        return out;
+    }
+
+    private static CardCollection firstOfOneOwner(CardCollection list, int c) {
+        for (Card a : list) {
+            CardCollection own = new CardCollection(CardLists.filter(list, x -> x.getOwner() == a.getOwner()));
+            if (own.size() >= c) return new CardCollection(own.subList(0, c));
+        }
+        return null;
+    }
+
+    /** Removes {@code n} counters (of {@code kind}, or any kind when null) from among {@code list}, asking per counter
+     *  where there is a choice. Null when there are not enough, or the seat cancelled. */
+    private PaymentDecision removeCounters(CardCollection list, int n, CounterType kind) {
+        Map<Card, Multiset<CounterType>> left = new LinkedHashMap<>();
+        int total = 0;
+        for (Card c : list) {
+            Multiset<CounterType> m = HashMultiset.create();
+            for (Multiset.Entry<CounterType> e : c.getCounters().entrySet())
+                if ((kind == null || kind.equals(e.getElement())) && c.canRemoveCounters(e.getElement())) m.add(e.getElement(), e.getCount());
+            if (!m.isEmpty()) { left.put(c, m); total += m.size(); }
+        }
+        if (n <= 0 || total < n) return null;
+        GameEntityCounterTable t = new GameEntityCounterTable();
+        if (total == n) {
+            for (Map.Entry<Card, Multiset<CounterType>> e : left.entrySet())
+                for (Multiset.Entry<CounterType> k : e.getValue().entrySet()) t.put(null, e.getKey(), k.getElement(), k.getCount());
+            LlmSpikeGui.PlayerControllerLLM seat = seat();
+            if (seat != null) seat.costDecisionDefault("remove-counters-cost(forced-only-legal)->" + n);
+            return PaymentDecision.counters(t);
+        }
+        for (int i = 0; i < n; i++) {
+            CardCollection holders = new CardCollection();
+            for (Map.Entry<Card, Multiset<CounterType>> e : left.entrySet())
+                if (!e.getValue().isEmpty()) holders.add(e.getKey());
+            Card from = holders.get(0);
+            if (holders.size() > 1) {
+                CardCollectionView pick = ask(holders, 1, "remove-counters", "COST: to pay for " + costFor() + " you must REMOVE "
+                        + n + " counters; counter " + (i + 1) + " of " + n + ": from which of these. Choose which");
+                if (pick == null) return null;
+                from = pick.get(0);
+            }
+            List<CounterType> kinds = new ArrayList<>(left.get(from).elementSet());
+            kinds.sort(Comparator.comparing(CounterType::getName));
+            CounterType k = kinds.get(0);
+            if (kinds.size() > 1) {
+                List<String> names = new ArrayList<>();
+                for (CounterType kt : kinds) names.add(kt.getName() + " counter");
+                Integer chosen = askOption("remove-counters", "COST: to pay for " + costFor()
+                        + ", which kind of counter to REMOVE from " + from.getName(), names);
+                if (cancelled) return null;
+                if (chosen != null) k = kinds.get(chosen);
+            }
+            left.get(from).remove(k);
+            t.put(null, from, k, 1);
+        }
+        return PaymentDecision.counters(t);
+    }
+
+    /** Exactly {@code amount} of {@code list}: none to pay is a zero, too few is unpayable, exactly enough is forced. */
+    private PaymentDecision pickCards(CardCollection list, int amount, String kind, String what) {
+        if (amount <= 0) return PaymentDecision.number(0);
+        if (list.size() < amount) return null;   // not payable: the engine checked canPay before asking
+        if (list.size() == amount) return forced(list, kind);
+        CardCollectionView pick = ask(list, amount, kind, "COST: to pay for " + costFor() + " you must " + what + ". Choose which");
+        return pick == null ? null : PaymentDecision.card(pick);
+    }
+
+    /** Asks for between {@code min} and {@code max} of {@code list}; a pick that breaks {@code ok} is asked once more with
+     *  the rule, and a second miss takes {@code fallback}'s set, recorded as a lost decision's default. Null when the
+     *  seat cancelled or no legal set exists. */
+    private CardCollectionView askValid(CardCollection list, int min, int max, String kind, String question,
+            Predicate<CardCollectionView> ok, String rule,
+            Supplier<CardCollection> fallback) {
+        LlmSpikeGui.PlayerControllerLLM seat = seat();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            offer();
+            CardCollectionView pick = player.getController().chooseCardsForEffect(list, ability,
+                    attempt == 0 ? question : question + " (" + rule + "; the cards you chose do not)", min, max, false, null);
+            if (tookCancel()) return null;
+            if (pick != null && pick.size() >= min && ok.test(pick)) return pick;
+            if (seat == null || seat.zeroModelArm()) break;
+        }
+        // A play not committed yet (a cast or activation the seat chose, not an effect) is not paid, as crew does: the
+        // seat chooses again from the menu. An effect's cost, or a mana ability's inside a payment, takes a fixed
+        // legal set (review M5).
+        CardCollection d = cancellable && manaFor == null && !isEffect() ? null : fallback.get();
+        if (d == null || !ok.test(d)) { if (seat != null) seat.costDecisionDefault(kind + "-cost(lost)->not paid"); return null; }
+        if (seat != null) seat.costDecisionDefault(kind + "-cost(lost)->default " + d.size());
+        return d;
+    }
+
+    /** One of {@code players}, asked as a cost (CANCEL offered while the play is not committed); a lost decision is
+     *  not paid on a play not yet committed, else takes the first, recorded. */
+    private Player askPlayer(PlayerCollection players, String kind, String question) {
+        List<String> labels = new ArrayList<>();
+        for (Player p : players) labels.add((p.isOpponentOf(player) ? "opponent (" : "player (") + p.getName() + ")");
+        Integer i = askOption(kind, question, labels);
+        if (cancelled) return null;
+        if (i != null) return players.get(i);
+        LlmSpikeGui.PlayerControllerLLM seat = seat();
+        if (cancellable && manaFor == null && !isEffect()) {
+            if (seat != null) seat.costDecisionDefault(kind + "-cost(lost)->not paid");
+            return null;
+        }
+        if (seat != null) seat.costDecisionDefault(kind + "-cost(lost)->first");
+        return players.get(0);
+    }
+
+    /** One of {@code labels} through the seat's cost ask, CANCEL offered when this payment may still be cancelled; null
+     *  for a lost decision or a cancel ({@link #cancelled} says which). The engine's own entity hooks carry no cancel. */
+    private Integer askOption(String kind, String question, List<String> labels) {
+        LlmSpikeGui.PlayerControllerLLM seat = seat();
+        if (seat == null) return 0;
+        offer();
+        Integer i = seat.askCostOption(kind, question, labels, ability);
+        tookCancel();
+        return cancelled ? null : i;
     }
 
     /** The zones a cost takes cards from, in words: "graveyard", "graveyard or hand", "graveyard,
@@ -176,14 +802,14 @@ final class LlmCostDecision extends AiCostDecision {
 
     /** Which cards a discard cost discards (Survival of the Fittest: "Discard a creature card").
      *  Forge's AI picks with getCardsToDiscard. Shapes with no choice in them (the last drawn card, the
-     *  source itself, the whole hand, at random, same or different names) stay the engine's. */
+     *  source itself, the whole hand, at random) stay the engine's; same or different names are the seat's. */
     @Override
     public PaymentDecision visit(CostDiscard cost) {
         String type = cost.getType();
-        if (cost.payCostFromSource() || "LastDrawn".equals(type) || "Hand".equals(type) || "Random".equals(type)
-                || type.contains("WithSameName") || type.contains("+WithDifferentNames")) {
+        if (cost.payCostFromSource() || "LastDrawn".equals(type) || "Hand".equals(type) || "Random".equals(type)) {
             return super.visit(cost);
         }
+        if (type.contains("WithSameName") || type.contains("+WithDifferentNames")) return discardByNames(cost);
         CardCollection candidates = null;
         int need = 0;
         try {
@@ -194,15 +820,13 @@ final class LlmCostDecision extends AiCostDecision {
             if (typeList.size() == amount) return forced(typeList, "discard");
             candidates = typeList;
             need = amount;
-            CardCollectionView pick = ask(typeList, amount, "discard", "COST: to pay for " + source.getName()
+            CardCollectionView pick = ask(typeList, amount, "discard", "COST: to pay for " + costFor()
                     + " you must DISCARD " + amount + " of these cards from your hand. Choose which");
-            if (pick != null) return PaymentDecision.card(pick);
-            if (cancelled) return null;
+            return pick == null ? null : PaymentDecision.card(pick);   // null: the seat cancelled
         } catch (Exception e) {
             if (candidates != null) return firstLegal(candidates, need, "discard", e.getClass().getSimpleName());
-            fellBack("discard-cost", e.getClass().getSimpleName());
+            return failed("discard-cost", e);
         }
-        return super.visit(cost);
     }
 
     /** Which permanent a return-to-hand cost bounces (Daze returns an Island, Gush two). Forge's AI
@@ -223,16 +847,14 @@ final class LlmCostDecision extends AiCostDecision {
             candidates = typeList;
             need = amount;
 
-            CardCollectionView pick = ask(typeList, amount, "return", "COST: to pay for " + source.getName()
+            CardCollectionView pick = ask(typeList, amount, "return", "COST: to pay for " + costFor()
                     + " you must RETURN " + amount
                     + " of these permanents to your hand. They leave the battlefield now, as the cost is paid. Choose which");
-            if (pick != null) return PaymentDecision.card(pick);
-            if (cancelled) return null;
+            return pick == null ? null : PaymentDecision.card(pick);   // null: the seat cancelled
         } catch (Exception e) {
             if (candidates != null) return firstLegal(candidates, need, "return", e.getClass().getSimpleName());
-            fellBack("return-cost", e.getClass().getSimpleName());
+            return failed("return-cost", e);
         }
-        return super.visit(cost);
     }
 
     /** Which permanents a tap-type cost taps (Glare of Subdual and Opposition tap a creature to tap
@@ -262,7 +884,7 @@ final class LlmCostDecision extends AiCostDecision {
             // creature this payment taps (Llanowar Elves feeding a Signet): one tap for two jobs.
             if (typeList.size() == amount) return reserve(typeList);
 
-            CardCollectionView pick = ask(typeList, amount, "tap", "COST: to pay for " + source.getName()
+            CardCollectionView pick = ask(typeList, amount, "tap", "COST: to pay for " + costFor()
                     + (manaFor == null ? "" : " (making mana for " + manaFor + ")") + " you must TAP " + amount
                     + " of these untapped permanents. A tapped creature cannot attack or block until it untaps. Choose which");
             if (pick != null) return reserve(pick);
@@ -343,7 +965,7 @@ final class LlmCostDecision extends AiCostDecision {
             if (CardLists.getTotalPower(list, ability) < need) return null;
             offer();
             CardCollectionView pick = player.getController().chooseCardsForEffect(list, ability, "COST: to pay for "
-                    + source.getName() + " you must TAP untapped creatures with total power " + need + " or more."
+                    + costFor() + " you must TAP untapped creatures with total power " + need + " or more."
                     + " A tapped creature cannot attack or block until it untaps. Choose which", 1, list.size(), false, null);
             if (tookCancel()) return null;
             if (pick != null && CardLists.getTotalPower(new CardCollection(pick), ability) >= need) return reserve(pick);
@@ -360,7 +982,7 @@ final class LlmCostDecision extends AiCostDecision {
             }
             if (pick != null) {
                 offer();
-                pick = player.getController().chooseCardsForEffect(list, ability, "COST: to pay for " + source.getName()
+                pick = player.getController().chooseCardsForEffect(list, ability, "COST: to pay for " + costFor()
                         + " you must TAP untapped creatures with total power " + need + " or more; the ones you chose have "
                         + CardLists.getTotalPower(new CardCollection(pick), ability) + ". Choose again", 1, list.size(), false, null);
                 if (tookCancel()) return null;
@@ -373,7 +995,7 @@ final class LlmCostDecision extends AiCostDecision {
         final CardCollection able = list;
         CardCollection sharing = CardLists.filter(able, c -> CardLists.count(able, CardPredicates.sharesCreatureTypeWith(c)) > 1);
         if (sharing.size() < amount) return null;
-        CardCollectionView pick = ask(sharing, amount, "tap", "COST: to pay for " + source.getName() + " you must TAP "
+        CardCollectionView pick = ask(sharing, amount, "tap", "COST: to pay for " + costFor() + " you must TAP "
                 + amount + " untapped creatures that share a creature type. Choose which");
         if (pick == null) return null;
         boolean ok = true;
@@ -442,6 +1064,14 @@ final class LlmCostDecision extends AiCostDecision {
         return cancelled;
     }
 
+    /** What the cost is paid for: the ability as the seat's other asks name it (its handle and text), not the card's
+     *  name, which does not tell two abilities or two copies apart (critique P39). */
+    private String costFor() {
+        LlmSpikeGui.PlayerControllerLLM seat = seat();
+        try { if (seat != null && ability != null) return seat.labelOf(ability); } catch (RuntimeException ignore) { Swallow.note("LlmCostDecision.costFor#1", ignore); }
+        return source.getName();
+    }
+
     private LlmSpikeGui.PlayerControllerLLM seat() {
         return player.getController() instanceof LlmSpikeGui.PlayerControllerLLM
                 ? (LlmSpikeGui.PlayerControllerLLM) player.getController() : null;
@@ -452,6 +1082,6 @@ final class LlmCostDecision extends AiCostDecision {
         try {
             if (player.getController() instanceof LlmSpikeGui.PlayerControllerLLM)
                 ((LlmSpikeGui.PlayerControllerLLM) player.getController()).costDecisionFellBack(kind, why);
-        } catch (Exception ignore) { }
+        } catch (Exception ignore) { Swallow.note("LlmCostDecision.fellBack#1", ignore); }
     }
 }

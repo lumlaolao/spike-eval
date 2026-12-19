@@ -73,8 +73,9 @@ public class AnswerToolTest {
             Assert.assertTrue(text.contains("your own main phase asks again once the stack is empty"), text);
             Assert.assertTrue(text.contains("end-of-turn lasts through this turn's end step"), text);
         }
-        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.YIELD_HINT.contains("your own main phases always ask too"),
-                "the text arm's hint is a legacy profile's bytes: it keeps its words (#399)");
+        // The legacy profiles are frozen (owner, 2026-12-17): the text arm's hint states the same rule (review R14).
+        Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.YIELD_HINT.contains(AnswerTool.YIELD_RULE),
+                "the text arm's hint states the rule the play loop follows");
     }
 
     @Test
@@ -82,12 +83,14 @@ public class AnswerToolTest {
         AnswerTool.Spec s = AnswerTool.Spec.one(3);
         Assert.assertEquals(AnswerTool.validate(s, "{\"option\":2}").answer.option, Integer.valueOf(2));
         Assert.assertTrue(AnswerTool.validate(s, "{\"option\":4}").error.contains("1-3"));
-        // The fixed schema names every field, so the model can pick the wrong one: it is told the right one.
-        String wrong = AnswerTool.validate(s, "{\"options\":[2]}").error;
-        Assert.assertTrue(wrong.contains("`option`") && wrong.contains("options"), wrong);
-        // Another kind's field beside the right one is ignored, not a lost decision.
+        // The fixed schema names every field, so the model can pick the wrong one: one number in `options` is read as
+        // meant, two are refused with the right field named (critique T2; slipsOfFormAreReadAsMeant).
+        Assert.assertEquals(AnswerTool.validate(s, "{\"options\":[2]}").answer.option, Integer.valueOf(2));
+        String wrong = AnswerTool.validate(s, "{\"options\":[1,2]}").error;
+        Assert.assertTrue(wrong.contains("`option`"), wrong);
+        // Another kind's field beside the right one is ignored, not a lost decision; so is an unknown field (T2).
         Assert.assertEquals(AnswerTool.validate(s, "{\"option\":1,\"options\":[]}").answer.option, Integer.valueOf(1));
-        Assert.assertNotNull(AnswerTool.validate(s, "{\"option\":1,\"bogus\":1}").error);
+        Assert.assertEquals(AnswerTool.validate(s, "{\"option\":1,\"bogus\":1}").answer.option, Integer.valueOf(1));
 
         AnswerTool.Spec many = AnswerTool.Spec.many(4, 1, 2);
         Assert.assertEquals(AnswerTool.validate(many, "{\"options\":[3,1]}").answer.zeroBased(), List.of(2, 0));
@@ -125,7 +128,7 @@ public class AnswerToolTest {
         Assert.assertTrue(last.startsWith("ERROR: option 7 is not on the list"), last);
     }
 
-    /** A seat that keeps its conversation (ONE_CHAT, TURN_CHAT) replays an answered ask as it happened. Every tool
+    /** A seat that keeps its conversation (TURN_CHAT) replays an answered ask as it happened. Every tool
      *  call in it needs its result, or the next request is not a valid tool-call sequence; the answering
      *  message with its reasoning must be there (OpenRouter: pass reasoning_details back unchanged, in order). */
     @Test
@@ -221,22 +224,13 @@ public class AnswerToolTest {
         Assert.assertEquals(ask.via, "lost");
     }
 
-    /** `steps` asks the harness to cast the plan's steps without asking again, which only PLAN_EXECUTE
-     *  does. Without it the play ask must not offer steps: the offer would be a promise the harness breaks. */
+    /** The harness never casts a plan's steps for the seat (PLAN_EXECUTE was deleted on 2026-12-17), so the play ask
+     *  never offers `steps`, and an answer that sends them anyway is read for its option. */
     @Test
-    public void stepsAreOfferedOnlyWhereTheyAreCarriedOut() {
-        boolean was = LlmSpikeGui.PlayerControllerLLM.PLAN_EXECUTE;
-        try {
-            LlmSpikeGui.PlayerControllerLLM.PLAN_EXECUTE = false;
-            String off = LlmSpikeGui.PlayerControllerLLM.playToolAsks(true, false, false);
-            Assert.assertTrue(off.contains("set_plan") && !off.contains("`steps`"), off);
-            LlmSpikeGui.PlayerControllerLLM.PLAN_EXECUTE = true;
-            Assert.assertTrue(LlmSpikeGui.PlayerControllerLLM.playToolAsks(true, false, false).contains("`steps`"));
-        } finally {
-            LlmSpikeGui.PlayerControllerLLM.PLAN_EXECUTE = was;
-        }
-        // A play decision that does not offer steps ignores them rather than losing the answer.
-        Assert.assertEquals(AnswerTool.validate(AnswerTool.Spec.one(3), "{\"option\":1,\"steps\":[1]}").answer.steps, null);
+    public void stepsAreNeverOffered() {
+        String asks = LlmSpikeGui.PlayerControllerLLM.playToolAsks(true, false, false);
+        Assert.assertTrue(asks.contains("set_plan") && !asks.contains("`steps`"), asks);
+        Assert.assertEquals(AnswerTool.validate(AnswerTool.Spec.one(3), "{\"option\":1,\"steps\":[1]}").answer.option, 1);
     }
 
     /** Luna fills every optional field with a default (the probe of 2026-10-15, and 175 of 189 recorded answers):
@@ -353,6 +347,18 @@ public class AnswerToolTest {
         Assert.assertNull(AnswerTool.converse("DECISION", transport, (u, m, t, a, r) -> null, null, (x, y) -> { }));
         Assert.assertFalse(transport.lost, "no turn at all is the bridge's");
         Assert.assertNull(transport.lostReason);
+    }
+
+    /** T2: slips of form cost a try: an unknown field, one number sent as `options` to an `option` decision, "true" as
+     *  text for `keep`. They are read as meant. */
+    @Test
+    public void slipsOfFormAreReadAsMeant() {
+        Assert.assertEquals(AnswerTool.validate(AnswerTool.Spec.one(3), "{\"option\":2,\"reason\":\"x\"}").answer.option, 2);
+        Assert.assertEquals(AnswerTool.validate(AnswerTool.Spec.one(3), "{\"options\":[3]}").answer.option, 3);
+        Assert.assertEquals(AnswerTool.validate(AnswerTool.Spec.keep(), "{\"keep\":\"false\"}").answer.keep, Boolean.FALSE);
+        Assert.assertNotNull(AnswerTool.validate(AnswerTool.Spec.one(3), "{\"options\":[1,2]}").error, "two numbers stay refused");
+        Assert.assertFalse(new AnswerTool.Ask(AnswerTool.Spec.one(2), false).definitions().toString().contains("\"steps\""),
+                "steps are never declared (T3)");
     }
 
     /** A seat with the lookahead preview declares `simulate` on every ask, so a decision without a play

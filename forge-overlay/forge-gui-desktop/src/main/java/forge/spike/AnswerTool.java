@@ -22,12 +22,12 @@ import com.google.gson.JsonParser;
  *
  * The standard wherever native tools are on (an `openrouter:` seat); ANSWER_TOOL=0 is the opt-out, and
  * the text tags survive only as that opt-out and as the protocol of a backend with no function calling
- * (none since the Claude CLI text lane was retired). A text reply in a tool ask is still accepted that round (counted as
- * `answer_via: "text"`), so a model that ignores the tool loses nothing; the comparison is measured
- * (docs/harness/PLAYER-HARNESS.md, "Answer tool").
+ * (none since the Claude CLI text lane was retired). A reply that calls nothing is never read as the answer: it is
+ * reminded MAX_NUDGES times in the same conversation, then the decision is lost to its fixed option.
  *
- * `tool_choice` stays "auto" on every round: forcing a call skips extended thinking on the Claude models
- * that accept it and is a 400 on Opus/Sonnet 5.5 (eval/research/2026-10-15-tool-protocol-and-action-parsing.md).
+ * `tool_choice` is "required" for OpenAI models and "auto" elsewhere (toolChoiceFor): forcing a call skips extended
+ * thinking on the Claude models that accept it and is a 400 on Opus/Sonnet 5.5
+ * (eval/research/2026-10-15-tool-protocol-and-action-parsing.md).
  * An invalid call (an option out of range, a wrong count, an illegal block) is answered in the SAME
  * conversation with the validation error and one more round; a second invalid call ends the ask with
  * no answer (`lost`), and the caller takes its deterministic fallback.
@@ -72,8 +72,18 @@ final class AnswerTool {
      *  once the stack is empty, and end-of-turn through this turn's end step.
      *  v20 (2026-11-14, audit B8/B10): a set_plan `goal` or `next` longer than its schema's maxLength is refused, by
      *  field and length (it was kept and carried in every later prompt); a tool call written as text while lookups are
-     *  open is told it must be a function call (it was told no lookups were left). */
-    static final String VERSION = "answer-tool-v20";
+     *  open is told it must be a function call (it was told no lookups were left).
+     *  v21 (2026-11-17, critique batch 2): the preamble says what happens to an answer that is never given (one more
+     *  call after an illegal one, two reminders for no call, then the do-nothing option); the yield's description says
+     *  an attack does not wake a yielded seat (one text, YIELD_RULE, for the schema and the hint).
+     *  v22 (2026-11-17, critique P7): the ANSWER line no longer ends every ask with "Call `set_plan` too ..." and
+     *  "Lookups do not count against the answer." (the tool descriptions and the preamble say them).
+     *  v23 (2026-11-17, critique T2, T3): a field the schema does not name is ignored, one number sent as `options` to an
+     *  `option` decision and "true"/"false" text for `keep` are read as meant (each cost a try); `steps` is declared
+     *  only under PLAN_EXECUTE (an arm deleted on 2026-12-17: `steps` is never declared).
+     *  v24 (2026-12-17, review R14): the yield's rule says what wakes it, as the play loop now does: anything on the
+     *  stack (the seat's own too), attackers declared against the seat, an opponent's new or turned-up permanent. */
+    static final String VERSION = "answer-tool-v24";
     static final String NAME = "answer";
     static final String SET_PLAN = "set_plan";
     /** Model rounds one answer ask may take: the lookup rounds, the answer, one correction, one reminder. */
@@ -215,14 +225,22 @@ final class AnswerTool {
         return String.join(",", out);
     }
 
+    /** What a yield skips, said in one place (critique P16: three wordings; C4: an attack does not wake a yielded seat,
+     *  and "anything they cast or activate always asks you" read as "anything they do"). */
+    static final String YIELD_RULE = "you are not asked in quiet windows: any spell or ability on the stack, yours or "
+            + "another player's, still asks you, and so do attackers declared against you and an opponent's permanent "
+            + "that is new or turned face up since you were last asked; your own main phase asks again once the stack is "
+            + "empty; end-of-turn lasts through this turn's end step.";
+
     /** What the system preamble says about answering, in place of the text format rules. */
     static String instructions() {
         return "ANSWERS: you answer every decision by calling the `answer` function, giving the field that decision "
                 + "asks for: `option` (one number from its list), `options` (several numbers), `blocks`, `amounts`, "
                 + "`keep`, `number` or `card`. Each decision ends by saying which field it takes and what is legal. Think "
                 + "first, then call it once; the call ends the decision. If the values are not legal you are told why and "
-                + "may call again once. Set or replace your plan with `set_plan` (a goal and the next steps) at any "
-                + "decision, alongside the answer.\n"
+                + "may call once more; a reply that calls nothing is reminded twice. A decision still unanswered after that "
+                + "takes its do-nothing option (pass, no attack, decline), or its first option where one is required. Set or "
+                + "replace your plan with `set_plan` (a goal and the next steps) at any decision, alongside the answer.\n"
                 + (proposeActions() ? proposeInstructions() : "");
     }
 
@@ -273,8 +291,6 @@ final class AnswerTool {
         final int min, max;   // picks (MANY), range (NUMBER), total in max (ALLOC)
         final int m;          // attackers (BLOCKS)
         int cancel = -1;      // MANY: the 1-based option that cancels and must be picked alone
-        /** Steps of the plan the harness may cast for the seat: the 1-based CAST/ACTIVATE options. */
-        List<Integer> stepOptions;
         boolean yield, profile, lines, plan;
         /** A play decision: `keep_untapped` (the mana sources to leave untapped when the chosen play is paid). */
         boolean keep;
@@ -322,6 +338,17 @@ final class AnswerTool {
             s.labels = new ArrayList<>(blockers); s.labels2 = new ArrayList<>(attackers);
             return s;
         }
+        /** The question as data for a harness bridge that answers without a model (ScriptBridge; critique K14: the
+         *  arms read these, not the prompt's wording): the decision type ("play", "attackers", "mana-sources", ...),
+         *  the turn and step it is asked in, and the 1-based PASS and decline options (-1: none). The seat sets them;
+         *  nothing here is sent to a model. */
+        String what;
+        int turn;
+        String phase;
+        int pass = -1, decline = -1;
+        Spec about(String type) { if (what == null) what = type; return this; }
+        Spec pass(int oneBased) { this.pass = oneBased; return this; }
+        Spec decline(int oneBased) { this.decline = oneBased; return this; }
         Spec cancel(int oneBased) { this.cancel = oneBased; return this; }
         Spec check(Function<Answer, String> c) { this.check = c; return this; }
         /** A limit the site checks that the schema cannot state (a pawprint charm's {P} budget), for a bridge that
@@ -350,7 +377,6 @@ final class AnswerTool {
         List<int[]> blocks;        // BLOCKS: {blocker, attacker}, 1-based
         Integer number;            // NUMBER
         String card;               // CARD
-        List<Integer> steps;       // play: the cast list, 1-based options
         String yieldUntil, profile, lines;
         /** Optional one-sentence explanation, for the game record (a model whose reasoning is encrypted
          *  otherwise leaves no trace of why it chose). */
@@ -530,15 +556,8 @@ final class AnswerTool {
             props.add(DECLARE_ATTACKERS, declareProperty(true));
             props.add(DECLARE_BLOCKERS, declareProperty(false));
         }
-        JsonObject steps = obj("type", "array", "description", "Optional, only on a play decision that says it takes `steps`: "
-                + "the CAST/ACTIVATE option numbers of your plan, in order, for the harness to cast without asking again this "
-                + "turn. Omit anything you are holding. Elsewhere it is ignored.");
-        steps.add("items", obj("type", "integer"));
-        props.add("steps", steps);
         JsonObject y = obj("type", "string", "description", "Optional, only with PASS on a play decision. \"none\" (the default): "
-                + "you are asked at every window as usual. \"end-of-turn\" or \"my-next-turn\": until then you are not asked in "
-                + "windows where nothing of your opponent's is on the stack (anything they cast or activate always asks you; "
-                + "your own main phase asks again once the stack is empty; end-of-turn lasts through this turn's end step).");
+                + "you are asked at every window as usual. \"end-of-turn\" or \"my-next-turn\": until then " + YIELD_RULE);
         JsonArray e = new JsonArray();
         // "none" first: a model that fills every field takes the first value (Luna did, 175 of 189 answers).
         e.add("none"); e.add("end-of-turn"); e.add("my-next-turn");
@@ -681,24 +700,9 @@ final class AnswerTool {
             default:
                 throw new IllegalStateException(String.valueOf(s.kind));
         }
-        if (s.stepOptions != null && !s.stepOptions.isEmpty()) {
-            JsonObject items = new JsonObject();
-            items.addProperty("type", "integer");
-            JsonArray e = new JsonArray();
-            for (int i : s.stepOptions) e.add(i);
-            items.add("enum", e);
-            JsonObject arr = obj("type", "array", "description", "Optional, only if you want the harness to cast steps of your plan "
-                    + "for you without asking again this turn: the CAST/ACTIVATE option numbers you intend to use, in order. "
-                    + "Omit anything you are holding.");
-            arr.add("items", items);
-            arr.addProperty("uniqueItems", true);
-            props.add("steps", arr);
-        }
         if (s.yield) {
             JsonObject y = obj("type", "string", "description", "Optional, with PASS only. \"none\" (the default): you are asked "
-                    + "as usual. Otherwise, until then you are not asked in windows where nothing of your opponent's is on the stack "
-                    + "(anything they cast or activate always asks you; your own main phase asks again once the stack is empty; "
-                    + "end-of-turn lasts through this turn's end step).");
+                    + "as usual. Otherwise, until then " + YIELD_RULE);
             JsonArray e = new JsonArray();
             e.add("none"); e.add("end-of-turn"); e.add("my-next-turn");
             y.add("enum", e);
@@ -840,6 +844,15 @@ final class AnswerTool {
         JsonObject a = NativeTools.arguments(argumentsJson);
         if (a == null) return Result.bad("the arguments are not a JSON object.");
         String field = fieldOf(s.kind);
+        // Slips of form are read as meant, not refused (critique T2: each cost one of the decision's two tries): one
+        // number sent as `options: [3]` to an `option` decision, and "true" / "false" as text for `keep`.
+        if ("option".equals(field) && absent(a, "option") && !absent(a, "options") && a.get("options").isJsonArray()
+                && a.getAsJsonArray("options").size() == 1)
+            a.add("option", a.getAsJsonArray("options").get(0));
+        if ("keep".equals(field) && !absent(a, "keep") && a.get("keep").isJsonPrimitive() && a.get("keep").getAsJsonPrimitive().isString()) {
+            String v = a.get("keep").getAsString().trim().toLowerCase(java.util.Locale.ROOT);
+            if (v.equals("true") || v.equals("false")) a.addProperty("keep", v.equals("true"));
+        }
         // A proposal answered with a menu field (`option`, `keep`): 9 of 48 Haiku plays did it (runs/propose,
         // 2026-11-03), so the error shows the shape and says there is no list.
         if (s.kind == Kind.ACTION && absent(a, field))
@@ -941,12 +954,6 @@ final class AnswerTool {
             default:
                 return Result.bad("unsupported decision.");
         }
-        if (s.stepOptions != null && !absent(a, "steps")) {
-            List<Integer> st = intList(a, "steps");
-            if (st == null) return Result.bad("the `steps` value must be a list of option numbers.");
-            for (int x : st) if (!s.stepOptions.contains(x)) return Result.bad("step " + x + " is not a CAST/ACTIVATE option of this list.");
-            out.steps = st;
-        }
         if (s.yield && !absent(a, "yield")) {
             String y = str(a, "yield");
             // "none", or a blank value, is the default a model fills in when it fills every field: no yield.
@@ -970,10 +977,8 @@ final class AnswerTool {
             out.keepUntapped = hs.isEmpty() ? null : hs;
         }
         out.why = str(a, "why");
-        // The fixed schema names every field; another decision kind's field beside the right one is ignored.
-        JsonObject known = (perDecision() ? definition(s) : fixedDefinition())
-                .getAsJsonObject("function").getAsJsonObject("parameters").getAsJsonObject("properties");
-        for (String k : a.keySet()) if (!known.has(k)) return Result.bad("unknown field `" + k + "`.");
+        // Another decision kind's field beside the right one is ignored, and so is a field the schema does not name
+        // (`reason`, say): it was refused and cost a try (critique T2).
         if (s.check != null) {
             String err;
             try { err = s.check.apply(out); } catch (RuntimeException e) { err = "not legal here."; }
@@ -1106,7 +1111,6 @@ final class AnswerTool {
             }
             default: break;
         }
-        if (a.steps != null && !a.steps.isEmpty()) b.append("\nSTEPS: options ").append(join(a.steps));
         if (a.yieldUntil != null) b.append("\nYIELD: ").append(a.yieldUntil);
         if (a.profile != null) b.append("\nPROFILE: ").append(a.profile);
         if (a.lines != null) b.append("\nLINES: ").append(a.lines);
@@ -1150,8 +1154,9 @@ final class AnswerTool {
                     + "blocks (an empty list for no blocks)"; break;
             default: how = "the decision's values"; break;
         }
-        return "ANSWER: call `answer` with " + how + "." + (plan ? " Call `set_plan` too if your plan is new or has changed." : "")
-                + " Lookups do not count against the answer.\n";
+        // The two sentences that ended every ask ("Call `set_plan` too ...", "Lookups do not count ...") are the tool
+        // descriptions' and the preamble's, said once (critique P7).
+        return "ANSWER: call `answer` with " + how + ".\n";
     }
 
     /** The text-format instructions in a decision text, removed from a tool ask: its one answer line is the
@@ -1308,7 +1313,7 @@ final class AnswerTool {
             public String serve(NativeTools.Call c, boolean open) {
                 if (!NativeTools.SIMULATE.equals(c.name)) return "ERROR: unknown tool `" + c.name + "`. Call `answer`.";
                 if (simulate == null) return NativeTools.NO_PREVIEW + " Call `answer`.";
-                if (!open) return "ERROR: no lookups left for this decision. Call `answer`.";
+                if (!open) return NativeTools.NO_LOOKUPS_LEFT;
                 String r;
                 try { r = simulate.apply(c.arguments); } catch (RuntimeException e) { r = "ERROR: preview failed: " + e; }
                 if (r == null) r = "ERROR: preview returned nothing.";
@@ -1360,7 +1365,7 @@ final class AnswerTool {
         List<Integer> sent = new ArrayList<>();   // refusals whose result is in `messages`, not yet read by a turn
         for (int round = 0; round < rounds; round++) {
             boolean open = lookups != null && lookups.open(round);
-            // tool_choice "auto" every round: the answer must stay callable, and forcing is not an option.
+            // The answer stays callable on every round; tool_choice is toolChoiceFor's (critique T15: this said "auto").
             NativeTools.Turn turn = model.turn(first, messages.toString(), toolsJson, true, round);
             if (turn == null) return null;
             ask.told.addAll(sent);

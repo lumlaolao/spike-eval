@@ -601,11 +601,14 @@ public class GoldenChecksTest {
         Assert.assertEqualsNoOrder(library.toArray(), pile, "the five the seat picked: " + library);
         Assert.assertEquals(ctrl.aiDelegationsCount(), 0, "Forge's AI decided nothing");
         // Each later pick says what is already in the pile (runs/loop/g08 T8 searched its archive for its own picks).
-        String last = model.prompts.stream().filter(q -> q.contains("(5 / 5)")).reduce((a, b) -> b).orElse("");
+        // Each prompt's own question (a later state can quote an earlier pick's question in its history).
+        List<String> asked = new java.util.ArrayList<>();
+        for (String q : model.prompts) asked.add(q.substring(Math.max(0, q.lastIndexOf("DECISION:"))));
+        String last = asked.stream().filter(q -> q.contains("(pick 5 of 5)")).reduce((a, b) -> b).orElse("");
         String said = last.substring(Math.max(0, last.indexOf("Already picked for this effect:")));
-        Assert.assertTrue(said.startsWith("Already picked for this effect:"), "the fifth pick names the first four: " + last);
+        Assert.assertTrue(said.startsWith("Already picked for this effect:"), "the fifth pick names the first four: " + asked);
         for (String n : java.util.Arrays.copyOf(pile, 4)) Assert.assertTrue(said.contains(n), n + " is named: " + said);
-        Assert.assertFalse(model.prompts.stream().filter(q -> q.contains("(1 / 5)")).anyMatch(q -> q.contains("Already picked")),
+        Assert.assertFalse(asked.stream().filter(q -> q.contains("(pick 1 of 5)")).anyMatch(q -> q.contains("Already picked")),
                 "the first pick has nothing picked yet");
     }
 
@@ -788,20 +791,6 @@ public class GoldenChecksTest {
         playMade(ctrl, r.get(0), "Banefire at X=0");
         Assert.assertEquals(g.getStack().size(), 1);
         Assert.assertEquals(g.getStack().peekAbility().getTargets().size(), 1, "Banefire's target at X=0");
-    }
-
-    /** The fork rollout's first-legal targeting keeps the same rule: the renew at X=0 takes no target. */
-    @Test
-    public void forkTargetingAtXZeroSetsNoTarget() {
-        Game g = bareGame(PhaseType.MAIN1);
-        Player me = g.getPlayers().get(0);
-        card("Grizzly Bears", me, ZoneType.Battlefield);
-        Card rakshasa = card("Rot-Curse Rakshasa", me, ZoneType.Graveyard);
-        SpellAbility renew = rakshasa.getSpellAbilities().stream().filter(SpellAbility::usesTargeting).findFirst().orElseThrow();
-        renew.setActivatingPlayer(me);
-        renew.setXManaCostPaid(0);
-        LlmSpikeGui.forceTargetsFirstLegal(me, renew);
-        Assert.assertTrue(renew.getTargets().isEmpty(), "a target was set at X=0: " + renew.getTargets());
     }
 
     /** A number the cast announces (Announce$ X): Disrupting Shoal's pitch cost exiles a blue card with mana value X and
@@ -1556,8 +1545,9 @@ public class GoldenChecksTest {
         Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
     }
 
-    /** A play the stack refused for want of a target is not offered again in the window (pr-review of #284): rolled
-     *  back, Murder is in hand with its Swamps untapped, the window unchanged, so a seat could pick it without end. */
+    /** A play the stack refused for want of a target is not offered without end in the window (pr-review of #284): rolled
+     *  back, Murder is in hand with its Swamps untapped, the window unchanged. Refused, it stays, labelled (item 7: it left
+     *  after two); a loop guard far above any recorded game ends the window. */
     @Test
     public void aPlayTheStackRefusedIsNotOfferedAgainInTheWindow() {
         Game g = bareGame(PhaseType.MAIN1);
@@ -1577,7 +1567,18 @@ public class GoldenChecksTest {
         int asked = model.prompts.size();
         ctrl.chooseSpellAbilityToPlay();
         Assert.assertEquals(model.prompts.size(), asked + 1, "the changed menu is asked");
-        Assert.assertFalse(lastDecision(model).contains("Murder"), "the refused play offered again: " + lastDecision(model));
+        // Critique batch 5: a play refused once stays, labelled; refused twice in the window, it leaves.
+        Assert.assertTrue(lastDecision(model).contains("this play failed a moment ago"), lastDecision(model));
+        ctrl.playChosenSpellAbility(cast);
+        Assert.assertEquals(g.getCardState(murder).getZone().getZoneType(), ZoneType.Hand, "rolled back again");
+        ctrl.chooseSpellAbilityToPlay();
+        // Item 7 (owner: a legal action is never hidden): refused twice it stays on the menu, labelled.
+        Assert.assertTrue(lastDecision(model).contains(") CAST Murder"), "refused twice, still offered: " + lastDecision(model));
+        // The loop guard, far above any recorded game: past it the window ends with a logged reason, unasked.
+        for (int i = 2; i < LlmSpikeGui.PlayerControllerLLM.WINDOW_LOOP_GUARD; i++) ctrl.playChosenSpellAbility(cast);
+        int before = model.prompts.size();
+        Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "the window passes at the guard");
+        Assert.assertEquals(model.prompts.size(), before, "not asked again past the guard");
     }
 
     private static String lastDecision(Recorder model) {
@@ -1648,7 +1649,7 @@ public class GoldenChecksTest {
             lands(me, "Mountain", "Mountain", "Mountain", "Mountain");
             if (goblins) { card("Raging Goblin", me, ZoneType.Battlefield); card("Raging Goblin", me, ZoneType.Battlefield); }
             card("Burn Trail", me, ZoneType.Hand);
-            Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Burn Trail")).on("Conspire", p -> "CHOICE: 2");
+            Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Burn Trail")).on("Conspire", choice("Pay"));
             playAndResolve(seat(g, model, model), g, "Burn Trail, goblins=" + goblins);
             Assert.assertTrue(me.getCardsIn(ZoneType.Graveyard).anyMatch(c -> c.getName().equals("Burn Trail")), "goblins=" + goblins + ": cast");
             boolean asked = model.prompts.stream().anyMatch(p -> p.contains("Conspire"));
@@ -1663,11 +1664,12 @@ public class GoldenChecksTest {
         card("Galadhrim Brigade", me, ZoneType.Hand);
         String[] squad = new String[1];
         Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Galadhrim Brigade"))
-                .on("Squad", p -> { squad[0] = p; return "CHOICE: 2"; });
+                .on("Squad", p -> { squad[0] = p; return "CHOICE: 1"; });
         playAndResolve(seat(g, model, model), g, "Galadhrim Brigade with squad");
         Assert.assertNotNull(squad[0], "squad asked");
-        Assert.assertTrue(squad[0].contains("1) 0") && squad[0].contains("2) 1") && !squad[0].contains("3) 2"),
-                "five Forests pay the {2}{G} and one {1}{G} squad: 0 or 1 offered: " + squad[0]);
+        // Once or not at all is asked as pay or not (critique P31).
+        Assert.assertTrue(squad[0].contains("1) Pay {1}{G}") && squad[0].contains("2) Do not pay") && !squad[0].contains("3) "),
+                "five Forests pay the {2}{G} and one {1}{G} squad: pay it once or not: " + squad[0]);
         Assert.assertEquals(me.getCreaturesInPlay().stream().filter(c -> c.getName().equals("Galadhrim Brigade")).count(), 2L, "one squad copy");
     }
 
@@ -2668,7 +2670,7 @@ public class GoldenChecksTest {
                 .on("Choose X for", choice("1"))
                 // Six NOs at most, then YES: the loop the grader saw would otherwise hang the test.
                 .on("Cancel Search?", p -> "CHOICE: " + opt(p, ++cancels[0] > 6 ? "YES" : "NO"))
-                .on("Select a card", choice("Decline / none"));
+                .on("Choose a card", choice("Decline / none"));
         LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "the seat cast Green Sun's Zenith");
@@ -2677,7 +2679,7 @@ public class GoldenChecksTest {
         List<String> picks = new ArrayList<>();
         for (String p : model.prompts) {
             String d = p.substring(Math.max(0, p.lastIndexOf("DECISION:")));
-            if (d.contains("Select a card")) picks.add(d);
+            if (d.contains("Choose a card")) picks.add(d);
         }
         Assert.assertEquals(cancels[0], 1, "\"Cancel Search?\" was asked once, not until the model said yes");
         Assert.assertEquals(picks.size(), 2, "the pick was asked again once after the NO");
@@ -2704,7 +2706,7 @@ public class GoldenChecksTest {
         plus.setActivatingPlayer(me);
         int[] cancels = {0};
         Script model = new Script("CHOICE: 1")
-                .on("Select a card", choice("Decline / none"))
+                .on("Choose a card", choice("Decline / none"))
                 .on("Cancel Search?", p -> { cancels[0]++; return "CHOICE: " + opt(p, "NO"); })
                 .on("Search your library?", p -> "CHOICE: " + opt(p, "NO"));
         LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
@@ -2714,7 +2716,7 @@ public class GoldenChecksTest {
                 new CardCollection(Arrays.asList(monk)), null, "Select a card", true, me));
         String pick = model.prompts.get(model.prompts.size() - 1);
         pick = pick.substring(Math.max(0, pick.lastIndexOf("DECISION:")));
-        Assert.assertTrue(pick.contains("Select a card"), pick);
+        Assert.assertTrue(pick.contains("Choose a card"), pick);
         Assert.assertFalse(pick.contains("declined this pick"), pick);
         Assert.assertFalse(ctrl.confirmAction(plus, PlayerActionConfirmMode.ChangeZoneGeneral,
                 "Cancel Search? Up to 1 more card(s) can be selected.", null, null, null));
@@ -2737,7 +2739,7 @@ public class GoldenChecksTest {
                 .on("You have priority", choice("CAST Green Sun's Zenith"))
                 .on("Choose X for", choice("1"))
                 .on("Cancel Search?", p -> { cancels[0]++; return "CHOICE: " + opt(p, "NO"); })
-                .on("Select a card", p -> "CHOICE: " + opt(p, ++picks[0] == 2 ? "Llanowar Elves" : "Decline / none"));
+                .on("Choose a card", p -> "CHOICE: " + opt(p, ++picks[0] == 2 ? "Llanowar Elves" : "Decline / none"));
         LlmSpikeGui.PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "the seat cast Green Sun's Zenith");
@@ -2769,7 +2771,7 @@ public class GoldenChecksTest {
         List<SpellAbility> modes = new ArrayList<>();
         for (SpellAbility sa : fi.getAllSpellAbilities()) if (sa.isSpell()) { sa.setActivatingPlayer(me); modes.add(sa); }
         Assert.assertTrue(modes.size() >= 2, modes.toString());
-        Script model = new Script("CHOICE: 1").on("Choose HOW to play", p -> "CHOICE: 2");
+        Script model = new Script("CHOICE: 1").on("Choose how to play", p -> "CHOICE: 2");
         Assert.assertSame(seat(g, model, model).getAbilityToPlay(fi, modes, null), modes.get(1));
     }
 
@@ -2907,8 +2909,8 @@ public class GoldenChecksTest {
     private static final String START_ASK = "DECISION: You won the roll. Play first, or draw first?\nOptions:\n"
             + "  1) Play first\n  2) Draw first";
     private static final String ATTACK_ASK = "DECISION: COMBAT: declare attackers against Rival (life 20). Choose which "
-            + "creatures attack; you may attack with none. LETHAL: they are at 20 life and 0/10 poison, so 20 damage or 10 "
-            + "poison wins.\nChoose between 0 and 2 of these (by number):\n  1) Grizzly Bears (2/2)\n  2) Llanowar Elves (1/1)";
+            + "creatures attack; you may attack with none. To win by damage: 20 (or 10 poison).\nChoose between 0 and 2 of these (by number):\n  1) Grizzly Bears 2/2 [untapped] @1\n  2) Llanowar Elves 1/1 [untapped] @2";
+    // The attackers are named by handle and state since harness-epoch-106 (critique batch 5).
 
     /** The DECISION question and its options, without the answer instruction (text or tool form) after them. */
     private static String decisionOf(String prompt) {
@@ -3901,7 +3903,7 @@ public class GoldenChecksTest {
         Card tutor = card("Demonic Tutor", me, ZoneType.Hand);
         Card a = card("Lightning Bolt", me, ZoneType.Library);
         Card b = card("Counterspell", me, ZoneType.Library);
-        Script model = new Script("CHOICE: 1").on("Select a card", choice("Counterspell"));
+        Script model = new Script("CHOICE: 1").on("Choose a card", choice("Counterspell"));
         Card got = seat(g, model, model).chooseSingleCardForZoneChange(ZoneType.Hand, Arrays.asList(ZoneType.Library), spell(tutor, me),
                 new CardCollection(Arrays.asList(a, b)), null, "Select a card", false, me);
         Assert.assertEquals(got, b);
@@ -4049,7 +4051,7 @@ public class GoldenChecksTest {
 
     /** A game the wall-clock cap stopped says so on its game line (#250): its winner is "invalid" and its win_condition
      *  is whatever the engine held (a raw Draw, or nothing), so readers that count capped games had nothing to read
-     *  (latency_report.py's `capped`, line_compare.py's "cap" in win_condition). A finished game says false. */
+     *  (latency_report.py's `capped`). A finished game says false. */
     @Test
     public void aCappedGameLineSaysItWasCapped() throws Exception {
         for (boolean capped : new boolean[] {true, false}) {
@@ -4386,7 +4388,7 @@ public class GoldenChecksTest {
             @Override public String ask(String prompt) {
                 prompts.add(prompt);
                 // The free-form ask (either protocol) says in words what the name must be.
-                if (prompt.contains("(it must be the name of a nonland card)")) return free++ == 0 ? "Something with an activated ability." : "CARD: Grim Lavamancer";
+                if (prompt.contains("Name a nonland card.")) return free++ == 0 ? "Something with an activated ability." : "CARD: Grim Lavamancer";
                 return "CHOICE: " + opt(prompt, "Thoughtseize");
             }
         };

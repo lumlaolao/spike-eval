@@ -5,6 +5,18 @@ description: Play ONE game, watch it, notice everything the harness did wrong, f
 
 # The game loop: one match, read it, fix the harness, next match
 
+## Cost of paid runs (moved here from CLAUDE.md, 2026-12-18)
+
+A one-tier Luna game against Forge's AI costs about $0.09 and takes about 18 minutes: mean $0.094 (median $0.067,
+range $0.02 to $0.38) on the provider's bill, mean 18.1 minutes (median 12, range 5 to 91), measured on 32 games
+(`runs/loop/g01`..`g33` and `pair-4201`, harness epochs 43-70; audit of 2026-11-14). `python3 eval/cost_report.py <runs>` prices
+any run (`--plan N` for N more). Always pass `run_batch.py --budget-usd X`. Start with a small block (about six games
+per arm), read it, then decide; say the expected cost before any paid run. Play games one at a time with the
+`game-loop` skill; a batch is not how the harness is tested. A scored panel is the exception: it runs its cells with
+`--jobs` up to the measured ceiling of 6 to 10 `openrouter:` games (`docs/eval/CONCURRENCY.md` section 7;
+`run_batch.py` warns above 10).
+
+
 Wins over a batch tell you almost nothing here: sixteen paired games resolve a 35-point difference.
 Every real defect so far was found by READING one game (a harness that attacked for the model, a
 retry prompt with no board in it, previews that never worked). So games are played one at a time,
@@ -19,10 +31,18 @@ left alone; it is not what this loop fixes.
 
 ```bash
 uptime                                   # above 4 load per core: wait
-pgrep -f LlmSpikeHeadless | wc -l        # must be 0 before any rebuild
 git status --short                       # start from a clean tree on a branch
 tail -40 docs/harness/GAME-LOOP-LOG.md   # what the last games found; do not rediscover it
 ```
+
+A game runs from an isolated build of your worktree, not from the Forge checkout: an acceptance OUT
+(`classes/`, `classpath.txt`, `overlay-sha.txt`). The OUT of your last passing acceptance run is one; a build alone
+takes about 20 s: `STAGES="preflight classpath compile" OUT=runs/harness-acceptance/<name> FORGE_HOME=/root/forge bash
+eval/harness_acceptance.sh`. `run_batch.py` takes the newest one under `runs/harness-acceptance` compiled from your
+worktree's overlay (or `--build <OUT>`), refuses one of any other overlay, stamps the build's `overlay_sha` on the game
+line, runs the JVM with the launcher's flags, and does not count a game whose class-load log
+(`classload-<seed>-<swap>.log`) shows the harness loaded from anywhere else. So you can edit and rebuild while a
+game plays: the game keeps its build.
 
 Paid games use only an authorised model and always a budget (`CLAUDE.md`, "Cost of paid runs").
 A one-tier Luna game cost $0.05 (Elves, 98 calls, 11 turns) and $0.02 (Burn, 37 calls) on harness-epoch-43, with
@@ -47,7 +67,7 @@ python3 eval/run_batch.py --seeds $SEED --exploratory --jobs 1 --budget-usd 0.40
   --controller-a llm --controller-b ai \
   --smart-a openrouter:openai/gpt-6-luna --fast-a openrouter:openai/gpt-6-luna \
   --memory-tools --lookahead \
-  --out $PWD/runs/loop/g$N --cap-minutes 120
+  --out $PWD/runs/loop/g$N --cap-minutes 120        # --build <OUT> to name the build
 ```
 
 Vary the deck and the seating between games (`--deck-a/--deck-b`, add `--pairs` only when you want
@@ -57,8 +77,8 @@ stamps provenance that a direct JVM launch leaves unset: `overlay_sha` reads `un
 and `seed_bank` `unregistered` (independent review 2026-10-16, H3).
 
 The defaults are the condition: the faithful profile (`v4-faithful`), one tier with reasoning on every
-decision, the mulligan and every priority window with something usable asked of the seat (no
-`MULLIGAN_HEURISTIC` or `SKIP_HEURISTICS`), answers by the `answer` call. The seat may stop being asked
+decision, the mulligan and every priority window with something usable asked of the seat (the
+heuristic arms were deleted on 2026-12-17), answers by the `answer` call. The seat may stop being asked
 until a point with the call's `yield` field (`end-of-turn`, `my-next-turn`); the opponent's spells always
 ask. Passed windows are `t:"window"` rows; yielded ones were the seat's. `--two-tier` and the heuristic
 switches are measurement arms only, each its own condition.
@@ -70,8 +90,13 @@ python3 eval/match_review.py runs/loop/g$N        # the labels in the table belo
 python3 eval/tool_audit.py   runs/loop/g$N
 python3 eval/plan_audit.py   runs/loop/g$N
 python3 eval/defect_analyzer.py runs/loop/g$N | tail -5      # the hard invariants (docs/STANDARDS.md section 4)
-python3 eval/cost_report.py  runs/loop/g$N
+python3 eval/cost_report.py  runs/loop/g$N        # dollars: uncached input, cache read, cache write, output
+python3 eval/cost_report.py  --by-decision runs/loop/g$N   # calls, $ and seconds by decision type; the slowest calls
 ```
+
+`--by-decision` is the time view: which decision types and round kinds (`lookup`, `plan-only`, `answer`) took the
+calls and the seconds, how many decisions took a round only for a plan, the play windows passed and yielded, the
+stalls (a call of 60 s or more) and the ten slowest calls, each marked when its decision was retried.
 
 | On the sheet | Means | It is a defect when |
 |---|---|---|
@@ -122,11 +147,12 @@ One defect at a time, smallest first:
    bump the version that covers it (`docs/STANDARDS.md` section 4).
 3. If a script missed it, teach the script: `match_review.py`, `tool_audit.py`, or an acceptance
    stage. The loop gets faster every time the sheet catches what you had to read for.
-4. With no game running, and with the Forge checkout named (`/root/forge` in the cloud sessions, whose own
-   `FORGE_HOME` may be the unexpanded text `$HOME/forge`; `~/code/forge`, the default, on the Mac):
-   `FORGE_HOME=/root/forge bash install.sh`, then
-   `(cd /root/forge && mvn -q -pl forge-gui-desktop -am install -o -DskipTests -DskipLaunch4j)` (check its exit
-   code), then `FORGE_HOME=/root/forge bash eval/harness_acceptance.sh`. A canary that moved because an automatic path
+4. With the Forge checkout named (`/root/forge` in the cloud sessions, whose own `FORGE_HOME` may be the unexpanded
+   text `$HOME/forge`; `~/code/forge`, the default, on the Mac): `FORGE_HOME=/root/forge bash
+   eval/harness_acceptance.sh`. It compiles your worktree into its own OUT, which is also the build the next game
+   runs from: no `install.sh` or `mvn install` is needed for a game, and a game still running keeps its own build.
+   (`install.sh` plus `mvn -q -pl forge-gui-desktop -am install -o -DskipTests -DskipLaunch4j` in the checkout are
+   for the GUI, `play-vs-llm.sh` and `run_batch.py --from-checkout`.) A canary that moved because an automatic path
    changed on purpose is re-pinned with a dated reason; never to make a run pass.
 5. Commit with `pr-format`. Land the batch of fixes through a PR and the gate when a natural stop
    comes (a few games, or one large fix), not after every line.
