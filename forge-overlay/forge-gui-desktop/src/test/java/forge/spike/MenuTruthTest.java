@@ -334,6 +334,54 @@ public class MenuTruthTest {
         }
     }
 
+    /** Sweep fz2/fz3/fz4: Animist's Might, Felling Blow and Stolen Uniform were offered with no legal target for
+     *  their sub-ability's second target ("target creature ... you don't control"): paid, refused by the stack
+     *  ("failed to target"), undone and offered again, up to 1,470 times a game. Every part that must have a target
+     *  is checked; with an opposing creature the play is offered and goes on the stack. */
+    @Test
+    public void aSpellWhoseSecondTargetHasNoLegalChoiceIsNotOffered() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Forest", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Animist's Might", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Animist's Might"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertFalse(named(modelMenu(ctrl, me), "Animist's Might"), "offered with no creature to damage");
+        card("Serra Angel", rival, ZoneType.Battlefield);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Animist's Might"), "hidden with a legal second target");
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "not cast");
+        ctrl.playChosenSpellAbility(r.get(0));
+        Assert.assertEquals(g.getStack().size(), 1, "not on the stack");
+    }
+
+    /** Sweep fz2 g-fz00: Plow Through's fight mode ("target creature you control fights target creature an opponent
+     *  controls") was chosen with no opposing creature; its second target had none and the stack refused the paid
+     *  spell. A mode one of whose required targets has no legal choice cannot be chosen (CR 700.2a): with no mode
+     *  possible the spell is not offered, and with a Vehicle to destroy only that mode is offered. */
+    @Test
+    public void aModeWhoseSecondTargetHasNoLegalChoiceIsNotOffered() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Forest", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Plow Through", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Plow Through"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertFalse(named(modelMenu(ctrl, me), "Plow Through"), "offered with no mode possible");
+        Card copter = card("Smuggler's Copter", rival, ZoneType.Battlefield);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Plow Through"), "hidden with a Vehicle to destroy");
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "not cast");
+        ctrl.playChosenSpellAbility(r.get(0));
+        Assert.assertEquals(g.getStack().size(), 1, "not on the stack");
+        Assert.assertTrue(g.getStack().peekAbility().getSubAbility().getTargets().contains(copter),
+                "" + g.getStack().peekAbility().getSubAbility());
+    }
+
     private static boolean named(java.util.Collection<forge.game.spellability.SpellAbility> l, String name) {
         return l.stream().anyMatch(sa -> sa.getHostCard().getName().equals(name));
     }

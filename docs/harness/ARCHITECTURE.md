@@ -113,9 +113,15 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   face counts the targets of that face, as the engine casts it (`targetCandidates`; harness-epoch-90, #366): Lantern
   Bearer's Disturb cast targets as Lanterns' Lift, an Aura, not as the creature in the graveyard. A sub-ability counts too
   (Govern the Guildless's forecast targets in its sub-ability and was offered with no creature in play;
-  harness-epoch-77), but only when no earlier part targets: its targets may depend on that one (Searing Blaze's
-  "creature that player controls", Goblin Welder), unknown before the cast, so it is left to the cast
-  (`aSubAbilityTargetThatDependsOnTheFirstTargetDoesNotHideThePlay`).
+  harness-epoch-77), and so does every later part (`requiredTargetsAvailable`; harness-epoch-112, sweep fz2-fz4:
+  Animist's Might, Felling Blow and Stolen Uniform were paid and refused up to 1,470 times a game), except a part
+  whose targets are defined by an earlier target (`ValidTgts`/`TargetsWith...` naming `Parent...`/`Targeted`:
+  Searing Blaze's "creature that player controls", Goblin Welder), unknown before the cast, so it is left to the cast
+  (`aSubAbilityTargetThatDependsOnTheFirstTargetDoesNotHideThePlay`). A modal spell needs as many modes as it must
+  choose whose required targets all exist, and the mode ask leaves out the others (CR 700.2a; the engine's
+  `makePossibleOptions` counts only a mode's first target: Plow Through). After the targets are set and before any
+  cost is paid, `carryOut` checks every part's target count (`unmetTargetPart`, the stack's own test) and drops the
+  play unpaid (`aSpellWhoseSecondTargetHasNoLegalChoiceIsNotOffered`, `aModeWhoseSecondTargetHasNoLegalChoiceIsNotOffered`).
 - **The one exception is a measurement arm:** under `PROPOSE_ACTIONS=1` the play menu is built as always but not
   shown; the seat proposes its play, its attack and its blocks, and the engine checks them (section 6, "The propose
   condition"). Nothing legal is refused there either: a proposal is accepted exactly when the menu's own checks allow it.

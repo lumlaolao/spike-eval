@@ -4273,6 +4273,23 @@ class PlayerControllerLLM extends PlayerControllerAi {
             p("[ROUTER] play: cancelled " + labelOf(chosen) + " -> re-ask");
             return chooseSpellAbilityToPlay();
         }
+        // Targets before costs (CR 601.2c-h): a part that must have a target and got none (no legal choice left)
+        // is found here, before anything is paid, as the engine's own cast finds it; paid first, the stack refused
+        // it and the play was undone (sweep fz4: Stolen Uniform, 1,470 times in one game).
+        SpellAbility unmet = unmetTargetPart(chosen);
+        if (unmet != null) {
+            for (SpellAbility s = chosen; s != null; s = s.getSubAbility()) s.resetTargets();
+            dropModes(chosen);
+            p("[ROUTER] play: " + labelOf(chosen) + " has no legal target for " + labelOf(unmet)
+                    + " -> not made, nothing paid");
+            failedPlay(failedPlayKey(chosen));
+            if (observer != null)
+                cancelNote = "you chose " + verbOf(chosen) + " " + labelOf(chosen) + ", and one of its targets had no "
+                        + "legal choice, so nothing was played. Choose again.";
+            playsNotMade++;
+            actionIntent = null;
+            return null;
+        }
         p("[ROUTER] play: " + (observer == null || chosen.isSpell() ? "casts " : "activates ") + labelOf(chosen));
         return Lists.newArrayList(chosen);
     }
@@ -7152,6 +7169,14 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // Spree and tiered modes each add a cost (ModeCost, added at payment by CostAdjustment): only the modes
             // the cast can pay with are offered, and the set is checked together (Dance of the Tumbleweeds' +{1}
             // mode was chosen with two lands for its {1}{G} and the cast failed, keyword gauntlet).
+            // A mode one of whose required targets has no legal choice cannot be chosen (CR 700.2a); the engine counts
+            // only the mode's first target (CharmEffect.makePossibleOptions): Plow Through's fight with no opposing
+            // creature was chosen, paid and refused by the stack (sweep fz2 g-fz00).
+            if (possible.stream().anyMatch(ab -> !requiredTargetsAvailable(ab, getPlayer()))) {
+                List<AbilitySub> can = new ArrayList<>(possible);
+                can.removeIf(ab -> !requiredTargetsAvailable(ab, getPlayer()));
+                if (!can.isEmpty() && (allowRepeat || can.size() >= min)) possible = can;
+            }
             final boolean priced = possible.stream().anyMatch(ab -> ab.hasParam("ModeCost")) || escalateCost(sa) != null;
             if (possible.stream().anyMatch(ab -> ab.hasParam("ModeCost"))) {
                 possible = new ArrayList<>(possible);
@@ -10701,26 +10726,68 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (payable && TEST_UNPAYABLE != null && TEST_UNPAYABLE.test(sa)) payable = false;
         // Skip a play a part of which has no legal target: casting it fails ("Couldn't add to stack, failed to
         // target"): Animate Dead with an empty graveyard, Govern the Guildless's forecast with no creature in play
-        // (its target is in a sub-ability: gauntlet kw28). Only the first part that targets is counted: counted
-        // with no first target, Searing Blaze's "creature that player controls" has none and a legal cast would be
-        // hidden (pr-review of #343).
-        for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
+        // (gauntlet kw28), Animist's Might's "target creature you don't control" with none (sweep fz2). A modal spell
+        // needs as many modes as it must choose that can be chosen (CR 700.2a: Plow Through, sweep fz2 g-fz00).
+        if (!requiredTargetsAvailable(sa, me)) return NOT_PLAYABLE;
+        if (sa.getApi() == ApiType.Charm) {
+            try {
+                String num = sa.getParamOrDefault("MinCharmNum", sa.getParamOrDefault("CharmNum", "1"));
+                int need = Math.max(1, forge.game.ability.AbilityUtils.calculateAmount(sa.getHostCard(), num, sa));
+                long can = forge.game.ability.effects.CharmEffect.makePossibleOptions(sa).stream()
+                        .filter(m -> requiredTargetsAvailable(m, me)).count();
+                if (can < need && !sa.hasParam("CanRepeatModes")) return NOT_PLAYABLE;
+                if (can == 0) return NOT_PLAYABLE;
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.offerable#3", ignore); /* can't evaluate -> offer it */ }
+        }
+        return payable ? OFFER : UNPAYABLE_BY_TEST;
+    }
+
+    /** Whether every part of {@code first}'s chain that must have a target has a legal one now, the check the
+     *  engine makes as it sets the targets up, before any cost is paid (CR 601.2c). A part with no minimum ("up to
+     *  one target": Finale of Promise, RP_006) never blocks. A part whose legal targets depend on an earlier
+     *  target (Searing Blaze's "creature that player controls", Goblin Welder's "in that player's graveyard") cannot
+     *  be counted before that target is chosen and is left to the cast (pr-review of #343). Another player's
+     *  choice (Evangelize) needs a player with a legal target (review R2). */
+    static boolean requiredTargetsAvailable(SpellAbility first, Player me) {
+        for (SpellAbility part = first; part != null; part = part.getSubAbility()) {
             if (!part.usesTargeting()) continue;
-            // Another player chooses these targets (Evangelize: "an opponent's choice"), from what they control: the
-            // play path asks them and undoes the play if they have none (review R2: this hid Evangelize).
             if (part.hasParam("TargetingPlayer")) {
-                if (targetersWithChoice(part, me).isEmpty()) return NOT_PLAYABLE;   // no such player has a legal target (L1)
-                break;
+                if (targetersWithChoice(part, me).isEmpty()) return false;
+                continue;
             }
+            if (dependsOnEarlierTarget(part)) continue;
             try {
                 if (part.getActivatingPlayer() == null) part.setActivatingPlayer(me);
                 TargetRestrictions tr = part.getTargetRestrictions();
-                // Only the targets it must have: "up to one target" casts with none (Finale of Promise, RP_006).
-                if (tr != null && targetCandidates(part, tr).size() < part.getMinTargets()) return NOT_PLAYABLE;
-            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.offerable#2", ignore); /* can't evaluate -> offer it, prior behavior */ }
-            break; // only the first part that targets: a later one's targets may depend on it (Searing Blaze)
+                if (tr != null && targetCandidates(part, tr).size() < part.getMinTargets()) return false;
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.requiredTargetsAvailable", ignore); /* offer it */ }
         }
-        return payable ? OFFER : UNPAYABLE_BY_TEST;
+        return true;
+    }
+
+    /** The first part of {@code root} whose targets are set before the costs and are too few for the stack
+     *  (MagicStack.hasLegalTargeting's test); null when every such part is ready. Left out: another player's choice
+     *  (asked as the play is made) and a divided part the engine targets once X is known (#124). */
+    static SpellAbility unmetTargetPart(SpellAbility root) {
+        for (SpellAbility part = root; part != null; part = part.getSubAbility()) {
+            if (!part.usesTargeting() || part.hasParam("TargetingPlayer")) continue;
+            if (part.isDividedAsYouChoose() && (part.getTargets() == null || part.getTargets().isEmpty())) continue;
+            try {
+                if (!part.isTargetNumberValid()) return part;
+            } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.unmetTargetPart", e); }
+        }
+        return null;
+    }
+
+    /** Whether {@code part}'s legal targets are defined by an earlier part's target (ParentTarget,
+     *  ParentTargetedController, Targeted...). */
+    static boolean dependsOnEarlierTarget(SpellAbility part) {
+        for (java.util.Map.Entry<String, String> e : part.getMapParams().entrySet()) {
+            String k = e.getKey(), v = e.getValue();
+            if (v == null || !(k.equals("ValidTgts") || k.startsWith("TargetsWith") || k.equals("TgtZone"))) continue;
+            if (v.contains("Parent") || v.contains("Targeted")) return true;
+        }
+        return false;
     }
 
     /** Whether the seat's mana might pay {@code sa}'s cost though the test payment found no way: false only when
