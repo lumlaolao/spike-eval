@@ -351,7 +351,11 @@ zone ("counter target spell", Stifle), its choices are the spells and abilities 
 path offers them (`targetCandidates`); an ability is named "ability of <card>: <what it does>". Values a cast announces
 are asked as the engine's human path asks them (`announceX`, after `PlaySpellAbility.announceValuesLikeX`): each
 `Announce$` variable (a Shoal's X), then an X in any cost part (Toxic Deluge's life), mana X up to what the seat can
-pay. A cast at another cost than the card's basic spell (a pitch spell) is labelled with that cost. *Why:* the surface
+pay. An X is offered only among the values at which the rest of its cost can be paid now (`payableXs`, every X up to
+99 by the engine's own test, not up to the first gap): Sickening Shoal's "exile a black card with mana value X" is
+asked among the mana values in hand and named in the ask; the play is on the menu, tested or
+untested, only if some X pays (`someXPayable`; with X unset `CostExile.canPay` passes any card). A cast at another
+cost than the card's basic spell (a pitch spell) is labelled with that cost. *Why:* the surface
 checks found Luna's Force of Will "countering" a Dark Ritual that then resolved (the target was the card, and Forge
 counters only targeted spell abilities), Disrupting Shoal's pitch failing at X = 0, and the pitch labelled with the
 mana cost it replaces.

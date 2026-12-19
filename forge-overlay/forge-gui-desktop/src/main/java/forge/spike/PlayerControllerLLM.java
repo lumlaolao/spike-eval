@@ -8240,8 +8240,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 for (String v : announce.split(",")) {
                     String var = v.trim();
                     org.apache.commons.lang3.Range<Integer> range = forge.game.ability.AbilityUtils.getAnnouncementBounds(sa, var);
-                    int value = announced(sa, var, range.getMinimum(), range.getMaximum(),
-                            range.getMaximum() < 99 ? " (up to " + range.getMaximum() + ")" : "");
+                    int value = "X".equalsIgnoreCase(var) ? announcedPayableX(sa, range.getMinimum(), range.getMaximum(),
+                            range.getMaximum() < 99 ? " (up to " + range.getMaximum() + ")" : "")
+                            : announced(sa, var, range.getMinimum(), range.getMaximum(),
+                                    range.getMaximum() < 99 ? " (up to " + range.getMaximum() + ")" : "");
                     if ("X".equalsIgnoreCase(var)) { needX = false; sa.setXManaCostPaid(value); }
                     else { sa.setSVar(var, Integer.toString(value)); sa.getHostCard().setSVar(var, Integer.toString(value)); }
                 }
@@ -8268,19 +8270,92 @@ class PlayerControllerLLM extends PlayerControllerAi {
             } else {
                 org.apache.commons.lang3.Range<Integer> range = forge.game.ability.AbilityUtils.getAnnouncementBounds(sa, "X");
                 min = range.getMinimum(); max = range.getMaximum();
-                // The engine's bounds do not ask whether the cost can be paid: Arcee, Sharpshooter's "remove X
-                // +1/+1 counters" was announced at X=1 with none on it, and the payment failed (keyword gauntlet).
-                int best = min - 1;
-                for (int k = min; k <= Math.min(max, 99); k++) {
-                    sa.setXManaCostPaid(k);
-                    if (!forge.game.cost.CostPayment.canPayAdditionalCosts(sa.getPayCosts(), sa, false)) break;
-                    best = k;
-                }
-                if (best >= min) max = best;
                 note = max < 99 ? " (up to " + max + ")" : "";
             }
-            sa.setXManaCostPaid(announced(sa, "X", min, max, note));
+            sa.setXManaCostPaid(announcedPayableX(sa, min, max, note));
         } catch (Exception e) { auto("announce-x(err:" + e.getClass().getSimpleName() + ")->as held" + srcOf(sa)); }
+    }
+
+    /** How far {@link #payableXs} tests X: a non-mana X cost (cards, counters, permanents, life) beyond it is rare. */
+    static final int X_SCAN = 99;
+
+    /** The X values from {@code min} through {@code max} (at most {@link #X_SCAN}) at which the non-mana parts of
+     *  {@code sa}'s cost can be paid now, by the engine's own test; X is restored. Every value is tested, not up to
+     *  the first gap: Sickening Shoal's "exile a black card with mana value X" pays only at the mana values of the
+     *  black cards in hand. */
+    static List<Integer> payableXs(SpellAbility sa, int min, int max) { return payableXs(sa, min, max, Integer.MAX_VALUE); }
+
+    /** The first {@code limit} of {@link #payableXs}. */
+    static List<Integer> payableXs(SpellAbility sa, int min, int max, int limit) {
+        List<Integer> r = new ArrayList<>();
+        Integer held = sa.getXManaCostPaid();
+        try {
+            for (int k = Math.max(0, min); k <= Math.min(max, X_SCAN) && r.size() < limit; k++) {
+                sa.setXManaCostPaid(k);
+                if (forge.game.cost.CostPayment.canPayAdditionalCosts(sa.getPayCosts(), sa, false)) r.add(k);
+            }
+        } finally { sa.setXManaCostPaid(held); }
+        return r;
+    }
+
+    /** Whether some X pays {@code sa}'s whole cost now: the rest of the cost by the engine's test at each X from
+     *  the least it allows ({@link #payableXs}), and a mana X by the seat's payment test (monotone: the first X
+     *  the mana cannot pay ends the search). Bosh's "{X}, sacrifice an artifact with mana value X" pays at X=2
+     *  with a 2-drop artifact and not at X=0, where this was tested. */
+    static boolean someXPayable(SpellAbility sa, Player me) {
+        forge.game.cost.CostPartMana cm = sa.getPayCosts().getCostMana();
+        boolean manaX = cm != null && cm.getAmountOfX() > 0;
+        org.apache.commons.lang3.Range<Integer> range = forge.game.ability.AbilityUtils.getAnnouncementBounds(sa, "X");
+        int min = manaX ? Math.max(0, cm.getXMin()) : range.getMinimum();
+        for (int k : payableXs(sa, min, range.getMaximum())) {
+            if (!manaX) return true;
+            Integer held = sa.getXManaCostPaid();
+            try { sa.setXManaCostPaid(k); if (k == min || seatCanPay(sa, me, k, false)) return true; }
+            finally { sa.setXManaCostPaid(held); }
+            if (k > min) return false;
+        }
+        return false;
+    }
+
+    /** Whether {@link #announceX} asks the seat for an X that no mana in the cost pays: an {@code Announce$ X}
+     *  (a Shoal's pitch cost) or an X in a non-mana cost part only (Arcee's "remove X counters"). */
+    static boolean seatAnnouncesNonManaX(SpellAbility sa) {
+        Cost cost = sa.getPayCosts();
+        if (cost == null || sa.isCopied() || sa.isWrapper()) return false;
+        forge.game.cost.CostPartMana mana = cost.getCostMana();
+        if (mana != null && mana.getAmountOfX() > 0) return false;
+        String announce = sa.getParam("Announce");
+        if (announce != null)
+            for (String v : announce.split(",")) if ("X".equalsIgnoreCase(v.trim())) return true;
+        if (!cost.hasXInAnyCostPart()) return false;
+        String xVar = sa.getParamOrDefault("XAlternative", sa.getSVar("X"));
+        return "Count$xPaid".equals(xVar) || xVar.isEmpty();
+    }
+
+    /** An announced X, asked among the values the rest of its cost can pay now ({@link #payableXs}; {@code note}
+     *  when that is any X from {@code min} to {@code max}, the most the mana pays or the engine's bounds, which do
+     *  not ask whether the rest of the cost can be paid: Arcee, Sharpshooter's "remove X
+     *  +1/+1 counters" was announced at X=1 with none on it, and Sickening Shoal at X=946488277 (sweeps).
+     *  Scattered values (Bosh's "{X}, sacrifice an artifact with mana value X") are asked as a list and named. */
+    private int announcedPayableX(SpellAbility sa, int min, int max, String note) {
+        List<Integer> ok = payableXs(sa, min, max);
+        int top = Math.min(max, X_SCAN);
+        if (ok.isEmpty()) {
+            auto("announce-x(no payable X)->" + min + srcOf(sa));
+            return min;
+        }
+        int lo = ok.get(0), hi = ok.get(ok.size() - 1);
+        if (hi - lo + 1 == ok.size()) {
+            if (lo == min && hi == top) return announced(sa, "X", min, max, note);   // the rest of the cost allows any X
+            if (hi == top) hi = max;   // payable to the end of the scan: the bound stands
+            return announced(sa, "X", lo, hi, lo == min ? " (up to " + hi + ")" : " (from " + lo + " up to " + hi + ")");
+        }
+        StringBuilder vals = new StringBuilder();
+        for (int v : ok) vals.append(vals.length() == 0 ? "" : ", ").append(v);
+        int x = chooseNumber(sa, "Choose X for " + verbOf(sa) + " " + labelOf(sa)
+                + " (its cost can be paid now only with X = " + vals + ")", ok, null);
+        p("[ROUTER] X = " + x + " for " + labelOf(sa));
+        return x;
     }
 
     /** One announced value: forced when the range is one number, else the seat's ({@link #chooseNumber}). */
@@ -10578,13 +10653,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
             payable = alt ? legallyPayable(sa, me, false) : seatCanPay(sa, me, 0, false);
             // The rest of the cost by the engine's own test, at the least X it allows: Arcee, Sharpshooter's
             // "{1}, remove X +1/+1 counters (X at least 1)" was offered with no counter on it and failed to pay.
-            if (payable && !alt && sa.getPayCosts() != null) {
-                Integer x = sa.getXManaCostPaid();
-                forge.game.cost.CostPartMana cm = sa.getPayCosts().getCostMana();
-                if (sa.getPayCosts().hasXInAnyCostPart()) sa.setXManaCostPaid(cm == null ? 0 : Math.max(0, cm.getXMin()));
-                try { payable = forge.game.cost.CostPayment.canPayAdditionalCosts(sa.getPayCosts(), sa, false); }
-                finally { sa.setXManaCostPaid(x); }
-            }
+            if (payable && !alt && sa.getPayCosts() != null && !sa.getPayCosts().hasXInAnyCostPart())
+                payable = forge.game.cost.CostPayment.canPayAdditionalCosts(sa.getPayCosts(), sa, false);
+            else if (payable && !alt && sa.getPayCosts() != null) payable = someXPayable(sa, me);
+            // An X the seat announces and no mana pays is offered only when some X pays the rest of the cost: with
+            // X unset the engine's test lets Sickening Shoal's "exile a black card with mana value X" pass on any
+            // card in hand (CostExile.canPay), and the cast then failed at every X (sweep fz37).
+            if (payable && alt && seatAnnouncesNonManaX(sa)) payable = someXPayable(sa, me);
         } finally {
             PRICING_FOR_SNAPSHOT = wasPricing;
         }
@@ -10671,6 +10746,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // counted for both: over, so sound).
             boolean harmonize = sa.isHarmonize();
             if (!harmonize && !forge.game.cost.CostPayment.canPayAdditionalCosts(cost, sa, false)) return false;
+            // An announced X no mana pays: with X unset the test above passes Sickening Shoal's pitch on any card
+            // (CostExile.canPay), and it was offered untested 20 times in one game with no X payable (sweep fz37).
+            if (!harmonize && seatAnnouncesNonManaX(sa) && !someXPayable(sa, me)) return false;
             int bound = manaUpperBound(me);
             if (bound == Integer.MAX_VALUE) return true;
             // A cost that taps or untaps its own card leaves that card's mana out (Rishadan Port's "{1}, {T}").

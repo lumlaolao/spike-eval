@@ -794,18 +794,20 @@ public class GoldenChecksTest {
     }
 
     /** A number the cast announces (Announce$ X): Disrupting Shoal's pitch cost exiles a blue card with mana value X and
-     *  counters a spell with mana value X. The seat says X when it casts it (announceRequirements, surface S3). */
+     *  counters a spell with mana value X. The seat says X when it casts it (announceRequirements, surface S3),
+     *  among the mana values of the blue cards it could exile (1 and 2 here; one alone forces X). */
     @Test
     public void aShoalsXIsAnnouncedByTheSeat() {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
         card("Disrupting Shoal", me, ZoneType.Hand);
         card("Brainstorm", me, ZoneType.Hand);
+        card("Counterspell", me, ZoneType.Hand);
         LineFindingProbeTest.rivalCasts(g, "Ponder", null);
         g.getAction().checkStaticAbilities();
         Script model = new Script("CHOICE: 1")
                 .on("You have priority", choice("CAST Disrupting Shoal"))
-                .on("Every integer", p -> "NUMBER: 1")
+                .on("Choose X", choice("1"))
                 .on("Choose the TARGET", choice("Ponder"));
         PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
@@ -1317,6 +1319,79 @@ public class GoldenChecksTest {
         Assert.assertNotNull(xAsk[0], "X was asked");
         Assert.assertFalse(xAsk[0].contains("\n  4) "), "X offered beyond the two counters: " + xAsk[0]);
         Assert.assertEquals(arcee.getCounters(forge.game.card.CounterEnumType.P1P1), 0, "both counters removed");
+    }
+
+    /** An X paid by a non-mana cost is asked among the X values that cost can pay now (sweep fz37): Sickening
+     *  Shoal's "exile a black card with mana value X" was announced at X=946488277 and at X=0 and failed to pay,
+     *  again and again. With black cards of mana value 1 and 3 in hand the ask offers exactly 1 and 3; with only
+     *  the 3 the alternative cost is still offered (X=3). */
+    @Test
+    public void anXPaidByANonManaCostIsAskedAmongThePayableValues() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Sickening Shoal", me, ZoneType.Hand);
+        Card specter = card("Hypnotic Specter", me, ZoneType.Hand);
+        card("Dark Ritual", me, ZoneType.Hand);
+        Card giant = card("Hill Giant", g.getPlayers().get(1), ZoneType.Battlefield);
+        String[] xAsk = new String[1];
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Sickening Shoal"))
+                .on("Choose X", p -> { xAsk[0] = p; return "CHOICE: " + opt(p, "3"); })
+                .on("Choose the TARGET", choiceWith("Hill Giant"))
+                .on("Hypnotic Specter", choiceWith("Hypnotic Specter"));
+        playAndResolve(seat(g, model, model), g, "Sickening Shoal by its pitch cost, X=3");
+        Assert.assertNotNull(xAsk[0], "X was asked");
+        String d = xAsk[0].substring(xAsk[0].lastIndexOf("DECISION:"));
+        Assert.assertTrue(d.contains("1, 3"), "the ask does not name the payable values: " + d);
+        Assert.assertEquals(d.split("(?m)^\\s*\\d+\\) ").length - 1, 2, "not exactly two X values: " + d);
+        Assert.assertTrue(specter.isInZone(ZoneType.Exile), "the mana value 3 card was not exiled");
+        Assert.assertTrue(giant.isInZone(ZoneType.Graveyard), "Hill Giant did not get -3/-3");
+
+        Game g2 = bareGame(PhaseType.MAIN1);
+        Player me2 = g2.getPlayers().get(0);
+        Card shoal2 = card("Sickening Shoal", me2, ZoneType.Hand);
+        card("Hypnotic Specter", me2, ZoneType.Hand);
+        card("Hill Giant", g2.getPlayers().get(1), ZoneType.Battlefield);
+        seat(g2, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        Assert.assertTrue(PlayerControllerLLM.enumeratePlayOptions(me2, true).spells.stream()
+                .anyMatch(sa -> sa.getHostCard() == shoal2), "the pitch cost payable at X=3 was hidden");
+
+        Game g3 = bareGame(PhaseType.MAIN1);
+        Player me3 = g3.getPlayers().get(0);
+        Card shoal3 = card("Sickening Shoal", me3, ZoneType.Hand);
+        card("Lightning Bolt", me3, ZoneType.Hand);
+        card("Hill Giant", g3.getPlayers().get(1), ZoneType.Battlefield);
+        seat(g3, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        Assert.assertTrue(PlayerControllerLLM.enumeratePlayOptions(me3, true).spells.stream()
+                .noneMatch(sa -> sa.getHostCard() == shoal3), "offered with no black card to exile");
+        Assert.assertTrue(PlayerControllerLLM.enumeratePlayOptions(me3, true, true).mightPay.stream()
+                .noneMatch(sa -> sa.getHostCard() == shoal3), "offered untested with no black card to exile");
+    }
+
+    /** A mana X with a non-mana part that pays only at some X: Osgir's "{X}, {T}, exile an artifact card with
+     *  mana value X from your graveyard" is offered with only a 2-drop artifact there (it was tested at X=0 and
+     *  hidden), and with mana values 0 and 2 there the ask offers exactly 0 and 2. */
+    @Test
+    public void aManaXWithANonManaPartIsAskedAmongThePayableValues() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        lands(me, "Mountain", "Mountain", "Mountain", "Mountain", "Mountain");
+        Card osgir = card("Osgir, the Reconstructor", me, ZoneType.Battlefield);
+        osgir.setSickness(false);
+        card("Millstone", me, ZoneType.Graveyard);
+        seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        Assert.assertTrue(PlayerControllerLLM.enumeratePlayOptions(me, true).spells.stream()
+                .anyMatch(sa -> sa.getHostCard() == osgir && !sa.isSpell()), "hidden though X=2 pays it");
+        card("Ornithopter", me, ZoneType.Graveyard);
+        String[] xAsk = new String[1];
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("ACTIVATE Osgir"))
+                .on("Choose X", p -> { xAsk[0] = p; return "CHOICE: " + opt(p, "2"); })
+                .on("Millstone", choiceWith("Millstone")).on("Mountain", choiceWith("Mountain"));
+        playAndResolve(seat(g, model, model), g, "Osgir's ability, X=2");
+        Assert.assertNotNull(xAsk[0], "X was asked");
+        String d = xAsk[0].substring(xAsk[0].lastIndexOf("DECISION:"));
+        Assert.assertTrue(d.contains("0, 2"), "the ask does not name the payable values: " + d);
+        Assert.assertEquals(me.getCardsIn(ZoneType.Battlefield).stream().filter(c -> c.getName().equals("Millstone")).count(),
+                2L, "two Millstone tokens were not created");
     }
 
     /** Spree: each mode adds its cost. Two Forests pay no mode of Dance of the Tumbleweeds ({1}{G} + {1} or + {3}), so it
