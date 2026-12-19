@@ -60,7 +60,13 @@ each (`notes/session:design/full-play.md`).
 
 ## Review
 
-- review @ REVIEW_SHA: REVIEW_LINE
+- review @ REVIEW_SHA: LOW two notes on the last fixes, listed under Not done; nothing blocking
+- that pass read the four fix commits before the head. Each part was reviewed as it finished and fixed before the
+  next: the pod work (HIGH: a model only in seat C or D would have been launched without the answer tool), the family
+  intervals (MEDIUM: a count interval could exceed the suite), the launcher (LOW), concede and the untested plays
+  (MEDIUM: a failed try of a delve spell was not undone), `pay_with` and `repeat` (MEDIUM: repeated rows counted as
+  fallbacks; a reused answer could ignore a changed question), and the merged fixes (MEDIUM: a real fallback could
+  hide behind the repeat marker). All confirmed closed
 
 ## Not done
 
@@ -72,6 +78,9 @@ each (`notes/session:design/full-play.md`).
 - A mana ability whose product the harness cannot name is shown as its text and cannot be picked with `pay_with`.
 - The launcher's Forge-window route has not been tried on a real machine; this container has no display.
 - No paid game has used the new fields.
+- From the last review (LOW): a row that is not marked still clears the pending repeat marker, so the next row of a
+  reused answer can be labelled as asked; defect_analyzer and match_review have no test of their own for a fallback
+  next to a repeat marker.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
