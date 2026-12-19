@@ -121,7 +121,9 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   choose whose required targets all exist, and the mode ask leaves out the others (CR 700.2a; the engine's
   `makePossibleOptions` counts only a mode's first target: Plow Through). After the targets are set and before any
   cost is paid, `carryOut` checks every part's target count (`unmetTargetPart`, the stack's own test) and drops the
-  play unpaid (`aSpellWhoseSecondTargetHasNoLegalChoiceIsNotOffered`, `aModeWhoseSecondTargetHasNoLegalChoiceIsNotOffered`).
+  play unpaid (`aSpellWhoseSecondTargetHasNoLegalChoiceIsNotOffered`, `aModeWhoseSecondTargetHasNoLegalChoiceIsNotOffered`);
+  the faithful seat is told which part had no legal target and that nothing was paid, and the window is asked again
+  (as after a cancel, under the same loop guard); the other arms pass.
 - **The one exception is a measurement arm:** under `PROPOSE_ACTIONS=1` the play menu is built as always but not
   shown; the seat proposes its play, its attack and its blocks, and the engine checks them (section 6, "The propose
   condition"). Nothing legal is refused there either: a proposal is accepted exactly when the menu's own checks allow it.
@@ -769,6 +771,9 @@ and its result says so. A play decision on a tool ask reads nothing from the rep
 A tool ask's decision text comes from the question builders the text lane and the ai-teacher seat share.
 `AnswerTool.rephrase` removes their text answer line ("Reason briefly, then end with EXACTLY: ..."), and the
 ask's one answer line is the `ANSWER:` line appended after it; no reasoning cap is left in (answer-tool-v11).
+That line says what the field holds for the ask: a type named with `card` (above `TYPE_MENU_MAX` legal types)
+says it is a type, not a card name; a pick of N with a CANCEL row says the row is not one of the N but goes alone
+(answer-tool-v32).
 A text format that survives is logged as `[TEXT-FORMAT-LEAK]` and fails acceptance.
 - *Why a call:* text parsing is where most harness defects came from. Models wrote `CHOICE` and `PICKS`
   together, put the answer mid-prose, or wrote tool markup as text. A schema makes the answer structured,

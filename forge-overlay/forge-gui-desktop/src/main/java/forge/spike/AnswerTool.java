@@ -99,8 +99,10 @@ final class AnswerTool {
      *  schema of every ask of a match, and the sideboard ask's own): a single game's requests are v30's byte for byte.
      *  In a match the seat's text changed with it (no further stamp: the mode is new here): the sideboard ask lists
      *  each sideboard card's rules text, the framing of games 2 and 3 is rebuilt from that game's deck with the match
-     *  so far first, and after a drawn game the play-or-draw ask says the previous game was a draw. */
-    static final String VERSION = "answer-tool-v31";
+     *  so far first, and after a drawn game the play-or-draw ask says the previous game was a draw.
+     *  v32 (2026-12-19, free sweep): the answer line of a type named with `card` says it names a type (it said "the
+     *  exact card name"), and of a pick with a CANCEL row says the row goes alone, not as one of the N. */
+    static final String VERSION = "answer-tool-v32";
     static final String NAME = "answer";
     static final String SET_PLAN = "set_plan";
     /** Model rounds one answer ask may take: the lookup rounds, the answer, one correction, one reminder. */
@@ -363,6 +365,15 @@ final class AnswerTool {
         int blockSlots() { int t = 0; for (int b = 1; b <= n; b++) t += Math.min(blockLimit(b), Math.max(1, m)); return t; }
         static Spec number(int min, int max) { return new Spec(Kind.NUMBER, 0, min, max, 0); }
         static Spec card() { return new Spec(Kind.CARD, 0, 0, 0, 0); }
+        /** A type named with `card` (chooseSomeType above TYPE_MENU_MAX): {@code kind} is the engine's kind of type
+         *  ("Creature", "Card", ...); the answer line says a type is named, not a card. Accepts what {@link #card} does. */
+        static Spec typeName(String kind) {
+            Spec s = card();
+            s.named = "the " + kind.toLowerCase(java.util.Locale.ROOT) + " type you choose (a type, not a card name)";
+            return s;
+        }
+        /** What a CARD answer names, for its answer line; null: a card. */
+        String named;
         /** The sideboard ask of a match (Sideboard): answered with `swaps`; absent or empty keeps the deck. */
         static Spec swaps() { return new Spec(Kind.SWAPS, 0, 0, 0, 0); }
         /** A play decision under PROPOSE_ACTIONS: answered with `action`. {@code n} is the hidden menu's size; the
@@ -1334,12 +1345,14 @@ final class AnswerTool {
         String how;
         switch (s.kind) {
             case ONE: how = "`option`: one number from the list"; break;
-            case MANY: case MANY_REPEAT: how = "`options`: the numbers you pick, " + bounds(s) + (s.min == 0 ? " (an empty list for none)" : ""); break;
+            case MANY: case MANY_REPEAT: how = "`options`: the numbers you pick, " + bounds(s) + (s.min == 0 ? " (an empty list for none)" : "")
+                    // The cancel row is not one of the N: it goes alone (validate), which "exactly N" alone did not say.
+                    + (s.cancel > 0 ? ", none of them " + s.cancel + "; or " + s.cancel + " alone, to cancel the play" : ""); break;
             case ALLOC: how = "`amounts`: " + s.n + " numbers in the order listed, summing to " + s.max; break;
             case KEEP: how = "`keep`: true to keep, false to mulligan"; break;
             case BLOCKS: how = "`blocks`: pairs of a blocker number and an attacker number (an empty list for no blocks)"; break;
             case NUMBER: how = "`number`: an integer from " + s.min + " through " + s.max; break;
-            case CARD: how = "`card`: the exact card name"; break;
+            case CARD: how = "`card`: " + (s.named != null ? s.named : "the exact card name"); break;
             case SWAPS: how = "`swaps`: the cards out of your main deck and in from your sideboard, by name and count, the "
                     + "same total each way (omit it, or leave both lists empty, to keep your deck)"; break;
             case ACTION: how = "`action`: the play you propose (`verb`, and `card` unless you pass)"; break;

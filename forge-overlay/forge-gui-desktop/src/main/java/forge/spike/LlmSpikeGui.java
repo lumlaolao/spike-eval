@@ -403,6 +403,8 @@ public final class LlmSpikeGui {
      *  (C.A.M.P., Manabarbs and ten others add none; C.A.M.P. made 181 of 195 failed untested tries in the gauntlet).
      *  112 (2026-12-19): an announced X is asked among the values its whole cost can pay now (a Shoal's pitch at
      *  the mana values in hand, never Integer.MAX_VALUE), offered only if one pays, and capped by legal targets.
+     *  Also in 112: a type named with `card` and a pick with a CANCEL row say so on their answer line
+     *  (answer-tool-v32), and a play dropped for a target part with no legal target re-asks the window.
      */
     static final String HARNESS_EPOCH = "harness-epoch-112";
 

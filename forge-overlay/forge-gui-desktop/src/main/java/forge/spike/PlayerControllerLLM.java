@@ -4283,11 +4283,16 @@ class PlayerControllerLLM extends PlayerControllerAi {
             p("[ROUTER] play: " + labelOf(chosen) + " has no legal target for " + labelOf(unmet)
                     + " -> not made, nothing paid");
             failedPlay(failedPlayKey(chosen));
-            if (observer != null)
-                cancelNote = "you chose " + verbOf(chosen) + " " + labelOf(chosen) + ", and one of its targets had no "
-                        + "legal choice, so nothing was played. Choose again.";
             playsNotMade++;
             actionIntent = null;
+            // The window is asked again, as after a cancel or a failed payment (the engine re-asks after one), not
+            // passed under a note that said "Choose again."; the loop guard ends it. The other arms pass, as before.
+            if (observer != null && rnd == null) {
+                cancelNote = "you chose " + verbOf(chosen) + " " + labelOf(chosen) + ", but it could not be played: "
+                        + labelOf(unmet) + " has no legal target, so nothing was paid. Choose again.";
+                p("[ROUTER] play: " + labelOf(chosen) + " not made -> re-ask");
+                return chooseSpellAbilityToPlay();
+            }
             return null;
         }
         p("[ROUTER] play: " + (observer == null || chosen.isSpell() ? "casts " : "activates ") + labelOf(chosen));
@@ -6742,7 +6747,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 + legal.size() + " are legal" + (own.isEmpty() ? "" : "; the ones on your own cards: " + String.join(", ", own))
                 + ". End with EXACTLY: CARD: <the type>";
         for (int attempt = 0; attempt < 2; attempt++) {
-            AnswerTool.Spec spec = AnswerTool.Spec.card();
+            AnswerTool.Spec spec = AnswerTool.Spec.typeName(kindOfType);
             spec.check(a -> legal.stream().anyMatch(t -> t.equalsIgnoreCase(a.card == null ? "" : a.card.trim())) ? null
                     : "\"" + a.card + "\" is not a legal " + kindOfType.toLowerCase(Locale.ROOT) + " type here.");
             offerAnswer(smart, spec.about("some-type"));
