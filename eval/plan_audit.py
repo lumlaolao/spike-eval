@@ -24,6 +24,8 @@ import os
 import re
 import sys
 
+from jsonl_rows import read_rows
+
 # `later` alone is not a hold signal: "use it later" describes a use, not a decision to hold
 # (runs/loop/g03 T9 flagged "playing Wasteland ... use it later to destroy their land" as a hold on
 # Wasteland the seat then played). "hold"/"save"/"keep"/"next" carry the instruction; a bare
@@ -101,9 +103,13 @@ def passes_first(plan):
 def audit_events(events):
     """events: ordered dicts {kind: 'plan'|'play', seat, turn, plan|card, how}. `turn` may be a
     counter rather than the game turn; a plan governs the same seat's plays until its next plan."""
-    out = {"plans": 0, "plays": 0, "planned_plays": 0, "named": 0, "hold_violations": [], "executed_by_harness": 0}
+    out = {"plans": 0, "plays": 0, "planned_plays": 0, "named": 0, "hold_violations": [], "executed_by_harness": 0,
+           "unreadable": 0}
     current = {}
     for e in events:
+        if e["kind"] == "unreadable":
+            out["unreadable"] += e["rows"]
+            continue
         if e["kind"] == "plan":
             current[e["seat"]] = e
             out["plans"] += 1
@@ -169,36 +175,34 @@ def last_segment(reply, tag):
 
 def events_from_jsonl(path):
     ev = []
-    with open(path, errors="replace") as f:
-        for n, line in enumerate(f, 1):
+    rows, unreadable = read_rows(path)
+    for n, r in rows:
+        # Since the answer tool (2026-10-15) the plan is a `set_plan` call, on a context_call row of the ask that
+        # precedes the decision row; reading only the text grammar's PLAN: line saw no plan in any current game.
+        if r.get("t") == "context_call" and "TOOL CALL set_plan " in str(r.get("raw_reply") or ""):
             try:
-                r = json.loads(line)
-            except ValueError:
-                continue
-            # Since the answer tool (2026-10-15) the plan is a `set_plan` call, on a context_call row of the ask that
-            # precedes the decision row; reading only the text grammar's PLAN: line saw no plan in any current game.
-            if r.get("t") == "context_call" and "TOOL CALL set_plan " in str(r.get("raw_reply") or ""):
-                try:
-                    args = json.loads(str(r["raw_reply"]).split("TOOL CALL set_plan ", 1)[1].split("\nTOOL CALL ", 1)[0])
-                except (ValueError, IndexError):
-                    args = {}
-                plan = " ".join(str(args.get(k) or "") for k in ("goal", "next")).strip()
-                if plan:
-                    ev.append({"kind": "plan", "seat": r.get("seat"), "turn": int(r.get("turn") or 0), "plan": plan})
-                continue
-            if r.get("type") != "play":
-                continue
-            seat, turn = r.get("seat"), r.get("turn")
-            plan = last_segment(r.get("raw_reply"), "PLAN:")
+                args = json.loads(str(r["raw_reply"]).split("TOOL CALL set_plan ", 1)[1].split("\nTOOL CALL ", 1)[0])
+            except (ValueError, IndexError):
+                args = {}
+            plan = " ".join(str(args.get(k) or "") for k in ("goal", "next")).strip()
             if plan:
-                ev.append({"kind": "plan", "seat": seat, "turn": turn, "plan": plan})
-            opts, choice = r.get("options") or [], r.get("choice")
-            if isinstance(choice, int) and 0 <= choice < len(opts) and not opts[choice].startswith("PASS"):
-                if opts[choice].startswith("PLAY LAND"):
-                    continue                     # a land drop is not a spell the plan can "hold"
-                ev.append({"kind": "play", "seat": seat, "turn": turn, "card": card_name(opts[choice]),
-                           "how": "plan" if r.get("tier") == "plan" else "model",
-                           "src": "%s:%d" % (os.path.basename(path), n)})
+                ev.append({"kind": "plan", "seat": r.get("seat"), "turn": int(r.get("turn") or 0), "plan": plan})
+            continue
+        if r.get("type") != "play":
+            continue
+        seat, turn = r.get("seat"), r.get("turn")
+        plan = last_segment(r.get("raw_reply"), "PLAN:")
+        if plan:
+            ev.append({"kind": "plan", "seat": seat, "turn": turn, "plan": plan})
+        opts, choice = r.get("options") or [], r.get("choice")
+        if isinstance(choice, int) and 0 <= choice < len(opts) and not opts[choice].startswith("PASS"):
+            if opts[choice].startswith("PLAY LAND"):
+                continue                     # a land drop is not a spell the plan can "hold"
+            ev.append({"kind": "play", "seat": seat, "turn": turn, "card": card_name(opts[choice]),
+                       "how": "plan" if r.get("tier") == "plan" else "model",
+                       "src": "%s:%d" % (os.path.basename(path), n)})
+    if unreadable:
+        ev.append({"kind": "unreadable", "rows": unreadable})      # a cut log is reported, not read as a short game
     return ev
 
 
@@ -214,6 +218,8 @@ def report(name, res, verbose=True):
           % (len(hv), res["planned_plays"], pct(len(hv), res["planned_plays"])))
     print("  plays naming a card the plan names: %d of %d (%s); the rest are 'unplanned' (context, not a defect)"
           % (res["named"], res["planned_plays"], pct(res["named"], res["planned_plays"])))
+    if res.get("unreadable"):
+        print("  unreadable rows: %d (a log cut or corrupt)" % res["unreadable"])
     if verbose:
         for v in hv:
             print("    - %s T%s %s [%s] %s\n        plan clause: %s" % (
@@ -231,7 +237,8 @@ def main(argv=None):
     files = []
     for p in a.paths:
         files += sorted(glob.glob(os.path.join(p, "*.jsonl"))) if os.path.isdir(p) else [p]
-    total = {"plans": 0, "plays": 0, "planned_plays": 0, "named": 0, "hold_violations": [], "executed_by_harness": 0}
+    total = {"plans": 0, "plays": 0, "planned_plays": 0, "named": 0, "hold_violations": [], "executed_by_harness": 0,
+             "unreadable": 0}
     per = {}
     for path, loader in [(f, events_from_jsonl) for f in files] + [(l, events_from_log) for l in a.log]:
         res = audit_events(loader(path))
@@ -244,7 +251,7 @@ def main(argv=None):
         print(json.dumps({"total": total, "files": per}, indent=1))
     else:
         for path, res in per.items():
-            if res["plans"] or res["plays"]:
+            if res["plans"] or res["plays"] or res["unreadable"]:
                 report(os.path.basename(path), res)
         if len(per) > 1:
             report("TOTAL (%d files)" % len(per), total, verbose=False)

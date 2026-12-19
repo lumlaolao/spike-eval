@@ -240,7 +240,7 @@ final class RulesTool {
     }
 
     private static int offset(String s) {
-        try { return Integer.parseInt(s.trim()); } catch (NumberFormatException e) { return -1; }
+        try { return Integer.parseInt(s.trim()); } catch (NumberFormatException e) { Swallow.note("RulesTool.offset#r1 (expected)", e); return -1; }
     }
     private static String offsetErr() { return "ERROR: offset must be an integer >= 0."; }
 

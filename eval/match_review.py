@@ -34,13 +34,14 @@ import re
 import sys
 from collections import Counter
 
+from jsonl_rows import read_rows
 import proposal_audit
 import tool_audit
 from defect_analyzer import SUBSET_TYPES
 
 FORCED = re.compile(r"forced|only-legal|\(forced\)", re.I)
 # A fallback that follows a model call: the answer was asked for and not used.
-LOST = re.compile(r"bridge-down|unparsed|no-reply|budget-exhausted|\(err\)|parse", re.I)
+LOST = re.compile(r"bridge-down|context-limit|unparsed|no-reply|budget-exhausted|\(err\)|parse", re.I)
 # A decision made by a rule of thumb in the harness instead of by the seat.
 # turn-cap: the per-turn loop guard stopped the seat asking (a combo turn cut short).
 HEURISTIC = re.compile(r"heuristic|turn-cap", re.I)
@@ -52,6 +53,11 @@ LOG_PATTERNS = (("AI fallback", r"\[FALLBACK->AI\]"), ("exception", r"Exception"
                 ("payment failed", r"FAILED to pay"), ("circuit breaker", r"CIRCUIT-BREAKER"),
                 ("provider error", r"\] HTTP [45]\d\d"), ("truncated reply", r"TRUNCATED->RETRY"),
                 ("native tools dropped", r"NATIVE-TOOLS->TEXT"))
+
+
+def lost_as(row):
+    """The wording a lost row is listed under when its cause is not the bridge failing: the model's context window."""
+    return "lost to the model's context limit: " if "(context-limit)" in str(row.get("fallback") or "") else ""
 
 
 def classify_auto(row):
@@ -85,14 +91,10 @@ ENGINE_ID = re.compile(r"\b[A-Z][A-Za-z']* \((\d+)\)")
 
 def review(path):
     rows = []
-    with open(path, errors="replace") as f:
-        for n, line in enumerate(f, 1):
-            try:
-                r = json.loads(line)
-            except ValueError:
-                continue
-            r["_line"] = n
-            rows.append(r)
+    read, unreadable = read_rows(path)
+    for n, r in read:
+        r["_line"] = n
+        rows.append(r)
     game = next((r for r in rows if r.get("t") == "game"), None)
     out = {"file": path, "game": game, "findings": [], "counts": Counter()}
 
@@ -152,7 +154,7 @@ def review(path):
                         r.get("type"), len(props), ", ".join(str(p.get("category") or p.get("verdict")) for p in props),
                         proposal_audit.LOST_AS[proposal_audit.kind_of(r)]))
                 elif LOST.search(str(r.get("fallback") or "")):
-                    add("LOST", r, "%s: %s" % (r.get("type"), r.get("fallback")))
+                    add("LOST", r, "%s: %s%s" % (r.get("type"), lost_as(r), r.get("fallback")))
                 # `attempts` and `retry_ms` count every round of the conversation, lookups included: a decision is
                 # slow when it needed more rounds than its lookups explain (runs/loop/g08 T8: 5 attempts, 3 of them
                 # the model reading its archive, read as 12 s wasted).
@@ -166,7 +168,7 @@ def review(path):
                 kind = classify_auto(r)
                 out["counts"]["forced picks" if kind == "forced" else "other automatic"] += kind in ("forced", "other")
                 if kind in ("TAKEN", "LOST"):
-                    add(kind, r, "%s: %s" % (r.get("type"), r.get("fallback")))
+                    add(kind, r, "%s: %s%s" % (r.get("type"), lost_as(r), r.get("fallback")))
         elif t == "window":
             if (str(r.get("reason") or "").startswith("yield:") and r.get("active")
                     and r.get("phase") in ("MAIN1", "MAIN2") and not r.get("stack")):
@@ -212,6 +214,9 @@ def review(path):
                 add("TOOL", r, "%s  %s -> %s" % (kind, " ".join(str(r.get("request")).split())[:70],
                                                  " ".join(str(r.get("result")).split())[:90]))
                 out["counts"]["tool " + kind] += 1
+    if unreadable:
+        out["findings"].append(("LOG", 0, None, "%d unreadable row(s): the log is cut or corrupt" % unreadable))
+        out["counts"]["LOG"] += 1
     if game and game.get("swallowed"):
         # Exceptions the harness caught and reported nowhere else (Swallow; CENSUS.md): what the seat may have lost.
         for site, n in sorted((game.get("swallowed_sites") or {}).items(), key=lambda kv: -kv[1]):

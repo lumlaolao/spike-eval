@@ -979,6 +979,32 @@ hand plus library; every other player's hand is hidden, a teammate's too.
     one the seat's retry recovered, any other 400, a 429 or a timeout is scored, as without a filter.
   - a stalled connection is retried (`HttpDeadline`, `OPENROUTER_IDLE_MS`, default 90 s, 0 off): no headers, or
     bytes and then silence, for that long, inside the ask's deadline.
+  - a 400 or 413 that names the model's context length or window (`contextLimitRefusal`: OpenAI's wording and
+    OpenRouter's relay, `context_length_exceeded`, "prompt is too long", "exceed context limit", "exceeds the maximum
+    number of tokens", "exceeded model token limit"; checked after `refusesTools`, so a 400 naming tools still
+    downgrades) is its own cause, not the transport (harness-epoch-108, defect D2): the bridge logs `[CONTEXT-LIMIT]`,
+    and when the refusal's own numbers say the request asked for more completion room than the window leaves beside
+    the prompt (`roomLeft`: window minus "prompt contains at least N", minus "N in the messages" (plus "F in the
+    functions" when stated), or minus "requested about T ... M in the output" read as T-M; less
+    `CONTEXT_SAFETY_MARGIN` 512 tokens, and none under `CONTEXT_MIN_ROOM` 256), sends it once more with `max_tokens`
+    cut to that room (`[CONTEXT-LIMIT->RETRY]`; the prompt and the reasoning setting are unchanged).
+    A reduced send is never followed by the truncation retry (twice the room is past the window); a reduced reply
+    that is a non-answer is a context-limit loss (`no-answer-after-max-tokens-reduced`), a usable truncated one is
+    kept.
+    The context_call row carries `context_limit` (`max-tokens-reduced`, `refused-after-max-tokens-reduced`,
+    `no-answer-after-max-tokens-reduced`, `prompt-exceeds-window`, `window-not-stated` or `refused-within-room`) and
+    `max_tokens_sent`. A failure that is still a context limit (`LLMBridge.lastFailureWasContextLimit`) is never
+    resent by the seat's bridge retries; the
+    decision takes its fixed legal option with `(context-limit)` in place of `(bridge-down)` on its row, counted in
+    the game line's `context_limit_decisions_a/_b` (a puzzle row's and a multiplayer seat row's
+    `context_limit_decisions`) and not in `bridge_down_decisions`. The scorers treat such a game exactly as a
+    dead-bridge one (`aggregate.lost_decisions`): not scored, replayed by `run_batch.py --resume` and
+    `puzzle_solve.py`, refused by `rating.py` and `panel_score.py`, a hard-invariant failure in `defect_analyzer.py`,
+    but reported under its own reason and count (`context-limit`, `context_limit`, `context_limit_total`); a line
+    without the fields reads as 0. `match_review.py` lists the row as LOST, "lost to the model's context limit". The
+    circuit breaker's line names context-limit refusals when they are the streak.
+    Not built: dropping echoed reasoning of earlier rounds, and ending a game whose prompt alone is past the
+    window as a scored model-limit loss.
   - a 429 whose Retry-After (seconds) fits in the call's own deadline is sent again after that wait, up to three
     times; one that does not fit fails as before. A 401 or 402 is final (`LLMBridge.lastFailureIsFinal`): the seat's
     bridge retry is skipped with one `[BRIDGE ...] the provider refused the call for good (HTTP <n>...)` line, and the
@@ -1345,7 +1371,12 @@ opt-in, `CLAUDE_CLI_SEAT=1` (owner, 2026-10-24).
 **Batch 8 of the critique (harness-epoch-106).** A reply truncated at `max_tokens` is retried once with the same
 reasoning and twice the room (it was retried with reasoning off, so the hardest decisions were decided without
 thinking, unstamped; V2). `SMART_REASONING_EFFORT` sends an explicit effort for the smart tier and stamps it
-(`reasoning_effort_a/_b`, a condition in `aggregate.PROVENANCE_FIELDS`; V1); unset, no field is sent, as before. A
+(`reasoning_effort_a/_b`, a condition in `aggregate.PROVENANCE_FIELDS`; V1); unset, no field is sent, as before.
+Since the owner's decision of 2026-12-17 it is a named benchmark condition: a batch sets it only by `run_batch.py
+--reasoning-effort` (manifest field `reasoning_effort`, a resume or pool under another value refused), the bridge and
+the batch both refuse a value the model does not list (`OpenRouterBridge.effortRefusal`, `MODEL_EFFORTS`: the game
+model takes low, high, max or none) before the first call, and `panel_score.py` reports the effort a score was
+measured at (`reasoning_effort`). A
 provider's 429 or 5xx is retried after 5 s and 20 s with jitter (`PROVIDER_RETRY_BACKOFF_MS`; V5). The connect timeout is
 10 s (V9). The API key goes only to openrouter.ai or the host `OPENROUTER_KEY_HOST` names (V20). A bad
 `OPENROUTER_MODEL_CFG` stops the run (V7). No default model name (V15). The Claude CLI lane no longer passes

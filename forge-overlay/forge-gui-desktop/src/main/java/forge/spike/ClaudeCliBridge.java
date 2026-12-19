@@ -135,7 +135,7 @@ final class ClaudeCliBridge implements LLMBridge {
     static boolean isSpec(String spec) { return spec != null && spec.startsWith(PREFIX); }
 
     private static long parseLong(String v, long def) {
-        try { return v == null ? def : Long.parseLong(v.trim()); } catch (Exception e) { return def; }
+        try { return v == null ? def : Long.parseLong(v.trim()); } catch (Exception e) { Swallow.note("ClaudeCliBridge.parseLong#r1", e); return def; }
     }
 
     /** CLAUDE_DEADLINE_MS as set, else 300 s: the game line's `claude_deadline_ms`. */
@@ -287,6 +287,7 @@ final class ClaudeCliBridge implements LLMBridge {
                 props.add(name, p);
             }
         } catch (RuntimeException e) {
+            Swallow.note("ClaudeCliBridge.schema#r1", e);
             return null;
         }
         if (!props.has(AnswerTool.NAME)) return null;

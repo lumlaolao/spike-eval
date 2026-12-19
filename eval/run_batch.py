@@ -14,11 +14,11 @@ written to <out>/batch-manifest.json on first launch; a later invocation with a
 different condition against the same --out is refused, so one directory is
 always one experiment. --context-profile, --memory-tools, --rules-tool,
 --text-tools, --text-answers, --answer-tool-strict, --lookahead, --one-tier/--two-tier, --no-coaching,
---turn-chat and --tier-fast-types are the only way to set CONDITION_ENV_KEYS (ambient
+--turn-chat, --tier-fast-types and --reasoning-effort are the only way to set CONDITION_ENV_KEYS (ambient
 values are scrubbed, --env is refused for them); unset means the JVM's historical baseline. ONE_CHAT_TURNS and
-OPENROUTER_IDLE_MS (and ANSWER_SCHEMA, ANSWER_TOOL_CHOICE, DECKLIST, PLAN_SIDECAR, SMART_REASONING_EFFORT) have
-no flag: a batch runs their defaults (SMART_REASONING_EFFORT unset). The retired arms ONE_CHAT, PLAN_EXECUTE,
-MULLIGAN_HEURISTIC and SKIP_HEURISTICS were deleted on 2026-12-17; older manifests that recorded them still resume.
+OPENROUTER_IDLE_MS (and ANSWER_SCHEMA, ANSWER_TOOL_CHOICE, DECKLIST, PLAN_SIDECAR) have no flag: a batch runs their
+defaults. The retired arms ONE_CHAT, PLAN_EXECUTE, MULLIGAN_HEURISTIC and SKIP_HEURISTICS were deleted on 2026-12-17;
+older manifests that recorded them still resume.
 
 Two modes:
   CITED (default) — the only mode whose numbers may be quoted. Enforces a
@@ -71,7 +71,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import evalpath  # noqa: E402,F401  (every eval script folder on sys.path)
 import cost_report  # noqa: E402  what a batch directory has cost so far (--budget-usd, the [cost] line)
 # Games a dead model bridge played (issue #369) and the log each game names.
-from aggregate import game_log, log_game_file, paired_log, unscorable  # noqa: E402
+from aggregate import (bridge_down_decisions, context_limit_decisions, game_log, log_game_file,  # noqa: E402
+                       paired_log, unscorable)
 import seed_policy  # noqa: E402  seed governance (EVAL-DESIGN.md §6.5), the authority
 import seed_registry  # noqa: E402  enforcement layer over seed_policy's blocks
 import panel_score  # noqa: E402  the panels file: cells, deck pins, published seeds (--panel)
@@ -91,6 +92,13 @@ CITED_FORCED_KEYS = ("PLAN_A", "PLAN_B")
 # run-llm-headless.sh. v1-compat (the JVM's own unset default, frozen 2026-12-17: runnable, bytes not maintained)
 # carries coaching, a two-sentence reasoning cap and a 25-decision turn cap; it is only ever a named arm.
 DEFAULT_CONTEXT_PROFILE = "v4-faithful"
+# Reasoning effort is a named condition (owner, 2026-12-17; docs/STANDARDS.md section 8): --reasoning-effort pins
+# SMART_REASONING_EFFORT for the run directory; unset sends none, the provider's default. OpenRouter's vocabulary plus
+# "none" (reasoning off), and the models whose endpoints list fewer: mirrors OpenRouterBridge.EFFORTS / MODEL_EFFORTS
+# (test_run_batch reads the Java), so a value the endpoint refuses stops the batch before its first game.
+EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+MODEL_EFFORTS = {"openai/gpt-6-luna": ("none", "low", "medium", "high", "xhigh", "max")}   # listing of 2026-12-19
+NO_EFFORT = "provider-default"
 CONDITION_ENV_KEYS = ("CONTEXT_PROFILE", "MEMORY_TOOLS", "RULES_TOOL", "NATIVE_TOOLS", "LOOKAHEAD", "ONE_TIER", "NO_COACHING",
                       "ANSWER_TOOL", "ANSWER_TOOL_STRICT", "ANSWER_SCHEMA", "ANSWER_TOOL_CHOICE",
                       "TURN_CHAT", "TIER_FAST_TYPES", "GAME_FORMAT", "PROPOSE_ACTIONS", "PROPOSE_AUDIT",
@@ -167,7 +175,7 @@ CONDITION_KEYS = (
     "discipline", "deck_a", "deck_b", "name_a", "name_b",
     "controller_a", "controller_b", "smart_a", "smart_b", "fast_a", "fast_b",
     "plan_a", "plan_b", "context_profile", "memory_tools", "rules_tool", "native_tools", "answer_tool", "answer_tool_strict",
-    "lookahead", "one_tier", "no_coaching", "one_chat", "turn_chat",
+    "lookahead", "one_tier", "no_coaching", "one_chat", "turn_chat", "reasoning_effort",
     "plan_execute", "tier_fast_types", "claude_cli_effort", "claude_cli_thinking_tokens", "propose_actions",
     "propose_audit", "propose_terse", "propose_notebook", "ai_profile_a", "ai_profile_b",
     "ctx_overrides", "checkpoint_sha", "engine_sha", "overlay_sha", "deck_sha",
@@ -475,6 +483,8 @@ def build_env(args, seed, swap, out_dir):
     # PROPOSE_AUDIT=1 cannot change a game's handles unrecorded (pr-review of #342).
     env["PROPOSE_AUDIT"] = "0"
     env["TIER_FAST_TYPES"] = normalize_tier_fast_types(getattr(args, "tier_fast_types", None))
+    # The smart tier's reasoning effort: the flag's, never the shell's ("" is unset to the JVM: no field is sent).
+    env["SMART_REASONING_EFFORT"] = getattr(args, "reasoning_effort", None) or ""
     # Explicitly clear SWAP_SEATS when not swapping so an inherited value
     # can't silently flip seats.
     if swap:
@@ -690,9 +700,10 @@ def run_one(args, seed, swap, out_dir):
     # A game whose seat lost decisions to a dead model bridge (issue #369) is not scored. It is not played again
     # in this run, where the outage would only repeat; a later --resume sets it aside and replays it.
     if status == "dead":
-        log("[bridge-down] seed=%d swap=%d lost decisions to a dead model bridge; not scored, a --resume replays it"
-            % (seed, swap))
-        return (seed, swap, "bridge-down", code)
+        reason = dead_reason(out_dir, seed, swap, resume_expectation(args))
+        log("[%s] seed=%d swap=%d lost decisions to %s; not scored, a --resume replays it"
+            % (reason, seed, swap, DEAD_AS[reason]))
+        return (seed, swap, reason, code)
     # A game line whose recorded condition is not the one we launched means
     # the JVM did not honor the requested profile/tools: never count it done.
     if status == "foreign":
@@ -801,6 +812,10 @@ def resume_expectation(args):
     tft = normalize_tier_fast_types(getattr(args, "tier_fast_types", None))
     utft = normalize_tier_fast_types(getattr(args, "unstamped_tier_fast_types", None))
     expect["tier_fast_types"] = [tft] if tft != utft else [tft, ABSENT]
+    # The effort every openrouter: seat's smart tier sent ("n/a" for another seat); a line from before the stamp sent none.
+    eff = getattr(args, "reasoning_effort", None) or NO_EFFORT
+    for ident in ("a", "b"):
+        expect["reasoning_effort_" + ident] = [eff, "n/a"] + ([ABSENT] if eff == NO_EFFORT else [])
     # The format and the seat count: a two-seat Constructed line carries no n_players.
     fmt = game_format(args)
     expect["game_format"] = [fmt, ABSENT] if fmt == "legacy" else [fmt]
@@ -837,6 +852,22 @@ def combo_status(out_dir, seed, swap, expect=None):
         else:
             return "ok"
     return status
+
+
+DEAD_AS = {"bridge-down": "a dead model bridge", "context-limit": "the model's context limit"}
+
+
+def dead_reason(out_dir, seed, swap, expect=None):
+    """Why (seed, swap)'s "dead" game was not scored: "context-limit" when every decision it lost was refused for the
+    model's context window (aggregate.context_limit_decisions, none to a dead bridge), else "bridge-down". Both are
+    set aside and replayed the same way; only the reason they are reported under differs."""
+    for rec in iter_game_lines(out_dir, seed):
+        if (rec.get("seed") == seed and bool(rec.get("swap", False)) == swap and game_line_matches(rec, expect)
+                and unscorable(rec, out_dir)):
+            if context_limit_decisions(rec) and not bridge_down_decisions(rec, out_dir):
+                return "context-limit"
+            return "bridge-down"
+    return "bridge-down"
 
 
 def set_aside_dead_bridge(out_dir, seed, swap, expect=None):
@@ -920,6 +951,7 @@ def batch_condition(args, cited):
         "propose_terse": bool(getattr(args, "propose_terse", False)),
         "propose_notebook": bool(getattr(args, "propose_notebook", False)),
         "tier_fast_types": normalize_tier_fast_types(getattr(args, "tier_fast_types", None)),
+        "reasoning_effort": getattr(args, "reasoning_effort", None) or NO_EFFORT,
         "ai_profile_a": ai_profile(args, "a"),
         "ai_profile_b": ai_profile(args, "b"),
         # A claude-cli: seat's pinned CLI settings ("cli-default" when unset); absent for every other batch.
@@ -1254,6 +1286,8 @@ def condition_diff_norm(m, k):
         return bool(m.get(k))
     if k in ("ai_profile_a", "ai_profile_b"):
         return m.get(k) or ""        # a manifest from before the switch ran the compiled defaults
+    if k == "reasoning_effort":
+        return m.get(k) or NO_EFFORT  # a manifest from before the flag sent none (a batch scrubbed the shell's)
     if k == "lookahead":
         return bool(m.get(k)) or env.get("LOOKAHEAD") == "1"
     if k == "plan_execute":
@@ -1484,7 +1518,7 @@ def env_refusal(k):
         return ("--env %s is not allowed in any mode; use --context-profile / --memory-tools / --rules-tool / "
                 "--text-tools / --text-answers / --answer-tool-strict / --lookahead / --one-tier / --two-tier / "
                 "--no-coaching / --turn-chat / --tier-fast-types / --format / "
-                "--ai-profile-a / --ai-profile-b so the condition is recorded and guarded." % k)
+                "--ai-profile-a / --ai-profile-b / --reasoning-effort so the condition is recorded and guarded." % k)
     if k in ("OPENROUTER_MAX_PRICE", "OPENROUTER_QUANTIZATIONS"):
         return ("--env %s is not allowed: a batch sends no price ceiling or precision filter (a puzzle run has "
                 "puzzle_solve.py --max-price-at-list / --quantizations)" % k)
@@ -1653,6 +1687,24 @@ def finalize_provenance_and_cap(args, cited):
         log("[warn] no --checkpoint given: the game line will not say which weights "
             "played. The endpoint's served_* fields are then the only identity, and "
             "an alias spec (e.g. openrouter:default_model) may not resolve to one.")
+
+
+def reasoning_effort_refusal(args):
+    """Why --reasoning-effort cannot run on this batch's seats, or None: no openrouter: smart seat would send it, or a
+    model's endpoint does not list the value (OpenRouterBridge.effortRefusal refuses it too, at the bridge)."""
+    effort = getattr(args, "reasoning_effort", None)
+    if effort is None:
+        return None
+    smart = [m for m, c in ((args.smart_a, args.controller_a), (args.smart_b, args.controller_b))
+             if m and (c or "llm") == "llm" and m.startswith("openrouter:")]
+    if not smart:
+        return "--reasoning-effort %s needs an llm seat whose smart model is openrouter: (no other lane sends it)" % effort
+    for spec in smart:
+        ok = MODEL_EFFORTS.get(spec[len("openrouter:"):].lower())
+        if ok is not None and effort not in ok:
+            return "--reasoning-effort %s is not an effort %s accepts (it takes %s)" % (
+                effort, spec[len("openrouter:"):], ", ".join(sorted(ok)))
+    return None
 
 
 def effective_llm_models(args):
@@ -1948,6 +2000,10 @@ def build_parser():
     ap.add_argument("--claude-cli-effort", choices=("low", "medium", "high", "xhigh", "max"), default=None,
                     help="a claude-cli: seat only: the CLI's --effort (CLAUDE_BRIDGE_EFFORT); unset is the CLI's "
                          "default. Pinned, never inherited from the shell")
+    ap.add_argument("--reasoning-effort", choices=EFFORTS, default=None,
+                    help="SMART_REASONING_EFFORT: the reasoning effort every openrouter: seat's smart tier sends; "
+                         "unset sends none (the provider's default). A named condition (stamped "
+                         "reasoning_effort_a/_b): its own --out; a value the model does not list is refused")
     ap.add_argument("--claude-cli-thinking-tokens", type=int, default=None, metavar="N",
                     help="a claude-cli: seat only: the CLI's MAX_THINKING_TOKENS; unset is the CLI's default. "
                          "Pinned, never inherited from the shell")
@@ -2018,6 +2074,9 @@ def main(argv=None):
                          "score: a panel is one (owner, 2026-10-24)" % cost_report.CLI_PREFIX)
     refusal = cost_report.cli_flag_refusal(effective_llm_models(args), args.claude_cli_effort,
                                            args.claude_cli_thinking_tokens)
+    if refusal:
+        raise SystemExit("run_batch: " + refusal)
+    refusal = reasoning_effort_refusal(args)
     if refusal:
         raise SystemExit("run_batch: " + refusal)
     refused = lane_refusals(args)
@@ -2201,10 +2260,11 @@ def run_block(args):
             % (len(foreign), ", ".join("%d/swap%d" % (s, w) for s, w in foreign)))
     todo, held = hold_live(out_dir, todo)
     for seed, swap in todo:
+        reason = dead_reason(out_dir, seed, swap, resume_expectation(args))
         moved = set_aside_dead_bridge(out_dir, seed, swap, resume_expectation(args))
         if moved:
-            log("[bridge-down] seed=%d swap=%d lost decisions to a dead model bridge; set aside %s and playing "
-                "it again" % (seed, swap, ", ".join(moved)))
+            log("[%s] seed=%d swap=%d lost decisions to %s; set aside %s and playing it again"
+                % (reason, seed, swap, DEAD_AS[reason], ", ".join(moved)))
         moved = set_aside_unfinished(out_dir, seed, swap)
         if moved:
             log("[resume] seed=%d swap=%d: an earlier attempt wrote no game line; set aside %s and playing it "

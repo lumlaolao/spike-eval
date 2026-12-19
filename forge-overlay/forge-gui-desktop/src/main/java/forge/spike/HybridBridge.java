@@ -68,6 +68,8 @@ final class HybridBridge implements LLMBridge {
     @Override public long getBilledCompletionTokens() { return Math.max(0, jev.getBilledCompletionTokens()) + Math.max(0, partner.getBilledCompletionTokens()); }
     @Override public boolean lastFailureWasTransport() { return partner.lastFailureWasTransport() || jev.lastFailureWasTransport(); }
     @Override public String getLastProvider() { return partner.getLastProvider(); }
+    @Override public String getLastContextLimit() { return partner.getLastContextLimit(); }
+    @Override public boolean lastFailureWasContextLimit() { return partner.lastFailureWasContextLimit(); }
 
     @Override public NativeTools.Turn chat(String messagesJson, String toolsJson, boolean allowCalls) {
         return partner.chat(messagesJson, toolsJson, allowCalls);
@@ -173,6 +175,7 @@ final class HybridBridge implements LLMBridge {
             JsonObject a = JsonParser.parseString(c.arguments).getAsJsonObject();
             return a.has("option") ? a.get("option").getAsInt() : null;
         } catch (RuntimeException e) {
+            Swallow.note("HybridBridge.optionOf#r1", e);
             return null;
         }
     }
@@ -188,6 +191,7 @@ final class HybridBridge implements LLMBridge {
                     String next = a.has("next") ? a.get("next").toString() : "";
                     return ("goal: " + goal + (next.isEmpty() ? "" : "; next: " + next)).trim();
                 } catch (RuntimeException e) {
+                    Swallow.note("HybridBridge.planOf#r1", e);
                     return null;
                 }
             }
@@ -196,6 +200,7 @@ final class HybridBridge implements LLMBridge {
         try {
             return "the planner would now choose: " + JevState.describe(spec, JsonParser.parseString(c.arguments).getAsJsonObject());
         } catch (RuntimeException e) {
+            Swallow.note("HybridBridge.planOf#r2", e);
             return null;
         }
     }

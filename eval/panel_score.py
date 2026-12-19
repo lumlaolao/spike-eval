@@ -299,6 +299,13 @@ def str_norm(wr, wr_random, wr_ai):
 
 # ---------------------------------------------------------------- report
 
+def reasoning_effort(games):
+    """The smart tier's reasoning effort the pilot seat (identity A) played at: one value, or the sorted list when the
+    games mix them. A line from before the stamp sent none ("provider-default")."""
+    efforts = sorted({str(g.get("reasoning_effort_a") or "provider-default") for g in games})
+    return efforts[0] if len(efforts) == 1 else efforts or None
+
+
 def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive",
                 resamples=DEFAULT_RESAMPLES, bootstrap_seed=DEFAULT_BOOTSTRAP_SEED, allow_mixed=False):
     panel, pool, doc = load_panel(panel_file, panel_name)
@@ -511,6 +518,9 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
         "mixed_allowed": bool(allow_mixed and mixing),
         "score_mode": score,
         "pilot": pilots[0] if len(pilots) == 1 else pilots,
+        # The effort the pilot was measured at (a named condition, docs/STANDARDS.md section 8): a score states it.
+        # rating.check_conditions already refuses a pool of two efforts; a list here means --allow-mixed pooled them.
+        "reasoning_effort": reasoning_effort(pilot_games),
         "cells": out_cells,
         "pooled": pooled,
         "margin": margin,
@@ -559,6 +569,7 @@ def print_human(r):
     if r["mixed_allowed"]:
         print("!!! MIXED CONDITIONS ALLOWED BY FLAG: %s" % "; ".join(
             r["condition_problems"] + ([r["benchmark_version_problem"]] if r["benchmark_version_problem"] else [])))
+    print("reasoning effort: %s" % r.get("reasoning_effort"))
     print("score: %s (decisive = wins/decisive; strict = wins + draws/2 over every started game)" % r["score_mode"])
     print("%-44s %9s %8s %16s %16s %8s %8s %8s" % ("cell", "W/n", "score", "seeds CI95", "Wilson95", "strict",
                                                    "seat1", "margin"))

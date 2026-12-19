@@ -161,6 +161,12 @@ class TestMirrorPanel(unittest.TestCase):
         self.assertAlmostEqual(r["pooled"]["score"], (15 * 0.5 + cell) / 16)
         self.assertIn("outside the panel's list", " ".join(r["problems"]))
 
+    def test_the_score_states_the_effort_it_was_measured_at(self):
+        panel_run(self.root, "mirror", default_wins=4, sanity=ZERO_ARMS)
+        self.assertEqual(self.score()["reasoning_effort"], "provider-default")   # lines from before the stamp sent none
+        self.assertEqual(ps.reasoning_effort([{"reasoning_effort_a": "high"}] * 2), "high")
+        self.assertEqual(ps.reasoning_effort([{"reasoning_effort_a": "high"}, {}]), ["high", "provider-default"])
+
     def test_pooled_ci_is_the_stratified_variance(self):
         panel_run(self.root, "mirror", default_wins=4, sanity=ZERO_ARMS)
         r = self.score()
@@ -302,6 +308,14 @@ class TestMirrorPanel(unittest.TestCase):
         with self.assertRaises(ps.PanelError) as cm:
             self.score()
         self.assertIn("dead model bridge", str(cm.exception))
+
+    def test_a_cell_with_a_decision_lost_to_the_context_limit_is_refused_under_its_own_name(self):
+        panel_run(self.root, "mirror", skip=("lands",))
+        write_block(self.root / "lands", DOC["deck_pool"][10]["sha12"], results(4), context_limit_decisions_a=1,
+                    context_limit_decisions_b=0)
+        with self.assertRaises(ps.PanelError) as cm:
+            self.score()
+        self.assertIn("context-limit", str(cm.exception))
 
     def test_an_empty_sanity_arm_counts_no_dead_bridge_and_one_whose_transport_failed_is_refused(self):
         panel_run(self.root, "mirror", sanity=ZERO_ARMS)

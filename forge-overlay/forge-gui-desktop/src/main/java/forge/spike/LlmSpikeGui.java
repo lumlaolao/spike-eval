@@ -155,6 +155,12 @@ interface LLMBridge {
     default int getLastCacheWriteTokens() { return -1; }
     /** The provider that served the most recent ask (OpenRouter's response `provider`), or null. */
     default String getLastProvider() { return null; }
+    /** True when the last failed ask was refused for the model's context length (HTTP 400 naming the window): its own
+     *  cause, not an outage, and the identical request is never sent again (defect D2). */
+    default boolean lastFailureWasContextLimit() { return false; }
+    /** The most recent ask's context-length refusal and what the bridge did about it, as additive row fields
+     *  (`,"context_limit":"max-tokens-reduced",...`), or null when there was none. */
+    default String getLastContextLimit() { return null; }
     /** Prompt tokens billed since the bridge was made, every send that came back counted (a truncation retry's first
      *  send included), or -1 when the bridge does not count them. Read as a difference around an ask, it is what the
      *  ask spent, which a failed ask's stale getLastPromptTokens() is not. */
@@ -506,8 +512,11 @@ public final class LlmSpikeGui {
      *  chain are kept (M4), a land preview plays its face (M3, lookahead-preview-v20), a play or a yield-less PASS
      *  ends a yield (L4). Item 7: a failed play stays on the menu and CANCEL stays offered; a loop guard of 30 failed
      *  or cancelled plays ends the window.
+     *  108 (2026-12-19, defect D2): a call refused for the model's context length is sent once more with
+     *  max_tokens cut to the room the window leaves (the prompt is unchanged), and is never resent unchanged; a
+     *  decision it still loses is "context-limit" on its row, not "bridge-down".
      */
-    static final String HARNESS_EPOCH = "harness-epoch-107";
+    static final String HARNESS_EPOCH = "harness-epoch-108";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */
@@ -717,6 +726,10 @@ public final class LlmSpikeGui {
     static final Map<String, Integer> breakerTrips = new ConcurrentHashMap<>();
     static int bridgeDownDecisions(String seat) { return bridgeDown.getOrDefault(seat, 0); }
     static int circuitBreakerTrips(String seat) { return breakerTrips.getOrDefault(seat, 0); }
+    /** Per deck identity, the decisions lost to a context-length refusal (defect D2): the model's limit, not an outage,
+     *  so it is not counted as a dead bridge; the game line says how many (`context_limit_decisions_a/_b`), and the
+     *  scorers leave the game out and replay it as they do a dead-bridge one, under the reason `context-limit`. */
+    static final Map<String, Integer> contextLimits = new ConcurrentHashMap<>();
 
     /** PZL axis: which seat is the puzzle SOLVER, or null outside puzzle mode.
      *
@@ -1022,7 +1035,7 @@ public final class LlmSpikeGui {
                 StringBuilder sb = new StringBuilder();
                 for (int i = 0; i < 6; i++) sb.append(String.format("%02x", d[i]));
                 return sb.toString();
-            } catch (Exception e) { return "unknown"; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.sha#r1", e); return "unknown"; }
         }
 
         @Override public String toString() { return name + "/" + sha(); }
@@ -1074,6 +1087,8 @@ public final class LlmSpikeGui {
         }
         private int lostToRouting = 0;   // decisions lost after a routing-filter refusal among their retries (budget())
         private int lostToTransport = 0; // decisions lost to a dead bridge (the bridgeDown rule, issue #369; budget())
+        private int lostToContextLimit = 0; // decisions lost to the model's context window (defect D2; budget())
+        private int consecutiveContextLimits = 0; // of consecutiveBridgeFailures, the context-limit refusals
         /** What this seat's model calls spent in the game: tokens as the provider reported them (an unreported count
          *  adds nothing) and wall time, the retries included. A puzzle result row carries them (budget()). */
         private long spentPromptTokens = 0, spentCompletionTokens = 0, spentModelMs = 0;
@@ -1132,7 +1147,7 @@ public final class LlmSpikeGui {
             lastPrompt = null; lastReply = null; lastTier = null; lastAskMs = 0; lastFinishReason = null;
             lastPromptTokens = -1; lastCompletionTokens = -1; lastCachedTokens = -1; lastCacheWriteTokens = -1;
             lastSuccessMs = 0; lastRetryMs = 0; lastAttempts = 0; lastFirstFailedReply = null; lastDeclineLogged = false;
-            lastPicks = null;
+            lastPicks = null; contextLimited = false;
             nextAnswer = null; lastAnswer = null; answerVia = null; answerInvalid = 0; renderFailed = false; hookError = null;
         }
         /** The state of this decision could not be rendered: it was not asked (askModel), and its fallback row says
@@ -1459,7 +1474,7 @@ public final class LlmSpikeGui {
             while (intel.size() > ctx.intelCap) intel.removeFirst();
         }
         private int safeTurn() {
-            try { return getPlayer().getGame().getPhaseHandler().getTurn(); } catch (Exception e) { return 0; }
+            try { return getPlayer().getGame().getPhaseHandler().getTurn(); } catch (Exception e) { Swallow.note("LlmSpikeGui.safeTurn#r1", e); return 0; }
         }
 
         // Baseline arms for eval runs (CONTROLLER_A/B): "llm" (default), "random" (uniform over the
@@ -1577,6 +1592,8 @@ public final class LlmSpikeGui {
             // Issue #378: the decisions a dead bridge lost (a 402 when the credits ran out, an outage; the game line's
             // bridge_down_decisions rule). puzzle_score.py refuses a row with any; puzzle_solve.py --resume replays it.
             m.put("bridge_down_decisions", lostToTransport);
+            // Defect D2: the decisions lost to the model's context window; refused and replayed like bridge_down.
+            m.put("context_limit_decisions", lostToContextLimit);
             m.put("eval_log_write_failed", EvalLog.writeFailed());  // issue #427: puzzle_score.py refuses a row with it
             // Under a routing filter (price ceiling, precision list): the decisions lost to it after every retry
             // (puzzle_score.py refuses a row with any), and the HTTP refusals behind them, recovered ones included (a
@@ -1717,7 +1734,7 @@ public final class LlmSpikeGui {
                         || root.getPayCosts().getCostMana().getAmountOfX() == 0) return "";
                 Integer x = root.getXManaCostPaid();
                 return x == null ? "" : " (you announced X = " + x + ")";
-            } catch (Exception e) { return ""; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.xNote#r1", e); return ""; }
         }
         String labelOf(SpellAbility sa) {
             if (observer == null || sa.getHostCard() == null) return saLabel(sa);
@@ -1734,7 +1751,7 @@ public final class LlmSpikeGui {
                     if (api != ApiType.Mana && api != ApiType.ManaReflected) return false;
                 }
                 return true;
-            } catch (Exception e) { return false; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.onlyMakesMana#r1", e); return false; }
         }
 
         /** {@code seg} up to the first of {@code tags} (case-insensitive), for replies that put several
@@ -2950,7 +2967,7 @@ public final class LlmSpikeGui {
                     if (e.getValue() > 1) b.append(" x").append(e.getValue());
                 }
                 return b.toString();
-            } catch (Exception e) { return ""; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.castHistory#r1", e); return ""; }
         }
 
         /** Full stack contents, top-of-stack first: each item's source, activating player, and its
@@ -2986,7 +3003,7 @@ public final class LlmSpikeGui {
                     } catch (Exception ignore) { Swallow.note("LlmSpikeGui.safeStackTop#2", ignore); }
                 }
                 return b.toString();
-            } catch (Exception e) { return "?"; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.safeStackTop#r1", e); return "?"; }
         }
         /** Per-COPY land listing, tap state included, never deduped by name: "Volcanic Island x2
          *  [untapped], Volcanic Island x1 [tapped]". A prior version deduped to distinct names only,
@@ -3043,7 +3060,7 @@ public final class LlmSpikeGui {
             ManaSource(String name, int amount) { this.name = name; this.amount = amount; }
         }
         static boolean canActivateNow(SpellAbility ab, Player pl) {
-            try { ab.setActivatingPlayer(pl); return PlayerControllerLLM.playable(ab, pl); } catch (Exception e) { return false; }
+            try { ab.setActivatingPlayer(pl); return PlayerControllerLLM.playable(ab, pl); } catch (Exception e) { Swallow.note("LlmSpikeGui.canActivateNow#r1", e); return false; }
         }
         static List<ManaSource> manaSources(Player pl) {
             List<ManaSource> out = new ArrayList<>();
@@ -3194,7 +3211,7 @@ public final class LlmSpikeGui {
                 PRICING_FOR_SNAPSHOT = true;
                 try { if (seatCanPay(sa, pl, 0, false)) return "(castable)"; }
                 finally { PRICING_FOR_SNAPSHOT = was; }
-            } catch (Exception e) { return null; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.affordability#r1", e); return null; }
             try {
                 forge.card.mana.ManaCost mc = c.getManaCost();
                 if (mc == null) return "(not castable now)";
@@ -3742,11 +3759,11 @@ public final class LlmSpikeGui {
                 for (Card c : splices) forge.game.ability.AbilityUtils.addSpliceEffect(with, c);
                 with.setActivatingPlayer(getPlayer());
                 return with;
-            } catch (Exception e) { return null; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.spliced#r1", e); return null; }
         }
 
         private boolean payableSpliced(SpellAbility with) {
-            try { return with != null && legallyPayable(with, getPlayer(), false); } catch (Exception e) { return false; }
+            try { return with != null && legallyPayable(with, getPlayer(), false); } catch (Exception e) { Swallow.note("LlmSpikeGui.payableSpliced#r1", e); return false; }
         }
 
         /** A coin flip the seat calls (heads or tails), or, with Krark's Thumb, the result it keeps. */
@@ -4110,7 +4127,7 @@ public final class LlmSpikeGui {
                 }
                 return restrictionError(combat, blocking);
             }
-            catch (Exception e) { return null; }
+            catch (Exception e) { Swallow.note("LlmSpikeGui.blocksError#r1", e); return null; }
             finally { for (Card[] pr : pairs) combat.removeBlockAssignment(pr[1], pr[0]); }
         }
 
@@ -4635,7 +4652,7 @@ public final class LlmSpikeGui {
                 final java.util.function.Function<String, String> simulateTool = argsJson -> {
                     com.google.gson.JsonObject a = NativeTools.arguments(argsJson);
                     int n = -1;
-                    try { if (a != null && a.has("option")) n = a.get("option").getAsInt(); } catch (RuntimeException e) { n = -1; }
+                    try { if (a != null && a.has("option")) n = a.get("option").getAsInt(); } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.chooseSpellAbilityToPlay#r1", e); n = -1; }
                     if (n < 1 || n > simPassIdx)
                         return "ERROR: `option` must be a menu number of a CAST, ACTIVATE, PLAY LAND or PASS option (1.." + simPassIdx + ").";
                     String hint = a.has("target") && a.get("target").isJsonPrimitive() ? a.get("target").getAsString().trim() : null;
@@ -5251,7 +5268,7 @@ public final class LlmSpikeGui {
             return argsJson -> {
                 com.google.gson.JsonObject a = NativeTools.arguments(argsJson);
                 int n = -1;
-                try { if (a != null && a.has("option")) n = a.get("option").getAsInt(); } catch (RuntimeException e) { n = -1; }
+                try { if (a != null && a.has("option")) n = a.get("option").getAsInt(); } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.targetPreview#r1", e); n = -1; }
                 if (n < 1 || n > cands.size())
                     return "ERROR: `option` must be the number of a target (1.." + cands.size() + ").";
                 if (!(cands.get(n - 1) instanceof forge.game.GameEntity))
@@ -5559,12 +5576,12 @@ public final class LlmSpikeGui {
             try {
                 forge.card.mana.ManaCost c = payingCost;
                 return c == null ? 0 : c.getCMC() - c.getGenericCost();
-            } catch (Exception e) { return 0; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.nonGenericOfCurrentPayment#r1", e); return 0; }
         }
 
         private int availableMana() {
             try { return forge.ai.ComputerUtilMana.getAvailableManaEstimate(getPlayer(), false); }
-            catch (Exception e) { return 0; }
+            catch (Exception e) { Swallow.note("LlmSpikeGui.availableMana#r1", e); return 0; }
         }
 
         /** "Unless" costs — whether to pay for Daze / Force Spike / Spell Pierce / Mana Tithe. The
@@ -6563,7 +6580,7 @@ public final class LlmSpikeGui {
             try {
                 forge.game.spellability.SpellAbilityStackInstance top = getGame().getStack().peek();
                 return top == null ? "" : " for " + labelOf(top.getSpellAbility());
-            } catch (RuntimeException e) { return ""; }
+            } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.stackSource#r1", e); return ""; }
         }
 
         /** Route optional hand reveals through the model. Failure takes the first minimum-sized
@@ -6803,7 +6820,7 @@ public final class LlmSpikeGui {
                 String t = wrapper.getTrigger() == null ? "" : wrapper.getTrigger().toString();
                 if (t == null || t.trim().isEmpty()) t = wrapper.getStackDescription();
                 return t == null ? "" : flat(t);
-            } catch (Exception e) { return ""; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.triggerText#r1", e); return ""; }
         }
 
         @Override
@@ -6952,7 +6969,7 @@ public final class LlmSpikeGui {
             try {
                 int value = Integer.parseInt(reply.trim().substring(7).trim());
                 return value >= min && value <= max ? value : null;
-            } catch (NumberFormatException e) { return null; }
+            } catch (NumberFormatException e) { Swallow.note("LlmSpikeGui.parseNumberReply#r1 (expected)", e); return null; }
         }
 
         @Override
@@ -7297,6 +7314,7 @@ public final class LlmSpikeGui {
                 return StaticData.instance().getCommonCards().streamAllFaces().filter(cpp == null ? f -> true : cpp)
                         .findFirst().map(ICardFace::getName).orElse("");
             } catch (Exception e) {
+                Swallow.note("LlmSpikeGui.firstNameMatching#r1", e);
                 return "";
             }
         }
@@ -7503,7 +7521,7 @@ public final class LlmSpikeGui {
                 boolean was = PRICING_FOR_SNAPSHOT;
                 PRICING_FOR_SNAPSHOT = true;
                 try { return legallyPayable(total, sa, me, false); } finally { PRICING_FOR_SNAPSHOT = was; }
-            } catch (Exception e) { return false; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.modesPayable#r1", e); return false; }
         }
 
         /** Escalate's cost, paid once for each mode beyond the first (CostAdjustment's "Escalate" raise), or null. */
@@ -7925,7 +7943,7 @@ public final class LlmSpikeGui {
                     boolean was = PRICING_FOR_SNAPSHOT;
                     PRICING_FOR_SNAPSHOT = true;
                     try { return legallyPayable(total, sa, sa.getActivatingPlayer(), false); } finally { PRICING_FOR_SNAPSHOT = was; }
-                } catch (Exception e) { return true; }   // cannot price it: offer the engine's range
+                } catch (Exception e) { Swallow.note("LlmSpikeGui.payableKeywordTimes#r1", e); return true; }   // cannot price it: offer the engine's range
             };
             int lo = 0, hi = 1;     // ok(lo) is assumed (paying none adds nothing)
             while (ok.test(hi)) {
@@ -8258,6 +8276,7 @@ public final class LlmSpikeGui {
             try {
                 return ComputerUtilMana.getManaSourcesToPayCost(new forge.game.mana.ManaCostBeingPaid(new forge.card.mana.ManaCost(str)), sa, me, false) != null;
             } catch (Exception e) {
+                Swallow.note("LlmSpikeGui.restPayable#r1", e);
                 return true;
             } finally {
                 for (Card c : convoked.keySet()) forge.ai.AiCardMemory.forgetCard(me, c, forge.ai.AiCardMemory.MemorySet.HELD_MANA_SOURCES_FOR_NEXT_SPELL);
@@ -8292,7 +8311,7 @@ public final class LlmSpikeGui {
         /** A card's name in a question: the engine's, without an engine id (Forge names an effect
          *  "Devourer of Destiny (48)'s Effect", runs/luna-modern/g11). A face-down card keeps the engine's empty name. */
         static String safeName(Card c) {
-            try { return c == null ? "?" : SeatObservation.withoutEngineId(c, c.getName()); } catch (Exception e) { return "?"; }
+            try { return c == null ? "?" : SeatObservation.withoutEngineId(c, c.getName()); } catch (Exception e) { Swallow.note("LlmSpikeGui.safeName#r1", e); return "?"; }
         }
         /** "A > B > C" summary of an ordered card sequence (null-safe). */
         private static String orderSummary(Iterable<Card> cards) {
@@ -8300,7 +8319,7 @@ public final class LlmSpikeGui {
                 StringBuilder b = new StringBuilder();
                 if (cards != null) for (Card c : cards) { if (b.length() > 0) b.append(" > "); b.append(safeName(c)); }
                 return b.length() == 0 ? "(none)" : b.toString();
-            } catch (Exception e) { return "?"; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.orderSummary#r1", e); return "?"; }
         }
 
         /** Mulligan bottoming (London/Houston tuck) — MODEL-ROUTED. This used to run invisibly on
@@ -8605,7 +8624,7 @@ public final class LlmSpikeGui {
                 StringBuilder b = new StringBuilder();
                 for (int i : order) { if (b.length() > 0) b.append(" > "); b.append(safeName(opts.get(i))); }
                 return b.length() == 0 ? "(none)" : b.toString();
-            } catch (Exception e) { return "?"; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.orderSummary#r2", e); return "?"; }
         }
 
         /** Values the cast announces, the seat's choices, as the human cast path announces them
@@ -9034,6 +9053,7 @@ public final class LlmSpikeGui {
                         + "\",\"elapsed_ms\":" + (System.currentTimeMillis() - start)
                         + ",\"prompt_tokens\":" + lastPromptTokens + ",\"completion_tokens\":" + lastCompletionTokens + cacheFields(lastCachedTokens, lastCacheWriteTokens) + costField(b)
                         + (lastProvider == null ? "" : ",\"provider\":\"" + jsonEscape(lastProvider) + "\"")
+                        + (b.getLastContextLimit() == null ? "" : b.getLastContextLimit())
                         + contextCallPrompt(user, round, messages)
                         + ",\"raw_reply\":" + (text == null ? "null" : "\"" + jsonEscape(text) + "\"")
                         + reasoningField(got[0]) + "}");
@@ -9083,13 +9103,15 @@ public final class LlmSpikeGui {
         /** "game-capped" or "game-over" once this seat's game has ended, or null: no new model request starts then. */
         String askStop() {
             Game g;
-            try { g = getGame(); } catch (RuntimeException e) { return null; }
+            try { g = getGame(); } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.askStop#r1", e); return null; }
             if (g == null) return null;
             if (isCapped(g)) return "game-capped";
             return g.isGameOver() ? "game-over" : null;
         }
         /** The stop that refused this seat's last ask: named on the fallback rows in place of "bridge-down". */
         private String stoppedBy;
+        /** This decision's ask was refused for the model's context length (defect D2): its rows say "context-limit". */
+        private boolean contextLimited;
 
         private String askModel(LLMBridge b, String prompt, java.util.function.Supplier<String> call) {
             // At the cap the runner sets the game over and waits one decision's grace before the JVM exits; a
@@ -9150,6 +9172,12 @@ public final class LlmSpikeGui {
                     stoppedBy = stop;
                     break;
                 }
+                if (b.lastFailureWasContextLimit()) {
+                    // The same request hits the same window (defect D2): never sent again. Its own cause on the row.
+                    p("[BRIDGE " + b.getLabel() + "] refused for the model's context length: not retried; the decision"
+                            + " takes its fixed legal option, counted as lost to the context limit");
+                    break;
+                }
                 if (b.lastFailureIsFinal()) {
                     p("[BRIDGE " + b.getLabel() + "] the provider refused the call for good (HTTP " + b.lastFailureStatus()
                             + ": a refused key or no credits): not retried; the decision takes its fixed legal option");
@@ -9180,15 +9208,26 @@ public final class LlmSpikeGui {
                 if (routing0 != null && routing1 != null && routing1 > routing0) lostToRouting++;
                 consecutiveBridgeFailures++;
                 if (b.lastFailureWasTransport()) { bridgeDown.merge(seat, 1, Integer::sum); lostToTransport++; }
+                if (b.lastFailureWasContextLimit()) {
+                    contextLimited = true;
+                    contextLimits.merge(seat, 1, Integer::sum);
+                    lostToContextLimit++;
+                    consecutiveContextLimits++;
+                }
                 if (consecutiveBridgeFailures >= BREAKER_STREAK && !circuitBreakerTripped) {
                     circuitBreakerTripped = true;
                     breakerTrips.merge(seat, 1, Integer::sum);
-                    p("[CIRCUIT-BREAKER] " + consecutiveBridgeFailures + " consecutive bridge failures on "
+                    String cause = consecutiveContextLimits == consecutiveBridgeFailures
+                            ? " consecutive context-limit refusals (the prompt does not fit the model's window)"
+                            : consecutiveContextLimits > 0 ? " consecutive bridge failures (" + consecutiveContextLimits
+                                    + " of them context-limit refusals)" : " consecutive bridge failures";
+                    p("[CIRCUIT-BREAKER] " + consecutiveBridgeFailures + cause + " on "
                             + b.getLabel() + " -> one attempt per decision, no retries, until a reply comes back");
                 }
                 lastRetryMs += subMs; // the final sub-attempt of this ask() call also failed -> dead time
             } else {
                 consecutiveBridgeFailures = 0;
+                consecutiveContextLimits = 0;
                 circuitBreakerTripped = false;
                 // A prior top-level ask() call THIS SAME DECISION already produced a reply, and the caller
                 // is asking again (e.g. an unparseable CHOICE/PICKS/KEEP reply) — that earlier "success" is
@@ -9265,7 +9304,7 @@ public final class LlmSpikeGui {
                 if (picks == null || picks.isEmpty() || costCancelled) return null;
                 int i = picks.get(0);
                 return i >= 0 && i < labels.size() ? i : null;
-            } catch (Exception e) { return null; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.askCostOption#r1", e); return null; }
         }
 
         private void noteAi(String where) {
@@ -9285,8 +9324,9 @@ public final class LlmSpikeGui {
         /** "(bridge-down)" in a fallback renamed to what stopped the ask when the bridge was not down: the state did not
          *  render (critique O12), or the game had ended (audit B4). */
         private String namedCause(String fallback) {
-            if (fallback != null && fallback.contains("(bridge-down)") && (renderFailed || stoppedBy != null))
-                return fallback.replace("(bridge-down)", "(" + (renderFailed ? "render-failed" : stoppedBy) + ")");
+            if (fallback != null && fallback.contains("(bridge-down)") && (renderFailed || stoppedBy != null || contextLimited))
+                return fallback.replace("(bridge-down)", "(" + (renderFailed ? "render-failed" : stoppedBy != null ? stoppedBy
+                        : "context-limit") + ")");
             return fallback;
         }
         /** The exception a hook caught before its fixed fallback; consumed by the next {@link #auto} row (critique A25). */
@@ -9460,7 +9500,7 @@ public final class LlmSpikeGui {
                     snap.put(ms, live == null ? null : new java.util.ArrayList<>(live));
                 }
                 return snap;
-            } catch (Throwable t) { return null; }
+            } catch (Throwable t) { Swallow.note("LlmSpikeGui.snapshotAiMemory#r1", t); return null; }
         }
 
         /** Restore the snapshot taken by snapshotAiMemory: clear each set, re-add exactly what was there. */
@@ -9492,7 +9532,7 @@ public final class LlmSpikeGui {
                 // getShortString mixes formats ("1 {W}", "{B}", "4BBBB") — normalize to compact "{1}{W}" style
                 mc = mc.replace(" ", "");
                 return mc.startsWith("{") || mc.contains("{") ? mc : "{" + mc + "}";
-            } catch (Exception e) { return null; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.costStr#r1", e); return null; }
         }
         /** "Library"/"Library/Hand" — join for the REVEALED intel line's zone tag. */
         private static String zoneLabel(java.util.Set<ZoneType> zones) {
@@ -9515,11 +9555,11 @@ public final class LlmSpikeGui {
                     }
                 }
                 return who.isEmpty() ? "" : " This spell targets: " + String.join(", ", who) + ".";
-            } catch (Exception e) { return ""; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.targetNote#r1", e); return ""; }
         }
         private static String srcOf(SpellAbility sa) {
             try { return sa != null && sa.getHostCard() != null ? " [" + safeName(sa.getHostCard()) + "]" : ""; }
-            catch (Exception e) { return ""; }
+            catch (Exception e) { Swallow.note("LlmSpikeGui.srcOf#r1", e); return ""; }
         }
         /** Shared candidate label for EVERY target/entity option list (chooseSingleEntityForEffect,
          *  chooseSingleCardForZoneChange, chooseTargetsFor/ensureTargetsSet, and via entityLabel/
@@ -9811,7 +9851,7 @@ public final class LlmSpikeGui {
                     || c.hasSpecificCostType(forge.game.cost.CostRemoveCounter.class) || sa.isPwAbility();
             if (!beyondTap) return false;
             try { sa.setActivatingPlayer(me); return playable(sa, me) && legallyPayable(sa, me, false); }
-            catch (Exception e) { return false; }
+            catch (Exception e) { Swallow.note("LlmSpikeGui.costlyManaAbility#r1", e); return false; }
         }
 
         /** Card hints for Forge's AI that its payment check obeys: AIPhyrexianPayment ("Never" on Gitaxian Probe and
@@ -10018,14 +10058,14 @@ public final class LlmSpikeGui {
                                 || m == forge.game.trigger.TriggerType.Taps || m == forge.game.trigger.TriggerType.TapAll) return false;
                     }
                 return true;
-            } catch (Exception e) { return false; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.floatChangesNothing#r1", e); return false; }
         }
 
         /** A mana ability that only taps (or costs mana), activatable now: floating mana is legal, so it is on the menu. */
         static boolean floatableMana(SpellAbility sa, Player me) {
             if (!sa.isManaAbility() || sa.getPayCosts() == null) return false;
             try { sa.setActivatingPlayer(me); return playable(sa, me) && legallyPayable(sa, me, false); }
-            catch (Exception e) { return false; }
+            catch (Exception e) { Swallow.note("LlmSpikeGui.floatableMana#r1", e); return false; }
         }
 
         // ---------------- PROPOSE_ACTIONS: a proposed play, checked against the menu the seat is not shown ----------------
@@ -10180,7 +10220,7 @@ public final class LlmSpikeGui {
                 for (forge.game.spellability.OptionalCost o : sa.getOptionalCosts()) names.add(optionalCostName(o));
                 if (!names.isEmpty()) return String.join(", ", names);
                 return sa.isBasicSpell() ? null : "alternative";
-            } catch (Exception e) { return null; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.castWay#r1", e); return null; }
         }
 
         /** True when {@code cost} names no way to cast that the menu tells apart: a word for the normal cast ("normal",
@@ -10525,7 +10565,7 @@ public final class LlmSpikeGui {
         /** Every rule but the cost allows the play: the zone, the timing and the play's own limits (Forge's
          *  SpellAbilityRestriction.canPlay, the half of canPlay before the cost). */
         private static boolean restrictionsAllow(forge.game.spellability.SpellAbilityRestriction restr, Card host, SpellAbility sa) {
-            try { return restr == null || restr.canPlay(host, sa); } catch (Exception e) { return false; }
+            try { return restr == null || restr.canPlay(host, sa); } catch (Exception e) { Swallow.note("LlmSpikeGui.restrictionsAllow#r1", e); return false; }
         }
 
         /** The cost and target checks the play menu makes (offerable), as a rejection. */
@@ -11183,7 +11223,7 @@ public final class LlmSpikeGui {
                 return " OUTLOOK (engine, all unblocked): " + dmg + " damage."
                         + (unblockable.length() > 0 ? " No creature of theirs that can block now could block: " + unblockable + "." : "")
                         + (blockable.length() > 0 ? " Could be blocked: " + blockable + "." : "");
-            } catch (Exception e) { return ""; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.attackersCeiling#r1", e); return ""; }
         }
 
         /** The creatures that can attack any defender: a player, a planeswalker or a battle. These were the creatures
@@ -11246,7 +11286,7 @@ public final class LlmSpikeGui {
         }
 
         private static int poisonOf(Player p) {
-            try { return p.getCounters(CounterEnumType.POISON); } catch (Exception e) { return 0; }
+            try { return p.getCounters(CounterEnumType.POISON); } catch (Exception e) { Swallow.note("LlmSpikeGui.poisonOf#r1", e); return 0; }
         }
 
         /** Adds the optional combat outlook to the shared attackers question. */
@@ -11288,7 +11328,7 @@ public final class LlmSpikeGui {
                 CardCollection atks = combat.getAttackers();
                 if (atks == null || atks.isEmpty()) return "";
                 return " INCOMING (engine, if nothing blocks): " + ComputerUtilCombat.sumDamageIfUnblocked(atks, defender) + " damage.";
-            } catch (Exception e) { return ""; }
+            } catch (Exception e) { Swallow.note("LlmSpikeGui.blockersCeiling#r1", e); return ""; }
         }
 
         /** Adds the optional incoming-damage outlook to the shared blockers prompt. */
@@ -12523,7 +12563,7 @@ public final class LlmSpikeGui {
         if (i < line.length() && line.charAt(i) == '-') i++;
         while (i < line.length() && Character.isDigit(line.charAt(i))) i++;
         if (i == start || (i == start + 1 && line.charAt(start) == '-')) return -1;
-        try { return Integer.parseInt(line.substring(start, i)); } catch (Exception e) { return -1; }
+        try { return Integer.parseInt(line.substring(start, i)); } catch (Exception e) { Swallow.note("LlmSpikeGui.extractJsonInt#r1", e); return -1; }
     }
 
     /** True if the backend returned a null/empty string or a known non-answer (rate-limit message,
@@ -12693,7 +12733,7 @@ public final class LlmSpikeGui {
             }
         }
         private static Long parseLongOrNull(String v) {
-            try { return v == null ? null : Long.parseLong(v.trim()); } catch (Exception e) { return null; }
+            try { return v == null ? null : Long.parseLong(v.trim()); } catch (Exception e) { Swallow.note("LlmSpikeGui.parseLongOrNull#r1", e); return null; }
         }
 
         private final String label;
@@ -12747,7 +12787,7 @@ public final class LlmSpikeGui {
             // real API, so the key goes there (LoopbackKeyTest).
             if (endpoint == null || endpoint.isBlank()) return "Bearer " + apiKey;
             String host;
-            try { host = java.net.URI.create(endpoint).getHost(); } catch (RuntimeException e) { return null; }
+            try { host = java.net.URI.create(endpoint).getHost(); } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.authorizationHeader#r1", e); return null; }
             boolean ok = host != null && (host.equals("openrouter.ai") || host.endsWith(".openrouter.ai")
                     || (allowed != null && !allowed.isBlank() && host.equalsIgnoreCase(allowed.trim())));
             return ok ? "Bearer " + apiKey : null;
@@ -12783,6 +12823,8 @@ public final class LlmSpikeGui {
             this.baseUrl = baseUrl;
             this.fastTier = label != null && label.endsWith("/fast");
             this.cfg = ModelCfg.forModel(model);
+            String effortRefused = fastTier ? null : effortRefusal(model, cfg.reasoningEffort);
+            if (effortRefused != null) throw new IllegalArgumentException(effortRefused);
             this.maxPrice = maxPriceField(maxPriceEnv, model);
             this.quantizations = quantizationsField(quantizationsEnv, model);
             this.timeoutMs = timeoutMs;
@@ -12833,6 +12875,7 @@ public final class LlmSpikeGui {
                 long s = Long.parseLong(header.trim());
                 return s < 0 ? -1 : s * 1000;
             } catch (NumberFormatException e) {
+                Swallow.note("LlmSpikeGui.retryAfterMs#r1 (expected)", e);
                 return -1;
             }
         }
@@ -12871,6 +12914,8 @@ public final class LlmSpikeGui {
             final long deadline = t0 + timeoutMs;
             lastSendCount = 0;
             transportFailure = false;
+            lastContextLimit = null;
+            contextLimitFailure = false;
             try {
                 int maxTokens = fastTier ? cfg.fastMaxTokens : cfg.maxTokens;
                 // reasoning_effort/temperature are smart-tier-only hints — the fast tier's contract is
@@ -12889,6 +12934,25 @@ public final class LlmSpikeGui {
                     Thread.sleep(lastRetryAfterMs);
                     r = send(messages, toolsJson, allowCalls, maxTokens, reasoningEffort, temperature, deadline);
                 }
+                if (r == null && contextRefusalBody != null) {
+                    // Step (a): the request asked for more completion room than the window leaves. Sent once more
+                    // with max_tokens cut to the room left; the prompt, the reasoning and everything the seat reads
+                    // are unchanged. A prompt past the window itself is not sent again.
+                    int room = roomLeft(contextRefusalBody);
+                    if (room > 0 && room < maxTokens && !askStopped()) {
+                        System.out.println("[OPENROUTER " + label + "] [CONTEXT-LIMIT->RETRY] max_tokens " + maxTokens
+                                + " -> " + room + ", the room the window leaves");
+                        lastContextLimit = ",\"context_limit\":\"max-tokens-reduced\",\"max_tokens_sent\":" + room;
+                        maxTokens = room;
+                        r = send(messages, toolsJson, allowCalls, maxTokens, reasoningEffort, temperature, deadline);
+                    }
+                    if (r == null && contextRefusalBody != null) {
+                        contextLimitFailure = true;
+                        lastContextLimit = ",\"context_limit\":\"" + (lastContextLimit != null ? "refused-after-max-tokens-reduced"
+                                : room == 0 ? "prompt-exceeds-window" : room < 0 ? "window-not-stated" : "refused-within-room") + "\"";
+                        return null;
+                    }
+                }
                 if (r == null) return null; // transport/HTTP-status failure, already logged by send()
                 bill(r);
                 r = r.withContent(collapseDegenerateRepetition(r.content)); // F2 residual (usage carried through)
@@ -12905,7 +12969,10 @@ public final class LlmSpikeGui {
                 // the tag already made it out) do we fall through to the non-answer/bridge-down check.
                 // On a tool ask text is never the answer, so a decision tag in the prose does not mean the answer
                 // made it out (audit B5: "my choice is 2 lands" skipped the retry and cost the decision a nudge).
-                if ("length".equals(r.finishReason) && !r.hasCalls() && !askStopped()
+                // Not after a reduced send (lastContextLimit set above): twice the room is past what the window leaves,
+                // so that retry is certain to be refused; the reply is kept, or lost to the context limit below.
+                boolean reduced = lastContextLimit != null;
+                if (!reduced && "length".equals(r.finishReason) && !r.hasCalls() && !askStopped()
                         && (toolsJson != null || !looksLikeDecisionTag(r.content))) {
                     // The retry keeps the model's thinking as it was and doubles the room for the answer (critique V2: a
                     // reasoner was retried with reasoning OFF, so the hardest decisions were decided without thinking,
@@ -12932,7 +12999,14 @@ public final class LlmSpikeGui {
                 }
                 // A turn that is only tool calls has no text and is not a non-answer.
                 if (!r.hasCalls() && isNonAnswer(r.content)) {
-                    System.out.println("[OPENROUTER " + label + "] non-answer -> treating as bridge-down");
+                    if (reduced) {
+                        // The room the window leaves did not hold an answer: a context-limit loss, never resent.
+                        contextLimitFailure = true;
+                        lastContextLimit = ",\"context_limit\":\"no-answer-after-max-tokens-reduced\",\"max_tokens_sent\":"
+                                + maxTokens;
+                    }
+                    System.out.println("[OPENROUTER " + label + "] non-answer -> treating as "
+                            + (reduced ? "a context-limit loss" : "bridge-down"));
                     lastFinishReason = r.finishReason;
                     lastPromptTokens = r.promptTokens; lastCompletionTokens = r.completionTokens;
                     lastCachedTokens = r.cachedTokens; lastCacheWriteTokens = r.cacheWriteTokens;
@@ -12966,6 +13040,7 @@ public final class LlmSpikeGui {
             lastSendCount++;
             lastStatus = 0;
             lastRetryAfterMs = -1;
+            contextRefusalBody = null;
             StringBuilder body = new StringBuilder();
             body.append("{\"model\":\"").append(jsonEscape(model)).append("\",");
             body.append("\"messages\":[");
@@ -13075,6 +13150,15 @@ public final class LlmSpikeGui {
                 // A refusal of function calling is an answer (native tools end, native_tools_downgraded says so);
                 // any other status is the transport failing: 402 credits, 401, 429, 5xx.
                 boolean toolRefusal = toolsJson != null && refusesTools(resp.statusCode(), resp.body());
+                // A refusal for the model's context length is its own cause (defect D2): asking the same again hits the
+                // same wall, so it is not the transport failing; complete() decides whether a smaller request can fit.
+                // After the tools check: a 400 that names tools downgrades even when it also names the context length.
+                if (!toolRefusal && contextLimitRefusal(st, resp.body())) {
+                    contextRefusalBody = resp.body();
+                    System.out.println("[OPENROUTER " + label + "] [CONTEXT-LIMIT] HTTP " + st
+                            + ": the request does not fit the model's context window");
+                    return null;
+                }
                 transportFailure = !toolRefusal;
                 if (toolRefusal) {
                     // Retrying the same request cannot work. Stop offering tools on this bridge so the
@@ -13112,6 +13196,73 @@ public final class LlmSpikeGui {
                     .withCache(cachedTokens, cacheWriteTokens);
         }
 
+        /** The body of a context-length refusal from the last send, else null. */
+        private volatile String contextRefusalBody = null;
+        private volatile boolean contextLimitFailure = false;
+        private volatile String lastContextLimit = null;
+        @Override public boolean lastFailureWasContextLimit() { return contextLimitFailure; }
+        @Override public String getLastContextLimit() { return lastContextLimit; }
+
+        /** The wordings of a context-length refusal, lower case: OpenAI's and OpenRouter's relay of it (the
+         *  `context_length_exceeded` code), Anthropic's ("prompt is too long"), and the others providers relay. */
+        private static final String[] CONTEXT_REFUSAL_WORDS = {"context_length_exceeded", "maximum context length",
+                "context length", "context window", "prompt is too long", "exceed context limit",
+                "exceeds the maximum number of tokens", "exceeded model token limit"};
+
+        /** An HTTP 400 or 413 that names the model's context length or window in one of CONTEXT_REFUSAL_WORDS (a 413 or
+         *  422 that names none is not one). Checked after refusesTools, so a 400 naming tools still downgrades.
+         *  Package-private for ContextLimitTest. */
+        static boolean contextLimitRefusal(int status, String body) {
+            if ((status != 400 && status != 413) || body == null) return false;
+            String b = body.toLowerCase(java.util.Locale.ROOT);
+            for (String w : CONTEXT_REFUSAL_WORDS) if (b.contains(w)) return true;
+            return false;
+        }
+
+        /** Tokens kept free below the room a refusal states: its counts are the provider's tokenizer, and the resend
+         *  carries the same prompt, so a resend cut to the exact room can be refused again by a rounding. */
+        static final int CONTEXT_SAFETY_MARGIN = 512;
+        /** Below this, no answer fits (a tool call alone is about a hundred tokens): the prompt alone does not fit. */
+        static final int CONTEXT_MIN_ROOM = 256;
+        private static final java.util.regex.Pattern WINDOW =
+                java.util.regex.Pattern.compile("(?i)context length is (\\d+)");
+        /** The prompt's size in each wording on record, one pattern each; a second group is the output asked for,
+         *  subtracted from the first. (1) docs/harness/PUZZLE-COMPARISON.md:94: "your prompt contains at least N";
+         *  (2) OpenAI's own: "you requested T tokens (N in the messages, M in the completion)", with
+         *  ", F in the functions" after N on a request with tools, added to N; (3) OpenRouter's
+         *  relay: "you requested about T tokens (N of text input, M in the output)". */
+        private static final java.util.regex.Pattern[] PROMPT_SIZE = {
+                java.util.regex.Pattern.compile("(?i)prompt contains at least (\\d+)"),
+                java.util.regex.Pattern.compile("(?i)\\((\\d+) in the messages(?:, (?<fn>\\d+) in the functions)?"),
+                java.util.regex.Pattern.compile("(?i)requested about (\\d+) tokens.*?(?<out>\\d+) in the output")};
+
+        /** The completion tokens the window leaves beside the prompt, read from the refusal's own numbers, less
+         *  CONTEXT_SAFETY_MARGIN; 0 when that is under CONTEXT_MIN_ROOM (the prompt alone does not fit), -1 when the
+         *  refusal does not state the window and the prompt in a wording of PROMPT_SIZE. */
+        /** The named group's number, 0 when the pattern has no such group or it did not match. */
+        private static long named(java.util.regex.Matcher m, String name) {
+            if (!m.pattern().pattern().contains("(?<" + name + ">")) return 0;
+            String g = m.group(name);
+            return g == null ? 0 : Long.parseLong(g);
+        }
+
+        static int roomLeft(String body) {
+            if (body == null) return -1;
+            java.util.regex.Matcher w = WINDOW.matcher(body);
+            if (!w.find()) return -1;
+            try {
+                long window = Long.parseLong(w.group(1));
+                for (java.util.regex.Pattern p : PROMPT_SIZE) {
+                    java.util.regex.Matcher m = p.matcher(body);
+                    if (!m.find()) continue;
+                    long prompt = Long.parseLong(m.group(1)) + named(m, "fn") - named(m, "out");
+                    long room = window - prompt - CONTEXT_SAFETY_MARGIN;
+                    return room < CONTEXT_MIN_ROOM ? 0 : (int) Math.min(Integer.MAX_VALUE, room);
+                }
+                return -1;
+            } catch (NumberFormatException e) { return -1; }
+        }
+
         /** PROMPT_CACHE=0 turns it off, to reproduce a run made before caching. */
         static final boolean PROMPT_CACHE = !"0".equals(System.getenv("PROMPT_CACHE"));
         /** Anthropic models cache only a prefix marked with cache_control; others cache on their own. */
@@ -13130,6 +13281,27 @@ public final class LlmSpikeGui {
                 Map.entry("google/gemini-4-argon", "low"), Map.entry("google/gemini-3.8-flash", "low"),
                 Map.entry("meta/muse-wonder", "minimal"), Map.entry("meta/muse-spark-1.3", "minimal"),
                 Map.entry("z-ai/glm-5.3-prime", "low"), Map.entry("z-ai/glm-5.3", "low"));
+
+        /** The reasoning efforts OpenRouter's request schema names, and "none" (our sentinel: reasoning off). */
+        static final java.util.Set<String> EFFORTS = java.util.Set.of("none", "minimal", "low", "medium", "high", "xhigh", "max");
+        /** Models whose endpoints list only some efforts. The game model's entry in OpenRouter's /api/v1/models, read
+         *  on 2026-12-19: `reasoning.supported_efforts` max, xhigh, high, medium, low, none (no "minimal"), default
+         *  effort medium, reasoning on by default and not mandatory. ModelCfg's table comment of 2026-10-15 ("max/high/
+         *  low") describes an older listing; this table refused the valid "medium" and "xhigh" until then. Mirrored by
+         *  eval/run_batch.py MODEL_EFFORTS, which refuses the same values before a batch starts (test_run_batch). */
+        static final Map<String, java.util.Set<String>> MODEL_EFFORTS = Map.of(
+                "openai/gpt-6-luna", java.util.Set.of("none", "low", "medium", "high", "xhigh", "max"));
+
+        /** Why {@code effort} cannot be sent to {@code model}, or null when it can (null effort: none is sent). Checked
+         *  when the smart bridge is made, so a value the endpoint would refuse stops the run before its first call. */
+        static String effortRefusal(String model, String effort) {
+            if (effort == null) return null;
+            java.util.Set<String> ok = model == null ? null : MODEL_EFFORTS.get(model.toLowerCase(java.util.Locale.ROOT));
+            if (!EFFORTS.contains(effort) || (ok != null && !ok.contains(effort)))
+                return "SMART_REASONING_EFFORT=" + effort + " is not an effort " + model + " accepts (it takes "
+                        + new java.util.TreeSet<>(ok != null ? ok : EFFORTS) + "; unset sends none, the provider's default)";
+            return null;
+        }
 
         /** What "none" becomes for {@code model}: "none" itself, or a mandatory reasoner's floor. */
         static String reasoningFloor(String model) {
@@ -13390,6 +13562,7 @@ public final class LlmSpikeGui {
                 if (host.startsWith("[") && host.endsWith("]")) host = host.substring(1, host.length() - 1);
                 return "localhost".equals(host) || "127.0.0.1".equals(host) || "::1".equals(host);
             } catch (Exception e) {
+                Swallow.note("LlmSpikeGui.isLoopbackEndpoint#r1 (expected)", e);
                 return false;                                        // unparseable => fail closed
             }
         }
@@ -13522,7 +13695,7 @@ public final class LlmSpikeGui {
             for (String c : commanders) if (lines.containsKey(c)) b.append(lines.remove(c)).append('\n');
             for (String l : lines.values()) b.append(l).append('\n');
             return b.toString();
-        } catch (Exception e) { return ""; }
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.cardText#r1", e); return ""; }
     }
     static String decklist(Deck d) {
         if (d == null) return "";
@@ -13545,7 +13718,7 @@ public final class LlmSpikeGui {
                 b.append(e.getValue()).append("x ").append(e.getKey());
             }
             return b.toString();
-        } catch (Exception e) { return ""; }
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.decklist#r1", e); return ""; }
     }
 
     /** The endpoint's OWN name for the model that produced a chat-completion response, or null when
@@ -13580,7 +13753,7 @@ public final class LlmSpikeGui {
         try {
             String e = ModelCfg.forModel(spec.substring("openrouter:".length())).reasoningEffort;
             return e == null ? "provider-default" : e;
-        } catch (Exception e) { return "unknown"; }
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.resolvedReasoningEffort#r1", e); return "unknown"; }
     }
 
     /** Resolved sampling temperature for a model SPEC, for the game line. "n/a" for the Claude CLI
@@ -13591,7 +13764,7 @@ public final class LlmSpikeGui {
         try {
             Double t = ModelCfg.forModel(spec.substring("openrouter:".length())).temperature;
             return t == null ? "default" : String.valueOf(t);
-        } catch (Exception e) { return "unknown"; }
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.resolvedTemperature#r1", e); return "unknown"; }
     }
 
     /** The engine commit for the game line: ENGINE_SHA as run_batch.py sets it, else the commit of the checkout the
@@ -13630,7 +13803,7 @@ public final class LlmSpikeGui {
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < 6; i++) sb.append(String.format("%02x", d[i]));
             return sb.toString();
-        } catch (Exception e) { return "unknown"; }
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.deckSha#r1", e); return "unknown"; }
     }
 
     /** sha256[:12] of the OPENROUTER_MODEL_CFG override JSON, or "builtin" when it is unset.
@@ -13644,7 +13817,7 @@ public final class LlmSpikeGui {
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < 6; i++) sb.append(String.format("%02x", d[i]));
             return sb.toString();
-        } catch (Exception e) { return "unknown"; }
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.modelCfgSha#r1", e); return "unknown"; }
     }
 
     /** Machine-readable game-summary JSONL line + human GAME OVER block, shared by the headless and GUI
@@ -13749,6 +13922,8 @@ public final class LlmSpikeGui {
                 + ",\"bridge_down_decisions_b\":" + bridgeDownDecisions(nameB)
                 + ",\"circuit_breaker_trips_a\":" + circuitBreakerTrips(nameA)
                 + ",\"circuit_breaker_trips_b\":" + circuitBreakerTrips(nameB)
+                + ",\"context_limit_decisions_a\":" + contextLimits.getOrDefault(nameA, 0)
+                + ",\"context_limit_decisions_b\":" + contextLimits.getOrDefault(nameB, 0)
                 // A row of this log failed to write (issue #427): the log may be cut, so every scorer refuses the game.
                 + ",\"eval_log_write_failed\":" + EvalLog.writeFailed()
                 // Exceptions the harness caught and reported nowhere else (Swallow; research_notes/plan/CENSUS.md).
@@ -13898,7 +14073,7 @@ public final class LlmSpikeGui {
                     // multi-game match game 1's outcome must NOT trigger exit, so gate it on bo1.
                     if (!over && bo1) { try { g = hosted.getGame(); over = g != null && g.getOutcome() != null; } catch (Exception e) { Swallow.note("LlmSpikeGui.startGuiMatch#3", e); } }
                     if (over) break;
-                    try { Thread.sleep(1500); } catch (InterruptedException e) { break; }
+                    try { Thread.sleep(1500); } catch (InterruptedException e) { Swallow.note("LlmSpikeGui.startGuiMatch#r1 (expected)", e); break; }
                 }
                 boolean capped = !over;
                 long dur = System.currentTimeMillis() - t0;
@@ -13986,9 +14161,9 @@ public final class LlmSpikeGui {
                 try {
                     BufferedImage img = capture();
                     if (img != null) { ImageIO.write(img, "png", ffIn); ffIn.flush(); }
-                } catch (Exception e) { break; } // broken pipe / ffmpeg gone
+                } catch (Exception e) { Swallow.note("LlmSpikeGui.loop#r1", e); break; } // broken pipe / ffmpeg gone
                 long restMs = (frameNs - (System.nanoTime() - t0)) / 1_000_000L;
-                if (restMs > 0) { try { Thread.sleep(restMs); } catch (InterruptedException ie) { break; } }
+                if (restMs > 0) { try { Thread.sleep(restMs); } catch (InterruptedException ie) { Swallow.note("LlmSpikeGui.loop#r2 (expected)", ie); break; } }
             }
         }
 
@@ -14042,7 +14217,7 @@ public final class LlmSpikeGui {
                     FFrame f = FView.SINGLETON_INSTANCE.getFrame();
                     if (f != null && f.isShowing() && f.getWidth() > 0) return f;
                 } catch (Exception ignore) { Swallow.note("LlmSpikeGui.waitForFrame#1", ignore); }
-                try { Thread.sleep(200); } catch (InterruptedException ie) { return null; }
+                try { Thread.sleep(200); } catch (InterruptedException ie) { Swallow.note("LlmSpikeGui.waitForFrame#r1 (expected)", ie); return null; }
             }
             return null;
         }

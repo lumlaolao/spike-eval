@@ -207,6 +207,9 @@ PROVENANCE_FIELDS = (
 # docs/harness/ARCHITECTURE.md, "A game the model's bridge did not play is not scored").
 # (a puzzle row carries one count, `bridge_down_decisions`: lost_decisions reads it the same way)
 BRIDGE_DOWN_FIELDS = ("bridge_down_decisions_a", "bridge_down_decisions_b", "bridge_down_decisions")
+# Decisions lost to the model's context window (defect D2): the model's limit, not an outage, so counted apart, but
+# the game is left out and replayed exactly as a dead-bridge one (lost_decisions). A line without the fields reads 0.
+CONTEXT_LIMIT_FIELDS = ("context_limit_decisions_a", "context_limit_decisions_b", "context_limit_decisions")
 # A line from before the fields is judged by its log (log_bridge_down): an ask's last attempt is the outcome line after
 # "[BRIDGE <label>] no reply (attempt N/N)" and before that seat's next line; _TRANSPORT is HttpDeadline.transportError
 # and gaveNoReply in the bridges' log words, and an outcome followed by an _ANSWERED_STATUS line was the provider's
@@ -306,6 +309,12 @@ def bridge_down_decisions(game, log_dir=None):
         return 0
 
 
+def context_limit_decisions(game):
+    """Decisions this game line or puzzle row lost to a context-length refusal (CONTEXT_LIMIT_FIELDS), 0 without them."""
+    return sum(v for v in (game.get(f) for f in CONTEXT_LIMIT_FIELDS)
+               if isinstance(v, int) and not isinstance(v, bool) and v > 0)
+
+
 def log_write_failed(game):
     """Whether a row of this game's log failed to write (EvalLog's checkError, issue #427): its jsonl may be cut, so no
     score reads it. A line from before the key is not refused."""
@@ -314,9 +323,10 @@ def log_write_failed(game):
 
 def lost_decisions(rec, log_dir=None):
     """Decisions a game line or puzzle row lost that were not the model's, 0 when it fully played: to a routing filter
-    (a puzzle row's routing_refusals), to a dead model bridge (bridge_down_decisions), or 1 for a log that may be cut
-    (log_write_failed). The one predicate every consumer reads: unscorable, puzzle_score, puzzle_solve, mtg_env."""
-    return ((rec.get("routing_refusals") or 0) + bridge_down_decisions(rec, log_dir)
+    (a puzzle row's routing_refusals), to a dead model bridge (bridge_down_decisions), to the model's context window
+    (context_limit_decisions), or 1 for a log that may be cut (log_write_failed). The one predicate every consumer
+    reads: unscorable, puzzle_score, puzzle_solve, mtg_env."""
+    return ((rec.get("routing_refusals") or 0) + bridge_down_decisions(rec, log_dir) + context_limit_decisions(rec)
             + (1 if log_write_failed(rec) else 0))
 
 
@@ -620,6 +630,10 @@ def parse_dir_full(path):
             if lost:
                 warnings.append("%s: %d decision(s) lost to a dead model bridge -> counted as invalid"
                                 % (fp.name, lost))
+            ctx = context_limit_decisions(g)
+            if ctx:
+                warnings.append("%s: %d decision(s) lost to the model's context limit (context-limit) -> counted as "
+                                "invalid" % (fp.name, ctx))
             if log_write_failed(g):
                 warnings.append("%s: a row of its log failed to write (disk full?) -> counted as invalid" % fp.name)
         if n_bad:
@@ -762,6 +776,8 @@ def summarize_games(games):
         w = scored_winner(g)
         if bridge_down_decisions(g):
             counts["bridge_down"] += 1  # invalid: a decision was the bridge's fallback, not the model's
+        if context_limit_decisions(g):
+            counts["context_limit"] += 1  # invalid the same way, under its own reason: the model's context window
         if log_write_failed(g):
             counts["log_write_failed"] += 1  # invalid: its log may be cut (issue #427)
         if w in ("A", "B"):
@@ -1750,9 +1766,10 @@ def print_fallback_gate(s):
 
 def print_games_block(g, indent=""):
     print("%stotal: %d   decisive: %d   draws: %d   invalid: %d (of which %d crashed with no game line, %d lost "
-          "decisions to a dead model bridge, %d with a log that failed to write)"
+          "decisions to a dead model bridge, %d to the model's context limit, %d with a log that failed to write)"
           % (indent, g.get("total", 0), g.get("decisive", 0), g.get("draw", 0),
-             g.get("invalid", 0), g.get("no_game_line", 0), g.get("bridge_down", 0), g.get("log_write_failed", 0)))
+             g.get("invalid", 0), g.get("no_game_line", 0), g.get("bridge_down", 0), g.get("context_limit", 0),
+             g.get("log_write_failed", 0)))
     if g.get("decisive") and g.get("seat1_wins") is not None:
         # Seat 1 = first player. Computed identity-aware: wins-by-A among
         # swap=false games plus wins-by-B among swap=true games. In a

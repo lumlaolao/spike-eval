@@ -160,7 +160,7 @@ final class ReplayBridge implements LLMBridge {
         for (String l : lines) {
             if (l.trim().isEmpty()) continue;
             JsonObject r;
-            try { r = JsonParser.parseString(l).getAsJsonObject(); } catch (RuntimeException e) { continue; }
+            try { r = JsonParser.parseString(l).getAsJsonObject(); } catch (RuntimeException e) { Swallow.note("ReplayBridge.fromFile#r1", e); continue; }
             if (!seat.equals(str(r, "seat"))) continue;
             String t = str(r, "t");
             if ("context_call".equals(t)) {

@@ -819,7 +819,7 @@ final class AnswerTool {
         try {
             java.math.BigDecimal d = e.getAsJsonPrimitive().isString() ? new java.math.BigDecimal(e.getAsString().trim()) : e.getAsBigDecimal();
             return d.intValueExact();
-        } catch (RuntimeException ex) { return null; }
+        } catch (RuntimeException ex) { Swallow.note("AnswerTool.intOf#r1", ex); return null; }
     }
 
     private static List<Integer> intList(JsonObject o, String k) {

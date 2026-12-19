@@ -470,6 +470,22 @@ def test_decisions_lost_to_a_dead_bridge_fail_the_invariants():
               r["hard_invariants"].get("bridge_down_total") == 0, str(r["hard_invariants"]))
 
 
+def test_decisions_lost_to_the_context_limit_fail_the_invariants_under_their_own_count():
+    def run(line):
+        with tempfile.TemporaryDirectory() as d:
+            write_lines(Path(d) / "game-3-1000.jsonl", [dec(seat="model-a", dtype="mulligan", n_options=2, choice=0,
+                                                            raw_reply="KEEP"), line])
+            return da.build_report([Path(d)])
+    r = run(dict(game_line(seed=3), bridge_down_decisions_a=0, context_limit_decisions_a=1, context_limit_decisions_b=0))
+    hi = r["hard_invariants"]
+    check("the context-limit count is its own invariant", hi.get("context_limit_total") == 1 and hi["bridge_down_total"] == 0,
+          str(hi))
+    check("and fails it", hi["pass"] is False and hi.get("context_limit_ok") is False, str(hi))
+    check("the text says so", "context_limit_total=1" in da.render_text(r))
+    check("a count of 0 passes", run(dict(game_line(seed=3), context_limit_decisions_a=0))["hard_invariants"]["pass"] is True)
+    check("a line without it passes", run(game_line(seed=3))["hard_invariants"]["pass"] is True)
+
+
 def test_a_puzzle_attempt_a_dead_bridge_played_fails_the_invariants():
     """Issue #378: a puzzle directory has no game line; its result rows carry the count (bridge_down_decisions)."""
     with tempfile.TemporaryDirectory() as d:
@@ -554,6 +570,7 @@ def main():
     test_a_crash_only_its_log_shows_fails_the_invariants()
     test_a_crash_is_listed_under_the_one_file_that_owns_its_log()
     test_a_block_set_that_stood_illegal_is_counted()
+    test_decisions_lost_to_the_context_limit_fail_the_invariants_under_their_own_count()
     print()
     if FAILURES:
         print("FAILED: %s" % ", ".join(FAILURES))

@@ -238,6 +238,16 @@ class TestConditionGuard(unittest.TestCase):
         games[0]["bridge_down_decisions_a"] = 0
         rating.rate([], resamples=0, games=games)
 
+    def test_a_game_with_a_decision_lost_to_the_context_limit_is_refused_under_its_own_name(self):
+        games = simulate([("llm:" + LLM, "ai", -200, 3)])
+        games[0]["context_limit_decisions_a"] = 1
+        with self.assertRaises(rating.InvalidGameError) as cm:
+            rating.rate([], resamples=0, games=games, allow_mixed=True)
+        self.assertIn("context-limit", str(cm.exception))
+        self.assertNotIn("dead model bridge", str(cm.exception))
+        games[0]["context_limit_decisions_a"] = 0
+        rating.rate([], resamples=0, games=games)
+
     def test_a_game_whose_log_failed_to_write_is_refused(self):
         # Issue #427: its log may be cut, so no flag pools it.
         games = simulate([("llm:" + LLM, "ai", -200, 3)])

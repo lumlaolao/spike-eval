@@ -423,5 +423,21 @@ class DecisionSplitTest(unittest.TestCase):
                 self.assertEqual(json.loads(out.getvalue())[0]["by_type"]["play"]["calls"], 3)
 
 
+    def test_a_cut_log_reports_its_unreadable_rows(self):
+        def printed(cut, *flags):
+            with tempfile.TemporaryDirectory() as d:
+                write(d, "game-1-1.jsonl", SPLIT_ROWS)
+                if cut:
+                    with open(os.path.join(d, "game-1-1.jsonl"), "a") as f:
+                        f.write('{"t":"decision","turn":3,"cho')
+                with unittest.mock.patch.object(cr, "load_prices", return_value=P):
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        cr.main(list(flags) + [d])
+                return out.getvalue()
+        for flags in ((), ("--by-decision",)):
+            self.assertIn("unreadable rows: 1", printed(True, *flags), flags)
+            self.assertNotIn("unreadable", printed(False, *flags), flags)
+
 if __name__ == "__main__":
     unittest.main()

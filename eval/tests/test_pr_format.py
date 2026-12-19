@@ -154,6 +154,43 @@ class PrFormatTest(unittest.TestCase):
             self.assertIn("tested abc1234de, not fff0000", str(cm.exception.code))
             rec.assert_not_called()
 
+    def test_a_check_tier_run_is_recorded_only_if_it_ran_what_the_prs_paths_ask_for(self):
+        # A run planned from a later ACC_BASE plans fewer stages and skips more tests than the PR's paths allow
+        # (reviews of integrate/dec18, 2026-12-18): it is refused, naming the stage or the test.
+        at = pf.tiers()
+        check = list(at.CHECK_STAGES)
+        sha = "abc1234def" + "0" * 30
+        spike = "forge-overlay/forge-gui-desktop/src/main/java/forge/spike/"
+
+        def record(files, stages, java_slow, py_slow):
+            lines = ["PASS %s: ok" % st for st in stages if st != "canary"] + ["PASS canary-floor: ok", "PASS canary-random: ok"]
+            with tempfile.TemporaryDirectory() as d:
+                (Path(d) / "summary.txt").write_text("\n".join(lines) + "\n")
+                (Path(d) / "head.txt").write_text(sha + "\n0\n")
+                (Path(d) / "tier.txt").write_text("tier=check\nstages=%s\nrepo=x\njava_slow=%s\npy_slow=%s\n" % (
+                    " ".join(stages), " ".join(java_slow), " ".join(py_slow)))
+                n = str(len(lines))
+                with mock.patch.object(pf, "gh_pr", return_value={"files": [{"path": f} for f in files]}), \
+                        mock.patch.object(pf, "record_line") as rec:
+                    try:
+                        pf.main(["record-acceptance", "1", "abc1234", d, n, n])
+                    except SystemExit as e:
+                        return str(e.code), rec.called
+                    return "", rec.called
+
+        # A docs-only PR: the plain check tier, with every slow test left out, is its evidence.
+        self.assertEqual(record(["docs/x.md"], check, at.JAVA_SLOW, at.PY_SLOW), ("", True))
+        # The panel scorer changed: the run must have played the scoring stage.
+        why, called = record(["eval/panel_score.py"], check, at.JAVA_SLOW, at.PY_SLOW)
+        self.assertIn("need stage scoring", why)
+        self.assertFalse(called)
+        # AnswerTool changed: ProposeActionsTest may not be left out.
+        why, called = record([spike + "AnswerTool.java"], check, at.JAVA_SLOW, at.PY_SLOW)
+        self.assertIn("need test ProposeActionsTest", why)
+        self.assertFalse(called)
+        self.assertEqual(record([spike + "AnswerTool.java"], check,
+                                [c for c in at.JAVA_SLOW if c != "ProposeActionsTest"], at.PY_SLOW), ("", True))
+
     def test_acceptance_records_the_head_it_tested(self):
         text = (Path(pf.__file__).resolve().parents[1] / "eval" / "harness_acceptance.sh").read_text()
         self.assertRegex(text, r'ACC_HEAD="\$\(git -C "\$REPO" rev-parse HEAD 2>/dev/null \|\| echo unknown\)"')

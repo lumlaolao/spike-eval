@@ -122,7 +122,7 @@ STAGES="${STAGES:-$ALL_STAGES}"
 EXPECTED="$REPO/eval/harness_acceptance.expected"
 # The harness epoch every played stage's game line must carry: one pin, moved WITH LlmSpikeGui.HARNESS_EPOCH (the
 # stages read it from the environment).
-export HARNESS_EPOCH_PIN="harness-epoch-107"
+export HARNESS_EPOCH_PIN="harness-epoch-108"
 OVERLAY="$REPO/forge-overlay/forge-gui-desktop/src"
 LEDGER="$REPO/docs/harness/controller-ownership.tsv"
 DECK_A_FILE="$REPO/eval/decks/grixis-reanimator.txt"
@@ -143,7 +143,9 @@ if [ -z "${ACC_CHILD:-}" ]; then
   printf '%s\n%s\n' "$ACC_HEAD" "$ACC_DIRTY" > "$OUT/head.txt"
   # The tier and the stages it ran (scripts/pr_format.py record-acceptance records them; pr_merge.sh reads them), and
   # the worktree compiled, so a run's evidence names what it built.
-  printf 'tier=%s\nstages=%s\nrepo=%s\n' "$TIER" "$STAGES" "$REPO" > "$OUT/tier.txt"
+  # java_slow / py_slow: the test classes and files this run left out, which the gate compares with what the PR's
+  # paths allow to be left out (scripts/pr_format.py record-acceptance).
+  printf 'tier=%s\nstages=%s\nrepo=%s\njava_slow=%s\npy_slow=%s\n' "$TIER" "$STAGES" "$REPO" "$JAVA_SLOW" "$PY_SLOW" > "$OUT/tier.txt"
   echo "tier $TIER: $STAGES (worktree $REPO)"
   case "$ACC_DIRTY" in 0) ;; *) echo "$ACC_DIRTY uncommitted changes: this run cannot be recorded" ;; esac
 fi
@@ -289,6 +291,14 @@ if has_stage classpath; then
     rm -f "$DEPS"
     ( cd "$FORGE" && mvn -o -q -pl forge-gui-desktop -am dependency:build-classpath -Dmdep.outputFile="$DEPS" -Dmdep.includeScope=test ) >"$OUT/mvn-classpath.log" 2>&1
     MVN_RC=$?
+    # A fresh machine's ~/.m2 holds what the Forge build fetched, which does not include the dependency plugin: the
+    # offline run then fails with NoPluginFoundForPrefix on every first acceptance (cloud container of 2026-12-19).
+    # That one case is run again online, once; it fetches the plugin and builds nothing.
+    if [ "$MVN_RC" != 0 ] && grep -q 'NoPluginFoundForPrefix' "$OUT/mvn-classpath.log"; then
+      say "classpath: the dependency plugin is not in ~/.m2; fetching it once (online)"
+      ( cd "$FORGE" && mvn -q -nsu -pl forge-gui-desktop -am dependency:build-classpath -Dmdep.outputFile="$DEPS" -Dmdep.includeScope=test ) >"$OUT/mvn-classpath.log" 2>&1
+      MVN_RC=$?
+    fi
     [ "$MVN_RC" = 0 ] || fail classpath "mvn dependency:build-classpath exited $MVN_RC (see $OUT/mvn-classpath.log): $(tail -1 "$OUT/mvn-classpath.log" | cut -c1-200)"
     AFTER="$(git -C "$FORGE" status --porcelain 2>/dev/null | digest)"
     CP_OK=1

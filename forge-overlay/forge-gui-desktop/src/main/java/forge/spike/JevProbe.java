@@ -74,7 +74,7 @@ final class JevProbe {
                 if (!AnswerTool.NAME.equals(c.name)) continue;
                 JsonObject args;
                 try { args = JsonParser.parseString(c.arguments).getAsJsonObject(); }
-                catch (RuntimeException e) { return; }
+                catch (RuntimeException e) { Swallow.note("JevProbe.observe#r1", e); return; }
                 pending.remove(seat);
                 JevState.Memory mem = memories.computeIfAbsent(seat, k -> new JevState.Memory());
                 String msgs = (String) ask[1];

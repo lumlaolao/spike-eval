@@ -292,7 +292,7 @@ public final class LlmSpikePuzzle {
     }
 
     static int intOr(String s, int def) {
-        try { return Integer.parseInt(s.trim()); } catch (Exception e) { return def; }
+        try { return Integer.parseInt(s.trim()); } catch (Exception e) { Swallow.note("LlmSpikePuzzle.intOr#r1", e); return def; }
     }
 
     /** Is the turn limit actually reachable?
@@ -407,6 +407,7 @@ public final class LlmSpikePuzzle {
             for (byte b : d) sb.append(String.format("%02x", b));
             return sb.toString();
         } catch (Exception e) {
+            Swallow.note("LlmSpikePuzzle.fileSha256#r1", e);
             return "";
         }
     }
@@ -419,6 +420,7 @@ public final class LlmSpikePuzzle {
             for (byte b : d) sb.append(String.format("%02x", b));
             return sb.toString();
         } catch (Exception e) {
+            Swallow.note("LlmSpikePuzzle.sha256#r1", e);
             return "";
         }
     }
@@ -450,9 +452,9 @@ public final class LlmSpikePuzzle {
         String missingModel = LlmSpikeGui.missingModel(ctlA, "A", System.getenv());
         if (missingModel != null) throw new IllegalStateException(missingModel);
         String smartA = System.getenv().getOrDefault("SMART_MODEL_A",
-                System.getenv().getOrDefault("SMART_MODEL", "opus"));
+                System.getenv().getOrDefault("SMART_MODEL", "none"));   // as the game path: no default model
         String fastA = System.getenv().getOrDefault("FAST_MODEL_A",
-                System.getenv().getOrDefault("FAST_MODEL", "haiku"));
+                System.getenv().getOrDefault("FAST_MODEL", "none"));
 
         // The reference line the script arm replays: a draw tape written by an earlier random rollout.
         if ("script".equals(ctlA)) {
@@ -1019,6 +1021,7 @@ public final class LlmSpikePuzzle {
             Object c = game.getRegisteredPlayers().get(0).getController();
             return c instanceof LlmSpikeGui.PlayerControllerLLM ? (LlmSpikeGui.PlayerControllerLLM) c : null;
         } catch (Exception e) {
+            Swallow.note("LlmSpikePuzzle.solverLlm#r1", e);
             return null;
         }
     }
@@ -1069,7 +1072,7 @@ public final class LlmSpikePuzzle {
      *  registered, so index 0 stays the solver. */
     static PlayerOutcome outcomeOf(Game game, int i) {
         try { return game.getRegisteredPlayers().get(i).getOutcome(); }
-        catch (Exception e) { return null; }
+        catch (Exception e) { Swallow.note("LlmSpikePuzzle.outcomeOf#r1", e); return null; }
     }
 
     /** GameLossReason for seat index i, or "" if that seat did not lose / the game never ended. */

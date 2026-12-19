@@ -859,6 +859,24 @@ def test_a_game_that_lost_decisions_to_a_dead_bridge_is_invalid():
         check("the strict score leaves the dead games out of started", arm["started"] == 2, str(arm))
 
 
+def test_a_game_that_lost_decisions_to_the_context_limit_is_invalid_under_its_own_name():
+    """A decision lost to the model's context window is not the model's: the game is left out exactly as a dead-bridge
+    one is, counted as context_limit, not bridge_down. A line with 0 or without the fields is scored as before."""
+    with tempfile.TemporaryDirectory() as d:
+        lost = dict(game_line(1, False, "B", ctrl_b="ai"), bridge_down_decisions_a=0, bridge_down_decisions_b=0,
+                    context_limit_decisions_a=1, context_limit_decisions_b=0)
+        zero = dict(game_line(1, True, "A", ctrl_b="ai"), context_limit_decisions_a=0, context_limit_decisions_b=0)
+        absent = game_line(2, False, "A", ctrl_b="ai")
+        for name, line in (("game-1-1000.jsonl", lost), ("game-1-1001.jsonl", zero), ("game-2-1000.jsonl", absent)):
+            write_jsonl(d, name, [decision_line("smart", 900), line])
+        g = aggregate.build_summary(Path(d), 200, 1)["games"]
+        check("a context-limit game is not decisive", g["decisive"] == 2, str(g))
+        check("it is counted under its own name", g.get("context_limit") == 1 and not g.get("bridge_down"), str(g))
+        check("and is unscorable", aggregate.unscorable(lost) and not aggregate.unscorable(zero)
+              and not aggregate.unscorable(absent))
+        check("its own count", aggregate.context_limit_decisions(lost) == 1 and aggregate.context_limit_decisions(absent) == 0)
+
+
 def test_a_game_whose_log_failed_to_write_is_invalid():
     """Issue #427: a row that failed to write (a full disk) may have cut the log, so the game line says
     eval_log_write_failed and the game is in no score, as a dead-bridge game is."""
@@ -1092,6 +1110,7 @@ def main():
     test_a_swapped_line_makes_two_seat_orders_per_unplayed_seed()
     test_the_placement_table_one_case_per_row()
     test_a_game_that_lost_decisions_to_a_dead_bridge_is_invalid()
+    test_a_game_that_lost_decisions_to_the_context_limit_is_invalid_under_its_own_name()
     test_a_game_whose_log_failed_to_write_is_invalid()
     test_a_dead_bridge_on_either_identity_or_either_swap_twin_is_left_out()
     test_an_old_line_is_judged_by_the_transport_failures_in_its_log()

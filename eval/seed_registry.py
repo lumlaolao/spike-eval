@@ -405,7 +405,13 @@ def cmd_check(args):
                 print("      %s" % p)
 
     if not violations and not unreadable:
-        print("\ncorpus scan: PASS (no un-burned eval-only seed appears in any training corpus)")
+        if seeds_by_corpus:
+            print("\ncorpus scan: PASS (no un-burned eval-only seed appears in any training corpus)")
+        else:
+            # A scan of nothing is not a pass. No corpus is committed since the training track was removed
+            # (2026-12-17); the scan means something only where --datasets names one.
+            print("\ncorpus scan: NOTHING SCANNED (no training corpus under %s; name one with --datasets before `check`)"
+                  % (args.datasets or "datasets/"))
         # A band nothing has played yet cannot be contaminated, so a PASS here says nothing
         # about discipline until an eval actually draws from it. Same honesty the fallback
         # gate applies to a dir with no llm arm. Burned seeds don't count: they were played

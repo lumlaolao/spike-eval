@@ -307,6 +307,20 @@ class TestCitedSeedGuard(unittest.TestCase):
         self.assertEqual(len(problems), 1)
         self.assertIn("training corpus c", problems[0])
 
+    def test_a_check_with_no_corpus_says_nothing_was_scanned(self):
+        # The training track is gone, so no corpus is committed: a scan of nothing printed "corpus scan: PASS".
+        import subprocess
+        script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "seed_registry.py")
+        empty = subprocess.run([sys.executable, script, "--datasets", os.path.join(self.ds, "none"), "check"],
+                               capture_output=True, text=True).stdout
+        self.assertIn("corpus scan: NOTHING SCANNED", empty)
+        self.assertNotIn("corpus scan: PASS", empty)
+        write_corpus(self.ds, "c", [{"seed": 3}])
+        scanned = subprocess.run([sys.executable, script, "--datasets", str(self.ds), "check"],
+                                 capture_output=True, text=True).stdout
+        self.assertIn("training corpora scanned: 1", scanned)
+        self.assertNotIn("NOTHING SCANNED", scanned)
+
     def test_unregistered_seeds_are_refused(self):
         problems = sr.cited_seed_violations(self.reg, [50000], datasets_dir=self.ds)
         self.assertTrue(any("unregistered" in p for p in problems))
