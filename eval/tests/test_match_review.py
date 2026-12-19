@@ -72,6 +72,16 @@ class MatchReviewTest(unittest.TestCase):
         self.assertIn("swallowed exception at SeatObservation.describe#2 x2", text)
         self.assertIn("swallowed exception at LlmSpikeGui.offerable#1 x1", text)
 
+    def test_a_decision_lost_to_the_context_limit_is_lost_and_named(self):
+        row = dec("play", "auto", "play(context-limit)->PASS")
+        self.assertEqual(mr.classify_auto(row), "LOST")
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "game-50-1.jsonl")
+            with open(p, "w") as f:
+                f.write(json.dumps(row) + "\n")
+            text = mr.render(mr.review(p))
+        self.assertIn("lost to the model's context limit", text)
+
     def test_refused_proposals_are_the_models_and_not_a_lost_answer(self):
         rows = [dec("play", "smart", "play(unparsed)->PASS", answer_via="lost", answer_invalid=4,
                     proposals=[{"action": {"verb": "cast", "card": "@3"}, "verdict": "illegal", "category": "timing"}] * 4),

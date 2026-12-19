@@ -550,6 +550,14 @@ class TestReasoningEffort(unittest.TestCase):
                            capture_output=True, text=True)
         self.assertNotEqual(p.returncode, 0)
 
+    def test_the_env_refusal_of_the_effort_names_its_flag(self):
+        p = subprocess.run([sys.executable, str(RUN_BATCH), "--seeds", "7100", "--exploratory",
+                            "--env", "SMART_REASONING_EFFORT=high", "--forge-home", "/nonexistent"],
+                           capture_output=True, text=True)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("--env SMART_REASONING_EFFORT is not allowed in any mode", p.stderr)
+        self.assertIn("--reasoning-effort", p.stderr)
+
     def test_a_game_line_under_another_effort_is_not_this_batchs(self):
         on = run_batch.resume_expectation(make_args(smart_a=self.LUNA, reasoning_effort="high"))
         off = run_batch.resume_expectation(make_args(smart_a=self.LUNA))
@@ -1243,6 +1251,18 @@ class TestResumeIdentity(unittest.TestCase):
                              ["bridgedown-swap0-game-7100-2000.jsonl", "bridgedown-swap0-game-7100-2000.log"])
             self.assertEqual(Path(d, run_batch.CRASHED_DIR, "bridgedown-swap0-game-7100-1000.log").read_text(),
                              "the dead game's log\n")
+
+    def test_a_game_lost_to_the_context_limit_is_replayed_under_its_own_reason(self):
+        with tempfile.TemporaryDirectory() as d:
+            write_game(d, "game-7400-1000.jsonl", game_line(7400, False, context_limit_decisions_a=1,
+                                                            context_limit_decisions_b=0))
+            write_game(d, "game-7400-1001.jsonl", game_line(7400, True, context_limit_decisions_a=0))
+            write_game(d, "game-7401-1000.jsonl", game_line(7401, False))
+            expect = run_batch.resume_expectation(make_args())
+            self.assertEqual(run_batch.combo_status(d, 7400, False, expect), "dead")
+            self.assertEqual(run_batch.dead_reason(d, 7400, False, expect), "context-limit")
+            self.assertEqual(run_batch.combo_status(d, 7400, True, expect), "ok")
+            self.assertEqual(run_batch.combo_status(d, 7401, False, expect), "ok")
 
     def test_a_game_whose_log_failed_to_write_is_set_aside_and_replayed(self):
         # Issue #427: aggregate.unscorable refuses a cut-log game, so a resume plays it again like a dead-bridge one.

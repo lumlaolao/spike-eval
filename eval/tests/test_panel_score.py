@@ -309,6 +309,14 @@ class TestMirrorPanel(unittest.TestCase):
             self.score()
         self.assertIn("dead model bridge", str(cm.exception))
 
+    def test_a_cell_with_a_decision_lost_to_the_context_limit_is_refused_under_its_own_name(self):
+        panel_run(self.root, "mirror", skip=("lands",))
+        write_block(self.root / "lands", DOC["deck_pool"][10]["sha12"], results(4), context_limit_decisions_a=1,
+                    context_limit_decisions_b=0)
+        with self.assertRaises(ps.PanelError) as cm:
+            self.score()
+        self.assertIn("context-limit", str(cm.exception))
+
     def test_an_empty_sanity_arm_counts_no_dead_bridge_and_one_whose_transport_failed_is_refused(self):
         panel_run(self.root, "mirror", sanity=ZERO_ARMS)
         panel, pool, _ = ps.load_panel(PANELS, "mirror")
