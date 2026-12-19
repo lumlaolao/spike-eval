@@ -567,6 +567,15 @@ public class MenuTruthTest {
         }
     }
 
+    /** Review item 3: a may-play permission skipped the colour bound whatever it allowed, so Grave Servitude
+     *  ({1}{B}, its flash a MayPlay static) was offered untested with no black source. Only a permission that lets
+     *  mana of any type or colour be spent skips it. In the upkeep only the flash permission can cast it. */
+    @Test
+    public void aMayPlayThatSpendsNoOtherColourKeepsTheColourBound() {
+        Assert.assertFalse(menuWithSeam(new String[] {"Plains", "Plains", "Plains", "Grizzly Bears"}, "Grave Servitude", PhaseType.UPKEEP), "no black source");
+        Assert.assertTrue(menuWithSeam(new String[] {"Swamp", "Plains", "Grizzly Bears"}, "Grave Servitude", PhaseType.UPKEEP), "a black source");
+    }
+
     /** Whether a numbered option of the decision text names {@code needle}. */
     private static boolean offers(String decision, String needle) {
         return java.util.regex.Pattern.compile("(?m)^\\s*\\d+\\) [^\\n]*" + java.util.regex.Pattern.quote(needle)).matcher(decision).find();
@@ -607,11 +616,14 @@ public class MenuTruthTest {
     }
 
     /** Whether the model seat's menu offers {@code inHand} when the test payment is made to miss it. */
-    private static boolean menuWithSeam(String[] lands, String inHand) {
-        Game g = bareGame(PhaseType.MAIN1);
+    private static boolean menuWithSeam(String[] lands, String inHand) { return menuWithSeam(lands, inHand, PhaseType.MAIN1); }
+
+    private static boolean menuWithSeam(String[] lands, String inHand, PhaseType phase) {
+        Game g = bareGame(phase);
         Player me = g.getPlayers().get(0);
         for (String l : lands) card(l, me, ZoneType.Battlefield);
         Card c = card(inHand, me, ZoneType.Hand);
+        g.getAction().checkStaticAbilities();   // a keyword's MayPlay static (MayFlashSac) applies only after it
         PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == c;
         try {
             return named(modelMenu(seat(g, new GoldenChecksTest.Script("CHOICE: 99")), me), inHand);

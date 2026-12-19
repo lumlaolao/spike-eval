@@ -297,7 +297,7 @@ colour its abilities name; a coloured symbol takes a unit of its colour, a hybri
 unit, {2/X} an X unit or two units, generic and snow any unit, a Phyrexian or X symbol none; an assignment exists
 iff Hall's condition holds for each of the 63 colour sets (exact; `MenuTruthTest` checks it against brute force).
 {R}{R} beside one Mountain and a Forest is off the menu. A source it cannot classify counts any colour and
-generous units; a mana replacement, a "spend as any colour" static or may-play, or convoke lifts the colour bound;
+generous units; a mana replacement, a "spend as any colour" static or a may-play that lets any type or colour pay (`mayPlaySpendsAnyMana`; a flash grant does not), or convoke lifts the colour bound;
 harmonize bounds only its coloured symbols (its reduction pays generic mana). And nothing in its cost is spent before the mana is paid (`spendsBeforePayment`: delve, convoke,
 improvise, waterbend, `TapCreaturesForMana`, assist; the real payment exiles or taps those first (an assist
 spell's helper pays generic mana, whatever the engine's test flag) and a failed try's rollback

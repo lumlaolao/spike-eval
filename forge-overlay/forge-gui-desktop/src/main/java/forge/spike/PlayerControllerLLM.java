@@ -10691,10 +10691,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  it) and an X none (the menu prices X at its least). {@code dropGeneric}: a reduction chosen in the cast
      *  (harmonize) may pay every generic symbol. Sound: says no only when no assignment exists. No colour bound
      *  (true) where a creature tapped for convoke or a "spend mana as though any type" option (a may-play: Hostage
-     *  Taker) could pay a colour. {@code exclude}: a source the cost itself taps. */
+     *  Taker; {@link #mayPlaySpendsAnyMana}) could pay a colour. {@code exclude}: a source the cost itself taps. */
     static boolean coloursWithin(forge.card.mana.ManaCost mc, SpellAbility sa, Player me, Card exclude, boolean dropGeneric) {
         Card host = sa.getHostCard();
-        if (sa.getMayPlay() != null || sa.hasParam("TapCreaturesForMana")
+        if (mayPlaySpendsAnyMana(sa) || sa.hasParam("TapCreaturesForMana")
                 || (host != null && host.hasKeyword(forge.game.keyword.Keyword.CONVOKE))) return true;
         List<int[]> units = manaUnits(me, exclude);
         if (units == null) return true;
@@ -10711,6 +10711,18 @@ class PlayerControllerLLM extends PlayerControllerAi {
             needs.add(need);
         }
         return assignable(units, needs, or2);
+    }
+
+    /** Whether {@code sa}'s may-play permission lets mana of any type or colour pay it (MayPlayIgnoreType,
+     *  MayPlayIgnoreColor, the snow-source variant: CardPlayOption). Any other may-play (a flash grant such as
+     *  MayFlashSac, a cast from exile or the graveyard) spends mana as usual, so the colour bound applies (review
+     *  of 2026-12-19, item 3: Grave Servitude was offered with no black source). */
+    static boolean mayPlaySpendsAnyMana(SpellAbility sa) {
+        forge.game.card.CardPlayOption o = sa.getMayPlayOption();
+        if (o != null) return o.isIgnoreManaCostType() || o.isIgnoreManaCostColor() || o.isIgnoreSnowSourceManaCostColor();
+        forge.game.staticability.StaticAbility st = sa.getMayPlay();
+        return st != null && (st.hasParam("MayPlayIgnoreType") || st.hasParam("MayPlayIgnoreColor")
+                || st.hasParam("MayPlaySnowIgnoreColor"));
     }
 
     /** Whether one unit each can be found for {@code needs} (colour masks; {@link #ANY_UNIT} for any unit) and for
