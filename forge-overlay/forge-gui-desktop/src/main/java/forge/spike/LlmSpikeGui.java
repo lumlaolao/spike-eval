@@ -12939,17 +12939,22 @@ public final class LlmSpikeGui {
                     // with max_tokens cut to the room left; the prompt, the reasoning and everything the seat reads
                     // are unchanged. A prompt past the window itself is not sent again.
                     int room = roomLeft(contextRefusalBody);
+                    boolean reducedSent = false;
                     if (room > 0 && room < maxTokens && !askStopped()) {
                         System.out.println("[OPENROUTER " + label + "] [CONTEXT-LIMIT->RETRY] max_tokens " + maxTokens
                                 + " -> " + room + ", the room the window leaves");
                         lastContextLimit = ",\"context_limit\":\"max-tokens-reduced\",\"max_tokens_sent\":" + room;
                         maxTokens = room;
+                        int sentBefore = lastSendCount;
                         r = send(messages, toolsJson, allowCalls, maxTokens, reasoningEffort, temperature, deadline);
+                        reducedSent = lastSendCount > sentBefore;
                     }
                     if (r == null && contextRefusalBody != null) {
+                        // Still a context-limit loss when the deadline ran out before the reduced send: the cause
+                        // is the first refusal, and the identical request is never sent again.
                         contextLimitFailure = true;
-                        lastContextLimit = ",\"context_limit\":\"" + (lastContextLimit != null ? "refused-after-max-tokens-reduced"
-                                : room == 0 ? "prompt-exceeds-window" : room < 0 ? "window-not-stated" : "refused-within-room") + "\"";
+                        lastContextLimit = ",\"context_limit\":\""
+                                + contextLimitLoss(lastContextLimit != null, reducedSent, room) + "\"";
                         return null;
                     }
                 }
@@ -13236,9 +13241,13 @@ public final class LlmSpikeGui {
                 java.util.regex.Pattern.compile("(?i)\\((\\d+) in the messages(?:, (?<fn>\\d+) in the functions)?"),
                 java.util.regex.Pattern.compile("(?i)requested about (\\d+) tokens.*?(?<out>\\d+) in the output")};
 
-        /** The completion tokens the window leaves beside the prompt, read from the refusal's own numbers, less
-         *  CONTEXT_SAFETY_MARGIN; 0 when that is under CONTEXT_MIN_ROOM (the prompt alone does not fit), -1 when the
-         *  refusal does not state the window and the prompt in a wording of PROMPT_SIZE. */
+        /** The row value of a context refusal the seat lost: why no answer came after the first refusal. A reduced
+         *  send cut off by the call's deadline never went out, so it is not a second refusal. */
+        static String contextLimitLoss(boolean reducedTried, boolean reducedSent, int room) {
+            if (reducedTried) return reducedSent ? "refused-after-max-tokens-reduced" : "deadline-before-max-tokens-reduced";
+            return room == 0 ? "prompt-exceeds-window" : room < 0 ? "window-not-stated" : "refused-within-room";
+        }
+
         /** The named group's number, 0 when the pattern has no such group or it did not match. */
         private static long named(java.util.regex.Matcher m, String name) {
             if (!m.pattern().pattern().contains("(?<" + name + ">")) return 0;
@@ -13246,6 +13255,9 @@ public final class LlmSpikeGui {
             return g == null ? 0 : Long.parseLong(g);
         }
 
+        /** The completion tokens the window leaves beside the prompt, read from the refusal's own numbers, less
+         *  CONTEXT_SAFETY_MARGIN; 0 when that is under CONTEXT_MIN_ROOM (the prompt alone does not fit), -1 when the
+         *  refusal does not state the window and the prompt in a wording of PROMPT_SIZE. */
         static int roomLeft(String body) {
             if (body == null) return -1;
             java.util.regex.Matcher w = WINDOW.matcher(body);
