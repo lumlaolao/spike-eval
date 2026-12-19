@@ -403,6 +403,36 @@ def test_fallback_gate():
         check("vacuous gate never fails", fg["failed"] is False, str(fg))
 
 
+def test_a_repeat_does_not_trip_the_fallback_gate():
+    """Review C1: the rows a `repeat: 20` carried out (tier auto, `repeat` set) are the seat's own choice, not
+    fallbacks: they are counted apart and the gate passes; a real auto fallback beside them still trips it."""
+    def lines(extra_fallbacks):
+        g = game_line(1, False, "A")
+        g["deck_a"], g["deck_b"] = "Identity-A", "Identity-B"
+        out = [g, {"t": "decision", "seat": "Identity-A", "tier": "smart", "type": "play", "latency_ms": 100,
+                   "fallback": None, "repeat": "1/20"}]
+        for i in range(2, 21):
+            out.append({"t": "decision", "seat": "Identity-A", "tier": "auto", "type": "play", "latency_ms": 1,
+                        "fallback": "play(repeat %d/20)" % i, "repeat": "%d/20" % i})
+        for _ in range(9):
+            out.append({"t": "decision", "seat": "Identity-A", "tier": "smart", "type": "play",
+                        "latency_ms": 100, "fallback": None})
+        for _ in range(extra_fallbacks):
+            out.append({"t": "decision", "seat": "Identity-A", "tier": "auto", "type": "play",
+                        "latency_ms": 1, "fallback": "cli-timeout"})
+        return out
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-1-1000.jsonl", lines(0))
+        fg = aggregate.build_summary(Path(d), 200, 1, max_fallback_rate=0.10)["fallback_gate"]
+        check("a repeat is not a fallback", fg["failed"] is False and fg["n_fallback"] == 0, str(fg))
+        check("its rows are counted apart", fg.get("n_repeat_rows") == 19, str(fg))
+        check("they are not harness-decided", fg["n_harness_decided"] == 0, str(fg))
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-1-1000.jsonl", lines(2))
+        fg = aggregate.build_summary(Path(d), 200, 1, max_fallback_rate=0.10)["fallback_gate"]
+        check("a real fallback still trips the gate", fg["failed"] is True and fg["n_fallback"] == 2, str(fg))
+
+
 def test_mixed_provenance():
     """Two games with differing engine_sha must trip the mixed-provenance flag
     and name engine_sha as a differing field."""
@@ -1137,6 +1167,7 @@ def main():
     test_model_identity_vacuous_without_llm_arm()
     test_mixed_checkpoint_is_mixed_provenance()
     test_a_fallback_rate_exactly_at_the_ceiling_passes()
+    test_a_repeat_does_not_trip_the_fallback_gate()
     test_the_command_exits_2_on_the_fallback_gate_and_0_below_it()
     test_the_command_exits_4_on_the_harness_decided_gate()
     test_the_command_exits_6_when_a_sanity_arm_is_missing()

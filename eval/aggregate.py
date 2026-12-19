@@ -1184,11 +1184,14 @@ def summarize_fallback_gate(games, decisions, max_rate, max_harness_rate=DEFAULT
                 if name is not None:
                     llm_names.add(name)
 
-    denom = numer = harness = chose = 0
+    denom = numer = harness = chose = repeats = 0
     acting_turns, harness_turns = set(), set()
     for d in decisions:
         seat = d.get("seat")
         if seat not in llm_names:
+            continue
+        if repeated(d):         # the seat's own `repeat` carried out: neither a fallback nor a fresh choice
+            repeats += 1
             continue
         denom += 1
         tier = d.get("tier")
@@ -1218,6 +1221,7 @@ def summarize_fallback_gate(games, decisions, max_rate, max_harness_rate=DEFAULT
         "llm_identities": sorted(llm_names),
         "n_llm_decisions": denom,
         "n_fallback": numer,
+        "n_repeat_rows": repeats,
         "fallback_rate": rate,
         "failed": failed,
         "max_harness_decided_rate": max_harness_rate,
@@ -1227,6 +1231,13 @@ def summarize_fallback_gate(games, decisions, max_rate, max_harness_rate=DEFAULT
         "harness_decided_in_acting_turns": lost_acting,
         "harness_failed": hfailed,
     }
+
+
+def repeated(d):
+    """A row a seat's `repeat: N` carried out (design full-play #3; review C1): an iteration's play or a sub-ask
+    answered as the seat answered it in the previous iteration. Tier auto with a fallback such as
+    "play(repeat 2/5)", but the seat's own choice: never a fallback (match_review.py reads it the same way)."""
+    return d.get("tier") == "auto" and bool(d.get("repeat"))
 
 
 def passed(d):
@@ -1765,6 +1776,8 @@ def print_fallback_gate(s):
                  fmt_pct(fg["max_harness_decided_rate"])))
         for t in fg["harness_decided_in_acting_turns"]:
             print("  harness-decided in a turn the seat acted: %s" % t)
+    if fg.get("n_repeat_rows"):
+        print("repeat rows (the seat's own `repeat` carried out; in neither count): %d" % fg["n_repeat_rows"])
     print("gate: %s" % ("FAILED" if fg["failed"] or fg.get("harness_failed") else "passed"))
 
 
