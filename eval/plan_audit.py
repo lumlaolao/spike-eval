@@ -110,6 +110,9 @@ def audit_events(events):
         if e["kind"] == "unreadable":
             out["unreadable"] += e["rows"]
             continue
+        if e["kind"] == "game-end":
+            current = {}          # a best-of-three match's next game: no plan of the last game governs it
+            continue
         if e["kind"] == "plan":
             current[e["seat"]] = e
             out["plans"] += 1
@@ -131,6 +134,8 @@ def audit_events(events):
             out["hold_violations"].append({"seat": e["seat"], "turn": e["turn"], "card": e["card"],
                                            "how": e.get("how", ""), "clause": clause, "plan": p["plan"],
                                            "src": e.get("src", "")})
+            if e.get("game") is not None:
+                out["hold_violations"][-1]["game"] = e["game"]      # which game of a match (game_no)
     return out
 
 
@@ -177,6 +182,9 @@ def events_from_jsonl(path):
     ev = []
     rows, unreadable = read_rows(path)
     for n, r in rows:
+        if r.get("t") == "game" and r.get("game_no") is not None:
+            ev.append({"kind": "game-end"})      # a match file: the plans of this game end with its game line
+            continue
         # Since the answer tool (2026-10-15) the plan is a `set_plan` call, on a context_call row of the ask that
         # precedes the decision row; reading only the text grammar's PLAN: line saw no plan in any current game.
         if r.get("t") == "context_call" and "TOOL CALL set_plan " in str(r.get("raw_reply") or ""):
@@ -201,6 +209,8 @@ def events_from_jsonl(path):
             ev.append({"kind": "play", "seat": seat, "turn": turn, "card": card_name(opts[choice]),
                        "how": "plan" if r.get("tier") == "plan" else "model",
                        "src": "%s:%d" % (os.path.basename(path), n)})
+            if r.get("game_no") is not None:
+                ev[-1]["game"] = r["game_no"]
     if unreadable:
         ev.append({"kind": "unreadable", "rows": unreadable})      # a cut log is reported, not read as a short game
     return ev
@@ -222,8 +232,8 @@ def report(name, res, verbose=True):
         print("  unreadable rows: %d (a log cut or corrupt)" % res["unreadable"])
     if verbose:
         for v in hv:
-            print("    - %s T%s %s [%s] %s\n        plan clause: %s" % (
-                v["seat"], v["turn"], v["card"], "harness-executed" if v["how"] == "plan" else "model-chosen",
+            print("    - %s %sT%s %s [%s] %s\n        plan clause: %s" % (
+                v["seat"], "G%s " % v["game"] if v.get("game") is not None else "", v["turn"], v["card"], "harness-executed" if v["how"] == "plan" else "model-chosen",
                 v["src"], v["clause"]))
 
 

@@ -11,6 +11,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # eval/
 import evalpath  # noqa: E402,F401  (every eval script folder on sys.path)
 import tool_audit as ta
+from match_fixture import write_match
 
 ROWS = [
     {"t": "context_call", "tier": "smart"},
@@ -105,6 +106,36 @@ class ToolAuditTest(unittest.TestCase):
         clean = "".join(json.dumps(r) + "\n" for r in ROWS)
         self.assertIn("unreadable rows: 1", printed(clean + '{"t":"decision","turn":3,"cho'))
         self.assertNotIn("unreadable", printed(clean))
+
+class MatchFileTest(unittest.TestCase):
+    """A best-of-three match file holds three game lines: each is a game, the requests sum over the match, and the
+    report says how many matches the games were played in."""
+
+    def test_a_match_file_counts_its_games_and_says_they_are_a_match(self):
+        tool = lambda res: {"t": "context_tool", "request": "TOOL CALL inspect {\"target\":\"@4\"}", "result": res}
+        call = {"t": "context_call", "protocol": "native"}
+        games = [([call, tool("@4 (current): Guide of Souls")], {"t": "game", "winner": "A"}),
+                 ([call, tool("(preview failed: X)")], {"t": "game", "winner": "B"}),
+                 ([call], {"t": "game", "winner": "A"})]
+        with tempfile.TemporaryDirectory() as d:
+            write_match(d, games)
+            a = ta.audit([os.path.join(d, f) for f in os.listdir(d)])
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                ta.main([d])
+        self.assertEqual((a["games"], a["matches"], a["model_calls"], a["requests"]), (3, 1, 3, 2))
+        self.assertIn(": 3 games (in 1 best-of-three match), 3 model calls", out.getvalue())
+
+    def test_single_games_print_no_match_count(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "game-1-1.jsonl"), "w") as f:
+                f.write(json.dumps({"t": "game", "winner": "A"}) + "\n")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                ta.main([d])
+            self.assertNotIn("match", out.getvalue())
+            self.assertNotIn("matches", ta.audit([os.path.join(d, "game-1-1.jsonl")]))
+
 
 if __name__ == "__main__":
     unittest.main()
