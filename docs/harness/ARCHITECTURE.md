@@ -289,7 +289,8 @@ is the test payment's misses only. On the model seat's menu
 (harness-epoch-109) such a play is offered when it might be payable: its non-mana costs pass the engine's own test
 and its mana cost (after the engine's reductions, counted at their most under pricing; X at the least) is within
 `manaUpperBound` (`ComputerUtilMana.getAvailableManaEstimate` plus the pool, unbounded where that estimate can
-undercount: a repeatable mana ability, a Spirit Guide in hand), and where that bound holds the mana units can be
+undercount: a repeatable mana ability, a Spirit Guide in hand, a card that adds mana beyond a source's own ability
+such as Utopia Sprawl, Mana Flare, Caged Sun or Nyxbloom Ancient: `extraManaOnTheTable`), and where that bound holds the mana units can be
 assigned to the symbols (harness-epoch-110, `coloursWithin`, `manaUnits`, `assignable`): each floating mana is one
 unit of its colour, and each source one activation of its best ability (Sol Ring two units), a unit usable for any
 colour its abilities name; a coloured symbol takes a unit of its colour, a hybrid one either half, {C} a colourless

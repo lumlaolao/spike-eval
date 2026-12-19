@@ -10837,8 +10837,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  {@code ComputerUtilMana.getAvailableManaEstimate} (each source's best ability, plus the pool), or no bound
      *  where that estimate can undercount: a mana ability usable more than once (no tap or untap, not paid by
      *  sacrificing or exiling its source: Ashnod's Altar), one on a card in hand (a Spirit Guide), or a pool that
-     *  could feed a source with a mana cost the estimate drops when no free source is left. */
+     *  could feed a source with a mana cost the estimate drops when no free source is left, or a card that adds mana
+     *  beyond a source's own ability ({@link #extraManaOnTheTable}). */
     static int manaUpperBound(Player me) {
+        if (extraManaOnTheTable(me.getGame())) return Integer.MAX_VALUE;
         boolean costed = false;
         for (Card c : me.getCardsIn(java.util.Arrays.asList(ZoneType.Battlefield, ZoneType.Hand))) {
             for (SpellAbility ma : c.getManaAbilities()) {
@@ -10856,6 +10858,23 @@ class PlayerControllerLLM extends PlayerControllerAi {
         }
         if (costed && me.getManaPool().totalMana() > 0) return Integer.MAX_VALUE;
         return ComputerUtilMana.getAvailableManaEstimate(me, true);
+    }
+
+    /** Whether a card on the battlefield or in a command zone adds mana the engine's estimate and {@link #manaUnits}
+     *  never count: a "whenever a land is tapped for mana" or "whenever you add mana" trigger (Utopia Sprawl, Wild
+     *  Growth, Mana Flare, Caged Sun) or a replacement of produced mana (Nyxbloom Ancient). Two Forests and Utopia
+     *  Sprawl make three mana where the estimate says two, so a payable cast was hidden (review of 2026-12-19,
+     *  item 2). Any controller's counts: Mana Flare and Heartbeat of Spring give every player mana. */
+    static boolean extraManaOnTheTable(forge.game.Game game) {
+        for (Card c : game.getCardsIn(java.util.EnumSet.of(ZoneType.Battlefield, ZoneType.Command))) {
+            for (forge.game.trigger.Trigger t : c.getTriggers()) {
+                forge.game.trigger.TriggerType m = t.getMode();
+                if (m == forge.game.trigger.TriggerType.TapsForMana || m == forge.game.trigger.TriggerType.ManaAdded) return true;
+            }
+            for (forge.game.replacement.ReplacementEffect r : c.getReplacementEffects())
+                if (r.getMode() == forge.game.replacement.ReplacementType.ProduceMana) return true;
+        }
+        return false;
     }
 
     /** The engine's harmonize step: the power chosen, the creature-tap cost it adds and the reduction it gives

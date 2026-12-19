@@ -544,6 +544,29 @@ public class MenuTruthTest {
         Assert.assertTrue(looter.isInZone(ZoneType.Stack), "not cast: " + looter.getZone());
     }
 
+    /** Review item 2: two Forests with Utopia Sprawl on one make three mana, but the engine's estimate counts two (it
+     *  never counts a "whenever a land is tapped for mana" trigger). A three-mana spell the test payment misses must
+     *  still be offered: the bound gives no bound when such a trigger (or a mana-added trigger, or a mana
+     *  replacement) is on the battlefield. */
+    @Test
+    public void aTapsForManaTriggerLiftsTheBound() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card f = card("Forest", me, ZoneType.Battlefield);
+        card("Forest", me, ZoneType.Battlefield);
+        Card sprawl = card("Utopia Sprawl", me, ZoneType.Battlefield);
+        sprawl.setChosenColors(List.of("green"));
+        sprawl.attachToEntity(f, null);
+        Card c = card("Centaur Courser", me, ZoneType.Hand);
+        PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == c;
+        try {
+            Assert.assertTrue(named(modelMenu(seat(g, new GoldenChecksTest.Script("CHOICE: 99")), me), "Centaur Courser"),
+                    "a payable three-mana spell was hidden");
+        } finally {
+            PlayerControllerLLM.TEST_UNPAYABLE = null;
+        }
+    }
+
     /** Whether a numbered option of the decision text names {@code needle}. */
     private static boolean offers(String decision, String needle) {
         return java.util.regex.Pattern.compile("(?m)^\\s*\\d+\\) [^\\n]*" + java.util.regex.Pattern.quote(needle)).matcher(decision).find();
