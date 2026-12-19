@@ -21,6 +21,18 @@ docs/work-plan. Harness epoch 108; puzzle lines replayed at 108. PR text: prs/in
 The helper session ("spike-eval PR lander (Dec 18 landing)") has both instructions; each merge needs the owner to
 type "go" there.
 
+## Landing 3, in progress (2026-12-19, stacked on integrate/dec19; harness epoch 109)
+Design note for the seat work: design/full-play.md. Worker rules: RULES-WORKER.md. All branches pushed when done.
+| Branch (worktree) | State |
+|---|---|
+| fix/isolated-build-review (wt-m) 7d915029 | done: seven review items, tests red then green; no acceptance yet |
+| eval/puzzle-family-intervals (wt-ci) 93c1f293 | done: family-clustered interval beside each puzzle interval |
+| fix/context-limit-lows (wt-low) 338f1f7a | done: the four LOW notes of the last review |
+| feat/seat-restrictions (wt-seat) | in progress: the seat may concede; next the dropped-cast log, explicit mana payment, the loop shortcut |
+| feat/pod-model-seats (wt-pod, on isolated-build-review) | in progress: seats C and D as model seats |
+To integrate: merge all five into integrate/dec20, full acceptance, puzzle lines replayed at epoch 109 (45 min),
+one review, PR text. Best-of-three with sideboards (L) and the LlmSpikeGui.java split are not started.
+
 ## After the merges
 - Play the reasoning-effort block (low, medium = provider default, high; about $1.70) and the cache-order block
   (about $1.13) when the owner approves. `run_batch.py --reasoning-effort X` now pins and records the effort.
