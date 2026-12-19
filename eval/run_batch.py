@@ -779,8 +779,8 @@ def run_one(args, seed, swap, out_dir):
         log("[warn] seed=%d swap=%d exited 0 but wrote no game line" % (seed, swap))
         return (seed, swap, "no-game-line", code)
     if status == "incomplete":
-        log("[warn] seed=%d swap=%d exited 0 with game lines but no match line: an interrupted match, not scored; "
-            "a --resume sets it aside and plays it again" % (seed, swap))
+        log("[warn] seed=%d swap=%d exited 0 with game lines but no match line (or one counting other games): an "
+            "interrupted match, not scored; a --resume sets it aside and plays it again" % (seed, swap))
         return (seed, swap, "incomplete-match", code)
     # A game whose seat lost decisions to a dead model bridge (issue #369) is not scored. It is not played again
     # in this run, where the outage would only repeat; a later --resume sets it aside and replays it.
@@ -929,12 +929,23 @@ def expects_match(expect):
     return ABSENT not in (expect or {}).get("match", [ABSENT])
 
 
+def match_file_incomplete(path, n_game_lines):
+    """True when a match file is not whole: no {"t":"match"} line (an interrupted match), or a match line whose
+    `games` is not the number of game lines the file holds (a game line cut from the write)."""
+    lines = list(iter_game_lines_of(path, "match"))
+    if not lines:
+        return True
+    games = lines[-1].get("games")
+    return isinstance(games, int) and games != n_game_lines
+
+
 def combo_status(out_dir, seed, swap, expect=None):
     """What out_dir holds for (seed, swap): "ok" (a game under `expect` the model played), "dead" (one under `expect`
     the model did not fully play, aggregate.unscorable: a dead bridge or a cut log; and none ok), "foreign" (lines
     only under another condition), or "missing". Under a match `expect` the unit is the match file: "ok" only when it
     holds its match line and every game in it was fully played, "dead" when one was not, and "incomplete" when it has
-    game lines but no match line (an interrupted match: never half-counted, set aside and replayed on --resume)."""
+    game lines but no match line, or a match line whose `games` is not its number of game lines (an interrupted or
+    cut match: never half-counted, set aside and replayed on --resume)."""
     status = "missing"
     match = expects_match(expect)
     for path in sorted(Path(out_dir).glob("game-%d-*.jsonl" % seed)):
@@ -943,7 +954,7 @@ def combo_status(out_dir, seed, swap, expect=None):
             continue
         if not all(game_line_matches(r, expect) for r in recs):
             status = "foreign" if status == "missing" else status
-        elif match and not any(True for _ in iter_game_lines_of(path, "match")):
+        elif match and match_file_incomplete(path, len(recs)):
             status = "incomplete" if status in ("missing", "foreign") else status
         elif any(unscorable(r, out_dir) for r in recs):
             status = "dead"
@@ -954,7 +965,7 @@ def combo_status(out_dir, seed, swap, expect=None):
 
 def set_aside_incomplete_match(out_dir, seed, swap, expect=None):
     """Move each match file of (seed, swap) under `expect` that has game lines but no match line (an interrupted
-    match), and the log it pairs with, under crashed/ (incomplete-), so the replay is the match scored while the cut
+    match) or a match line counting other than its game lines (match_file_incomplete), and the log it pairs with, under crashed/ (incomplete-), so the replay is the match scored while the cut
     one is kept and still priced. Returns the moved names."""
     if not expects_match(expect):
         return []
@@ -963,8 +974,7 @@ def set_aside_incomplete_match(out_dir, seed, swap, expect=None):
     moved = []
     for path in sorted(out_dir.glob("game-%d-*.jsonl" % seed)):
         recs = [r for r in iter_game_lines_of(path) if bool(r.get("swap", False)) == swap]
-        if recs and all(game_line_matches(r, expect) for r in recs) and not any(
-                True for _ in iter_game_lines_of(path, "match")):
+        if recs and all(game_line_matches(r, expect) for r in recs) and match_file_incomplete(path, len(recs)):
             log_path = paired_log(recs[-1], out_dir)
             moved += _move_to_crashed(out_dir, [(path, tag + path.name)]
                                       + ([(log_path, tag + path.stem + ".log")] if log_path else []))

@@ -1684,7 +1684,10 @@ def summarize_experiment(exp, label, parsed, resamples, bootstrap_seed, max_fall
 def match_unscored_reason(match, log_dir=None):
     """None for a match whose result counts, else the reason it does not: "bridge-down", "context-limit" or
     "log-write-failed" (a game of it lost decisions or its log; its game is invalid per game too), "capped", or
-    "no-winner" (a capped or invalid game, or three games with nobody at two wins: the JVM writes winner null)."""
+    "no-winner" (a capped or invalid game, or three games with nobody at two wins: the JVM writes winner null).
+    First, "game-count-mismatch": the file's game lines are not the `games` its match line counts (a cut write)."""
+    if isinstance(match.get("games"), int) and match["games"] != len(match.get("_games") or []):
+        return "game-count-mismatch"
     for g in match.get("_games") or []:
         if unscorable(g, log_dir):
             if bridge_down_decisions(g, log_dir):

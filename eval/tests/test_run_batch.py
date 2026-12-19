@@ -146,6 +146,18 @@ class TestMatch(unittest.TestCase):
             self.assertEqual(run_batch.combo_status(d, 7101, False, on), "foreign")
             self.assertEqual(run_batch.combo_status(d, 7101, False, off), "ok")
 
+    def test_a_match_whose_game_lines_fall_short_of_its_match_line_is_incomplete(self):
+        # The match line says three games; the file holds two game lines (a cut write): set aside and replayed.
+        on = run_batch.resume_expectation(make_args(match="bo3"))
+        with tempfile.TemporaryDirectory() as d:
+            write_game(d, "game-7100-a.jsonl", *match_games(7100, False, ("A", "B")),
+                       match_line(7100, False, ("A", "B", "A")))
+            self.assertEqual(run_batch.combo_status(d, 7100, False, on), "incomplete")
+            with mock.patch.object(run_batch, "log"):
+                moved = run_batch.set_aside_incomplete_match(d, 7100, False, on)
+            self.assertEqual(moved, ["incomplete-swap0-game-7100-a.jsonl"])
+            self.assertEqual(run_batch.combo_status(d, 7100, False, on), "missing")
+
     def test_the_refusals(self):
         with tempfile.TemporaryDirectory() as d:
             side, plain = self.side_deck(d), self.side_deck(d, side=False)

@@ -1272,6 +1272,17 @@ def test_a_match_that_is_not_scored_adds_nothing_to_the_per_game_table():
         check("no per-arm Wilson line anywhere but the match block", "Wilson95" not in body, body[-1500:])
 
 
+def test_a_match_whose_game_lines_differ_from_its_match_line_is_not_scored():
+    with tempfile.TemporaryDirectory() as d:
+        match_file(d, 7301, ["A", "A"], games=3)                    # the match line says 3 games; 2 game lines
+        match_file(d, 7302, ["B", "B"])
+        s = aggregate.build_summary(Path(d), resamples=50, bootstrap_seed=1)
+        m = s["matches"]
+        check("a game-count mismatch is not scored, under its own reason",
+              m["not_scored"] == {"game-count-mismatch": 1} and m["scored"] == 1, str(m))
+        check("its games leave the per-game table", s["games"]["total"] == 2, str(s["games"]))
+
+
 def test_a_directory_of_single_games_has_no_match_block():
     with tempfile.TemporaryDirectory() as d:
         write_jsonl(d, "game-1-1000.jsonl", [game_line(1, False, "A")])
@@ -1331,6 +1342,7 @@ def main():
     test_the_match_block()
     test_a_rerun_match_replaces_the_whole_old_match()
     test_a_match_that_is_not_scored_adds_nothing_to_the_per_game_table()
+    test_a_match_whose_game_lines_differ_from_its_match_line_is_not_scored()
     test_a_directory_of_single_games_has_no_match_block()
     print()
     if FAILURES:
