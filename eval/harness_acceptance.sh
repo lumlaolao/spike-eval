@@ -291,6 +291,14 @@ if has_stage classpath; then
     rm -f "$DEPS"
     ( cd "$FORGE" && mvn -o -q -pl forge-gui-desktop -am dependency:build-classpath -Dmdep.outputFile="$DEPS" -Dmdep.includeScope=test ) >"$OUT/mvn-classpath.log" 2>&1
     MVN_RC=$?
+    # A fresh machine's ~/.m2 holds what the Forge build fetched, which does not include the dependency plugin: the
+    # offline run then fails with NoPluginFoundForPrefix on every first acceptance (cloud container of 2026-12-19).
+    # That one case is run again online, once; it fetches the plugin and builds nothing.
+    if [ "$MVN_RC" != 0 ] && grep -q 'NoPluginFoundForPrefix' "$OUT/mvn-classpath.log"; then
+      say "classpath: the dependency plugin is not in ~/.m2; fetching it once (online)"
+      ( cd "$FORGE" && mvn -q -pl forge-gui-desktop -am dependency:build-classpath -Dmdep.outputFile="$DEPS" -Dmdep.includeScope=test ) >"$OUT/mvn-classpath.log" 2>&1
+      MVN_RC=$?
+    fi
     [ "$MVN_RC" = 0 ] || fail classpath "mvn dependency:build-classpath exited $MVN_RC (see $OUT/mvn-classpath.log): $(tail -1 "$OUT/mvn-classpath.log" | cut -c1-200)"
     AFTER="$(git -C "$FORGE" status --porcelain 2>/dev/null | digest)"
     CP_OK=1
