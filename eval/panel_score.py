@@ -144,6 +144,11 @@ def read_block(run_dir, expected_deck_sha=None, expected_b=None, expected_a=None
         return None
     parsed = aggregate.parse_dir_full(p)
     exps = parsed["experiments"]
+    # A panel cell is single games: a match's (an interrupted one's too, which aggregate sets apart) is refused.
+    refused = rating.match_problems([g for e in exps for g in e["games"]]
+                                    + [g for m in parsed.get("incomplete_matches") or [] for g in m["games"]])
+    if refused:
+        raise PanelError("%s: %s" % (p, refused[0]))
     if not exps:
         # Not played: a cell the budget stopped before its first game (a manifest, no game file), or one whose every
         # file has no game line, so its condition is unknown. The panel reads it as missing (INCOMPLETE).
