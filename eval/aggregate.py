@@ -884,7 +884,7 @@ def summarize_arms(games, crashed=(), log_dir=None):
     `crashed`: files with no game line whose condition is this one (callers pass them only for a directory that holds
     one experiment). Those charged_crashes keeps are started games that score 0 in the strict score of the arms that
     played here, once per identity as a played game is (docs/eval/SCORING.md, "Started games")."""
-    arms = defaultdict(lambda: {"wins": 0, "games": 0, "started": 0, "draws": 0, "crashed": 0})
+    arms = defaultdict(lambda: {"wins": 0, "games": 0, "started": 0, "draws": 0, "crashed": 0, "conceded": 0})
     pairs = set()
     for g in games:
         if unscorable(g):
@@ -897,6 +897,9 @@ def summarize_arms(games, crashed=(), log_dir=None):
         # erase the loss.
         arms[la]["started"] += 1
         arms[lb]["started"] += 1
+        # A concession is scored by `winner` like any loss; the count says how often the arm conceded.
+        arms[la]["conceded"] += 1 if g.get("conceded_a") else 0
+        arms[lb]["conceded"] += 1 if g.get("conceded_b") else 0
         if w == "draw":
             arms[la]["draws"] += 1
             arms[lb]["draws"] += 1
@@ -920,6 +923,7 @@ def summarize_arms(games, crashed=(), log_dir=None):
                       "win_rate": d["wins"] / d["games"] if d["games"] else None,
                       "wilson95": [lo, hi],
                       "started": d["started"], "draws": d["draws"], "crashed": d["crashed"],
+                      "conceded": d["conceded"],
                       # Strict score: wins + half the draws over every started game (an unfinished
                       # game scores 0). Equal to win_rate when every game finished decisively.
                       "strict_score": (d["wins"] + 0.5 * d["draws"]) / d["started"] if d["started"] else None}
@@ -1194,11 +1198,14 @@ def summarize_fallback_gate(games, decisions, max_rate, max_harness_rate=DEFAULT
                 if name is not None:
                     llm_names.add(name)
 
-    denom = numer = harness = chose = 0
+    denom = numer = harness = chose = repeats = 0
     acting_turns, harness_turns = set(), set()
     for d in decisions:
         seat = d.get("seat")
         if seat not in llm_names:
+            continue
+        if repeated(d):         # the seat's own `repeat` carried out: neither a fallback nor a fresh choice
+            repeats += 1
             continue
         denom += 1
         tier = d.get("tier")
@@ -1228,6 +1235,7 @@ def summarize_fallback_gate(games, decisions, max_rate, max_harness_rate=DEFAULT
         "llm_identities": sorted(llm_names),
         "n_llm_decisions": denom,
         "n_fallback": numer,
+        "n_repeat_rows": repeats,
         "fallback_rate": rate,
         "failed": failed,
         "max_harness_decided_rate": max_harness_rate,
@@ -1237,6 +1245,13 @@ def summarize_fallback_gate(games, decisions, max_rate, max_harness_rate=DEFAULT
         "harness_decided_in_acting_turns": lost_acting,
         "harness_failed": hfailed,
     }
+
+
+def repeated(d):
+    """A row a seat's `repeat: N` carried out (design full-play #3; review C1): an iteration's play or a sub-ask
+    answered as the seat answered it in the previous iteration. Tier auto with a fallback such as
+    "play(repeat 2/5)", but the seat's own choice: never a fallback (match_review.py reads it the same way)."""
+    return d.get("tier") == "auto" and bool(d.get("repeat"))
 
 
 def passed(d):
@@ -1775,6 +1790,8 @@ def print_fallback_gate(s):
                  fmt_pct(fg["max_harness_decided_rate"])))
         for t in fg["harness_decided_in_acting_turns"]:
             print("  harness-decided in a turn the seat acted: %s" % t)
+    if fg.get("n_repeat_rows"):
+        print("repeat rows (the seat's own `repeat` carried out; in neither count): %d" % fg["n_repeat_rows"])
     print("gate: %s" % ("FAILED" if fg["failed"] or fg.get("harness_failed") else "passed"))
 
 

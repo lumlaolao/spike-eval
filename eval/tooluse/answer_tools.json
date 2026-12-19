@@ -68,6 +68,14 @@
               "my-next-turn"
             ]
           },
+          "concede": {
+            "type": "boolean",
+            "description": "Optional, on a play decision only: true concedes the game, which ends it at once as a loss for you, so use it only when you judge the game lost."
+          },
+          "repeat": {
+            "type": "integer",
+            "description": "Optional, on a play decision only: an integer N from 2 to 5000 makes the play you choose N times in a row, counting this one. Each time, a question asked before with the same options is answered the same way without asking you, even though life totals and the board will have changed, so choose N with that in mind. The repeat stops and you are asked again as soon as an opponent responds, a question or its options differ, the play's cost changes, or the play fails or is no longer available."
+          },
           "profile": {
             "type": "string",
             "description": "Optional, when the decision asks for it: your read of the OPPONENT in one short line (their deck and plan, and the cards to respect)."
@@ -81,6 +89,25 @@
             "description": "Optional, on a play decision whose choice casts or activates something with a mana cost: the mana sources to leave UNTAPPED when it is paid, by handle (\"@12\"), for example to keep blue up for a counterspell. Omit it, or leave it empty, and you are asked when the choice matters.",
             "items": {
               "type": "string"
+            }
+          },
+          "pay_with": {
+            "type": "array",
+            "description": "Optional, on a play decision whose choice has a mana cost: the mana sources to tap for it, in order, by handle, with the mana the ability you use makes when the source has more than one, as your board's `makes:` note lists it (for example [{\"source\": \"@12\", \"mana\": \"C\"}]). Omit it, or leave it empty, and the sources are chosen for you. A source's own cost or damage is paid even if the play then fails.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string"
+                },
+                "mana": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "source"
+              ],
+              "additionalProperties": false
             }
           },
           "why": {

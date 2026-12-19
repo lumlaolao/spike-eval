@@ -269,6 +269,34 @@ Anything new asks again: an opponent's spell or ability, every attack and block,
   plan execution and the whole-game chat were measurement arms, deleted with their flags on 2026-12-17 (their
   game-line fields stay, always off).
 
+**A play the test payment cannot pay (2026-12-19, full-play #2):** `enumeratePlayOptions` keeps a play when
+`offerCheck` says the engine allows it now (`playable`: timing, restrictions; a legal target) and the harness's test
+payment pays it (`seatCanPay`, the AI's greedy `ComputerUtilMana.canPayManaCost` plus the tap-type search, or
+`legallyPayable` for an alternative cost, all under `PRICING_FOR_SNAPSHOT`). The greedy test can miss a payment that
+exists (a filter land or Signet that must be fed first, a sacrifice outlet, a reducer that asks). A play that passes
+everything but the payment and lies within the mana bound below is never dropped silently: the seat logs `[ROUTER]
+menu: unpayable by test: <label>` once per play per priority window and counts it on the game line
+(`menu_unpayable_a/_b`); a play the seat simply cannot afford is neither logged nor counted (review A2), so the count
+is the test payment's misses only. On the model seat's menu
+(harness-epoch-109) such a play is offered when it might be payable: its non-mana costs pass the engine's own test
+and its mana cost (after the engine's reductions, counted at their most under pricing; X at the least) is within
+`manaUpperBound` (`ComputerUtilMana.getAvailableManaEstimate` plus the pool, unbounded where that estimate can
+undercount: a repeatable mana ability, a Spirit Guide in hand), and where that bound holds each coloured symbol has a
+source of its colour (`coloursWithin`, `manaColoursBound`: a hybrid symbol either half, a Phyrexian one none; a
+source it cannot classify, a mana replacement, a "spend as any colour" static or may-play, or convoke counts as any
+colour), and nothing in its cost is spent before the mana is paid (`spendsBeforePayment`: delve, convoke,
+improvise, waterbend, `TapCreaturesForMana`; the real payment exiles or taps those first and a failed try's rollback
+does not undo them, so a model that chose Treasure Cruise would lose its graveyard; such a play is logged ", not
+offered (delve spends before the mana is paid ...)" and counted; review A1). It comes after the plays that passed and before the land plays, labelled `UNTESTED_PAY_NOTE` ("the
+automatic payment could not pay this; it may work if you first make the mana with the mana abilities on this
+menu"), and the hand tag reads `UNTESTED_PAY_TAG` (the same words) instead of "(not castable now)"; the guide and
+the snapshot legend explain it (observation-faithful-v50). A chosen one is cast
+like any play; a payment that fails rolls back and the play stays offered, labelled as failed, under
+`WINDOW_LOOP_GUARD`. The harness's own payment is the same greedy routine, so a filter-land line (Plains feeding
+Mystic Gate for Merfolk Looter, `MenuTruthTest`) fails when tried: the seat's way through is to float the mana
+first, which the faithful menu offers. A play beyond the bound is impossible and stays off. The zero-model arms
+never see these plays (`menuSpells`: the random arm picks uniformly, and its canary is pinned).
+
 **Combo lines (2026-10-16, harness-epoch-32):** every step of a combo turn is the seat's and can be taken when the rules
 allow: a mana ability that costs more than tapping (Lion's Eye Diamond, a Spirit Guide, Lotus Petal) is on the play menu,
 so LED can be cracked in response to the seat's own Infernal Tutor; Doomsday's five cards and their order, Ad Nauseam's
@@ -478,7 +506,11 @@ phased-out permanents (a phased-out one used to vanish), poison and other player
 the city's blessing, day or night; what a permanent remembers (Pithing Needle's named card, Cavern of Souls' type, a
 chosen colour, player or number, Chrome Mox's imprint, a token), also on lands; counters and waiting states off the
 battlefield (a suspended card's time counters, an adventure, foretold, plotted). *Why:* a Needle naming Jace read
-"Pithing Needle [untapped]", and a suspended Ancestral Vision showed no countdown.
+"Pithing Needle [untapped]", and a suspended Ancestral Vision showed no countdown. The seat's own mana source with more than
+one product, or a cost or rider beyond tapping, ends its line (once per land name) with what each mana ability makes,
+as `pay_with`'s `mana` names it: `Adarkar Wastes x1 [untapped @3] makes: C | W (Adarkar Wastes deals 1 damage to you) | U
+(...)`, Birds `makes: W | U | B | R | G` (`SeatObservation.makesNote`, observation-faithful-v51). A basic land, Llanowar
+Elves or Sol Ring says nothing, and the opponent's side never does (INSPECT has their text).
 
 **How to read the state is explained once, in the system prompt (`SeatObservation.GUIDE`).**
 - *Why:* the per-message legend cost about 200 tokens a call outside the cache. It also disagreed with an
@@ -612,8 +644,22 @@ was text that only grows, written again on every decision because the first byte
 
 **`AnswerTool`: one fixed `answer` function for every decision.** All its fields are optional:
 - the answer fields: `option`, `options`, `blocks`, `amounts`, `keep`, `number`, `card`;
-- the play extras: `yield`, `profile`, `lines`, `keep_untapped` (`steps` went with `PLAN_EXECUTE`, 2026-12-17);
+- the play extras: `yield`, `concede`, `repeat`, `profile`, `lines`, `keep_untapped`, `pay_with` (`steps` went with `PLAN_EXECUTE`,
+  2026-12-17);
 - `why`, one sentence for the record.
+
+**Conceding** (answer-tool-v25, harness-epoch-109; design full-play #4). The play ask (the menu of plays and
+PASS) carries `concede`, a boolean whose absence or `false` is no concession. `true` is the whole answer: the
+option given with it, if any, is ignored (the log line names it: "the concession drops option N (label)"). The seat writes the play row as a PASS (`choice` -1) with
+`"conceded":true`, logs `[ROUTER] concede: the seat conceded (turn N)`, calls `Player.concede()` and the engine's
+`checkGameOverCondition()` as `PlayerControllerHuman.concede` does, and returns a pass (null), so the engine's loop
+finds the game over. The game line has `conceded_a` / `conceded_b`; `winner` already scores a concession as the
+conceder's loss, `aggregate.py` counts concessions per arm (`conceded`), and `match_review.py` prints a line.
+- *Why a field, not a numbered option:* the random arm picks uniformly among the numbered options and the floor arm
+  never builds the menu, so the zero-model arms never concede and the canaries do not move.
+- *Why the model may:* a player facing a lost game concedes; the seat had to play out every lost turn at full cost.
+  A seat that concedes winnable games scores lower, which is a faithful measure.
+- *Not on the text lane:* a backend without function calling gets no concession option (no tool answer, no text tag).
 
 Each call is validated against the decision it answers. A reply's answer is its first `answer` call that
 validates, so an incomplete call before a legal one does no harm (answer-tool-v12, harness-epoch-73). A reply
@@ -657,6 +703,40 @@ A text format that survives is logged as `[TEXT-FORMAT-LEAK]` and fails acceptan
   or a PASS without a yield, ends a standing yield, as "none" says (review L4). `AnswerTool.YIELD_RULE` says exactly
   this, and the text arm's `YIELD_HINT` now uses it too (the legacy profiles are frozen). *Why:* a yield must never
   cost the seat a response it could not have predicted when it gave it.
+- *The loop shortcut, `repeat` (answer-tool-v27, harness-epoch-109; design full-play #3; CR 732.2a):* the play
+  answer may say `repeat: N` (an integer, 2 to `AnswerTool.MAX_REPEAT` = 5000, ten times the faithful turn cap of
+  500 play decisions; larger is clamped, 1 or absent is none, anything else is refused with a retry). The chosen
+  CAST or ACTIVATE play is iteration 1; `repeatNext` carries the same play (by `repeatPlayKey`: `failedPlayKey` for
+  a permanent's ability, the card's name and zone for a card cast from hand or elsewhere, whose copies are other
+  cards; review C3) out again at the
+  seat's next windows without an ask, while the turn and step are the same, the previous iteration reached the
+  stack, everything on the stack when the repeat began is still there and nothing joined it but objects the first
+  iteration produced (host card name and description, so a new copy or token's trigger is the same) under the
+  seat's control, the play is on the menu and passed the test payment, its mana cost as the payment would ask it now
+  (`costNow`, reductions and taxes applied) is the one it had when the repeat began (review C5), and N is not used
+  up. While the loop's own objects are on the stack the window passes (`repeat-wait`
+  window row) so they resolve; the opponent gets priority each time, as the engine gives it. A question inside an
+  iteration (target, mode, cost, a trigger's "may", payment) is answered as the previous iteration's answer only
+  when the question itself is the same (`askHash`): its decision kind and type, bounds, ordered option labels (with
+  their handles) and the ask's own text from its `DECISION:` line on (`questionOf`), numbers included (a "pay 2
+  life?" and a "pay 3 life?" differ; review C2), and the site's check accepts it. The state block, the events since
+  the last decision and the recent-play note above that line are not compared: under CR 732.2a the model that sent
+  `repeat: N` proposed the same choices each time, knowing life, the board and the log change, and `REPEAT_RULE`
+  (answer-tool-v30) tells it so in plain words; were they compared, every iteration's sub-ask would differ (each
+  carries new event lines) and no loop with a target would get past iteration 2. A question with two identical
+  option labels is never reused; any other question ends the repeat before it and is asked. `pay_with` is cut, once iteration 1 is paid, to the sources
+  that payment used, and is reused only while those are untapped and still the seat's (review C4; else the repeat
+  ends); `keep_untapped` is reused as given (it only
+  holds sources back; a payment that then fails ends the repeat). Anything else ends it, and the next play ask
+  carries `REPEAT_STOP_LINE` (done i of N, and why). Rows: the asked play carries `"repeat":"1/N"`; each later
+  iteration and each reused answer is a tier `auto` row with `"repeat":"i/N"` and a `[ROUTER] repeat i/N` line. A
+  repeated iteration is not counted against `MAX_PLAY_DECISIONS_PER_TURN_FAITHFUL`; the wall-clock cap and the
+  budgets stand. The game line counts `repeats_a/_b` (iterations without an ask) and `repeat_stops_a/_b` (repeats
+  ended before N); `match_review.py` counts these rows as the seat's own, never TAKEN, and `aggregate.py`'s fallback
+  gate and `defect_analyzer.py` skip them as fallbacks and count them apart (`n_repeat_rows`, `repeat_rows`;
+  review C1). Never started or continued
+  while pricing (`PRICING_FOR_SNAPSHOT`) or in another game (the lookahead's copy); the zero-model arms never send
+  it, so the canaries cannot reach it.
 
 **No text alternative (answer-tool-v7).**
 - A reply that calls nothing is reminded up to twice in the same conversation, then the decision is lost.
@@ -1985,4 +2065,24 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   untapped when it matters (`keep_untapped`, or the mana-sources ask). The planner can be more hopeful than the
   real payment: when the engine cannot pay around the kept sources, the hold is released and the cost paid again,
   recorded as an auto row (harness-epoch-45). A cancelled modal spell drops its modes, so the next cast asks again.
+  **`pay_with`** (answer-tool-v26, harness-epoch-109; design full-play #1): the play answer may also name the
+  sources that pay, in order, each `{"source": "@12", "mana": "C"}`, the mana saying which ability of a source with
+  more than one (a painland's {C} or its damaging colour; one colour of a source that chooses). The board's `makes:`
+  note lists those values for each such source, and the field's description says so (answer-tool-v28), and that a
+source's own cost or damage is paid even if the play then fails (answer-tool-v29: such a source is not refused). A handle that is not a
+  permanent of the seat is refused with a retry. `payManaCost` activates the named abilities first (`payWith`), the
+  way `prepayTapTypeManaAbilities` does; the engine spends the floating mana first and pays the rest as before, so
+  named sources are never also kept. It stops once the pool covers the cost (the rest logged as not needed). An entry
+  naming no untapped mana source, an ability the source lacks, or mana the rest of the cost cannot use is logged
+  (`[ROUTER] pay_with: dropped`), counted (`pay_with_dropped_a/_b`; carried out: `pay_with_used_a/_b`) and leaves
+  that part to the engine, with an `auto(pay_with...)` row. A payment that still fails undoes the named activations
+  (an undoable ability untaps its source and takes its mana back) and pays again automatically only when the
+  engine's test payment finds a way; the same undo runs when the mana was paid but the Phyrexian life no longer can
+be (`undoPayWith`). The pool check that stops early gives back the floating mana the engine's test took when the
+pool does not cover the cost (`ManaPool.payManaCostFromPool` refunds only when it does). Never while pricing (`PRICING_FOR_SNAPSHOT`), in a test payment or in the
+  lookahead's copy; the zero-model arms never send it. `holdManaSources` still skips its question when every
+  candidate shares a name (`kinds.size() < 2`), which treats a summoning-sick Llanowar Elves and an untapped one
+  that could attack alike; that is unchanged (changing it moves the random pin), and `pay_with` lets the seat pick
+  one by handle. The board line of a permanent does not list what each of its mana abilities makes; INSPECT shows
+  the oracle text, and the mana-sources ask lists each source's abilities.
 - **The Claude CLI text lane** answered in text, because it had no function calling; it is retired (2026-10-25).
