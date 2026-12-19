@@ -41,10 +41,13 @@ each (`notes/session:design/full-play.md`).
 
 ## Evidence
 
-- acceptance @ ACC_SHA: OUT=evidence/int20 22/22 stages PASS, ACC_COUNTS
+- acceptance @ b3dc80cd: OUT=evidence/int20 22/22 stages PASS, 1433 Java, 1802 Python
+  (TIER=full, 299 s; summary.txt, head.txt and tier.txt of the run are on the branch notes/session under evidence/int20)
 - canaries unmoved through every step: seed 42 floor A/108/1828, random A/55/365 (the zero-model arms never see
   the new fields or menu entries)
-- puzzle lines replayed at epoch 109: VERIFY_LINE
+- puzzle lines replayed at epoch 109 (`puzzle_baselines.py verify --record`, the build of 0629ff7d, whose code the
+  head shares): rules-sample 36, hard-gen 116, hard-gen2 236, hard-gen3 68, all 0 failed; forge-builtin 30 replayed,
+  11 failed, the same 11 as at every epoch since 101
 - every new test was seen red before its fix; each feature passed full acceptance on its own branch first
   (`notes/session:evidence/seat-*`)
 - the launcher page was loaded in a browser at laptop and phone widths with no script error; its server refuses a
@@ -60,7 +63,7 @@ each (`notes/session:design/full-play.md`).
 
 ## Review
 
-- review @ REVIEW_SHA: LOW two notes on the last fixes, listed under Not done; nothing blocking
+- review @ b3dc80cd: LOW two notes on the last fixes, listed under Not done; nothing blocking
 - that pass read the four fix commits before the head. Each part was reviewed as it finished and fixed before the
   next: the pod work (HIGH: a model only in seat C or D would have been launched without the answer tool), the family
   intervals (MEDIUM: a count interval could exceed the suite), the launcher (LOW), concede and the untested plays

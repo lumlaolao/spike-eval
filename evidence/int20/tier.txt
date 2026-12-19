@@ -1,0 +1,5 @@
+tier=full
+stages=preflight classpath compile javatests surfaces pytests canary commander gaming faketool faithful lookahead nativetool nativerefuse answertool cacheorder turnchat rules lines scoring jev
+repo=/home/user/wt-int3
+java_slow=
+py_slow=

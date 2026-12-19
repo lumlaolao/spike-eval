@@ -1,0 +1,15 @@
+36 line(s) replayed, 0 active puzzle(s) failed
+recorded eval/suites/verified/puzzles-rules-sample-v1.json: rules at harness-epoch-109, 0 failed, 0 with no line
+== rules-sample 183 s
+30 line(s) replayed, 11 active puzzle(s) failed
+recorded eval/suites/verified/puzzles-forge-builtin-v1.json: forge-builtin at harness-epoch-109, 11 failed, 0 with no line
+== forge-builtin 217 s
+68 line(s) replayed, 0 active puzzle(s) failed
+recorded eval/suites/verified/puzzles-hard-gen3-v1.json: hard-gen3 at harness-epoch-109, 0 failed, 0 with no line
+== hard-gen3 337 s
+116 line(s) replayed, 0 active puzzle(s) failed
+recorded eval/suites/verified/puzzles-hard-gen-v1.json: hard-gen at harness-epoch-109, 0 failed, 0 with no line
+== hard-gen 488 s
+236 line(s) replayed, 0 active puzzle(s) failed
+recorded eval/suites/verified/puzzles-hard-gen2-v1.json: hard-gen2 at harness-epoch-109, 0 failed, 0 with no line
+== hard-gen2 1058 s
