@@ -182,6 +182,8 @@ CONDITION_KEYS = (
     "cap_minutes", "shadow_ai", "env_overrides", "fake_policy", "ambient_env",
     # The format and the seats (Commander, PLAYERS=3/4): a directory holds one format and one seat count.
     "game_format", "players", "seats_cd",
+    # How each game's JVM was started: "build" (an isolated build, GameBuild) or "checkout" (--from-checkout).
+    "launch",
 )
 # The seats a game of more than two seats adds after A and B.
 EXTRA_SEATS = ("c", "d")
@@ -978,6 +980,7 @@ def batch_condition(args, cited):
         "game_format": game_format(args),
         "players": players(args),
         "seats_cd": seats_cd(args),
+        "launch": "checkout" if getattr(args, "game_build", None) is None else "build",
     }
 
 
@@ -1306,6 +1309,8 @@ def condition_diff_norm(m, k):
         return m.get(k) or 2          # a manifest from before the field seated two
     if k == "seats_cd":
         return m.get(k) or {}
+    if k == "launch":
+        return m.get(k) or "checkout"  # a manifest from before the isolated build ran every game from the checkout
     return m.get(k)
 
 
@@ -2226,9 +2231,6 @@ def run_block(args):
         out_dir = REPO_ROOT / "runs" / ("%s-%s" % (ts, default_out_label(args)))
     log("[out] %s" % out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    if args.game_build is not None:
-        # Which build played, beside the games (puzzle_baselines.Build writes the same file for a puzzle run).
-        (out_dir / "build.json").write_text(json.dumps(args.game_build.provenance()) + "\n")
 
     # Guard 7: one directory, one condition. Refuse to resume into a dir whose
     # manifest (or, for a pre-manifest dir, whose game lines) records a
@@ -2248,6 +2250,10 @@ def run_block(args):
         sys.exit(2)
     write_manifest(out_dir, condition, seeds=list(args.seeds), pairs=args.pairs,
                    jobs=args.jobs, argv=sys.argv[1:])
+    if args.game_build is not None:
+        # Which build played, beside the games (puzzle_baselines.Build writes the same file for a puzzle run); written
+        # only once the resume check has passed, so a refused run leaves another batch's directory as it was.
+        (out_dir / "build.json").write_text(json.dumps(args.game_build.provenance()) + "\n")
 
     warn_parallel_jobs(args)
 

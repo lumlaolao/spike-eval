@@ -255,6 +255,35 @@ class TestGameBuild(unittest.TestCase):
         self.assertTrue(src["spike_gui"])
         self.assertEqual(run_batch.class_sources(log.split("\n")[1], b, f)["checkout"], 0)
 
+    def test_the_launch_path_is_a_condition_and_build_json_is_written_only_after_the_resume_check(self):
+        """One directory holds games launched one way: a manifest from before the field ran from the checkout, a
+        resume from a build into it is refused, and the refused run leaves no build.json behind."""
+        old = run_batch.batch_condition(make_args(), cited=False)
+        self.assertEqual(old["launch"], "checkout")
+        built = run_batch.batch_condition(make_args(game_build=object()), cited=False)
+        self.assertEqual(built["launch"], "build")
+        del old["launch"]                                           # a manifest from before the field
+        with tempfile.TemporaryDirectory() as d:
+            run_batch.write_manifest(d, old, seeds=[7100], pairs=True, jobs=1)
+            self.assertIsNone(run_batch.check_resume_condition(d, run_batch.batch_condition(make_args(), False),
+                                                               cited=False))
+            self.assertIn("launch", run_batch.check_resume_condition(d, built, cited=False))
+        with tempfile.TemporaryDirectory() as tmp:
+            build, forge, _ = self.make(tmp)
+            out = Path(tmp) / "out"
+            out.mkdir()
+            argv = ["--seeds", "7100", "--exploratory", "--controller-a", "random", "--controller-b", "ai",
+                    "--forge-home", str(forge), "--out", str(out), "--build", str(build), "--budget-usd", "0"]
+            other = run_batch.batch_condition(make_args(), cited=False)
+            run_batch.write_manifest(out, other, seeds=[7100], pairs=True, jobs=1)
+            err = io.StringIO()
+            with mock.patch("puzzle_baselines.checkout_overlay_sha", return_value=self.SHA), \
+                    mock.patch.object(run_batch, "_spike_drift", return_value=[]), \
+                    mock.patch.object(run_batch, "log"), redirect_stderr(err), self.assertRaises(SystemExit):
+                run_batch.main(argv)
+            self.assertIn("different condition", err.getvalue())
+            self.assertFalse((out / "build.json").exists())
+
     def test_build_and_from_checkout_are_one_or_the_other(self):
         err = io.StringIO()
         with tempfile.TemporaryDirectory() as tmp, redirect_stderr(err), self.assertRaises(SystemExit):
