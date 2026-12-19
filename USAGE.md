@@ -34,3 +34,7 @@ acceptance runs, a gauntlet) 0.21M. The first census had cost 12.1M.
 7. Reviews: one per landing, told which diffs to read, with a call budget and a line limit.
 8. Notes live on the branch `notes/session` (worktree /home/user/notes): commit and push every change. A container
    reset loses everything that is not pushed.
+
+## 19 Dec: five more agents, about 0.76M tokens in total (raw subagent tokens, not weighted)
+Context-limit fixes 194k (79 calls), its review 141k (29), the review's fixes 120k (29), the re-review 106k (9).
+A general-purpose agent with a tight brief stays under 200k; the lean type would start 60k lower per call.

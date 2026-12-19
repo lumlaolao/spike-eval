@@ -10,31 +10,24 @@
 - Paid blocks (none approved): cache order about $1.13; reasoning effort about $1.70 (arms: low, medium = the
   provider default, high).
 
-## The stack (each on top of the one before; all pushed)
-| Branch | Head | Acceptance | Review |
-|---|---|---|---|
-| integrate/dec18 (PR #499) | 30651fb2 | full 22/22 | MEDIUM, nothing blocking |
-| fix/unreadable-rows | 8ba1c157 | full 22/22 | LOW |
-| fix/census-2 | e2e15418 | full 22/22; gauntlet 0 swallowed | not reviewed |
-| feat/effort-and-context-limit | see `git log` | in progress | review of the original branch: 4 HIGH (below) |
+## Two landings, both ready, both waiting on the owner's go
+| Landing | Branch | Head | Acceptance | Review |
+|---|---|---|---|---|
+| 1 (PR #499) | integrate/dec18 | 30651fb2 | full 22/22 | MEDIUM, nothing blocking |
+| 2 (PR opened by the helper after #499 merges) | integrate/dec19 | 3353d417 | full 22/22, 1391 Java, 1766 Python (evidence/int19) | LOW |
 
-## feat/effort-and-context-limit (worktree /home/user/wt-eff)
-Reasoning effort as a named condition (`run_batch.py --reasoning-effort`) and the context-length refusal handling,
-ported from perf/decision-cost-speed WITHOUT the hedge (no measurement behind it). Harness epoch 108.
-Done (eafdded3): the port; the effort table corrected from OpenRouter's listing (max, xhigh, high, medium, low,
-none; default medium); the Maven plugin fetch on a fresh machine; the three review findings (the room parser reads
-the recorded refusal wordings; every scorer sets a context-limit game aside under its own reason; the tests, each
-seen red). Full acceptance 22/22 at dedce2a4 plus the tests commit.
-In progress: puzzle lines replayed at epoch 108, then the final full acceptance; one review of e2e15418..eafdded3.
-Then: PR text.
+Landing 2 = fix/unreadable-rows + fix/census-2 + feat/effort-and-context-limit + fix/context-limit-review +
+docs/work-plan. Harness epoch 108; puzzle lines replayed at 108. PR text: prs/integrate-dec19.md on this branch.
+The helper session ("spike-eval PR lander (Dec 18 landing)") has both instructions; each merge needs the owner to
+type "go" there.
 
-## docs/work-plan (worktree /home/user/wt-docs, head 35210ceb, based on fix/census-2)
-WORK-PLAN.md rewritten for 2026-12-19 (64 lines); the November plan archived under history/. Docs only. The effort
-branch also edited the old WORK-PLAN.md: merge it in and keep the new file.
+## After the merges
+- Play the reasoning-effort block (low, medium = provider default, high; about $1.70) and the cache-order block
+  (about $1.13) when the owner approves. `run_batch.py --reasoning-effort X` now pins and records the effort.
+- Four LOW notes from the last review (listed in the PR text's Not done).
 
 ## Not started
-- perf/eval-cost-speed review items M1 to M6; LlmSpikeGui.java split (14,000 lines); WORK-PLAN.md rewrite;
-  ARCHITECTURE.md split; full-play restrictions (mana payment choice, casts hidden when the test payment fails, loop
+- perf/eval-cost-speed review items M1 to M6; LlmSpikeGui.java split (14,000 lines); ARCHITECTURE.md split; full-play restrictions (mana payment choice, casts hidden when the test payment fails, loop
   shortcut, concession, best-of-three, pod seats C/D); benchmark design (private held-out split, family-clustered
   puzzle intervals, anchor set); the launcher GUI.
 
