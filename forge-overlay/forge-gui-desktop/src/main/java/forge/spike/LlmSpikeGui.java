@@ -396,7 +396,9 @@ public final class LlmSpikeGui {
      *  a short match memory (answer-tool-v31); a single game is unchanged.
      *  110 (2026-12-19): an untested play needs a mana unit per symbol (an assignment, not a colour present), and
      *  one whose real payment failed is not offered again until the seat's mana state changes (keyword gauntlet:
-     *  1,740 failed tries in 29 games before).
+     *  1,740 failed tries in 29 games before). Also (review of 2026-12-19): after such a failure the seat is told
+     *  it is off the menu until its mana changes and how to make the mana (UNTESTED_FAILED_NOTE), and a window of
+     *  mana abilities only is asked, not passed, while a failed untested play is held back.
      */
     static final String HARNESS_EPOCH = "harness-epoch-110";
 

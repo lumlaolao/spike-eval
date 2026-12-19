@@ -224,6 +224,11 @@ class PlayerControllerLLM extends PlayerControllerAi {
     /** The note on a play the harness's test payment could not pay but the seat's mana might (full-play #2). */
     static final String UNTESTED_PAY_NOTE =
             " (the automatic payment could not pay this; it may work if you first make the mana with the mana abilities on this menu)";
+    /** What the seat is told after such a play's real payment failed: it is suppressed ({@link #untestedKey}) until
+     *  the seat's mana state changes, and the mana abilities stay on the menu (review of 2026-12-19, item 1). */
+    static final String UNTESTED_FAILED_NOTE = " It is off the menu until your mana changes. To cast it, first make"
+            + " the mana yourself with a mana ability on this menu (it returns once that mana is floating), or name the"
+            + " sources with pay_with when it is offered again.";
     /** The hand tag of such a card, in the same words as the menu's note. */
     static final String UNTESTED_PAY_TAG =
             "(the automatic payment could not pay this; it may work if you first make the mana with the mana abilities on the play menu)";
@@ -232,12 +237,15 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  missed but the seat's mana might pay. Those are remembered for their note ({@link #playLabels}). */
     List<SpellAbility> menuSpells(PlayOptions po) {
         untestedOnMenu.clear();
+        untestedHeld = false;
         if (observer == null || rnd != null || po.mightPay.isEmpty()) return po.spells;
         List<SpellAbility> out = new ArrayList<>(po.spells);
         for (SpellAbility sa : po.mightPay) {
             if (untestedSuppressed(sa)) {
                 if (untestedSuppressLogged.add(untestedKey(sa)))
-                    p("[ROUTER] menu: untested play failed in this mana state; not offered until it changes: " + saLabel(sa));
+                    p("[ROUTER] menu: untested play failed in this mana state; off the menu until the seat's mana"
+                            + " changes (a mana ability on the menu, or pay_with when it returns): " + saLabel(sa));
+                untestedHeld = true;
                 continue;
             }
             out.add(sa);
@@ -250,6 +258,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  state changes (the seat floated mana, a source untapped or arrived), the "identical spot already passed"
      *  principle. The gauntlet's seat tried one 30 times a window, 1,740 failures in 29 games. */
     private final java.util.Set<String> untestedFailed = new java.util.HashSet<>();
+    /** Whether the last {@link #menuSpells} held back a failed untested play: floating mana then changes something
+     *  (the play returns), so a window of floats only is asked, not passed (review of 2026-12-19, item 1: on the
+     *  Mystic Gate board the seat was never asked again, so the way back the note names did not exist). */
+    private boolean untestedHeld = false;
     private final java.util.Set<String> untestedSuppressLogged = new java.util.HashSet<>();
     /** Not {@link #failedPlayKey}: a failed cast's rollback gives the card a new id, and may leave a keyword the cast
      *  added on it ("(Sacrifice at the next cleanup step)", random gauntlet kw27: Grave Servitude tried 28 times), so
@@ -3810,7 +3822,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // A window whose only plays float mana that changes nothing is passed as an empty one (asking it would
             // make every window a model call). Floating that does change the game (a creature tapped, a trigger, a
             // pool that keeps or burns) is a legal play like any other and is asked: see floatChangesNothing.
-            boolean onlyFloat = !options.isEmpty() && options.stream().allMatch(o -> floatChangesNothing(o, me));
+            boolean onlyFloat = !untestedHeld && !options.isEmpty() && options.stream().allMatch(o -> floatChangesNothing(o, me));
             if ((options.isEmpty() || onlyFloat) && !haveLand) return skipWindow("nothing-usable", 0);
             if (!ownMain && (options.isEmpty() || onlyFloat)) return skipWindow("nothing-usable", 0);
 
@@ -5244,6 +5256,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                         + (spliced ? " with " + names(sa.getSplicedCards(), false, 10) + " spliced onto it" : "")
                         + " and its cost could not be paid, so nothing was played." + (spliced
                         ? " The spell with no splice, or with a set you can pay for, is still on the menu."
+                        : untested != null ? UNTESTED_FAILED_NOTE
                         : " It stays on the menu, marked; the engine refused its payment, so it fails again unless what"
                         + " pays for it changes.");
             }

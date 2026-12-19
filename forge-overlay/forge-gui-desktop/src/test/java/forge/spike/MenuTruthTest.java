@@ -498,11 +498,55 @@ public class MenuTruthTest {
         Assert.assertEquals(me.getManaPool().totalMana(), 1, "floating mana changed");
         String menuLog = LineFindingProbeTest.logOf(() -> Assert.assertFalse(named(modelMenu(ctrl, me), "Merfolk Looter"),
                 "offered again in the same mana state"));
-        Assert.assertTrue(menuLog.contains("untested play failed in this mana state; not offered until it changes"), menuLog);
+        Assert.assertTrue(menuLog.contains("untested play failed in this mana state; off the menu until the seat's mana changes"), menuLog);
         Assert.assertNotEquals(PlayerControllerLLM.castTag(me, looter, PlayerControllerLLM.untappedManaTally(me)),
                 PlayerControllerLLM.UNTESTED_PAY_TAG);
         me.getManaPool().addManaNoEvent(new forge.game.mana.Mana(forge.card.MagicColor.COLORLESS, p1, null, me));
         Assert.assertTrue(named(modelMenu(ctrl, me), "Merfolk Looter"), "not offered after the pool changed");
+    }
+
+    /** Review item 1: the way back after a failed untested try is real. On the Mystic Gate board the Looter fails
+     *  (the greedy payment) and is suppressed; the seat is told so in {@link PlayerControllerLLM#UNTESTED_FAILED_NOTE}
+     *  and is still asked (the window is not passed as float-only), with both mana abilities on the menu. It taps the
+     *  Plains for {W} (the Looter returns), feeds the Gate for {U}{U}, and the cast then succeeds. */
+    @Test
+    public void afterAFailedUntestedTryTheSeatMakesTheManaAndCasts() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Mystic Gate", me, ZoneType.Battlefield);
+        Card looter = card("Merfolk Looter", me, ZoneType.Hand);
+        String[] steps = {"Merfolk Looter", "Plains", "{U}{U}", "Merfolk Looter"};   // "{U}{U}": the filter, not {T}: add {C}
+        int[] at = {0};
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99")
+                .on("You have priority", p -> GoldenChecksTest.choiceWith(steps[Math.min(at[0]++, steps.length - 1)]).apply(p))
+                .on("Choose a color", GoldenChecksTest.choice("blue"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "passed");
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertTrue(looter.isInZone(ZoneType.Hand), "paid by the greedy payment");
+        Assert.assertTrue(log.contains("untested play could not be paid"), log);
+        for (int step = 1; step < steps.length; step++) {
+            List<forge.game.spellability.SpellAbility> next = ctrl.chooseSpellAbilityToPlay();
+            String asked = decision(model.prompts.get(model.prompts.size() - 1));
+            Assert.assertNotNull(next, "step " + step + " (" + steps[step] + ") passed without the way back: " + asked);
+            if (step == 1) {
+                String prompt = model.prompts.get(model.prompts.size() - 1);
+                Assert.assertTrue(prompt.contains(PlayerControllerLLM.UNTESTED_FAILED_NOTE), prompt);
+                Assert.assertFalse(prompt.contains("It stays on the menu"), prompt);
+                Assert.assertFalse(offers(asked, "Merfolk Looter"), "offered again in the same mana state: " + asked);
+                Assert.assertTrue(offers(asked, "Plains") && offers(asked, "Mystic Gate"), "a mana ability is missing: " + asked);
+            }
+            if (step == 2) Assert.assertTrue(offers(asked, "Merfolk Looter"), "not back once {W} floats: " + asked);
+            GoldenChecksTest.playMade(ctrl, next.get(0), steps[step]);
+        }
+        Assert.assertTrue(looter.isInZone(ZoneType.Stack), "not cast: " + looter.getZone());
+    }
+
+    /** Whether a numbered option of the decision text names {@code needle}. */
+    private static boolean offers(String decision, String needle) {
+        return java.util.regex.Pattern.compile("(?m)^\\s*\\d+\\) [^\\n]*" + java.util.regex.Pattern.quote(needle)).matcher(decision).find();
     }
 
     /** A play the menu offered as payable whose payment then fails keeps the defect's line (the menu promised it). */
