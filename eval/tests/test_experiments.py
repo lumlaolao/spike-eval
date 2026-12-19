@@ -351,10 +351,29 @@ class GroupingTest(unittest.TestCase):
                    "pay_with_used_a", "pay_with_used_b", "pay_with_dropped_a", "pay_with_dropped_b",
                    # The loop shortcut's iterations carried out without an ask, and its early stops (full-play #3).
                    "repeats_a", "repeats_b", "repeat_stops_a", "repeat_stops_b"}
-        known = set(aggregate.CONDITION_FIELDS) | set(aggregate.NON_BEHAVIORAL_PROVENANCE) | outcome
+        # A best-of-three match's keys (MatchMemory, appended to the line of a match game only): `match` is a condition
+        # (joined to the key when present), `match_id` and `game_no` identity (which match, which game of it).
+        known = (set(aggregate.CONDITION_FIELDS) | set(aggregate.NON_BEHAVIORAL_PROVENANCE) | outcome
+                 | set(aggregate.MATCH_CONDITION_FIELDS) | set(aggregate.MATCH_IDENTITY_FIELDS))
         self.assertEqual([k for k in keys if k not in known], [],
                          "add the new game-line key to aggregate.PROVENANCE_FIELDS (or, if it is an "
                          "outcome, to this test's outcome set)")
+
+    def test_a_match_games_keys_are_classified(self):
+        """The keys a match game's line adds (MatchMemory.PER_GAME_KEYS names them): `match` a condition, `match_id`
+        and `game_no` identity; none is in the single-game key, so a single game's experiment id does not move."""
+        java = GUI.read_text(encoding="utf-8")
+        start = java.index("PER_GAME_KEYS = java.util.Set.of(")
+        per_game = re.findall(r'"([a-z_0-9]+)"', java[start:java.index(");", start)])
+        added = [k for k in per_game if k in ("match_id", "game_no", "match")]
+        self.assertEqual(sorted(added), ["game_no", "match", "match_id"])
+        self.assertEqual(aggregate.MATCH_CONDITION_FIELDS, ("match",))
+        self.assertEqual(sorted(aggregate.MATCH_IDENTITY_FIELDS), ["game_no", "match_id"])
+        self.assertFalse(set(added) & set(aggregate.CONDITION_FIELDS))
+        line = modern_line(1, False, "A")
+        game = dict(line, match="bo3", match_id="1-0", game_no=2)
+        self.assertNotIn("match", aggregate.game_condition(line))
+        self.assertEqual(aggregate.game_condition(game), dict(aggregate.game_condition(line), match="bo3"))
 
     def test_a_precision_filter_splits_experiments_and_its_absence_does_not(self):
         # Owner, 2026-10-26: what an open-weight seat was served at is a condition. A game from before the filter

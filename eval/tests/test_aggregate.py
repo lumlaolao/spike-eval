@@ -1170,6 +1170,76 @@ def test_a_pod_whose_seat_c_plays_at_another_effort_is_another_experiment():
     check("a pod line without the fields keeps its id", old == "a7af97febdee", old)
 
 
+# ------------------------------------------------------------- best-of-three matches (MATCH=bo3)
+
+def match_file(d, seed, winners, swap=False, line=True, game_kw=None, **match_kw):
+    """One match's game file as LlmSpikeHeadless writes it: a decision row and a game line per game (each with
+    match_id, game_no, match), then the match line after the last game (unless line=False: an interrupted match)."""
+    mid = "%d-%d" % (seed, 1 if swap else 0)
+    rows = []
+    for i, w in enumerate(winners):
+        rows.append(dict(decision_line("smart", 900), game_no=i + 1))
+        g = dict(game_line(seed, swap, w), match="bo3", match_id=mid, game_no=i + 1)
+        g.update((game_kw or {}).get(i + 1, {}))
+        rows.append(g)
+    if line:
+        decisive = [w for w in winners if w in ("A", "B")]
+        m = {"t": "match", "match": "bo3", "match_id": mid, "seed": seed, "swap": swap, "games": len(winners),
+             "wins_a": decisive.count("A"), "wins_b": decisive.count("B"), "game_winners": list(winners),
+             "capped": False, "sideboarded_a": [0] * len(winners), "sideboarded_b": [0] * len(winners)}
+        m["winner"] = "A" if m["wins_a"] >= 2 else "B" if m["wins_b"] >= 2 else None
+        m.update(match_kw)
+        rows.append(m)
+    write_jsonl(d, "game-%d-%d.jsonl" % (seed, 1000 + (1 if swap else 0)), rows)
+
+
+def test_a_single_game_keeps_its_experiment_id_and_never_pools_with_a_match():
+    single = game_line(1, False, "A")
+    # Pinned before the match field existed: a single game's condition (and so its id) is what it always was.
+    check("a single game's experiment id is unchanged by the match field",
+          aggregate.experiment_id(aggregate.game_condition(single)) == "b808077af45f",
+          str(aggregate.experiment_id(aggregate.game_condition(single))))
+    m = dict(single, match="bo3", match_id="1-0", game_no=1)
+    check("a match game is another experiment", aggregate.game_condition(m) != aggregate.game_condition(single))
+    check("match_id and game_no are identity, not condition",
+          aggregate.game_condition(m) == aggregate.game_condition(dict(m, match_id="9-1", game_no=3)))
+
+
+def test_the_match_block():
+    with tempfile.TemporaryDirectory() as d:
+        match_file(d, 7001, ["A", "A"])                                            # 2-0
+        match_file(d, 7002, ["B", "A", "B"], sideboarded_a=[0, 2, 0])              # 2-1
+        match_file(d, 7003, ["draw", "A", "B"], sideboarded_b=[0, 0, 1])           # nobody at two wins
+        match_file(d, 7004, ["A"], line=False)                                     # interrupted
+        match_file(d, 7005, ["A", "A"], game_kw={2: {"bridge_down_decisions_a": 1}})   # a game lost to a dead bridge
+        s = aggregate.build_summary(Path(d), resamples=200, bootstrap_seed=1)
+        m = s["matches"]
+        check("one experiment holds every match game", s["experiments"]["n"] == 1, s["experiments"]["n"])
+        check("per-game results count every game of a finished match", s["games"]["total"] == 10, str(s["games"]))
+        check("the bridge-down game is invalid per game", s["games"].get("bridge_down") == 1, str(s["games"]))
+        check("matches played", m["played"] == 4, str(m))
+        check("matches scored", m["scored"] == 2, str(m))
+        check("match wins per seat", (m["wins_a"], m["wins_b"]) == (1, 1), str(m))
+        check("match win rate and its interval", approx(m["win_rate_a"], 0.5)
+              and m["wilson95_a"] == list(aggregate.wilson_ci(1, 2)), str(m))
+        check("not scored, by reason", m["not_scored"] == {"no-winner": 1, "bridge-down": 1}, str(m))
+        check("the interrupted match is incomplete, not scored", (m["incomplete"], m["incomplete_game_lines"]) == (1, 1), str(m))
+        check("average games per match", approx(m["mean_games"], 2.5), str(m))
+        check("sideboarding per seat", (m["sideboarded_a"], m["sideboarded_b"]) == (1, 1), str(m))
+        out = subprocess.run([sys.executable, str(evalpath.EVAL / "aggregate.py"), d], capture_output=True, text=True)
+        check("a match's games are not duplicates of each other", s["paired"].get("duplicate_combos", 0) == 0
+              and not s["experiments"]["by_id"][s["experiments"]["order"][0]]["duplicates"], str(s["paired"]))
+        check("the summary prints the match block", "=== matches (best of three) ===" in out.stdout, out.stdout[-800:])
+        check("the summary names the incomplete match", "interrupted" in out.stdout, out.stdout[-800:])
+
+
+def test_a_directory_of_single_games_has_no_match_block():
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-1-1000.jsonl", [game_line(1, False, "A")])
+        s = aggregate.build_summary(Path(d), resamples=50, bootstrap_seed=1)
+        check("no match block for single games", s.get("matches") is None, str(s.get("matches")))
+
+
 def main():
     test_wilson()
     test_p90()
@@ -1218,6 +1288,9 @@ def main():
     test_one_experiment_is_labelled_single_condition()
     test_a_pod_whose_seat_c_plays_another_model_is_another_experiment()
     test_a_pod_whose_seat_c_plays_at_another_effort_is_another_experiment()
+    test_a_single_game_keeps_its_experiment_id_and_never_pools_with_a_match()
+    test_the_match_block()
+    test_a_directory_of_single_games_has_no_match_block()
     print()
     if FAILURES:
         print("FAILED: %d check(s): %s" % (len(FAILURES), ", ".join(FAILURES)))
