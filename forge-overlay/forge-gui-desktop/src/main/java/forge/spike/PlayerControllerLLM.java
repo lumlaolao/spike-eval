@@ -10706,13 +10706,22 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  colourless unit, {2/W} a W unit or two units, generic and snow any unit; a Phyrexian symbol none (life pays
      *  it) and an X none (the menu prices X at its least). Sound: says no only when no assignment exists. No colour bound
      *  (true) where a creature tapped for convoke or a "spend mana as though any type" option (a may-play: Hostage
-     *  Taker; {@link #mayPlaySpendsAnyMana}) could pay a colour. {@code exclude}: a source the cost itself taps. */
+     *  Taker; {@link #mayPlaySpendsAnyMana}) or a mana conversion that applies to this cast
+     *  ({@link #manaConversion}) widens what each unit can pay.  {@code exclude}: a source the cost itself taps. */
     static boolean coloursWithin(forge.card.mana.ManaCost mc, SpellAbility sa, Player me, Card exclude) {
         Card host = sa.getHostCard();
         if (mayPlaySpendsAnyMana(sa) || sa.hasParam("TapCreaturesForMana")
                 || (host != null && host.hasKeyword(forge.game.keyword.Keyword.CONVOKE))) return true;
         List<int[]> units = manaUnits(me, exclude);
         if (units == null) return true;
+        byte[] conv = manaConversion(sa, me);
+        if (conv != null) {
+            for (int[] u : units) {
+                int m = 0;
+                for (int i = 0; i < 6; i++) if ((u[0] >> i & 1) != 0) m |= conv[i];
+                u[0] = m;
+            }
+        }
         List<Integer> needs = new ArrayList<>(), or2 = new ArrayList<>();
         for (int i = 0; i < mc.getGenericCost(); i++) needs.add(ANY_UNIT);
         for (forge.card.mana.ManaCostShard sh : mc) {
@@ -10726,6 +10735,48 @@ class PlayerControllerLLM extends PlayerControllerAi {
             needs.add(need);
         }
         return assignable(units, needs, or2);
+    }
+
+    /** What each kind of mana can pay for the seat casting {@code sa}, by the ManaConvert statics (spend mana as
+     *  though it were another colour: Celestial Dawn, Mycosynth Lattice, Abstruse Appropriation) that apply to it by
+     *  the engine's own test ({@code StaticAbilityManaConvert.manaConvert}): host in a zone where statics work,
+     *  conditions met, ValidPlayer, ValidCard and ValidSA matching the payer, the spell's card and the spell. Rows
+     *  W, U, B, R, G, C, each the unit mask that mana may pay (itself included); only the additive conversions are
+     *  applied (a restriction, Celestial Dawn's nonwhite-as-colourless, is left out: over, not under). The spell's
+     *  own card counts in any zone (its Stack static works once cast); an Optional one counts without asking; one
+     *  that cannot be evaluated makes every row any colour (sound). Null when none applies: before, any conversion
+     *  anywhere lifted the bound, so the opponent's Abstruse Appropriation let {1}{B} be offered beside Islands
+     *  (free gauntlet g2 kw05), and the seat's own, which turns only {C} into any colour, beside an Island and a
+     *  Forest (g3 kw06). */
+    static byte[] manaConversion(SpellAbility sa, Player me) {
+        Card host = sa.getHostCard();
+        List<Card> cards = new ArrayList<>(me.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES));
+        if (host != null && !cards.contains(host)) cards.add(host);
+        Conversion conv = null;
+        for (Card c : cards) {
+            for (forge.game.staticability.StaticAbility st : c.getStaticAbilities()) {
+                if (!st.checkMode(forge.game.staticability.StaticAbilityMode.ManaConvert)) continue;
+                try {
+                    if (c != host && !st.checkConditions()) continue;
+                    if (!st.matchesValidParam("ValidPlayer", me) || !st.matchesValidParam("ValidCard", host)
+                            || !st.matchesValidParam("ValidSA", sa)) continue;
+                    if (conv == null) conv = new Conversion();
+                    forge.game.ability.AbilityUtils.applyManaColorConversion(conv, st.getParam("ManaConversion"));
+                } catch (RuntimeException e) {
+                    Swallow.note("PlayerControllerLLM.manaConvertApplies#1", e);
+                    byte[] any = new byte[6];
+                    java.util.Arrays.fill(any, (byte) ANY_UNIT);
+                    return any;
+                }
+            }
+        }
+        return conv == null ? null : conv.rows();
+    }
+
+    /** The engine's conversion matrix, its additive rows read (identity included). */
+    private static final class Conversion extends forge.game.mana.ManaConversionMatrix {
+        Conversion() { restoreColorReplacements(); }
+        byte[] rows() { return colorConversionMatrix.clone(); }
     }
 
     /** Whether {@code sa}'s may-play permission lets mana of any type or colour pay it (MayPlayIgnoreType,
@@ -10780,12 +10831,11 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  any colour that any of the source's abilities names ({@code Produced$ R}, {@code Combo U R}; {@code Any} is
      *  any of WUBRG). A source whose ability cannot be classified (a chosen colour, a reflected one: Command Tower,
      *  Exotic Orchard, Reflecting Pool) counts any colour and {@link #GENEROUS} units. Null (no bound) where a
-     *  replacement could change the mana made or a static lets mana be spent as another colour (Celestial Dawn,
-     *  Chromatic Orrery). {@code exclude} contributes nothing. */
+     *  replacement could change the mana made (a ProduceMana replacement on a card in a zone where the engine runs
+     *  them, battlefield, graveyard, exile, command or stack: not a library or hand). A static that lets mana be
+     *  spent as another colour is {@link #manaConversion}, per cast. {@code exclude} contributes nothing. */
     static List<int[]> manaUnits(Player me, Card exclude) {
-        for (Card c : me.getGame().getCardsInGame()) {
-            for (forge.game.staticability.StaticAbility st : c.getStaticAbilities())
-                if (st.checkMode(forge.game.staticability.StaticAbilityMode.ManaConvert)) return null;
+        for (Card c : me.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
             for (forge.game.replacement.ReplacementEffect re : c.getReplacementEffects())
                 if (re.getMode() == forge.game.replacement.ReplacementType.ProduceMana) return null;
         }

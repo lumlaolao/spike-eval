@@ -626,6 +626,32 @@ public class MenuTruthTest {
         Assert.assertTrue(menuWithSeam(new String[] {"Swamp", "Plains", "Grizzly Bears"}, "Grave Servitude", PhaseType.UPKEEP), "a black source");
     }
 
+    /** Free gauntlets g2 kw05/kw06: any ManaConvert static anywhere in the game lifted the colour bound, so with the
+     *  opponent's Abstruse Appropriation effect Rot-Curse Rakshasa ({1}{B}) was offered beside two Islands and a
+     *  Mountain. A conversion lifts it only where the engine would apply it to this cast: its host in a zone where
+     *  statics work, its player, card and spell matching. */
+    @Test
+    public void aManaConversionLiftsTheColourBoundOnlyForTheCastItAppliesTo() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), opp = g.getPlayers().get(1);
+        card("Island", me, ZoneType.Battlefield);
+        card("Island", me, ZoneType.Battlefield);
+        card("Mountain", me, ZoneType.Battlefield);
+        card("Celestial Dawn", opp, ZoneType.Battlefield);
+        card("Mycosynth Lattice", opp, ZoneType.Library);
+        Card c = card("Walking Corpse", me, ZoneType.Hand);
+        PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == c;
+        try {
+            Assert.assertFalse(named(modelMenu(seat(g, new GoldenChecksTest.Script("CHOICE: 99")), me), "Walking Corpse"),
+                    "{1}{B} was offered with no black source: the opponent's conversions do not apply to it");
+            card("Mycosynth Lattice", me, ZoneType.Battlefield);
+            Assert.assertTrue(named(modelMenu(seat(g, new GoldenChecksTest.Script("CHOICE: 99")), me), "Walking Corpse"),
+                    "Mycosynth Lattice lets any mana pay the black");
+        } finally {
+            PlayerControllerLLM.TEST_UNPAYABLE = null;
+        }
+    }
+
     /** Review item 4: the suppression key names the zone the card is cast from, so a failed copy in hand does not
      *  hold back a same-named copy castable from exile under another permission. */
     @Test
