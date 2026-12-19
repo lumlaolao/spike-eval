@@ -586,9 +586,12 @@ class TestReasoningEffort(unittest.TestCase):
         src = (evalpath.REPO / "forge-overlay/forge-gui-desktop/src/main/java/forge/spike/LlmSpikeGui.java").read_text()
         efforts = re.search(r"Set<String> EFFORTS = java\.util\.Set\.of\(([^)]*)\)", src).group(1)
         self.assertEqual(sorted(re.findall(r'"([^"]+)"', efforts)), sorted(run_batch.EFFORTS))
-        luna = re.search(r'"openai/gpt-6-luna", java\.util\.Set\.of\(([^)]*)\)', src).group(1)
-        self.assertEqual(sorted(re.findall(r'"([^"]+)"', luna)), sorted(run_batch.MODEL_EFFORTS["openai/gpt-6-luna"]))
-        self.assertEqual(len(re.findall(r'java\.util\.Set\.of\("none", "low"', src)), len(run_batch.MODEL_EFFORTS))
+        # The Java table, entry by entry: each model key and its allowed efforts, compared as sets with the mirror.
+        table = re.search(r"MODEL_EFFORTS = Map\.of\((.*?)\);", src, re.S).group(1)
+        java = {m: set(re.findall(r'"([^"]+)"', vals))
+                for m, vals in re.findall(r'"([^"]+)",\s*java\.util\.Set\.of\(([^)]*)\)', table)}
+        self.assertTrue(java, "no MODEL_EFFORTS entry parsed from the bridge")
+        self.assertEqual(java, {m: set(v) for m, v in run_batch.MODEL_EFFORTS.items()})
 
 
 class TestProposeActions(unittest.TestCase):

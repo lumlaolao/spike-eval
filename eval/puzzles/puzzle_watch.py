@@ -20,6 +20,7 @@ solved, decisions by tier, text parses, cost so far, the last decision and its a
   UNSCOREABLE      a result row puzzle_score refuses (the goal was not enforced)
   ROUTING-FILTER   a result row with decisions lost under a routing filter (price ceiling, precision list): replayed
   BRIDGE-DOWN      a result row with decisions lost to a dead model bridge (a 402, an outage; issue #378): replayed
+  CONTEXT-LIMIT    a result row with decisions lost to the model's context window (a context-length refusal): replayed
   STALLED          a running puzzle whose files have not grown for --stall minutes (possibly stuck)
 
 Cost: the provider's own cost of each call (`cost_usd` on the context_call rows, written for a jev: seat), or
@@ -189,6 +190,10 @@ def puzzle(d, k, finished, now, stall_s, prices):
     if dead:
         flags["BRIDGE-DOWN"] = (len(dead), "%d decisions lost to a dead model bridge"
                                % sum(r["bridge_down_decisions"] for r in dead))
+    ctx = [r for r in res if puzzle_score.context_limit_decisions(r)]   # lost to the context window: replayed on --resume
+    if ctx:
+        flags["CONTEXT-LIMIT"] = (len(ctx), "%d decisions lost to the model's context limit"
+                                 % sum(puzzle_score.context_limit_decisions(r) for r in ctx))
     cut = [r for r in res if puzzle_score.log_write_failed(r)]   # the eval log failed to write (#427): replayed on --resume
     if cut:
         flags["LOG-CUT"] = (len(cut), "%d attempts whose eval log failed to write" % len(cut))

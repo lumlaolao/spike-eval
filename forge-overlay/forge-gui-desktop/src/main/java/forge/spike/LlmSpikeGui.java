@@ -12969,7 +12969,10 @@ public final class LlmSpikeGui {
                 // the tag already made it out) do we fall through to the non-answer/bridge-down check.
                 // On a tool ask text is never the answer, so a decision tag in the prose does not mean the answer
                 // made it out (audit B5: "my choice is 2 lands" skipped the retry and cost the decision a nudge).
-                if ("length".equals(r.finishReason) && !r.hasCalls() && !askStopped()
+                // Not after a reduced send (lastContextLimit set above): twice the room is past what the window leaves,
+                // so that retry is certain to be refused; the reply is kept, or lost to the context limit below.
+                boolean reduced = lastContextLimit != null;
+                if (!reduced && "length".equals(r.finishReason) && !r.hasCalls() && !askStopped()
                         && (toolsJson != null || !looksLikeDecisionTag(r.content))) {
                     // The retry keeps the model's thinking as it was and doubles the room for the answer (critique V2: a
                     // reasoner was retried with reasoning OFF, so the hardest decisions were decided without thinking,
@@ -12996,7 +12999,14 @@ public final class LlmSpikeGui {
                 }
                 // A turn that is only tool calls has no text and is not a non-answer.
                 if (!r.hasCalls() && isNonAnswer(r.content)) {
-                    System.out.println("[OPENROUTER " + label + "] non-answer -> treating as bridge-down");
+                    if (reduced) {
+                        // The room the window leaves did not hold an answer: a context-limit loss, never resent.
+                        contextLimitFailure = true;
+                        lastContextLimit = ",\"context_limit\":\"no-answer-after-max-tokens-reduced\",\"max_tokens_sent\":"
+                                + maxTokens;
+                    }
+                    System.out.println("[OPENROUTER " + label + "] non-answer -> treating as "
+                            + (reduced ? "a context-limit loss" : "bridge-down"));
                     lastFinishReason = r.finishReason;
                     lastPromptTokens = r.promptTokens; lastCompletionTokens = r.completionTokens;
                     lastCachedTokens = r.cachedTokens; lastCacheWriteTokens = r.cacheWriteTokens;
@@ -13218,16 +13228,24 @@ public final class LlmSpikeGui {
                 java.util.regex.Pattern.compile("(?i)context length is (\\d+)");
         /** The prompt's size in each wording on record, one pattern each; a second group is the output asked for,
          *  subtracted from the first. (1) docs/harness/PUZZLE-COMPARISON.md:94: "your prompt contains at least N";
-         *  (2) OpenAI's own: "you requested T tokens (N in the messages, M in the completion)"; (3) OpenRouter's
+         *  (2) OpenAI's own: "you requested T tokens (N in the messages, M in the completion)", with
+         *  ", F in the functions" after N on a request with tools, added to N; (3) OpenRouter's
          *  relay: "you requested about T tokens (N of text input, M in the output)". */
         private static final java.util.regex.Pattern[] PROMPT_SIZE = {
                 java.util.regex.Pattern.compile("(?i)prompt contains at least (\\d+)"),
-                java.util.regex.Pattern.compile("(?i)\\((\\d+) in the messages"),
-                java.util.regex.Pattern.compile("(?i)requested about (\\d+) tokens.*?(\\d+) in the output")};
+                java.util.regex.Pattern.compile("(?i)\\((\\d+) in the messages(?:, (?<fn>\\d+) in the functions)?"),
+                java.util.regex.Pattern.compile("(?i)requested about (\\d+) tokens.*?(?<out>\\d+) in the output")};
 
         /** The completion tokens the window leaves beside the prompt, read from the refusal's own numbers, less
          *  CONTEXT_SAFETY_MARGIN; 0 when that is under CONTEXT_MIN_ROOM (the prompt alone does not fit), -1 when the
          *  refusal does not state the window and the prompt in a wording of PROMPT_SIZE. */
+        /** The named group's number, 0 when the pattern has no such group or it did not match. */
+        private static long named(java.util.regex.Matcher m, String name) {
+            if (!m.pattern().pattern().contains("(?<" + name + ">")) return 0;
+            String g = m.group(name);
+            return g == null ? 0 : Long.parseLong(g);
+        }
+
         static int roomLeft(String body) {
             if (body == null) return -1;
             java.util.regex.Matcher w = WINDOW.matcher(body);
@@ -13237,7 +13255,7 @@ public final class LlmSpikeGui {
                 for (java.util.regex.Pattern p : PROMPT_SIZE) {
                     java.util.regex.Matcher m = p.matcher(body);
                     if (!m.find()) continue;
-                    long prompt = Long.parseLong(m.group(1)) - (m.groupCount() > 1 ? Long.parseLong(m.group(2)) : 0);
+                    long prompt = Long.parseLong(m.group(1)) + named(m, "fn") - named(m, "out");
                     long room = window - prompt - CONTEXT_SAFETY_MARGIN;
                     return room < CONTEXT_MIN_ROOM ? 0 : (int) Math.min(Integer.MAX_VALUE, room);
                 }

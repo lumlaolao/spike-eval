@@ -984,13 +984,17 @@ hand plus library; every other player's hand is hidden, a teammate's too.
     number of tokens", "exceeded model token limit"; checked after `refusesTools`, so a 400 naming tools still
     downgrades) is its own cause, not the transport (harness-epoch-108, defect D2): the bridge logs `[CONTEXT-LIMIT]`,
     and when the refusal's own numbers say the request asked for more completion room than the window leaves beside
-    the prompt (`roomLeft`: window minus "prompt contains at least N", minus "N in the messages", or minus "requested
-    about T ... M in the output" read as T-M; less `CONTEXT_SAFETY_MARGIN` 512 tokens, and none under
-    `CONTEXT_MIN_ROOM` 256), sends it once more with `max_tokens` cut to that room (`[CONTEXT-LIMIT->RETRY]`; the
-    prompt and the reasoning setting are unchanged).
+    the prompt (`roomLeft`: window minus "prompt contains at least N", minus "N in the messages" (plus "F in the
+    functions" when stated), or minus "requested about T ... M in the output" read as T-M; less
+    `CONTEXT_SAFETY_MARGIN` 512 tokens, and none under `CONTEXT_MIN_ROOM` 256), sends it once more with `max_tokens`
+    cut to that room (`[CONTEXT-LIMIT->RETRY]`; the prompt and the reasoning setting are unchanged).
+    A reduced send is never followed by the truncation retry (twice the room is past the window); a reduced reply
+    that is a non-answer is a context-limit loss (`no-answer-after-max-tokens-reduced`), a usable truncated one is
+    kept.
     The context_call row carries `context_limit` (`max-tokens-reduced`, `refused-after-max-tokens-reduced`,
-    `prompt-exceeds-window`, `window-not-stated` or `refused-within-room`) and `max_tokens_sent`. A failure that is
-    still a context limit (`LLMBridge.lastFailureWasContextLimit`) is never resent by the seat's bridge retries; the
+    `no-answer-after-max-tokens-reduced`, `prompt-exceeds-window`, `window-not-stated` or `refused-within-room`) and
+    `max_tokens_sent`. A failure that is still a context limit (`LLMBridge.lastFailureWasContextLimit`) is never
+    resent by the seat's bridge retries; the
     decision takes its fixed legal option with `(context-limit)` in place of `(bridge-down)` on its row, counted in
     the game line's `context_limit_decisions_a/_b` (a puzzle row's and a multiplayer seat row's
     `context_limit_decisions`) and not in `bridge_down_decisions`. The scorers treat such a game exactly as a
