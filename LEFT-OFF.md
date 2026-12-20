@@ -103,6 +103,17 @@ docs; each test red first; 97 Python test files green). Over 417 free-game logs 
 the stricter sheet surfaced two things a worker is tracing (started 13:10 UTC): a simulate call that could not
 play a menu option on the copy (kw-tools g-kw04 row 718) and an attack lost after two engine refusals under the
 random policy (r-fz2 g-fz36). On the faithful profile a twice-failed play stays on the menu, labelled.
+Both traced findings were real and are fixed (56954efe; epoch 116, lookahead-preview v23): the first attackers ask
+states requirements, restrictions, goad and limits and says when attacking with none is not legal; simulate names
+the cost part the copy's AI declined. A review then ran the new sheet over 761 free-game folders and found false
+alarms (floor-arm passes as TAKEN x1710, random-arm picks as UNCLASSIFIED); fixed in 001912ae..46e4b08c (head
+01e47433): only a model seat's no-budget pass is TAKEN, the spelling pin reads reasons from the Java source, the
+"can pay it" note only where the menu's test paid. UNCLASSIFIED is 0 over the free logs. Not re-reviewed.
+A worker (started 13:55 UTC) is on two known gaps: a history line for a card exiled face down from a library or
+hand, and keeping known library positions (the seat's scried bottom, a looked-at opponent top) in the simulate copy.
+Batch 2 chain at 13:35 UTC: replay at epoch 115 as expected (no drift), records committed d09df6d6; final
+acceptance, gauntlets and sweeps running (about 15:45 UTC). PR text drafted: prs/batch-2.md (fill HEAD_SHA,
+JAVA_N, PY_N, KW_LINE, SWEEP_LINE).
 
 ## In progress: fix/answer-routing (worktree /home/user/wt-a7; contains fix/completeness 3de0f201; head eb2d229a)
 Audit seven plus two reviews (reviews/audit-7-*, answer-routing-review-*). Unit-tested only, no acceptance yet (the
