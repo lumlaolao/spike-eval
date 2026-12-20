@@ -223,4 +223,47 @@ public class CombatAsksTest {
         q = q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
         Assert.assertTrue(q.contains("Blocking with Qal Sisma Behemoth costs {2}"), "the block tax is stated:\n" + q);
     }
+    /** Audit 9, item 5: a window is passed unasked only when the IDENTICAL spot was passed. The passed-spot key read
+     *  each permanent's id, tapped state, counters and P/T, so an opponent's unmorph of a face-down 2/2 into
+     *  Whipcorder (a 2/2) with an empty stack, a marked damage point, an aura moved between two equal creatures and a
+     *  floating mana of another colour all collided with the spot passed before, and the seat's window was skipped. */
+    @Test
+    public void aDifferentSpotIsAskedNotPassedAsTheSame() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, rival);
+        Card mountain = card("Mountain", me, ZoneType.Battlefield);
+        card("Lightning Bolt", me, ZoneType.Hand);
+        Card morph = card("Whipcorder", rival, ZoneType.Battlefield);
+        morph.turnFaceDown(true);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card bears2 = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card pacifism = card("Pacifism", rival, ZoneType.Battlefield);
+        pacifism.attachToEntity(bears, null);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("PASS"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "the seat passed");
+        int asked = model.prompts.size();
+        Assert.assertTrue(asked > 0, "the first window was asked");
+        ctrl.chooseSpellAbilityToPlay();
+        Assert.assertEquals(model.prompts.size(), asked, "the identical spot is passed unasked (pin)");
+        forge.game.mana.Mana green = new forge.game.mana.Mana(forge.card.MagicColor.GREEN, mountain, null, rival);
+        String[] what = {"the unmorph", "a marked damage point", "the aura moved", "a mana of another colour"};
+        Runnable[] change = {
+            () -> morph.turnFaceUp(false, null),
+            () -> bears2.setDamage(1),
+            () -> pacifism.attachToEntity(bears2, null),
+            () -> rival.getManaPool().addMana(new forge.game.mana.Mana(forge.card.MagicColor.RED, mountain, null, rival)),
+        };
+        for (int i = 0; i < change.length; i++) {
+            if (i == 3) rival.getManaPool().addMana(green);
+            ctrl.chooseSpellAbilityToPlay();
+            asked = model.prompts.size();
+            change[i].run();
+            if (i == 3) rival.getManaPool().removeMana(green);
+            ctrl.chooseSpellAbilityToPlay();
+            Assert.assertEquals(model.prompts.size(), asked + 1, "after " + what[i] + " the window is asked");
+        }
+    }
 }

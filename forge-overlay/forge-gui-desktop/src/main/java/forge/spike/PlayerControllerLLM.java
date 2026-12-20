@@ -9595,10 +9595,19 @@ class PlayerControllerLLM extends PlayerControllerAi {
                  .append(pl.getCardsIn(ZoneType.Graveyard).size()).append(',')
                  .append(pl.getCardsIn(ZoneType.Exile).size()).append(',')
                  .append(pl.getCardsIn(ZoneType.Library).size()).append(',')
-                 .append(pl.getManaPool().totalMana()).append('[');
-                for (Card c : pl.getCardsIn(ZoneType.Battlefield))
-                    b.append(c.getId()).append(c.isTapped() ? "t" : "u").append(c.getCounters())
-                     .append(c.isCreature() ? c.getNetPower() + "/" + c.getNetToughness() : "").append(' ');
+                 .append(pl.getManaPool().totalMana());
+                // The pool's colours, not only its total (audit 9, item 5).
+                for (byte col : forge.card.MagicColor.WUBRGC) b.append(',').append(pl.getManaPool().getAmountOfColor(col));
+                b.append('[');
+                // Each permanent's current name and face (an unmorph into an equal 2/2), damage marked and what it is
+                // attached to (an aura moved between two equal creatures): audit 9, item 5. The key is never shown.
+                for (Card c : pl.getCardsIn(ZoneType.Battlefield)) {
+                    GameEntity at = c.getEntityAttachedTo();
+                    b.append(c.getId()).append(c.isTapped() ? "t" : "u").append(c.isFaceDown() ? "d" : "f")
+                     .append(c.getName()).append(c.getCounters())
+                     .append(c.isCreature() ? c.getNetPower() + "/" + c.getNetToughness() + "d" + c.getDamage() : "")
+                     .append(at == null ? "" : "@" + at.getId()).append(' ');
+                }
                 b.append("];");
             }
         } catch (Exception ignore) { Swallow.note("LlmSpikeGui.boardDigest#1", ignore); }
