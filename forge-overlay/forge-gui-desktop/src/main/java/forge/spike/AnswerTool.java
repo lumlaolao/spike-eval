@@ -1704,6 +1704,7 @@ final class AnswerTool {
             // A reply that only set the plan is a reply with no `answer` call: reminded the same way, on the same count
             // (audit 7, item 9: it got no reminder and burned rounds until MAX_ROUNDS).
             if (!calledAnswer && turn.calls.stream().allMatch(c -> SET_PLAN.equals(c.name))) {
+                String said = turn.content == null ? "" : turn.content;
                 if (ask.nudges < MAX_NUDGES) {
                     ask.nudges++;
                     ask.nudged = true;
@@ -1712,10 +1713,11 @@ final class AnswerTool {
                     boolean planRefused = true;
                     for (String res : results) planRefused &= res != null && res.startsWith("ERROR");
                     messages.add(NativeTools.message("user", planRefused ? PLAN_REFUSED_THEN_ANSWER : PLAN_THEN_ANSWER));
-                    audit.accept(turn.content, "NUDGE: only `set_plan` called; asked for `answer` in the same conversation.");
+                    // A reply of calls alone has null content (a provider's tool-only turn): the audit row takes "".
+                    audit.accept(said, "NUDGE: only `set_plan` called; asked for `answer` in the same conversation.");
                     continue;
                 }
-                audit.accept(turn.content, "LOST: only `set_plan` called after " + MAX_NUDGES + " reminders.");
+                audit.accept(said, "LOST: only `set_plan` called after " + MAX_NUDGES + " reminders.");
                 ask.lose("no-call");
                 return null;
             }

@@ -707,6 +707,7 @@ public class ProposeActionsTest {
      *  what the harness answered each call. */
     static final class ProposalModel extends Recorder {
         static final String PLAN = "PLAN";
+        static final String LOOKUP = "LOOKUP";
         final Deque<String> actions = new ArrayDeque<>();
         final List<String> results = new ArrayList<>();
         int plays;
@@ -728,6 +729,8 @@ public class ProposeActionsTest {
             String next = actions.isEmpty() ? "{\"verb\":\"pass\"}" : actions.poll();
             // PLAN: a reply that only sets the plan (it takes a round and answers nothing); "a||b": one reply, two calls.
             if (PLAN.equals(next)) calls.add(new NativeTools.Call(id, AnswerTool.SET_PLAN, "{\"goal\":\"g\",\"next\":\"n\"}"));
+            // LOOKUP: a reply that only calls a lookup (it takes a round, answers nothing and is not reminded).
+            else if (LOOKUP.equals(next)) calls.add(new NativeTools.Call(id, "rules_lookup", "{\"query\":\"trample\"}"));
             else {
                 String[] each = next.split("\\|\\|");
                 for (int k = 0; k < each.length; k++)
@@ -1592,7 +1595,14 @@ public class ProposeActionsTest {
         String ok = "{\"verb\":\"cast\",\"card\":\"@" + handle(ctrl, bolt) + "\",\"targets\":[\"opponent\"]}";
         int rounds = AnswerTool.MAX_ROUNDS + AnswerTool.MAX_INVALID_PROPOSALS - 2;
         model.actions.add(read);
-        for (int i = 0; i < rounds - 2; i++) model.actions.add(ProposalModel.PLAN);
+        // The rounds between take a round each and end nothing. A plan-only reply no longer does that alone: since
+        // 1495ab59 it is reminded and lost after MAX_NUDGES (it burned rounds unreminded, audit 7 item 9). So: lookups
+        // (the last one past the budget under MEMORY_TOOLS: one refusal, pressed once), the two plan-only replies the
+        // reminders allow, and one proposal with a form error (an invalid reply, not a rules refusal: not noted).
+        for (int i = 0; i < rounds - 2 - 3; i++) model.actions.add(ProposalModel.LOOKUP);
+        model.actions.add(ProposalModel.PLAN);
+        model.actions.add(ProposalModel.PLAN);
+        model.actions.add("{\"verb\":\"cast\",\"card\":\"@999\"}");
         model.actions.add(unread);   // the last round: its refusal is appended and no turn follows
         Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "an ask out of rounds passes");
         Assert.assertTrue(model.actions.isEmpty(), "every round was taken: " + model.actions.size() + " left");

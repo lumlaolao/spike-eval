@@ -484,6 +484,26 @@ public class AnswerToolTest {
         Assert.assertTrue(reminder.contains(AnswerTool.PLAN_THEN_ANSWER), reminder);
     }
 
+    /** A provider's reply of tool calls alone has null content (NativeTools.parse, Turn.ofCalls); the plan-only
+     *  reminder (1495ab59) audited that content, and the seat's audit row (jsonEscape) threw on it, so the decision
+     *  ended in a NullPointerException and the play passed ("play(err:NullPointerException)->PASS", seen in
+     *  ProposeActionsTest.aRefusalNeverReadIsNotNoted). The reminder is sent and the audit row is written. */
+    @Test
+    public void aPlanOnlyReplyWithNoContentIsRemindedWithoutAnError() {
+        String plan = "{\"goal\":\"g\",\"next\":\"n\"}";
+        AnswerTool.Ask ask = new AnswerTool.Ask(AnswerTool.Spec.one(3), false);
+        ask.spec.plan = true;
+        int[] round = {0};
+        List<String> rows = new ArrayList<>();
+        String reply = AnswerTool.converse("DECISION", ask, (user, messages, tools, allow, r) ->
+                round[0]++ == 0 ? NativeTools.Turn.ofCalls(List.of(new NativeTools.Call("p1", "set_plan", plan)))
+                        : NativeTools.Turn.ofCalls(List.of(new NativeTools.Call("a1", "answer", "{\"option\":2}"))),
+                null, (req, res) -> rows.add(LlmSpikeGui.jsonEscape(req) + " -> " + LlmSpikeGui.jsonEscape(res)));
+        Assert.assertEquals(reply, "CHOICE: 2");
+        Assert.assertEquals(ask.via, "nudged");
+        Assert.assertTrue(rows.stream().anyMatch(r -> r.contains("NUDGE: only")), String.valueOf(rows));
+    }
+
     /** Audit 7, item 9: a reply that called only `set_plan` got no reminder, so it burned rounds until MAX_ROUNDS and
      *  the decision was lost with reason "rounds". It is reminded as a reply that calls nothing is, counted against
      *  MAX_NUDGES, and the reminder says the plan was recorded. */
