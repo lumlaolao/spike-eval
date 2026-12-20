@@ -174,6 +174,30 @@ public class NoAnswerRuleTest {
         Assert.assertEquals(ctrl.playsNotMade(), 1);
     }
 
+    /** Audit 7, item 4: a lost "which way to play it" ask (an alternative additional cost: Bone Shards, sacrifice a
+     *  creature or discard a card) played the first way. The play is not made: null is the engine's cancel there
+     *  (PlaySpellAbility, PlayEffect and DiscoverEffect each read it as the player cancelling). */
+    @Test
+    public void aLostAbilityToPlayAskCancelsThePlay() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Swamp", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Mountain", me, ZoneType.Hand);
+        Card shards = card("Bone Shards", me, ZoneType.Hand);
+        SpellAbility sa = shards.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        List<SpellAbility> ways = forge.game.GameActionUtil.getAdditionalCostSpell(sa);
+        Assert.assertTrue(ways.size() > 1, "Bone Shards has two ways to pay: " + ways);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 9");
+        PlayerControllerLLM ctrl = seat(g, model, "llm");
+        SpellAbility[] got = {sa};
+        String log = logOf(() -> got[0] = ctrl.getAbilityToPlay(shards, ways, null));
+        Assert.assertTrue(model.prompts.stream().anyMatch(p -> p.contains("Choose how to play")), log);
+        Assert.assertNull(got[0], "a lost ask cancels the play: " + log);
+        Assert.assertTrue(log.contains("ability-to-play(unparsed)->cancel play"), log);
+    }
+
     /** A2: an exception inside the priority hook became a PASS with no decision row, read as the model's pass. It writes
      *  an auto row naming the exception, which defect_analyzer fails on. */
     @Test

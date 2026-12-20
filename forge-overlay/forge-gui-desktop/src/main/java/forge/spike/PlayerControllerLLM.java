@@ -2792,8 +2792,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  card with an AlternateAdditionalCost keyword) — the forced-only-legal short-circuit
      *  below means the routing costs nothing on that hot path. WHETHER to play hostCard at all
      *  was already decided upstream by chooseSingleEntityForEffect + confirmAction (both already
-     *  routed), so there's no decline option here either — matches the default AI's own
-     *  never-null behavior whenever abilities is non-empty. */
+     *  routed), so there's no decline option here either; only a LOST answer returns null, the
+     *  engine's cancel (abilityToPlayLost). */
     @Override
     public SpellAbility getAbilityToPlay(Card hostCard, List<SpellAbility> abilities, ITriggerEvent triggerEvent) {
         clearLast();
@@ -2807,14 +2807,22 @@ class PlayerControllerLLM extends PlayerControllerAi {
             String q = observer != null ? "Choose how to play " + host + ": which way of casting it, or which cost."
                     : "Choose HOW to play " + host + " -- pick the specific cast mode / cost variant.";
             int c = decideOne(bridgeFor("ability-to-play"), "ability-to-play", q, labels, null);
-            if (c == -2) { auto("ability-to-play(bridge-down)->first[" + host + "]"); return abilities.get(0); }
-            if (c < 0) { auto("ability-to-play(unparsed)->first[" + host + "]"); return abilities.get(0); }
+            if (c < 0) return abilityToPlayLost(c == -2 ? "bridge-down" : "unparsed", host, abilities);
             p("[ROUTER] ability-to-play: " + labels.get(c));
             return abilities.get(c);
         } catch (Exception e) {
-            auto("ability-to-play(err)->first[" + host + "]");
-            return abilities.get(0);
+            return abilityToPlayLost("err", host, abilities);
         }
+    }
+
+    /** A lost "which way to play it" answer: the play is not made (audit 7, item 4: it played the first way). Null is
+     *  the engine's cancel in PlaySpellAbility, PlayEffect and DiscoverEffect; ChangeZoneEffect (Panglacial Wurm cast
+     *  while searching) reads no null, so there the first way stays, logged as lost. */
+    private SpellAbility abilityToPlayLost(String cause, String host, List<SpellAbility> abilities) {
+        boolean nullIsCancel = StackWalker.getInstance().walk(f -> f.limit(12).noneMatch(
+                x -> x.getClassName().endsWith(".ChangeZoneEffect")));
+        auto("ability-to-play(" + cause + ")->" + (nullIsCancel ? "cancel play" : "first") + "[" + host + "]");
+        return nullIsCancel ? null : abilities.get(0);
     }
 
     @Override
