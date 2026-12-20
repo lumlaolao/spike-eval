@@ -400,6 +400,23 @@ class DifficultyCommandsTest(unittest.TestCase):
         self.assertEqual(out["baselines"]["ai"]["rate"], 1.0)
         self.assertEqual(out["status"], "candidate")
 
+    def test_a_measured_floor_carries_the_harness_epoch_its_rows_were_played_at(self):
+        # Audit 11 item 2: puzzle_score.py withholds a margin over a floor from another epoch, so each (re)measured
+        # baseline record stamps its rows' one epoch; rows of two epochs stamp none (the floor then reads stale).
+        real = pb.run_arm
+        for rows, want in (([{"status": "solved", "seed": 1, "harness_epoch": "harness-epoch-9"}] * 2, "harness-epoch-9"),
+                           ([{"status": "solved", "seed": 1, "harness_epoch": "harness-epoch-9"},
+                             {"status": "failed", "seed": 2, "harness_epoch": "harness-epoch-8"}], None)):
+            pb.run_arm = lambda build, pzl, arm, seeds, out, extra_env=None, rows=rows: rows
+            try:
+                rec = {"id": "h", "pzl": "/x/h.pzl", "source": {"kind": "rules"}, "status": "candidate"}
+                out = pb.baseline_puzzle(None, rec, Path(tempfile.mkdtemp()), 4, 1, 0, ["ai", "pass"],
+                                         baselines_only=True)
+            finally:
+                pb.run_arm = real
+            for arm in ("ai", "pass"):
+                self.assertEqual(out["baselines"][arm].get("harness_epoch"), want)
+
     def test_baselines_only_keeps_the_status_true_to_the_new_rates(self):
         # An active record whose new random rate is above the drop threshold is dropped, and its v1 tier follows the
         # AI's new rate (pr-review of #280: both were left as they were).

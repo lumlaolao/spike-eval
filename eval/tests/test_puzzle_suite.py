@@ -37,8 +37,10 @@ def rec(pid, repo, random_solved=0, n=100, status="active", tier=2, goal="Win", 
         "schema": pf.PUZZLE_SCHEMA, "id": pid, "split": pf.split_for(pid), "status": status, "tier": tier,
         "goal": {"engine_goal": goal, "turns": turns}, "source": {"kind": "forge-builtin", "file": pid + ".pzl"},
         "pzl": "puzzles/%s.pzl" % pid, "pzl_sha256": pf.sha256_file(path),
+        # Measured at the epoch the fixture's attempts are played at (EPOCH): puzzle_score.py withholds a margin over
+        # a floor from another epoch (audit 11).
         "baselines": {arm: {"solved": random_solved if arm == "random" else 0, "n": n,
-                            "rate": (random_solved if arm == "random" else 0) / n}
+                            "rate": (random_solved if arm == "random" else 0) / n, "harness_epoch": EPOCH}
                       for arm in pf.REQUIRED_BASELINES},
         "reference_line": {"arm": "random", "seed": 7, "tape": "i4:2", "solver_actions": 2},
         "verification": {"status": "verified"},

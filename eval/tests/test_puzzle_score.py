@@ -402,6 +402,70 @@ class ReplayRowRefusalTest(unittest.TestCase):
                 ps.attempt_success({"id": "p", "seed": 1, "status": status, "replay_version": "replay-bridge-v2"})
 
 
+class StaleFloorsTest(unittest.TestCase):
+    """Audit 11 item 2: the suite's stored floors carried no harness epoch, so a random rate measured on an older
+    harness was subtracted from attempts at the current one (forge-PS_STX4: stored near 0, 9 of 40 at epoch 111). A
+    floor with no epoch, or another epoch than the attempts', withholds the margin unless --allow-stale-floors."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        ids = [i for i in ("p%d" % n for n in range(40)) if pf.split_for(i) == "open"][:3]
+        self.recs = [dict(rec(i, self.tmp.name), pzl=str(Path(self.tmp.name) / "puzzles" / (i + ".pzl"))) for i in ids]
+        out = Path(self.tmp.name) / "run"
+        out.mkdir()
+        rows = [result(r, s, "solved" if s < c else "failed") for r, c in zip(self.recs, (4, 2, 0)) for s in range(4)]
+        (out / "puzzle-results.jsonl").write_text("".join(json.dumps(x) + "\n" for x in rows))
+        self.run_dir = str(out)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def cli(self, epochs, *flags):
+        """epochs: per puzzle the epoch stamped on its floors (None: no stamp, as every stored floor before)."""
+        for r, e in zip(self.recs, epochs):
+            for b in r["baselines"].values():
+                b.pop("harness_epoch", None)
+                if e:
+                    b["harness_epoch"] = e
+        sfile = Path(self.tmp.name) / "s.json"
+        sfile.write_text(json.dumps(suite(self.recs)))
+        lines_verified(sfile)
+        buf, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
+            rc = ps.main(["--suite", str(sfile), "--split", "open", "--k", "4", self.run_dir] + list(flags))
+        return rc, buf.getvalue() + err.getvalue()
+
+    def test_floors_with_no_epoch_withhold_the_margin_and_say_how_to_remeasure(self):
+        rc, out = self.cli([None, None, "harness-epoch-T"])
+        self.assertEqual(rc, 1)
+        self.assertIn("STALE FLOORS", out)
+        self.assertIn("margin withheld", out)
+        for pid in (self.recs[0]["id"], self.recs[1]["id"]):
+            self.assertIn(pid, out)
+        self.assertNotIn(self.recs[2]["id"] + ",", out)
+        self.assertIn("puzzle_baselines.py run", out)
+        self.assertNotIn("mean(pass@1 - random_rate)  ", out)
+        self.assertRegex(out, r"pass@1 +0\.500")            # the raw solve rate still prints
+
+    def test_floors_from_another_epoch_withhold_the_margin(self):
+        rc, out = self.cli(["harness-epoch-S"] * 3)
+        self.assertEqual(rc, 1)
+        self.assertIn("STALE FLOORS", out)
+        self.assertIn("harness-epoch-S", out)
+
+    def test_the_flag_lets_stale_floors_through_with_a_loud_line(self):
+        rc, out = self.cli([None] * 3, "--allow-stale-floors")
+        self.assertEqual(rc, 0)
+        self.assertIn("STALE FLOORS ALLOWED BY FLAG", out)
+        self.assertIn("mean(pass@1 - random_rate)", out)
+
+    def test_floors_at_the_attempts_epoch_score_as_before(self):
+        rc, out = self.cli(["harness-epoch-T"] * 3)
+        self.assertEqual(rc, 0)
+        self.assertNotIn("STALE", out)
+        self.assertIn("mean(pass@1 - random_rate)", out)
+
+
 class ScoreV2Test(unittest.TestCase):
     """BENCHMARK-V2 phase 2: clustered intervals and the power line, the budget and integrity lines, epochs never pooled,
     and the score by v2 tier."""

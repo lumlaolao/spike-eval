@@ -63,7 +63,11 @@ the new answer fields. The last paid games are the 41 Jev games of December (bra
    random rates were measured at an older harness (re-measured at epoch 111, forge-PS_STX4 is solved 9 times in
    40, above the cut-off; AKH1 and GRND 0 in 40). Fix both together: draw the split, re-pin the random canary,
    re-measure every suite's free arms and freeze the suites as v2. That changes every random floor, so it is done
-   once, before the first PUZ score is quoted.
+   once, before the first PUZ score is quoted. Until then `puzzle_score.py` refuses it (audit 11, 2026-12-20): a
+   stored floor now carries the `harness_epoch` it was measured at (`puzzle_baselines.py run` stamps it), and a
+   margin over a floor with no epoch or another epoch than the attempts' is withheld (exit 1, the puzzles named,
+   the re-measure command printed; `--allow-stale-floors` prints it under a loud STALE FLOORS line). Every floor
+   stored before that day has no epoch, so every suite scores stale until re-measured.
 8. **Structure:** `LlmSpikeGui.java` is 15,000 lines, 11,000 of them one controller class. Moving whole classes out
    gains little; a useful split breaks the controller by concern (menu, payment, targeting, the repeat), which is a
    design decision. `ARCHITECTURE.md` is 215 KB and read by section.

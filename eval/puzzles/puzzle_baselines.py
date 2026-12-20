@@ -283,14 +283,17 @@ def expand_seeds(spec):
 # ------------------------------------------------------------------ pure decisions
 
 def summarize(rows, seeds_spec):
-    """{solved, n, rate, seeds, invalid, tainted, unscoreable} for one arm's rows."""
+    """{solved, n, rate, seeds, invalid, tainted, unscoreable, harness_epoch} for one arm's rows. harness_epoch is the
+    rows' one epoch (None for none or a mix): puzzle_score.py withholds a margin over a floor from another epoch."""
     n = len(rows)
+    epochs = {r.get("harness_epoch") for r in rows}
     solved = sum(1 for r in rows if r.get("status") == "solved" and not r.get("tainted_by_deckout"))
     return {
         "solved": solved, "n": n, "rate": (solved / n) if n else None, "seeds": seeds_spec,
         "invalid": sum(1 for r in rows if r.get("status") == "invalid"),
         "tainted": sum(1 for r in rows if r.get("tainted_by_deckout")),
         "unscoreable": sum(1 for r in rows if r.get("status") == "unscoreable"),
+        "harness_epoch": epochs.pop() if len(epochs) == 1 else None,
     }
 
 
