@@ -96,9 +96,10 @@ Audit 16 (reviews/audit-16-*, the earlier audits' "not checked" lists). All eigh
 (docs cite raw rates); paired mode applies the stale-floor rule; twin runs verify lines; the fallback gate fails
 when no decision matched an LLM arm; a crashed file with no seed is unplaced; game 1 of a best-of-three is
 announced (faithful only); a divided spell with TargetMin 0 offers zero targets; "mana in any combination" is one
-ask of N picks. Unit-tested only; a read-only review started 16:12 UTC. Needs at landing: the review's fixes,
-epoch 117 (the worker bumped nothing), main merged in after batch 3+4 lands, the closing chain (items 7 and 8
-change what the random arm sees: a pin or a stored tape may move).
+ask of N picks. Reviewed twice and fixed (28ceba15..6e427a78, head 6e427a78): the zero-target offer is for model seats only (the
+zero-model arms keep their bounds: no pin or tape should move); epoch 117 set; the fake model repeats picks.
+Unit-tested only. PR text drafted: prs/batch-5.md. At landing: merge main in after batch 3+4, closing chain
+(copy wt-l15/chain.sh, epoch 117), helper, merge.
 The launcher's cost and effort notes were corrected in 42d9386b (reviewed: MEDIUM wording only), committed before
 the batch 3+4 chain's final acceptance.
 
