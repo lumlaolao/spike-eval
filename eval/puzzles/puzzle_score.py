@@ -962,8 +962,11 @@ def main(argv=None):
             return 2
         # The stale-floor rule on every run of the pair (audit 16): a paired run's floors measured at another epoch
         # than its own attempts withhold what they enter (the cross-k floor rates) unless the flag lets them through.
+        # They enter something only in a cross-k pairing with no base (`paired` prints k_floors only then): at one k
+        # nothing is withheld, so nothing is refused (review of fix/leftovers, item 2).
+        floors_enter = rep["aggregate"]["k"] != rep_b["aggregate"]["k"] and not base
         stale_paired = [(name, r) for name, r in [("paired run", rep_b)] + (
-            [("against C", base[0]), ("against D", base[1])] if base else []) if r["stale_floors"]]
+            [("against C", base[0]), ("against D", base[1])] if base else []) if r["stale_floors"] and floors_enter]
         for name, r in stale_paired:
             if a.allow_stale_floors:
                 print("  !!! STALE FLOORS ALLOWED BY FLAG (--allow-stale-floors), %s: %s"

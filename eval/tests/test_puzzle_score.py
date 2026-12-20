@@ -502,6 +502,15 @@ class StaleFloorsTest(unittest.TestCase):
         self.assertIn("STALE FLOORS ALLOWED BY FLAG", out)
         self.assertIn("floors from k alone: random", out)
 
+    def test_a_same_k_pairing_withholds_nothing_for_the_paired_runs_stale_floors(self):
+        # Review of fix/leftovers, item 2: a paired run's floors enter only the cross-k floor rates; at one k nothing
+        # is withheld, so the command neither says "withheld (REFUSED)" nor exits 1.
+        rc, out = self.paired_cli(["harness-epoch-T"] * 3, "harness-epoch-S", k_b=4)
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("withheld (REFUSED)", out)
+        self.assertNotIn("CROSS-K", out)
+        self.assertIn("paired", out)
+
     def test_floors_at_the_attempts_epoch_score_as_before(self):
         rc, out = self.cli(["harness-epoch-T"] * 3)
         self.assertEqual(rc, 0)

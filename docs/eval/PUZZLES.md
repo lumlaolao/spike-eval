@@ -91,7 +91,9 @@ floor has no epoch or another epoch than the attempts': it names the puzzles, pr
 `--ids`). `--allow-stale-floors` prints the margin under a loud `STALE FLOORS ALLOWED BY FLAG` line. In paired
 mode the rule applies to every run (audit 16): a paired or `--against` run whose floors are stale for its own
 epoch is named the same way, the cross-k floor rates (`floors from k alone`) print as withheld, and the exit is 1
-unless the flag lets them through. Every floor
+unless the flag lets them through; a paired run's floors count only where they enter a number (a cross-k pairing
+with no `--against`), so a same-k pairing withholds nothing and exits 0.
+Every floor
 stored before that day has no epoch: no suite has a quotable margin until its free arms are re-measured
 (`docs/harness/WORK-PLAN.md` item 7).
 Random must solve it at most 20% of the time; anything easier measures luck and is dropped.
