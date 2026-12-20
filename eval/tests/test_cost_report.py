@@ -88,6 +88,25 @@ class CostReportTest(unittest.TestCase):
         self.assertAlmostEqual(r["missing_usage_allowance_usd"], cr.MISSING_USAGE_GAME_USD)
         self.assertIn("1 rows had no usage: cost is a lower bound", cr.fmt(dict(r, dir=d)))
 
+    def test_a_priced_row_with_minus_one_usage_is_flagged_and_a_free_lane_row_is_not(self):
+        # The harness writes -1 when usage is absent (PlayerControllerLLM's context_call row, OpenRouterBridge), never
+        # a missing key: max(0, -1) priced such a row at $0 with missing_usage_rows 0.
+        fake = "openrouter:fake/harness-model"
+        prices = dict(PRICES, **{"fake/harness-model": {"prompt": 0.0, "completion": 0.0, "checked": "2026-10-13"}})
+        no_usage = {"t": "context_call", "seat": "A", "tier": "smart", "prompt_tokens": -1, "completion_tokens": -1}
+        real = {"t": "context_call", "seat": "A", "tier": "smart", "prompt_tokens": 2000, "completion_tokens": 100}
+        with tempfile.TemporaryDirectory() as d:
+            write(d, "game-1.jsonl", [no_usage, real, {"t": "game", "deck_a": "A", "smart_a": OR, "fast_a": OR}])
+            r = cr.report_dir(d, prices)
+        self.assertEqual((r["missing_usage_rows"], r["games_missing_usage"]), (1, 1))
+        self.assertAlmostEqual(r["missing_usage_allowance_usd"], cr.MISSING_USAGE_GAME_USD)
+        self.assertAlmostEqual(r["usd"], 2000 * 0.0000000441 + 100 * 0.000000765, places=9)
+        for spec in (fake, "script:line.txt", "claude-cli:opus"):        # lanes with no token price
+            with tempfile.TemporaryDirectory() as d:
+                write(d, "game-1.jsonl", [no_usage, {"t": "game", "deck_a": "A", "smart_a": spec, "fast_a": spec}])
+                r = cr.report_dir(d, prices)
+            self.assertEqual((r["missing_usage_rows"], r["missing_usage_allowance_usd"]), (0, 0.0), spec)
+
     def test_an_empty_game_file_is_counted_as_unfinished(self):
         # Audit 11 item 8: a game file with no rows (a JVM killed before its first write) was in no count.
         with tempfile.TemporaryDirectory() as d:

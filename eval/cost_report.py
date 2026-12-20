@@ -200,11 +200,14 @@ def game_usage(path):
     `reported_usd` sums the rows' own `cost_usd`, and `unreported` is [prompt, completion, cached, cache_write] of the
     rows that carry none; 'unreadable' counts the rows that do not parse (a log cut mid-write)."""
     ctx, dec, game, games, match = {}, {}, None, 0, None
-    missing = {"ctx": 0, "dec": 0}   # model rows with no usage at all: priced as $0 (audit 11 item 8)
+    # Model rows with no usage at all, by (seat, tier): priced as $0 (audit 11 item 8). report_dir counts them only
+    # for a seat whose model has a token price (no_usage).
+    missing = {"ctx": {}, "dec": {}}
 
     def add(bucket, tier, r):
-        if all(r.get(k) is None for k in ("prompt_tokens", "completion_tokens", "cost_usd")):
-            missing["ctx" if bucket is ctx else "dec"] += 1
+        if no_usage(r):
+            m = missing["ctx" if bucket is ctx else "dec"]
+            m[(r.get("seat"), tier)] = m.get((r.get("seat"), tier), 0) + 1
         b = bucket.setdefault((r.get("seat"), tier), [0, 0, 0, 0, 0, 0.0, [0, 0, 0, 0]])
         tokens = [max(0, r.get(k) or 0) for k in ("prompt_tokens", "completion_tokens", "cached_tokens", "cache_write_tokens")]
         b[0] += 1
@@ -226,7 +229,23 @@ def game_usage(path):
         elif t == "decision" and r.get("tier") in ("smart", "fast"):
             add(dec, r["tier"], r)
     return {"game": game, "tiers": ctx or dec, "unreadable": unreadable, "games": games, "match": match,
-            "missing_usage": missing["ctx"] if ctx else missing["dec"], "rows": len(rows)}
+            "missing_by": missing["ctx"] if ctx else missing["dec"],
+            "missing_usage": sum((missing["ctx"] if ctx else missing["dec"]).values()), "rows": len(rows)}
+
+
+def no_usage(r):
+    """True for a model row that reports no usage: no token count and no cost. The harness writes -1 for a count the
+    provider did not report (PlayerControllerLLM's context_call row, OpenRouterBridge) and omits a negative cost_usd;
+    a missing key (an older line) means the same."""
+    def absent(k):
+        v = r.get(k)
+        return not isinstance(v, (int, float)) or v < 0
+    return all(absent(k) for k in ("prompt_tokens", "completion_tokens", "cost_usd"))
+
+
+def token_priced(p):
+    """True for a price entry that bills tokens: not None and not free at both rates (the loopback fake)."""
+    return bool(p) and (p.get("prompt", 0) > 0 or p.get("completion", 0) > 0)
 
 
 # What the budget guard charges a game holding a model row with no usage (no token fields, no cost): the per-game
@@ -312,10 +331,14 @@ def report_dir(run_dir, prices):
         # A file with no game line is unfinished when it billed a model tier, or holds no row at all (a JVM killed
         # before its first write: audit 11 item 8).
         out["unfinished"] += 0 if u["game"] or (not u["tiers"] and u["rows"]) else 1
-        if u["missing_usage"]:
-            # Rows with no usage price as $0: the cost is a lower bound. The budget guard charges such a game the
-            # documented per-game mean on top (MISSING_USAGE_GAME_USD), so it never under-counts.
-            out["missing_usage_rows"] += u["missing_usage"]
+        # Rows with no usage price as $0: the cost is a lower bound. The budget guard charges such a game the
+        # documented per-game mean on top (MISSING_USAGE_GAME_USD), so it never under-counts. Only a seat whose model
+        # bills tokens counts: the loopback fake (free), script:, greedy:, replay: and claude-cli: (no token price)
+        # write -1 too and cost nothing to the budget.
+        missing = sum(n for (seat, tier), n in u["missing_by"].items()
+                      if any(token_priced(price_of(prices, tier_spec(g, i, tier))) for i in identities_of(g, seat)))
+        if missing:
+            out["missing_usage_rows"] += missing
             out["games_missing_usage"] += 1
             out["missing_usage_allowance_usd"] += MISSING_USAGE_GAME_USD
         # An interrupted match (game lines of a match, no match line) was cut in a game beyond its game lines.
