@@ -719,6 +719,11 @@ keeps those keywords on a "Keyword Effects" object in the command zone, which is
 inspect, cast or target, so `commandCards` leaves it out of the `command:` line, where it had been listed with a
 handle.
 
+**The seat's sideboard, when a card can fetch from it** (audit 5, item 3). A `sideboard(N):` line lists the seat's
+own sideboard only while a card it owns or controls, in its hand or a public zone, names the sideboard or learns
+(`SeatObservation.sideboardRelevant`: Burning Wish's `Origin$ Sideboard`); otherwise it is left out, so a
+sideboarded deck's every prompt does not carry it. An opponent's sideboard is never shown.
+
 **User message per decision:**
 - the `<archive>` brief (what older evidence exists and how to search it);
 - the state;

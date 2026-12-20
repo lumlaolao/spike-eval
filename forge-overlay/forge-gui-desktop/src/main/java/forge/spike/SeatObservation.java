@@ -1660,6 +1660,8 @@ final class SeatObservation {
              .append(zoneList(viewer.getCardsIn(ZoneType.Exile), ctx.exileCap)).append('\n');
             String myCmd = zoneList(commandCards(viewer), ctx.exileCap);
             if (!"(none)".equals(myCmd)) s.append("  command: ").append(myCmd).append('\n');
+            if (sideboardRelevant()) s.append("  sideboard(").append(viewer.getCardsIn(ZoneType.Sideboard).size()).append("): ")
+             .append(zoneList(viewer.getCardsIn(ZoneType.Sideboard), 15)).append('\n');
 
             for (Player opp : game.getPlayers()) {
                 if (opp == viewer) continue;
@@ -1778,6 +1780,37 @@ final class SeatObservation {
             }
         } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#9", ignore); }
         return b.toString();
+    }
+
+    /** Whether the seat's own sideboard is listed (audit 5 item 3): it is non-empty and a card the seat owns or
+     *  controls, in its hand or a public zone, can take a card from the sideboard or from outside the game (Burning
+     *  Wish's Origin$ Sideboard, learn). Not always: that would add the list to every prompt of a sideboarded deck.
+     *  A companion is in the command zone, already listed. An opponent's sideboard is never shown. */
+    boolean sideboardRelevant() {
+        try {
+            if (viewer.getCardsIn(ZoneType.Sideboard).isEmpty()) return false;
+            for (Player p : game.getPlayers())
+                for (ZoneType zt : OWN_SEEN_ZONES)
+                    for (Card c : p.getCardsIn(zt)) {
+                        if (zt == ZoneType.Hand && p != viewer || c.isFaceDown()) continue;
+                        if ((c.getOwner() == viewer || c.getController() == viewer) && fetchesFromOutside(c)) return true;
+                    }
+        } catch (RuntimeException e) { Swallow.note("SeatObservation.sideboardRelevant#1", e); }
+        return false;
+    }
+
+    /** A card whose spells, abilities or triggers (with their sub-abilities) name the sideboard or learn. */
+    static boolean fetchesFromOutside(Card c) {
+        List<forge.game.spellability.SpellAbility> todo = new ArrayList<>(c.getSpellAbilities());
+        for (forge.game.trigger.Trigger t : c.getTriggers())
+            if (t.getOverridingAbility() != null) todo.add(t.getOverridingAbility());
+        for (int i = 0; i < todo.size() && i < 200; i++) {
+            forge.game.spellability.SpellAbility sa = todo.get(i);
+            if (sa.getApi() == forge.game.ability.ApiType.Learn) return true;
+            for (String v : sa.getMapParams().values()) if (v != null && v.contains("Sideboard")) return true;
+            if (sa.getSubAbility() != null) todo.add(sa.getSubAbility());
+        }
+        return false;
     }
 
     /** The command zone as the seat reads it: without the engine's "Keyword Effects" object, which only holds the

@@ -1801,4 +1801,23 @@ public class SeatObservationTest {
             Assert.assertTrue(label.contains("hidden card"), "an unknown card is a hidden card: " + label);
         }
     }
+
+    /** Audit 5 item 3: the seat's own sideboard is listed when a card it can see fetches from outside the game
+     *  (Burning Wish, learn); not otherwise (tokens in every prompt of a sideboarded deck); an opponent's never. */
+    @Test
+    public void theSeatsSideboardIsListedWhenACardItSeesCanFetchFromIt() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0), opp = g.getPlayers().get(1);
+        for (String n : new String[] {"Pyroclasm", "Lava Spike", "Fireball"}) card(n, me, ZoneType.Sideboard);
+        card("Thragtusk", opp, ZoneType.Sideboard);
+        String without = render(observerFor(g, 0), "");
+        Assert.assertFalse(without.contains("sideboard"), "no fetcher, no sideboard line: " + without);
+        card("Burning Wish", me, ZoneType.Hand);
+        String with = render(observerFor(g, 0), "");
+        Assert.assertTrue(with.contains("  sideboard(3): "), "the seat's sideboard is not listed: " + with);
+        for (String n : new String[] {"Pyroclasm", "Lava Spike", "Fireball"}) Assert.assertTrue(with.contains(n), with);
+        Assert.assertFalse(with.contains("Thragtusk"), "the opponent's sideboard is shown: " + with);
+        card("Burning Wish", opp, ZoneType.Hand);
+        Assert.assertFalse(render(observerFor(g, 1), "").contains("Pyroclasm"), "the seat's sideboard shown to its opponent");
+    }
 }
