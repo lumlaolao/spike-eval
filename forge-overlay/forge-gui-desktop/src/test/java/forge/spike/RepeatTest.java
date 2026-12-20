@@ -61,6 +61,14 @@ public class RepeatTest {
         @Override public int getCalls() { return prompts.size(); }
     }
 
+    /** Seats {@code model} (a function-calling model) as the first player of {@code g}, both tiers. */
+    static PlayerControllerLLM seatOn(Game g, Script model) {
+        Player p = g.getPlayers().get(0);
+        PlayerControllerLLM c = new PlayerControllerLLM(g, p, new LobbyPlayerAi("Seat", null), "Seat", "", model, model, "llm");
+        p.dangerouslySetController(c);
+        return c;
+    }
+
     /** The menu number of the line that contains {@code what}. */
     static int option(String prompt, String what) {
         Matcher m = Pattern.compile("(?m)^\\s*(\\d+)\\) [^\\n]*" + Pattern.quote(what)).matcher(prompt);

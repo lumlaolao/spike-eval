@@ -346,6 +346,45 @@ public class CombatAsksTest {
         q = q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
         Assert.assertTrue(q.contains("Blocking with Qal Sisma Behemoth costs {2}"), "the block tax is stated:\n" + q);
     }
+
+    /** Sweep fz10, g-fz07: an attacker that must be blocked (Predatory Impetus there; Prized Unicorn here, "all
+     *  creatures able to block it do so") and an ask that offered "an empty list for no blocks"; the engine refused
+     *  none twice and the decision was lost. The first ask now carries the engine's verdict on the empty set. */
+    @Test
+    public void theBlockersAskSaysWhenNoBlocksIsIllegal() {
+        String q = firstBlockAsk("Prized Unicorn");
+        Assert.assertTrue(q.contains("\nREQUIRED: no blocks is not legal here: "), "the requirement is stated:\n" + q);
+        Assert.assertTrue(java.util.regex.Pattern.compile("\nYOUR BLOCKERS: [^\n]*\nREQUIRED: no blocks is not legal here: Grizzly Bears 2/2 @\\d+ [^\n]*\nANSWER: ")
+                .matcher(q).find(), "the engine's reason names the blocker by its handle:\n" + q);
+        Assert.assertFalse(q.contains("an empty list for no blocks"), "no offer of none:\n" + q);
+        noEngineId(q);
+    }
+
+    /** The same ask without a requirement keeps its answer line, with the offer of none, and no REQUIRED line. */
+    @Test
+    public void aFreeBlockersAskStillOffersNone() {
+        String q = firstBlockAsk("Savannah Lions");
+        Assert.assertEquals(q, "DECISION: COMBAT — declare blockers. Incoming: Savannah Lions 2/1 @1. Your blockers: Grizzly Bears"
+                + " 2/2 @2. Assign blocks (each blocker blocks one attacker). Weigh your life total vs losing blockers.\n"
+                + "ATTACKERS: 1 = Savannah Lions 2/1 @1\nYOUR BLOCKERS: 1 = Grizzly Bears 2/2 @2\n"
+                + "ANSWER: call `answer` with `blocks`: pairs of a blocker number and an attacker number (an empty list for no"
+                + " blocks).\n", "the ask is byte for byte the one before");
+        Assert.assertFalse(q.contains("REQUIRED"), q);
+    }
+
+    private String firstBlockAsk(String attacker) {
+        Game g = bareGame(PhaseType.COMBAT_DECLARE_BLOCKERS);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        g.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_BLOCKERS, rival);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card a = card(attacker, rival, ZoneType.Battlefield);
+        RepeatTest.Script model = new RepeatTest.Script(x -> "{\"blocks\":[[1,1]]}");   // a tool-lane model
+        forge.game.combat.Combat combat = new forge.game.combat.Combat(rival);
+        combat.addAttacker(a, me);
+        RepeatTest.seatOn(g, model).declareBlockers(me, combat);
+        String q = model.prompts.stream().filter(x -> x.contains("declare blockers")).findFirst().orElse("");
+        return q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
+    }
     /** Audit 9, item 5: a window is passed unasked only when the IDENTICAL spot was passed. The passed-spot key read
      *  each permanent's id, tapped state, counters and P/T, so an opponent's unmorph of a face-down 2/2 into
      *  Whipcorder (a 2/2) with an empty stack, a marked damage point, an aura moved between two equal creatures and a

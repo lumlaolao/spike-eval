@@ -239,6 +239,12 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   that defender; a goaded creature names its goader and the other players it must prefer ("goaded by Rival: it
   attacks this combat if able, and attacks Third (not Rival) if able"), or the goader when no other player remains
   (one of them, "attacks Rival or Third", when two goaded it: a creature attacks one player).
+- The blockers ask (faithful profiles) states the engine's verdict on an empty declaration before the first answer:
+  when `blocksError` (CombatUtil.validateBlocks) refuses no blocks, a `REQUIRED: no blocks is not legal here: <the
+  engine's reason, cards by handle>` line precedes the ANSWER line, which then drops "(an empty list for no blocks)"
+  (`noBlocksRefusal`, `Spec.noneRefused`). Only the engine's words: which block to make is not suggested. Before,
+  g-fz07 (Predatory Impetus) was offered none, refused twice, and the decision was lost. Legacy profiles keep their
+  bytes (answer-tool-v35, `CombatAsksTest`).
 - Asks that said too little (audit 9, item 6): the commander's zone-change replacement names the destination and asks
   "command zone instead?" (`replacementQuestion`; any other replacement question is rendered by `seatText`, no engine
   id); two piles say whether the chosen player separates the cards or picks a pile (`pilesTitle`); a counters division

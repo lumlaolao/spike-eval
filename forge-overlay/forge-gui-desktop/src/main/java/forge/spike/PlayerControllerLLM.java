@@ -3715,6 +3715,18 @@ class PlayerControllerLLM extends PlayerControllerAi {
         finally { for (Card[] pr : pairs) combat.removeBlockAssignment(pr[1], pr[0]); }
     }
 
+    /** Why the engine refuses an empty block declaration, its cards named as the ask names them; null when no blocks
+     *  is legal. The engine's words only (blocksError): which block to make is not suggested. */
+    private String noBlocksRefusal(Combat combat, Player defender, List<Card> blockers, List<Card> attackers) {
+        String err = blocksError(combat, defender, new ArrayList<>());
+        if (err == null || observer == null) return err;
+        List<Card> named = new ArrayList<>(defender.getCreaturesInPlay());
+        named.addAll(blockers);
+        named.addAll(attackers);
+        for (Card c : named) err = err.replace(c.toString(), observer.shortRef(c));
+        return err;
+    }
+
     private static boolean namesANonBlocker(String err, Player defender, CardCollection blocking) {
         for (Card c : defender.getCreaturesInPlay()) if (!blocking.contains(c) && err.startsWith(c + " ")) return true;
         return false;
@@ -3969,6 +3981,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 String err = blocksError(combat, defender, pairs);
                 return err == null ? null : "these blocks are not legal together: " + err;
             });
+            // The engine's verdict on no blocks, said before the first answer (faithful asks): g-fz07 offered "an empty
+            // list for no blocks" under Predatory Impetus, the engine refused it twice and the decision was lost.
+            if (observer != null) blockSpec.noneRefused = noBlocksRefusal(combat, defender, blkList, atkList);
             String numbered = "\nATTACKERS: " + numberedList(atkLabels) + "\nYOUR BLOCKERS: " + numberedList(blkLabels) + "\n";
             String line = null;
             for (int attempt = 0; attempt < 2 && line == null; attempt++) {

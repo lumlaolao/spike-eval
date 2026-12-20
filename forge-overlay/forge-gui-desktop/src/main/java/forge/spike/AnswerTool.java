@@ -108,8 +108,10 @@ final class AnswerTool {
      *  when no set_plan of it was accepted.
      *  v34 (2026-12-20, audit 12 change 6): the faithful framing's ANSWERS paragraph is faithfulInstructions(),
      *  without what the schema's own description says (216 characters fewer); the legacy framing keeps
-     *  instructions() byte for byte. The schema and the mirror (answer_tools.json) are unchanged. */
-    static final String VERSION = "answer-tool-v34";
+     *  instructions() byte for byte. The schema and the mirror (answer_tools.json) are unchanged.
+     *  v35 (2026-12-20, free sweep fz10): a blockers ask whose empty declaration the engine refuses states the reason
+     *  on a REQUIRED line and offers no empty list (faithful profiles; g-fz07). */
+    static final String VERSION = "answer-tool-v35";
     static final String NAME = "answer";
     static final String SET_PLAN = "set_plan";
     /** Model rounds one answer ask may take: the lookup rounds, the answer, one correction, one reminder. */
@@ -390,6 +392,9 @@ final class AnswerTool {
             return s;
         }
         List<Integer> blockLimits;
+        /** BLOCKS: the engine's reason an empty declaration is illegal (a lure, "must be blocked if able"), stated on
+         *  a REQUIRED line before the answer line, which then offers no empty list; null when none is legal. */
+        String noneRefused;
         int blockLimit(int oneBased) { return blockLimits == null ? 1 : Math.max(1, blockLimits.get(oneBased - 1)); }
         int blockSlots() { int t = 0; for (int b = 1; b <= n; b++) t += Math.min(blockLimit(b), Math.max(1, m)); return t; }
         static Spec number(int min, int max) { return new Spec(Kind.NUMBER, 0, min, max, 0); }
@@ -1401,7 +1406,8 @@ final class AnswerTool {
                     + (s.cancel > 0 ? ", none of them " + s.cancel + "; or " + s.cancel + " alone, to cancel the play" : ""); break;
             case ALLOC: how = "`amounts`: " + s.n + " numbers in the order listed, summing to " + s.max; break;
             case KEEP: how = "`keep`: true to keep, false to mulligan"; break;
-            case BLOCKS: how = "`blocks`: pairs of a blocker number and an attacker number (an empty list for no blocks)"; break;
+            case BLOCKS: how = "`blocks`: pairs of a blocker number and an attacker number"
+                    + (s.noneRefused == null ? " (an empty list for no blocks)" : ""); break;
             case NUMBER: how = "`number`: an integer from " + s.min + " through " + s.max; break;
             case CARD: how = "`card`: " + (s.named != null ? s.named : "the exact card name"); break;
             case SWAPS: how = "`swaps`: the cards out of your main deck and in from your sideboard, by name and count, the "
@@ -1415,7 +1421,8 @@ final class AnswerTool {
         }
         // The two sentences that ended every ask ("Call `set_plan` too ...", "Lookups do not count ...") are the tool
         // descriptions' and the preamble's, said once (critique P7).
-        return "ANSWER: call `answer` with " + how + ".\n";
+        return (s.kind == Kind.BLOCKS && s.noneRefused != null ? "REQUIRED: no blocks is not legal here: " + s.noneRefused + "\n" : "")
+                + "ANSWER: call `answer` with " + how + ".\n";
     }
 
     /** The text-format instructions in a decision text, removed from a tool ask: its one answer line is the
