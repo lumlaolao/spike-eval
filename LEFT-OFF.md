@@ -357,3 +357,14 @@ Under the rules the spell would be cast and countered on resolution; here A is l
   the sweeps: copy sweep-main/sweep.sh with B pointing at wt-b9/final and cwd /home/user/wt-b9, FROM=17.
 - If the chain is gone without ALL DONE (container restart): `git -C /home/user/wt-b9 checkout --
   eval/suites/verified/` unless the records commit exists, then restart chain.sh detached.
+
+## 2026-12-20 23:55 UTC (next batch, branch fix/payment-rollback, worktree /home/user/wt-b10, on top of 39f6a1e6)
+
+- f0917747: a play short of its minimum targets is undone BEFORE anything is paid (it was paid, refused by the
+  stack and rolled back with only mana refunded: Bone Splinters with no target chosen lost the sacrificed
+  creature). The recorded example (a target sacrificed as the cost) is already right by the rules: the spell is
+  cast and does nothing. Scanners match both log forms. A read-only review is running, with a reading question on
+  the turn cap (what it counts; Chain of Smog's copy loop).
+- Still open there: Back from the Brink (exile from graveyard, mana paid last): a failed mana payment leaves the
+  card exiled; needs a snapshot restore or an engine patch.
+- This batch needs its own chain after batch 9 merges (merge main into wt-b10 first).
