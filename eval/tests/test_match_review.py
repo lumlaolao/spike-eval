@@ -786,6 +786,18 @@ class ZeroModelSeatTest(unittest.TestCase):
         self.assertEqual(mr.classify_auto(self.row("x", "scry(brand-new cause)->top", "scry"), model=False),
                          "UNCLASSIFIED")
 
+    def test_an_llm_vs_floor_mirror_takes_only_the_llm_seats_passes(self):
+        # A mirror (one decklist) under run_batch's identity names, which must differ (its guard 1): the rows' "seat"
+        # is DECK_A_NAME / DECK_B_NAME, the very names the game line writes as deck_a / deck_b, whatever SWAP_SEATS
+        # did to the order. The floor seat's no-budget passes are its own; the llm seat's are taken from it.
+        for swap in (False, True):
+            game = dict(deck_a="Mirror A", deck_b="Mirror B", controller_a="llm", controller_b="floor", swap=swap)
+            rows = [self.row("Mirror A", "play(no-budget)->PASS"), self.row("Mirror B", "play(no-budget)->PASS"),
+                    self.row("Mirror B", "play(no-budget)->PASS")]
+            self.assertEqual(self.sheet(rows, **game)["counts"]["TAKEN"], 1, swap)
+            self.assertTrue(mr.seat_has_model(rows[0], dict(self.GAME, **game)))
+            self.assertFalse(mr.seat_has_model(rows[1], dict(self.GAME, **game)))
+
     def test_a_seat_the_game_line_does_not_name_is_read_as_a_model_seat(self):
         # No game line (an unfinished game), or a seat C/D the line has no controller for: the strict reading.
         rows = [self.row("Abzan Armor", "play(no-budget)->PASS")]
