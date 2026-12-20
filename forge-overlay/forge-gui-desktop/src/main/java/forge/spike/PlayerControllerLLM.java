@@ -1104,7 +1104,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
         try {
             Card h = sa.getHostCard();
             String text = flat(h.getOracleText());
-            return " [" + safeName(h) + (text.isEmpty() ? "" : ": " + text) + "]" + targetNote(sa, getPlayer());
+            // A rules-internal ask (the legend rule) has a blank host card: no empty " []" (audit 10 item 9).
+            String name = safeName(h);
+            if ((name == null || name.isEmpty()) && text.isEmpty()) return targetNote(sa, getPlayer());
+            return " [" + name + (text.isEmpty() ? "" : ": " + text) + "]" + targetNote(sa, getPlayer());
         } catch (Exception e) { return srcOf(sa); }
     }
     /** {@link #srcAsk} for an ask the engine hands a card instead of an ability. */

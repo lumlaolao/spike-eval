@@ -167,4 +167,27 @@ public class GameStartEndTest {
         Assert.assertEquals(out.get(0).getHostCard().getName(), "Leyline of the Void", "the seat's order is kept");
         Assert.assertEquals(out.get(1).getHostCard().getName(), "Leyline of Sanctity");
     }
+
+    /** Item 9: the legend rule, asked as the engine asks it (GameAction.handleLegendRule: an EmptySa whose host is a
+     *  blank card): the ask carried an empty source " []". It names the legend and says the others go to the
+     *  graveyard, with no empty bracket. */
+    @Test
+    public void theLegendRuleAskHasNoEmptySource() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card a = card("Thalia, Guardian of Thraben", me, ZoneType.Battlefield);
+        Card b = card("Thalia, Guardian of Thraben", me, ZoneType.Battlefield);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 2");
+        String title = "You have multiple legendary permanents named \"Thalia, Guardian of Thraben\" in play.\n\n"
+                + "Choose the one to stay on battlefield (the rest will be moved to graveyard)";
+        Card kept = LineFindingProbeTest.seat(g, model, model).chooseSingleEntityForEffect(
+                new forge.game.card.CardCollection(java.util.Arrays.asList(a, b)),
+                new forge.game.spellability.SpellAbility.EmptySa(forge.game.ability.ApiType.InternalLegendaryRule,
+                        new Card(-1, g), me), title, null);
+        String q = decision(model, "DECISION:");
+        Assert.assertFalse(q.contains(" []"), "no empty source:\n" + q);
+        Assert.assertTrue(q.contains("Thalia, Guardian of Thraben") && q.contains("graveyard"), q);
+        noEngineId(q);
+        Assert.assertSame(kept, b);
+    }
 }

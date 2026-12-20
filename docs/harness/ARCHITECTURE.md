@@ -2416,7 +2416,8 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   - nor do the twenty choices it used to make outright: Fact or Fiction piles, opening-hand abilities,
     colours, counter kinds, replacement order, edicts, clash, combat taxes and others. The opening-hand
     abilities are used in the order the seat lists them (the engine resolves the returned list in order),
-    and the faithful ask says so (audit 10).
+    and the faithful ask says so (audit 10). The legend rule's ask is the engine's question (it names the
+    legend and says the rest go to the graveyard); its blank internal source no longer adds an empty " []".
   - Delve is asked the same way: in the real payment, how many cards (any number up to the generic part)
     and which; an affordability test counts every card, unasked. So are an "up to" cost reduction (Mana
     Matrix: the whole reduction while pricing; asked inside the menu it re-entered the snapshot and overflowed,
