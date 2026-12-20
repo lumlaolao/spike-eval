@@ -335,6 +335,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  written there): the play routine then ends it as a lost target does, no failed payment (review of
      *  2026-12-20, item 2). */
     boolean costUnanswered = false;
+    /** The play routine's costs are being decided and the play may still be cancelled ({@code offerCancel}): a lost
+     *  answer asked outside a cost part's own offer (the emerge or offering sacrifice, asked while the mana is worked
+     *  out) cancels the play only then (second review of 2026-12-20, item 2). */
+    private boolean playMayCancel = false;
     /** The window ({@link #cancelKey}) whose next ask passes after a lost cost answer cancelled a play in it. */
     private String passAfterLostCost;
 
@@ -5475,7 +5479,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // Every cost part is decided before any is paid, so a cost ask can still cancel the play,
         // as a target ask can (runs/loop/g06, g07); the menu is asked again, up to the window's loop guard.
         final LlmCostDecision decision = new LlmCostDecision(ai, sa, false);
-        if (observer != null && rnd == null && cancels + windowFailures < WINDOW_LOOP_GUARD) decision.offerCancel();
+        playMayCancel = observer != null && rnd == null && cancels + windowFailures < WINDOW_LOOP_GUARD;
+        if (playMayCancel) decision.offerCancel();
         costCancelled = false;
         costUnanswered = false;
         // The lost-cost flag lives only while this play's costs are decided: read once here and cleared on every exit,
@@ -5488,6 +5493,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         } finally {
             lostCost = costUnanswered;
             costUnanswered = false;
+            playMayCancel = false;
         }
         if (paidCosts) {
             if (untested != null) untestedPaid.merge(seat, 1, Integer::sum);
@@ -8789,6 +8795,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // A lost answer sacrifices nothing: without the creature the payment refuses and the cast is not made
             // (audit 7, item 3: the largest reduction was a permanent picked by the harness).
             if (pick == null || pick.size() != 1) {
+                if (!playMayCancel) {   // nothing to cancel: the payment refuses with no creature, the play is not made
+                    auto("sacrifice(" + lostAnswerCause(pick) + ", " + (sa.isEmerge() ? "emerge" : "offering") + ")->none" + srcOf(sa));
+                    return new CardCollection();
+                }
                 costUnanswered("sacrifice(" + lostAnswerCause(pick) + ", " + (sa.isEmerge() ? "emerge" : "offering") + ")->cancel cast" + srcOf(sa));
                 return new CardCollection();
             }
