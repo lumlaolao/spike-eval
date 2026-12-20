@@ -134,7 +134,11 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   once the gift is promised; `aGiftedSpellWhoseOnlyTargetIsAPlayerIsCast`, puzzle rules-RP_475) and drops the
   play unpaid (`aSpellWhoseSecondTargetHasNoLegalChoiceIsNotOffered`, `aModeWhoseSecondTargetHasNoLegalChoiceIsNotOffered`);
   the faithful seat is told which part had no legal target and that nothing was paid, and the window is asked again
-  (as after a cancel, under the same loop guard); the other arms pass.
+  (as after a cancel, under the same loop guard); the other arms pass. The menu's target check
+  (`requiredTargetsAvailable`) and the target ask (`ensureTargetsSet`) count the same way (`asCast`), so a cast
+  legal only with the gift is offered (`aCastLegalOnlyWithTheGiftIsOfferedAndMade`), gifted Wear Down asks two
+  targets and a target the gift makes required has no "No target" row; a part that can take no target and has no
+  X still to come is not asked (`noTargetAtX`: gifted Into the Flood Maw's creature part). Early-read audit 2, 4.
 - **The one exception is a measurement arm:** under `PROPOSE_ACTIONS=1` the play menu is built as always but not
   shown; the seat proposes its play, its attack and its blocks, and the engine checks them (section 6, "The propose
   condition"). Nothing legal is refused there either: a proposal is accepted exactly when the menu's own checks allow it.

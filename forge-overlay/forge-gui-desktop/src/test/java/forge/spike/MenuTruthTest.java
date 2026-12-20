@@ -467,6 +467,121 @@ public class MenuTruthTest {
         Assert.assertEquals(giant.getController(), me, "control not gained");
     }
 
+    /** Early-read audit item 2: the gift version of a cast was judged with no gift promised (the engine reads
+     *  Count$PromisedGift from the card's cast spell, set only on the way to the stack). Into the Flood Maw with the
+     *  opponent controlling only an artifact: plain, it needs a creature (X = PromisedGift.0.1); gifted, a nonland
+     *  permanent. The gifted cast is offered and, the gift promised and the artifact chosen, returns it to hand. */
+    @Test
+    public void aCastLegalOnlyWithTheGiftIsOfferedAndMade() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Island", me, ZoneType.Battlefield);
+        card("Island", rival, ZoneType.Library);
+        card("Into the Flood Maw", me, ZoneType.Hand);
+        Card ring = card("Sol Ring", rival, ZoneType.Battlefield);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Into the Flood Maw"))
+                .on("optional additional costs", p -> "PICKS: 1")
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Sol Ring"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Into the Flood Maw"), "hidden: legal with the gift promised");
+        GoldenChecksTest.playAndResolve(ctrl, g, "Into the Flood Maw with the gift");
+        Assert.assertTrue(ring.isInZone(ZoneType.Hand), "the artifact was not returned: " + ring.getZone());
+    }
+
+    /** The same spell when its plain cast is legal too (a creature and an artifact): the gift stays the seat's
+     *  choice, asked after the pick, and promised it lets the seat return the artifact. */
+    @Test
+    public void theGiftIsStillAskedWhenThePlainCastIsLegal() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Island", me, ZoneType.Battlefield);
+        card("Island", rival, ZoneType.Library);
+        card("Into the Flood Maw", me, ZoneType.Hand);
+        card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card ring = card("Sol Ring", rival, ZoneType.Battlefield);
+        int[] gift = {0};
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Into the Flood Maw"))
+                .on("optional additional costs", p -> { gift[0]++; return "PICKS: 1"; })
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Sol Ring"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        GoldenChecksTest.playAndResolve(ctrl, g, "Into the Flood Maw");
+        Assert.assertEquals(gift[0], 1, "the gift was not asked");
+        Assert.assertTrue(ring.isInZone(ZoneType.Hand), "the artifact was not returned: " + ring.getZone());
+    }
+
+    /** Early-read audit item 4: the target ask read its count with no cast spell set. Wear Down with the gift
+     *  promised destroys two artifacts (X = PromisedGift.2.1): two targets are asked and both are destroyed. */
+    @Test
+    public void aGiftedCastAsksForTheTargetsTheGiftAdds() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 2; i++) card("Forest", me, ZoneType.Battlefield);
+        card("Forest", rival, ZoneType.Library);
+        card("Wear Down", me, ZoneType.Hand);
+        Card ring = card("Sol Ring", rival, ZoneType.Battlefield);
+        Card stone = card("Mind Stone", rival, ZoneType.Battlefield);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Wear Down"))
+                .on("optional additional costs", p -> "PICKS: 1")
+                .on("Choose TARGETS", p -> "PICKS: 1, 2");
+        PlayerControllerLLM ctrl = seat(g, model);
+        GoldenChecksTest.playAndResolve(ctrl, g, "Wear Down with the gift");
+        Assert.assertTrue(ring.isInZone(ZoneType.Graveyard) && stone.isInZone(ZoneType.Graveyard),
+                "not both destroyed: " + ring.getZone() + ", " + stone.getZone());
+    }
+
+    /** The same read on a single target: gifted Wildfire Howl's "any target" is required (min 1 once the gift is
+     *  promised), so its target ask has no "No target" row. */
+    @Test
+    public void aTargetTheGiftMakesRequiredHasNoNoTargetRow() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Mountain", me, ZoneType.Battlefield);
+        card("Mountain", rival, ZoneType.Library);
+        card("Wildfire Howl", me, ZoneType.Hand);
+        List<String> asks = new java.util.ArrayList<>();
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Wildfire Howl"))
+                .on("optional additional costs", p -> "PICKS: 1")
+                .on("Choose the TARGET", p -> { asks.add(decision(p)); return GoldenChecksTest.choiceWith("Rival").apply(p); });
+        PlayerControllerLLM ctrl = seat(g, model);
+        GoldenChecksTest.playAndResolve(ctrl, g, "Wildfire Howl with the gift");
+        Assert.assertEquals(asks.size(), 1, "target asks: " + asks);
+        Assert.assertFalse(asks.get(0).contains("No target"), "a No target row on a required target: " + asks.get(0));
+        Assert.assertEquals(rival.getLife(), 20 - 1, "the gift's 1 damage to the opponent");
+    }
+
+    /** Early-read audit item 5: an X left on the spell after a successful cast must not hide a recast. Entrancing
+     *  Melody cast at X=2 takes a mana-value-2 creature; returned to hand with only a mana-value-3 creature to take,
+     *  it is offered again and, cast at X=3, takes that one. */
+    @Test
+    public void aSpellCastAtXIsOfferedAgainAtAnotherX() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 5; i++) card("Island", me, ZoneType.Battlefield);
+        Card melody = card("Entrancing Melody", me, ZoneType.Hand);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        String[] x = {"2"}, want = {"Grizzly Bears"};
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Entrancing Melody"))
+                .on("Choose X", p -> p.contains("Every integer") ? "NUMBER: " + x[0] : "CHOICE: " + GoldenChecksTest.opt(p, x[0]))
+                .on("Choose the TARGET", p -> GoldenChecksTest.choiceWith(want[0]).apply(p));
+        PlayerControllerLLM ctrl = seat(g, model);
+        GoldenChecksTest.playAndResolve(ctrl, g, "Entrancing Melody, X=2");
+        Assert.assertEquals(bears.getController(), me, "control of the Bears not gained");
+        g.getAction().moveToGraveyard(bears, null);
+        Card back = g.getAction().moveToHand(g.getCardState(melody), null);
+        for (Card c : me.getCardsIn(ZoneType.Battlefield)) c.setTapped(false);
+        Card ogre = card("Gray Ogre", rival, ZoneType.Battlefield);
+        x[0] = "3"; want[0] = "Gray Ogre";
+        Assert.assertTrue(back.isInZone(ZoneType.Hand), "Melody not back in hand");
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Entrancing Melody"), "the recast is hidden");
+        GoldenChecksTest.playAndResolve(ctrl, g, "Entrancing Melody, X=3");
+        Assert.assertEquals(ogre.getController(), me, "control of the Ogre not gained");
+    }
+
     /** Review of f48aa9c2: an X play is priced at the least X that has a target, on the tested menu (offerCheck)
      *  and on the untested list's bound (withinManaBound) alike. Entrancing Melody with four Islands and only a
      *  mana-value-3 creature to take costs {3}{U}{U}: neither offered nor on the untested list; with five, offered. */

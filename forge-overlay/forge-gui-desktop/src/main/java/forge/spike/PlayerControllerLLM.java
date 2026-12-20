@@ -4643,9 +4643,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
 
     /** Whether {@code sa}, part of {@code root}, takes no target at the X announced: "X target creatures" at X=0
      *  (Rot-Curse Rakshasa's renew; a target set anyway made the stack refuse the paid play, issue #380). An
-     *  unannounced X is not read, and a fixed count of targets (Banefire's one) is kept at any X. */
+     *  unannounced X is not read, and a fixed count of targets (Banefire's one) is kept at any X. A play with no X
+     *  to announce is read as it stands: gifted Into the Flood Maw's "target creature" counts 0 (X =
+     *  Count$PromisedGift.0.1), and asking it offered the creatures and a "No target" row (early-read audit 2). */
     static boolean noTargetAtX(SpellAbility root, SpellAbility sa) {
-        return root.getXManaCostPaid() != null && sa.getMaxTargets() < 1;
+        boolean xToCome = root.getXManaCostPaid() == null && ((root.getPayCosts() != null
+                && root.getPayCosts().hasXInAnyCostPart()) || seatAnnouncesNonManaX(root));
+        return !xToCome && sa.getMaxTargets() < 1;
     }
 
     /** The `simulate` call of a target choice: the play ({@code root}) previewed with {@code sa} aimed at the
@@ -4699,6 +4703,11 @@ class PlayerControllerLLM extends PlayerControllerAi {
     /** {@code play}: a play from the seat's priority menu, which a target preview can replay on a copy (a
      *  trigger cannot: runs/loop/g04 T5 previewed a cycling trigger's target and got "unavailable"). */
     private boolean ensureTargetsSet(SpellAbility root, boolean cancellable, boolean play) {
+        // Asked as cast (asCast): gifted Wear Down asked for one target, not two, and the cast was dropped.
+        return asCast(root, () -> ensureTargetsSetAsCast(root, cancellable, play));
+    }
+
+    private boolean ensureTargetsSetAsCast(SpellAbility root, boolean cancellable, boolean play) {
         // A proposed target is for the play it was checked with, consumed here whatever path the loop takes: left
         // pending, a later trigger's or copy's target would be set from it unasked (pr-review #342). Off the play
         // path it is dropped, and a target ask with its list follows instead.
@@ -10815,6 +10824,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  be counted before that target is chosen and is left to the cast (pr-review of #343). Another player's
      *  choice (Evangelize) needs a player with a legal target (review R2). */
     static boolean requiredTargetsAvailable(SpellAbility first, Player me) {
+        return asCast(first, () -> requiredTargetsAvailableAsCast(first, me));
+    }
+
+    private static boolean requiredTargetsAvailableAsCast(SpellAbility first, Player me) {
         for (SpellAbility part = first; part != null; part = part.getSubAbility()) {
             if (!part.usesTargeting()) continue;
             if (part.hasParam("TargetingPlayer")) {
@@ -10835,15 +10848,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  (MagicStack.hasLegalTargeting's test); null when every such part is ready. Left out: another player's choice
      *  (asked as the play is made) and a divided part the engine targets once X is known (#124). */
     static SpellAbility unmetTargetPart(SpellAbility root) {
-        // Only a minimum not met is refused (a legal cast is never dropped), counted on the spell being cast as the
-        // engine counts it once the card is on its way to the stack: a minimum read from the card's cast spell
-        // (Wildfire Howl's TargetMin$ X, X = Count$PromisedGift.1.0) was read with none set, X = 0 and at most 0
-        // targets, and the gifted cast with the opponent chosen was dropped as untargeted (puzzle rules-RP_475).
-        Card host = root.getHostCard();
-        SpellAbility cast = host == null ? null : host.getCastSA();
-        boolean asCast = host != null && root.isSpell() && !host.isInPlay();
-        try {
-            if (asCast) host.setCastSA(root);
+        // Only a minimum not met is refused (a legal cast is never dropped), counted as cast (asCast): Wildfire
+        // Howl's TargetMin$ X (X = Count$PromisedGift.1.0) read with no cast spell set was 0, and the gifted cast
+        // with the opponent chosen was dropped as untargeted (puzzle rules-RP_475).
+        return asCast(root, () -> {
             for (SpellAbility part = root; part != null; part = part.getSubAbility()) {
                 if (!part.usesTargeting() || part.hasParam("TargetingPlayer")) continue;
                 if (part.isDividedAsYouChoose() && (part.getTargets() == null || part.getTargets().isEmpty())) continue;
@@ -10852,8 +10860,24 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.unmetTargetPart", e); }
             }
             return null;
+        });
+    }
+
+    /** {@code read} counted as the engine counts it once the card is on its way to the stack: the card's cast spell
+     *  is the spell {@code sa} belongs to for the read, and its previous value is restored after. A count read from
+     *  the cast spell (Count$PromisedGift: Wear Down's two targets, Into the Flood Maw's nonland permanent) read with
+     *  none set, or with another, ignored the optional costs of the play being judged (early-read audit 2, 4). A
+     *  permanent's ability or a trigger is read as it stands. */
+    static <T> T asCast(SpellAbility sa, java.util.function.Supplier<T> read) {
+        SpellAbility root = sa == null ? null : sa.getRootAbility();
+        Card host = root == null ? null : root.getHostCard();
+        boolean set = host != null && root.isSpell() && !host.isInPlay();
+        SpellAbility was = set ? host.getCastSA() : null;
+        try {
+            if (set) host.setCastSA(root);
+            return read.get();
         } finally {
-            if (asCast) host.setCastSA(cast);
+            if (set) host.setCastSA(was);
         }
     }
 
