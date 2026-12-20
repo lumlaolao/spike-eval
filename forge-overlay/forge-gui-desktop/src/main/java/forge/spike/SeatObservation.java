@@ -495,14 +495,16 @@ final class SeatObservation {
     }
 
     /** The printed card a token copies (made by a CopyPermanent effect: a clone token, embalm, myriad, populate),
-     *  or null: such a token carries the original's paper card (CopyPermanentEffect.getProtoType). */
+     *  or null: such a token carries the original's paper card (CopyPermanentEffect.getProtoType). Only when the
+     *  token shows that card's face (its name is the card's): a copy of a face-down morph copies the nameless 2/2
+     *  (rule 707.2) yet carries the hidden card's paper card, and a copy that sets another name is not that card. */
     static String tokenCopyOf(Card c) {
         try {
             if (!c.isToken()) return null;
             SpellAbility by = c.getTokenSpawningAbility();
             forge.item.IPaperCard pc = c.getPaperCard();
             if (by == null || by.getApi() != forge.game.ability.ApiType.CopyPermanent || pc == null || pc.isToken()) return null;
-            return pc.getName();
+            return c.isFaceDown() || !pc.getName().equals(c.getName()) ? null : pc.getName();
         } catch (Exception e) { Swallow.note("SeatObservation.tokenCopyOf", e); return null; }
     }
 

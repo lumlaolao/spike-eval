@@ -271,4 +271,27 @@ public class SeatReadsTest {
         String after = history(o);
         Assert.assertEquals(after.split("from library into hand", -1).length, 2, after);
     }
+
+    /** A token copy of the opponent's face-down morph (an Exalted Angel) copies only the face-down 2/2 (rule
+     *  707.2); the engine builds the token from the hidden card's paper card. The hidden name appears nowhere. */
+    @Test
+    public void aTokenCopyOfAFaceDownPermanentDoesNotNameIt() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player rival = g.getPlayers().get(1);
+        Card angel = card("Exalted Angel", rival, ZoneType.Battlefield);
+        angel.turnFaceDown(true);
+        SpellAbility cp = forge.game.ability.AbilityFactory.getAbility("AB$ CopyPermanent | Cost$ 0 | Defined$ Self", angel);
+        Card copy = forge.game.ability.effects.CopyPermanentEffect.getProtoType(cp, angel, rival);
+        copy.setGameTimestamp(g.getNextTimestamp());
+        rival.getZone(ZoneType.Battlefield).add(copy);
+        Assert.assertEquals(copy.getPaperCard().getName(), "Exalted Angel", "fixture: the engine's token carries it");
+        SeatObservation o = SeatObservationTest.observerFor(g, 0);
+        String r = SeatObservationTest.render(o, "");
+        Assert.assertFalse(r.contains("Exalted Angel"), r);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("@(\\d+)").matcher(r);
+        while (m.find()) {
+            String seen = o.inspect("@" + m.group(1));
+            Assert.assertFalse(seen.contains("Exalted Angel"), seen);
+        }
+    }
 }
