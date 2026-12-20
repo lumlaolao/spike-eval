@@ -534,20 +534,114 @@ public class CombatAsksTest {
     /** Audit 9, "not checked" (a): "add two mana in any combination of colours" (Market Festival, ManaEffect's
      *  specifyManaCombo). Not overridden, the inherited AI method asked chooseColor per mana, which the seat answers,
      *  so the model chose; but each ask read only "Choose a color", with no word that it was one of two. Each ask now
-     *  says which mana of how many and what was chosen so far. */
+     *  says which mana of how many and what was chosen so far. Audit 16: the whole combination is now ONE ask (N
+     *  picks, a colour again allowed); "different colors" keeps one ask per mana. */
     @Test
     public void aManaCombinationIsTheSeatsPickByPick() {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0);
         Card festival = card("Market Festival", me, ZoneType.Battlefield);
         forge.game.spellability.SpellAbility sa = festival.getFirstSpellAbility();
-        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 2");
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 2").on("in any combination", p -> "PICKS: 2, 2");
         Map<Byte, Integer> r = seat(g, model, model).specifyManaCombo(sa, forge.card.ColorSet.fromNames("W", "U", "B", "R", "G"), 2, false);
         Assert.assertEquals(r.values().stream().mapToInt(Integer::intValue).sum(), 2, "two mana: " + r);
         Assert.assertEquals(r.size(), 1, "both the colour the model named: " + r);
-        String q1 = decision(model, "mana 1 of 2"), q2 = decision(model, "mana 2 of 2");
-        Assert.assertFalse(q1.isEmpty() || q2.isEmpty(), "each ask says which mana of how many: " + model.prompts.size());
+        Assert.assertEquals(model.prompts.size(), 1, "one ask for the whole combination");
+        String ask = decision(model, "Choose the colors of 2 mana in any combination");
+        Assert.assertFalse(ask.isEmpty());
+        // The ask reuses the modes' answer spec: the ask itself names the field and says each pick is a colour.
+        Assert.assertTrue(ask.contains("Answer with the `options` field") && ask.contains("each pick is a color"), ask);
+        GoldenChecksTest.Script diff = new GoldenChecksTest.Script("CHOICE: 2");
+        r = seat(g, diff, diff).specifyManaCombo(sa, forge.card.ColorSet.fromNames("W", "U", "B", "R", "G"), 2, true);
+        Assert.assertEquals(r.size(), 2, "two different colours: " + r);
+        String q1 = decision(diff, "mana 1 of 2"), q2 = decision(diff, "mana 2 of 2");
+        Assert.assertFalse(q1.isEmpty() || q2.isEmpty(), "each ask says which mana of how many: " + diff.prompts.size());
     }
+    /** Review of 2026-12-20 item 2: "up to two target creatures" (Blades of Velis Vel, minimum 0) whose answer is
+     *  lost takes no target, and the row said "->first". It now says "->none". */
+    @Test
+    public void aLostUpToTargetSetWithMinimumZeroIsLabelledNone() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card blades = card("Blades of Velis Vel", me, ZoneType.Hand);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Serra Angel", rival, ZoneType.Battlefield);
+        forge.game.spellability.SpellAbility sa = blades.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        // Any reply reads as a legal pick here (an unreadable one is none): no reply is the lost answer.
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("no idea").on("Choose TARGETS", p -> null);
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        java.io.StringWriter rows = new java.io.StringWriter();   // the row goes to the game line only
+        EvalLog.closeForTest();
+        try {
+            EvalLog.initToWriter(rows, "lost-up-to.jsonl");
+            ctrl.chooseTargetsFor(sa);
+        } finally {
+            EvalLog.closeForTest();
+        }
+        Assert.assertTrue(model.prompts.stream().anyMatch(p -> p.contains("Choose TARGETS")), "the targets were asked");
+        String row = rows.toString().replace("\\u003e", ">");   // the JSON writer escapes '>'
+        Assert.assertTrue(row.contains("targets(multi,bridge-down)->none"), row);
+        Assert.assertEquals(sa.getTargets().size(), 0, "no target taken");
+    }
+
+    /** A TRIGGERED "up to two target creatures" (Intrusive Packbeast's enters trigger, TargetMin$ 0, TargetMax$ 2)
+     *  answered with no target: the seat is offered 0 to 2, the trigger goes on the stack with no target and
+     *  resolves doing nothing, as for a person who picks none; no lost-answer row, no exception, no Forge-AI
+     *  fallback. */
+    @Test
+    public void aTriggeredUpToTwoTargetsAnsweredWithNoneResolvesWithNone() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card beast = card("Intrusive Packbeast", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card angel = card("Serra Angel", rival, ZoneType.Battlefield);
+        forge.game.trigger.Trigger t = beast.getTriggers().get(0);
+        forge.game.spellability.SpellAbility sa = t.ensureAbility().copy(beast, me, false);
+        sa.setActivatingPlayer(me);
+        forge.game.trigger.WrappedAbility w = new forge.game.trigger.WrappedAbility(t, sa, me);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1").on("Choose TARGETS", q -> "PICKS: none");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        java.io.StringWriter rows = new java.io.StringWriter();
+        EvalLog.closeForTest();
+        String log;
+        try {
+            EvalLog.initToWriter(rows, "trigger-up-to-none.jsonl");
+            log = LineFindingProbeTest.logOf(() -> {
+                ctrl.orderAndPlaySimultaneousSa(new ArrayList<>(List.of(w)));
+                Assert.assertEquals(g.getStack().size(), 1, "the trigger went on the stack");
+                g.getStack().resolveStack();
+            });
+        } finally {
+            EvalLog.closeForTest();
+        }
+        String ask = decision(model, "Choose TARGETS");
+        Assert.assertTrue(ask.contains("pick 0 to 2"), "zero targets were offered:\n" + ask);
+        Assert.assertEquals(sa.getTargets().size(), 0, "no target taken");
+        Assert.assertTrue(g.getStack().isEmpty(), "the trigger resolved and left the stack");
+        Assert.assertFalse(bears.isTapped() || angel.isTapped(), "nothing was tapped");
+        String row = rows.toString().replace("\\u003e", ">");
+        Assert.assertFalse(row.contains("targets(multi,") || row.contains("no-model"), "no lost answer:\n" + row);
+        Assert.assertFalse(log.contains("[FALLBACK->AI]"), "no Forge-AI fallback:\n" + log);
+        Assert.assertFalse(log.contains("has no legal target"), "not dropped as untargetable:\n" + log);
+    }
+
+    /** Review of 2026-12-20 item 3: a lost mana-combination answer's row read "mana-combo(default)" with no cause;
+     *  it names the cause as the other lost rows do. */
+    @Test
+    public void aLostManaCombinationNamesItsCause() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card festival = card("Market Festival", me, ZoneType.Battlefield);
+        forge.game.spellability.SpellAbility sa = festival.getFirstSpellAbility();
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("no idea");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        String log = LineFindingProbeTest.logOf(() -> ctrl.specifyManaCombo(sa,
+                forge.card.ColorSet.fromNames("W", "U"), 3, false));
+        Assert.assertFalse(model.prompts.isEmpty(), "the combination was asked");
+        Assert.assertTrue(log.contains("mana-combo(unparsed)->first of 2 legal x3"), log);
+    }
+
     /** Audit 9, not checked (b): a player who has lost a four-player game (Game.onPlayerLost takes it out of
      *  getPlayers()): its permanents leave, it is no attack target or spell target, and the seat's state says it is
      *  out rather than leaving it unmentioned. */

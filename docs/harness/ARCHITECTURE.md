@@ -244,7 +244,12 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   id); two piles say whether the chosen player separates the cards or picks a pile (`pilesTitle`); a counters division
   without targets asks "put how many of the N remaining +1/+1 counters on <card> (M more cards to follow)", the cards
   recorded from the `chooseCardsForEffect` that picked them. "Add N mana in any combination of colours"
-  (`specifyManaCombo`) is one model colour pick per mana, each saying "mana i of N" and what was chosen so far.
+  (`specifyManaCombo`) is ONE ask when N > 1 and two or more colours are legal: its answer is N colour picks, the
+  same colour allowed again (the repeatable-pick form of a charm's modes, `AnswerTool.Spec.repeat` with N..N); a
+  wrong count is refused with the reason, a lost answer takes the first legal colour for every mana (audit 16: one
+  request per mana, Klauth's about 15). The answer spec is the modes' one, so the ask itself says to answer with the
+  `options` field, each pick a colour's number (not a mode). A `pay_with` colour, "different colors" and the zero-model arms keep one pick
+  per mana, each saying "mana i of N" and what was chosen so far.
   The prover's search arm branches over the splits. A divided spell's or ability's
   split gives each chosen target at least 1 (CR 601.2d), so it takes at most as many targets as its total; before
   epoch 64 a model or prover split of [2 0] was taken, and Rolling Thunder for 2 could aim at three targets. "Lethal" is the rule's (CR 702.19b:
@@ -517,7 +522,10 @@ bargain) are asked after the seat picks the play (`withOptionalCosts`, CR 601.2b
 jump-start from the graveyard, an offering that lowers a cost the seat cannot otherwise pay) is offered with it, and
 the hand tag says so. Emerge and offering sacrifices are the seat's, offering only creatures that leave the rest
 payable. A spell or trigger with several targets ("any number of target creatures", divided damage) is asked for the
-set on every path (`chooseManyTargets`). A creature spell's option shows its rules text. *Why:* Forge's AI asks
+set on every path (`chooseManyTargets`), from the card's own minimum: a divided spell whose minimum is 0 (Blessings
+of Nature) may be cast with no target, as the engine allows (audit 16), even with one candidate (a minimum of 0
+with one candidate is asked, not forced). The zero-model arms keep their old bounds there (a divided spell takes at
+least one, one candidate is forced: `manyTargetsLow`, `manyTargetsForced`), so the canaries and stored tapes hold. A creature spell's option shows its rules text. *Why:* Forge's AI asks
 optional costs while listing its options, a step this menu does not use, so no kicker, buyback or entwine was ever paid;
 Fury's trigger could take one target and the default took Fury itself; Elder Deep-Fiend's emerge was never offered.
 Since harness-epoch-39 all 44 are played by a golden check (`eval/play_gaps.txt` is empty):
@@ -1018,7 +1026,9 @@ one game exactly as before: no new field on any line (`MatchTest.aSingleGameWrit
   every player who lost and why, under the faithful profile: audit 10)
   and the opponent cards each seat saw (`SeatObservation.seenOpponentNames`: only what that seat could identify, by
   owner, so its own card the opponent stole is not one and a face-down permanent is not named).
-  From game 2 the seat's deck framing opens with `MATCH SO FAR`; nothing else carries.
+  From game 2 the seat's deck framing opens with `MATCH SO FAR`; nothing else carries. Game 1 of a match opens,
+  in the same place, with one sentence (`MatchMemory.GAME_ONE`: game 1 of a best-of-three, the seat may sideboard
+  after each game; Forge's AI never does, so it speaks of the seat only) under a faithful profile; a single game and the legacy profiles keep their bytes (audit 16).
 - *The framing of games 2 and 3* (`PlayerControllerLLM.reframe`): once the game's deck is known (after the sideboard
   ask, asked or not), the seat's `YOUR DECKLIST` and `YOUR CARDS` are rebuilt from that deck (`withDecklist`, the
   builder `buildPlayers` uses for game 1), the match so far is put first, and both bridges get the new framing
@@ -1457,7 +1467,9 @@ card with no reveal, look or move. The seat's own cards stay real.
     a 4-bit host, so the game line stamps `openrouter_max_price`, keyed in `aggregate.PROVENANCE_FIELDS` with default ""
     (the provider sort, which only orders endpoints, stays in `NON_BEHAVIORAL_PROVENANCE`). The file's `comment` names
     the models with a long-context tier, where each starts, and which `max` counts one, with the largest prompt recorded
-    in one call.
+    in one call. Each such entry carries its threshold as `long_context_over`; no list long-context rate is recorded
+    (only Haiku 5.5's `max` is one), so `cost_report.py` counts the calls whose prompt passes it, prints one line per model and the cost as "at least",
+    and the budget guard (`run_batch._dir_cost`) says the same on stderr rather than read the spend as exact.
   - precision: `puzzle_solve.py --quantizations fp8,bf16` sets `OPENROUTER_QUANTIZATIONS`, and the bridge adds
     `quantizations` to the same object (`OpenRouterBridge.quantizationsField`), so OpenRouter serves the model only
     at those precisions; an endpoint whose precision is not stated (`unknown`) is not served unless listed. An

@@ -1016,7 +1016,9 @@ public class MenuTruthTest {
         int[] at = {0};
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99")
                 .on("You have priority", p -> GoldenChecksTest.choiceWith(steps[Math.min(at[0]++, steps.length - 1)]).apply(p))
-                .on("Choose a color", GoldenChecksTest.choice("blue"));
+                .on("Choose a color", GoldenChecksTest.choice("blue"))
+                // {U}{U} is one ask of two colour picks (37dab093), not two "Choose a color" asks
+                .on("Choose the colors of 2 mana", GoldenChecksTest.picks("blue", "blue"));
         PlayerControllerLLM ctrl = seat(g, model);
         LlmSpikeGui.untestedHeldAsks.clear();
         List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();

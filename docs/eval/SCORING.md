@@ -150,7 +150,7 @@ is counted (`games.unplaced_no_game_line`) with a warning that the strict score 
 | named by no log | no line | charged, once for each order not already charged to a named file |
 | named by no log | no line, every order already charged, paired | skipped |
 | named by no log | no line, the one order already charged, unpaired | unplaced |
-| no seed in its name | | not a slot of any seed: never charged |
+| no seed in its name | | not a slot of any seed: never charged; unplaced (nothing proves it an earlier attempt) |
 
 A file is charged only where its condition is known: in a directory that holds one experiment. In a directory of
 several conditions `aggregate.py` charges it to none, counts it (`games.uncharged_no_game_line`) and says so in a

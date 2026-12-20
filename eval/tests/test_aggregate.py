@@ -405,6 +405,84 @@ def test_fallback_gate():
         check("vacuous gate never fails", fg["failed"] is False, str(fg))
 
 
+def test_an_llm_arm_with_games_and_no_matched_decisions_fails_the_gate():
+    """Audit 16 item 4: an LLM arm with games and zero matched decisions (a seat-name mismatch, a missing decisions
+    file) passed the gate (failed=False, vacuous=False): no evidence is a failure, with its own reason."""
+    with tempfile.TemporaryDirectory() as d:
+        g = game_line(1, False, "A")  # controller_a=llm
+        g["deck_a"], g["deck_b"] = "Identity-A", "Identity-B"
+        write_jsonl(d, "game-1-1000.jsonl", [g, {"t": "decision", "seat": "Someone-Else", "tier": "smart",
+                                                 "type": "play", "latency_ms": 1, "fallback": None}])
+        fg = aggregate.build_summary(Path(d), 200, 1, max_fallback_rate=0.10)["fallback_gate"]
+        check("no matched decisions -> not vacuous", fg["vacuous"] is False, str(fg))
+        check("no matched decisions -> gate fails", fg["failed"] is True, str(fg))
+        check("the failure says why", fg.get("failure_reason") == "no decisions matched this arm: Identity-A",
+              str(fg))
+        check("the arms without decisions are named", fg.get("arms_without_decisions") == ["Identity-A"], str(fg))
+
+
+def test_one_llm_game_with_no_matched_decision_fails_the_gate_among_others():
+    """Review of fix/leftovers, item 7: the check was per deck name over the whole directory, so one game of N with
+    no decisions file passed. Each LLM game needs a matched decision of its own; a game that ended before any turn
+    (turns 0) is excused; a capped game is named separately."""
+    ok = {"t": "decision", "seat": "Identity-A", "tier": "smart", "type": "play", "latency_ms": 1, "fallback": None}
+    def game(seed, **kw):
+        g = game_line(seed, False, "A")
+        g["deck_a"], g["deck_b"] = "Identity-A", "Identity-B"
+        g.update(kw)
+        return g
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-1-1000.jsonl", [game(1), ok])
+        write_jsonl(d, "game-2-1000.jsonl", [game(2)])
+        write_jsonl(d, "game-3-1000.jsonl", [game(3, capped=True)])
+        write_jsonl(d, "game-4-1000.jsonl", [game(4, turns=0)])
+        fg = aggregate.build_summary(Path(d), 200, 1, max_fallback_rate=0.10)["fallback_gate"]
+        check("one game of four with no decision fails", fg["failed"] is True, str(fg))
+        check("the game is named", fg.get("games_without_decisions") == ["game-2-1000.jsonl (Identity-A)"], str(fg))
+        check("a capped one is named separately",
+              fg.get("capped_games_without_decisions") == ["game-3-1000.jsonl (Identity-A)"], str(fg))
+        check("the reason says which", "game-2-1000.jsonl" in (fg.get("failure_reason") or ""), str(fg))
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-1-1000.jsonl", [game(1), ok])
+        write_jsonl(d, "game-4-1000.jsonl", [game(4, turns=0)])
+        fg = aggregate.build_summary(Path(d), 200, 1, max_fallback_rate=0.10)["fallback_gate"]
+        check("a game that ended before any turn is excused", fg["failed"] is False, str(fg))
+
+
+def test_a_pods_model_seats_c_and_d_are_judged_by_the_fallback_gate():
+    """The gate read controller_a/controller_b only, so a model seat C or D of a pod (PLAYERS=3/4, its seat in the
+    line's `players` list) was never judged: its fallbacks and a game with none of its decisions passed. A seat C or
+    D that is not a model seat stays out."""
+    ok = {"t": "decision", "seat": "Identity-A", "tier": "smart", "type": "play", "latency_ms": 1, "fallback": None}
+    def pod(seed, ctl_c="llm"):
+        g = game_line(seed, False, "A")
+        g["deck_a"], g["deck_b"] = "Identity-A", "Identity-B"
+        g["n_players"] = 4
+        g["players"] = [{"seat": "A", "name": "Identity-A", "controller": "llm"},
+                        {"seat": "B", "name": "Identity-B", "controller": g.get("controller_b")},
+                        {"seat": "C", "name": "Coven", "controller": ctl_c},
+                        {"seat": "D", "name": "Dregs", "controller": "ai"}]
+        return g
+    lost = dict(ok, seat="Coven", tier="auto")
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-1-1000.jsonl", [pod(1), ok, lost, lost, lost])
+        fg = aggregate.build_summary(Path(d), 200, 1, max_fallback_rate=0.10)["fallback_gate"]
+        check("seat C is a judged identity", "Coven" in fg["llm_identities"], str(fg))
+        check("seat D (ai) is not", "Dregs" not in fg["llm_identities"], str(fg))
+        check("seat C's fallbacks count", (fg["n_fallback"], fg["n_llm_decisions"]) == (3, 4), str(fg))
+        check("and fail the gate", fg["failed"] is True, str(fg))
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-1-1000.jsonl", [pod(1), ok, dict(ok, seat="Coven")])
+        write_jsonl(d, "game-2-1000.jsonl", [pod(2), ok])
+        fg = aggregate.build_summary(Path(d), 200, 1, max_fallback_rate=0.10)["fallback_gate"]
+        check("a pod game with no seat C decision fails",
+              fg.get("games_without_decisions") == ["game-2-1000.jsonl (Coven)"], str(fg))
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-1-1000.jsonl", [pod(1, ctl_c="ai"), ok])
+        fg = aggregate.build_summary(Path(d), 200, 1, max_fallback_rate=0.10)["fallback_gate"]
+        check("a pod whose seats C and D are not model seats passes", fg["failed"] is False, str(fg))
+
+
 def test_a_repeat_does_not_trip_the_fallback_gate():
     """Review C1: the rows a `repeat: 20` carried out (tier auto, `repeat` set) are the seat's own choice, not
     fallbacks: they are counted apart and the gate passes; a real auto fallback beside them still trips it."""
@@ -871,8 +949,24 @@ PLACEMENT_ROWS = [
     ("unnamed, past the one order of an unpaired experiment: unplaced",
      lambda d: (_line(d, 0), _log(d, 0, False, "game-0-100.jsonl"), _no_line(d, "game-7-1.jsonl"),
                 _no_line(d, "game-7-2.jsonl")), (2, 1, 1)),
-    ("no seed in the name: not a slot", lambda d: (_line(d, 0), _no_line(d, "game-x-1.jsonl")), (1, 0, 0)),
+    # Audit 16: not a slot, so never charged, and not proven an earlier attempt, so unplaced (was dropped).
+    ("no seed in the name: not a slot, unplaced", lambda d: (_line(d, 0), _no_line(d, "game-x-1.jsonl")), (1, 0, 1)),
 ]
+
+
+def test_a_crash_with_no_seed_is_returned_unplaced():
+    """Audit 16 item 5: a file with no game line and no seed is not a slot of any seed, so it is never charged; the
+    docstring says every file not charged and not proven an earlier attempt is unplaced, but it was dropped."""
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-4-100.jsonl", [decision_line("smart", 900), game_line(4, False, "A", ctrl_b="ai")])
+        write_jsonl(d, "game-x-1.jsonl", [decision_line("smart", 900)])
+        exp = aggregate.parse_dir_full(Path(d))
+        crashed = [c for c in exp["crashed"] if c.get("seed") is None]
+        check("no-seed fixture: one crashed file with no seed", len(crashed) == 1, str(exp["crashed"]))
+        charged, unplaced = aggregate.place_crashes(exp["experiments"][0]["games"], exp["crashed"], Path(d))
+        check("no-seed crash: never charged", charged == [], str(charged))
+        check("no-seed crash: returned unplaced", [c.get("_file") for c in unplaced] == ["game-x-1.jsonl"],
+              str(unplaced))
 
 
 def test_the_placement_table_one_case_per_row():
@@ -1332,6 +1426,9 @@ def main():
     test_interleaved_and_duplicates()
     test_decision_round_trip()
     test_fallback_gate()
+    test_a_crash_with_no_seed_is_returned_unplaced()
+    test_an_llm_arm_with_games_and_no_matched_decisions_fails_the_gate()
+    test_one_llm_game_with_no_matched_decision_fails_the_gate_among_others()
     test_harness_decided_gate()
     test_harness_decided_share_is_of_the_decisions_that_chose()
     test_strict_score_counts_every_started_game()
@@ -1362,6 +1459,7 @@ def main():
     test_model_identity_vacuous_without_llm_arm()
     test_mixed_checkpoint_is_mixed_provenance()
     test_a_fallback_rate_exactly_at_the_ceiling_passes()
+    test_a_pods_model_seats_c_and_d_are_judged_by_the_fallback_gate()
     test_a_repeat_does_not_trip_the_fallback_gate()
     test_the_command_exits_2_on_the_fallback_gate_and_0_below_it()
     test_the_command_exits_4_on_the_harness_decided_gate()

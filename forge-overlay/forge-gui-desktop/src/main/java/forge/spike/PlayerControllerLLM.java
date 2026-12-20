@@ -2049,6 +2049,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  than `min` parseable picks, so the caller can take its deterministic legal default. */
     private List<Integer> decideModesRepeat(LLMBridge b, String question, List<String> options, int min, int num,
                                             int[] pawCost, int paw) {
+        return decideRepeat(b, "modes", question, options, min, num, pawCost, paw);
+    }
+
+    /** decideModesRepeat under another decision type (the mana-combination ask logs as "color"). */
+    private List<Integer> decideRepeat(LLMBridge b, String type, String question, List<String> options, int min, int num,
+                                       int[] pawCost, int paw) {
         clearLast();
         long t0 = System.currentTimeMillis();
         if (rnd != null) {                       // an arm: picks WITH replacement (PuzzleArms.repeatModes)
@@ -2098,7 +2104,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             }
             if (out.size() >= min) {
                 lastPicks = out;
-                evalDec("modes", options.size(), out.size(), tierOf(b == smart), 0, null, options);
+                evalDec(type, options.size(), out.size(), tierOf(b == smart), 0, null, options);
                 return out;
             }
         }
@@ -4839,6 +4845,22 @@ class PlayerControllerLLM extends PlayerControllerAi {
         }
     }
 
+    /** The fewest targets the many-target ask allows. A model seat gets the card's own minimum: with 0 it may pick
+     *  none (Blessings of Nature, Fury's trigger), as TargetRestrictions.isMinTargetsChosen allows. The zero-model
+     *  arms (floor, random, script, search, pass, first) keep the bounds they had before harness-epoch-117 (a divided
+     *  spell takes at least one): they draw at this ask, so new bounds would move the pinned canaries and every
+     *  stored puzzle tape that passes it. Their floors are to be measured again with the v2 suites (WORK-PLAN 7). */
+    static int manyTargetsLow(boolean modelSeat, boolean divided, int min) {
+        return modelSeat ? Math.max(0, min) : Math.max(divided ? 1 : 0, min);
+    }
+
+    /** Whether every candidate is taken with no ask: for a model seat only when there are none, or no more than a
+     *  NON-ZERO minimum (one candidate with a minimum of 0 is asked, since no target is legal); the zero-model arms
+     *  keep their old rule (no more than max(1, min)), for the reason above. */
+    static boolean manyTargetsForced(boolean modelSeat, int min, int candidates) {
+        return modelSeat ? candidates == 0 || (min > 0 && candidates <= min) : candidates <= Math.max(1, min);
+    }
+
     /** Several targets for one ability ("up to two target creatures", "any number of target creatures") or a
      *  divided one ("4 damage divided as you choose"): the seat picks the set, and a division is the seat's, with an
      *  even split as the legal fallback (#124). Both targeting paths use it: the play loop and triggers went through
@@ -4847,7 +4869,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
                                       boolean cancellable) {
         int max = sa.getMaxTargets();
         boolean divided = sa.isDividedAsYouChoose();
-            int lo = Math.max(divided ? 1 : 0, min), hi = Math.min(Math.max(max, 1), cands.size());
+            // The card's own minimum for a model seat, divided or not (audit 16); the zero-model arms keep theirs.
+            boolean modelSeat = "llm".equals(mode) && rnd == null;
+            int lo = manyTargetsLow(modelSeat, divided, min), hi = Math.min(Math.max(max, 1), cands.size());
             // Each target of a divided spell gets at least 1 (CR 601.2d), so it has at most as many targets as
             // its total: Rolling Thunder for X=2 among three picks fell back to [1 1 0].
             int dividedTotal = 0;
@@ -4872,7 +4896,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                         + (divided ? " and its division" : "");
             }
             List<Integer> tp;
-            if (cands.size() <= Math.max(1, min)) {         // forced: all candidates are needed
+            if (manyTargetsForced(modelSeat, min, cands.size())) {   // forced: all candidates are needed
                 tp = new ArrayList<>();
                 for (int i = 0; i < cands.size(); i++) tp.add(i);
                 evalDec("targets", cands.size(), tp.size(), "auto", 0, "forced(multi)", labels);
@@ -4896,7 +4920,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
                     if (cancellable) return targetUnanswered("targets", "multi," + cause, labels);
                     tp = new ArrayList<>();
                     for (int i = 0; i < lo && i < cands.size(); i++) tp.add(i);
-                    evalDec("targets", cands.size(), tp.size(), tierOf(smartTierFor("targets")), 0, "targets(multi," + cause + ")->first", labels);
+                    evalDec("targets", cands.size(), tp.size(), tierOf(smartTierFor("targets")), 0,
+                            "targets(multi," + cause + ")->" + (lo == 0 ? "none" : "first"), labels);   // lo 0: none taken
                 }
             } else if (cancellable && !zeroModelArm()) {
                 return targetUnanswered("targets", "multi,no-budget", labels);
@@ -7254,6 +7279,37 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // as the inherited method did, but each ask says which mana of how many and what is chosen so far: it read only
         // "Choose a color" (audit 9, not checked (a)).
         Map<Byte, Integer> result = new java.util.LinkedHashMap<>();
+        // N > 1 of two or more colours, repetition allowed: ONE ask whose answer is N colour picks (the repeatable
+        // pick form of a charm's modes), not N asks (audit 16: Klauth's about 15). The tool validates the count; a
+        // lost answer takes what the per-mana path takes, the first legal colour for every mana. A `pay_with` colour,
+        // "different colors" and the seats that never ask a model keep the per-mana path (and its random draws).
+        int legal = colorSet == null ? 0 : colorSet.countColors();
+        if (manaAmount > 1 && !different && legal >= 2 && payWithColor == 0 && rnd == null && !zeroModelArm()) {
+            List<MagicColor.Color> present = new ArrayList<>();
+            for (MagicColor.Color c : colorSet) present.add(c);
+            List<String> labels = new ArrayList<>();
+            for (MagicColor.Color c : present) labels.add(c.getName());
+            List<Integer> picks = null;
+            boolean asked = smartOk();   // the cause on the lost row: no budget, else the reply (bridge-down, unparsed)
+            try {
+                if (asked) {
+                    String paying = payingForReal && payingCost != null && payingFor != null && payingFor != sa
+                            ? " (you are paying " + payingCost + " for " + labelOf(payingFor) + ")" : "";
+                    picks = decideRepeat(smart, "color", "Choose the colors of " + manaAmount + " mana in any "
+                            + "combination: exactly " + manaAmount + " picks, one per mana; the same color may repeat"
+                            + srcAsk(sa) + paying + ". Answer with the `options` field: each pick is a color's number "
+                            + "from the list (not a mode)", labels, manaAmount, manaAmount, null, -1);
+                }
+            } catch (Exception e) { hookError = e; }   // named on the fallback row below (critique A25)
+            if (picks != null && picks.size() == manaAmount) {
+                for (int i : picks) result.merge(present.get(i).getColorMask(), 1, Integer::sum);
+                return result;
+            }
+            auto("mana-combo(" + (asked ? lostAnswerCause(picks) : "no-budget") + ")->first of " + legal + " legal x"
+                    + manaAmount);
+            result.put(firstColorMask(colorSet), manaAmount);
+            return result;
+        }
         List<String> so = new ArrayList<>();
         for (int i = 0; i < manaAmount; i++) {
             String msg = "mana " + (i + 1) + " of " + manaAmount + " in any combination" + (different ? " of different colors" : "")

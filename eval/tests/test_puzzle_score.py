@@ -420,7 +420,7 @@ class StaleFloorsTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def cli(self, epochs, *flags):
+    def cli(self, epochs, *flags, also_verified_at=None):
         """epochs: per puzzle the epoch stamped on its floors (None: no stamp, as every stored floor before)."""
         for r, e in zip(self.recs, epochs):
             for b in r["baselines"].values():
@@ -430,6 +430,8 @@ class StaleFloorsTest(unittest.TestCase):
         sfile = Path(self.tmp.name) / "s.json"
         sfile.write_text(json.dumps(suite(self.recs)))
         lines_verified(sfile)
+        if also_verified_at:
+            lines_verified(sfile, epoch=also_verified_at)
         buf, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
             rc = ps.main(["--suite", str(sfile), "--split", "open", "--k", "4", self.run_dir] + list(flags))
@@ -467,6 +469,47 @@ class StaleFloorsTest(unittest.TestCase):
         self.assertNotIn("mean(pass@1 - random_rate)  ", out)
         rc, _ = self.cli([None] * 3)
         self.assertEqual(rc, 1, "the same floors without --ids refuse")
+
+    def paired_cli(self, epochs, run_epoch, *flags, k_b=4):
+        """A second run (k_b attempts, stamped run_epoch) paired with the first on pass@k: audit 16 item 2."""
+        out = Path(self.tmp.name) / ("runb-%s-%d" % (run_epoch, k_b))
+        out.mkdir()
+        rows = [result(r, s, "solved" if s < c else "failed", harness_epoch=run_epoch)
+                for r, c in zip(self.recs, (1, 1, 0)) for s in range(k_b)]
+        (out / "puzzle-results.jsonl").write_text("".join(json.dumps(x) + "\n" for x in rows))
+        return self.cli(epochs, "--paired-with", str(out), "--paired-k", str(k_b), "--paired-metric", "pass@k",
+                        "--paired-bootstrap", "100", *flags, also_verified_at=run_epoch)
+
+    def test_cross_k_floor_rates_from_stale_floors_are_withheld(self):
+        rc, out = self.paired_cli([None] * 3, "harness-epoch-T", k_b=1)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("CROSS-K", out)
+        self.assertNotIn("floors from k alone: random", out)
+        self.assertIn("floors from k alone: withheld", out)
+
+    def test_the_paired_runs_own_floors_are_checked(self):
+        # Floors measured at the first run's epoch T; the paired run played at S: its floors are stale for it.
+        rc, out = self.paired_cli(["harness-epoch-T"] * 3, "harness-epoch-S", k_b=1)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("paired run", out)
+        self.assertIn("STALE FLOORS", out)
+        self.assertIn("harness-epoch-S", out)
+        self.assertNotIn("floors from k alone: random", out)
+
+    def test_the_flag_lets_the_paired_floors_through_under_the_stale_line(self):
+        rc, out = self.paired_cli(["harness-epoch-T"] * 3, "harness-epoch-S", "--allow-stale-floors", k_b=1)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("STALE FLOORS ALLOWED BY FLAG", out)
+        self.assertIn("floors from k alone: random", out)
+
+    def test_a_same_k_pairing_withholds_nothing_for_the_paired_runs_stale_floors(self):
+        # Review of fix/leftovers, item 2: a paired run's floors enter only the cross-k floor rates; at one k nothing
+        # is withheld, so the command neither says "withheld (REFUSED)" nor exits 1.
+        rc, out = self.paired_cli(["harness-epoch-T"] * 3, "harness-epoch-S", k_b=4)
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("withheld (REFUSED)", out)
+        self.assertNotIn("CROSS-K", out)
+        self.assertIn("paired", out)
 
     def test_floors_at_the_attempts_epoch_score_as_before(self):
         rc, out = self.cli(["harness-epoch-T"] * 3)
@@ -851,6 +894,63 @@ class TwinPairingTest(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn("no active open twin puzzles", err.getvalue())
 
+
+    def twin_cli(self, *flags):
+        """The twin command with the twins' floors measured at another epoch than their attempts (item 3)."""
+        def suite_file(name, recs):
+            recs = [dict(r, pzl=str(Path(self.tmp.name) / r["pzl"])) for r in recs]
+            f = Path(self.tmp.name) / name
+            f.write_text(json.dumps(suite(recs)))
+            lines_verified(f)
+            return str(f)
+        twins = [dict(t, baselines={a: dict(b, harness_epoch="harness-epoch-S") for a, b in t["baselines"].items()})
+                 for t in self.twins]
+        so, st = suite_file("so.json", self.orig), suite_file("st.json", twins)
+        o = self.write_run("o", self.orig, [4, 4, 4, 4, 2, 0])
+        t = self.write_run("t", twins, [4, 2, 0, 4, 2, 0])
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            rc = ps.main([o, "--suite", so, "--split", "open", "--k", "4", "--twin-suite", st, "--twin-results", t,
+                          "--paired-bootstrap", "100"] + list(flags))
+        return rc, buf.getvalue()
+
+    def test_twin_floors_over_stale_floors_are_withheld(self):
+        # Review of fix/leftovers, item 3: the twin line printed random/PASS/first gaps over stale floors.
+        rc, out = self.twin_cli()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("TWINS", out)
+        self.assertIn("twin floors withheld (REFUSED)", out)
+        self.assertIn("STALE FLOORS", out)
+        self.assertIn("floors: withheld (stale floors)", out)
+        self.assertNotIn(", random ", out.split("TWINS", 1)[1])
+
+    def test_the_flag_lets_the_twin_floors_through_under_the_stale_line(self):
+        rc, out = self.twin_cli("--allow-stale-floors")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("STALE FLOORS ALLOWED BY FLAG", out)
+        self.assertIn("no recall 0.000, random ", out)
+
+    def test_a_twin_whose_line_fails_verification_is_refused_not_shown_as_a_recall_gap(self):
+        # Audit 16 item 3: twin results were scored by score() alone, so a twin whose line no longer replays (a
+        # certain failure, not the model's) showed as a recall gap. They now pass require_verified_lines too.
+        def suite_file(name, recs, failed=()):
+            recs = [dict(r, pzl=str(Path(self.tmp.name) / r["pzl"])) for r in recs]
+            f = Path(self.tmp.name) / name
+            f.write_text(json.dumps(suite(recs)))
+            lines_verified(f, failed=failed)
+            return str(f)
+        so = suite_file("so.json", self.orig)
+        st = suite_file("st.json", self.twins, failed=[self.twins[0]["id"]])
+        o = self.write_run("o", self.orig, [4] * 6)
+        t = self.write_run("t", self.twins, [0] + [4] * 5)
+        buf, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
+            rc = ps.main([o, "--suite", so, "--split", "open", "--k", "4", "--twin-suite", st, "--twin-results", t,
+                          "--paired-bootstrap", "100"])
+        self.assertEqual(rc, 2, buf.getvalue())
+        self.assertIn("do not replay their line", err.getvalue())
+        self.assertIn(self.twins[0]["id"], err.getvalue())
+        self.assertNotIn("TWINS", buf.getvalue())
 
 def _row(pid, ok):
     """One per-puzzle row as per_puzzle builds it, at k=1."""

@@ -4,6 +4,7 @@ import datetime
 import io
 import json
 import os
+import pathlib
 import re
 import tempfile
 import unittest
@@ -36,6 +37,45 @@ class CostReportTest(unittest.TestCase):
             r = cr.report_dir(d, PRICES)
         self.assertEqual((r["games"], r["calls"], r["prompt_tokens"], r["completion_tokens"]), (1, 2, 2000000, 100000))
         self.assertAlmostEqual(r["usd"], 2 * 0.0441 + 0.0765, places=6)
+
+    def test_a_call_past_a_long_context_threshold_makes_the_cost_a_lower_bound(self):
+        # The table keeps one rate; a provider may bill more per token past a prompt size (`long_context_over`).
+        # A call past it is under-priced: the report says so on its own line and never prints the total as exact.
+        lc = {"deepseek/deepseek-v4.1-flash": dict(PRICES["deepseek/deepseek-v4.1-flash"], long_context_over=500000)}
+        rows = [{"t": "context_call", "tier": "smart", "prompt_tokens": 600000, "completion_tokens": 10},
+                {"t": "context_call", "tier": "smart", "prompt_tokens": 1000, "completion_tokens": 10},
+                {"t": "game", "smart_a": OR, "fast_a": OR}]
+        with tempfile.TemporaryDirectory() as d:
+            write(d, "game-1.jsonl", rows)
+            r = cr.report_dir(d, lc)
+            plain = cr.report_dir(d, PRICES)
+        self.assertEqual(r.get("long_context_calls"), {"deepseek/deepseek-v4.1-flash": 1})
+        self.assertAlmostEqual(r["usd"], plain["usd"], places=9)
+        text = cr.fmt(r)
+        self.assertIn("-> at least $", text)
+        self.assertIn("\n    1 call(s) to deepseek/deepseek-v4.1-flash passed its long-context threshold (500000 "
+                      "prompt tokens), priced at the list rate: the cost is a lower bound", text)
+        self.assertNotIn("at least", cr.fmt(plain))
+        self.assertNotIn("long-context", cr.fmt(plain))
+        # The budget guard prices with the same function: it warns rather than read an under-priced call as spent.
+        import run_batch
+        with tempfile.TemporaryDirectory() as d:
+            write(d, "game-1.jsonl", rows)
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                run_batch._USD_CACHE.clear()
+                usd, _ = run_batch._dir_cost(pathlib.Path(d), cr.budget_prices(lc))
+        self.assertAlmostEqual(usd, plain["usd"], places=9)
+        self.assertIn("long-context", err.getvalue())
+        self.assertIn("lower bound", err.getvalue())
+
+    def test_the_recorded_long_context_thresholds_are_on_their_models(self):
+        # prices.json's comment records three thresholds (OpenRouter pricing.overrides, 2026-10-24); each entry
+        # carries its own, and no rate is invented for them.
+        prices = cr.load_prices()
+        self.assertEqual(prices["openai/gpt-6-luna"].get("long_context_over"), 272000)
+        self.assertEqual(prices["anthropic/claude-haiku-5.5"].get("long_context_over"), 100000)
+        self.assertEqual(prices["x-ai/grok-4.7"].get("long_context_over"), 200000)
 
     def test_cached_and_cache_written_prompt_tokens_are_priced_at_their_own_rates(self):
         p = {"prompt": 1.0, "completion": 10.0, "input_cache_read": 0.1, "input_cache_write": 1.25}

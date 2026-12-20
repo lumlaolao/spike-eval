@@ -288,6 +288,25 @@ public class MatchTest {
         Assert.assertEquals(MatchMemory.gameNo, 0, "the match state is cleared after the match");
     }
 
+    /** Audit 16 item 6: game 1 of a match was framed like a single game, so the model was not told it played a
+     *  best-of-three with sideboarding to follow. Under the faithful profile game 1 opens with one sentence where
+     *  later games' memory goes; a single game (gameNo 0) and the legacy profiles keep their bytes. */
+    @Test
+    public void gameOneOfAMatchIsAnnouncedUnderTheFaithfulProfile() {
+        MatchMemory.gameNo = 0;
+        Assert.assertEquals(MatchMemory.withMemory("P", A), "P", "a single game: byte-identical");
+        MatchMemory.gameNo = 1;
+        Assert.assertEquals(MatchMemory.withMemory("P", A), MatchMemory.GAME_ONE + "\n\nP", "as MATCH SO FAR: a blank line");
+        Assert.assertTrue(MatchMemory.GAME_ONE.startsWith("MATCH: this is game 1 of a best-of-three")
+                && MatchMemory.GAME_ONE.contains("you may sideboard"), MatchMemory.GAME_ONE);
+        // Forge's AI never sideboards (LlmSpikeHeadless.matchRules): the sentence speaks only of the seat itself.
+        Assert.assertFalse(MatchMemory.GAME_ONE.contains("each player"), MatchMemory.GAME_ONE);
+        for (ContextProfile legacy : List.of(ContextProfile.V1_COMPAT, ContextProfile.V2_MEMORY, ContextProfile.V3_COMPACT)) {
+            PlayerControllerLLM.TEST_PROFILE_OVERRIDE = legacy;
+            Assert.assertEquals(MatchMemory.withMemory("P", A), "P", legacy + " is frozen");
+        }
+    }
+
     @Test
     public void aSingleGameWritesNoMatchField() throws Exception {
         Scripted a = new Scripted("a", Set.of(), Map.of());

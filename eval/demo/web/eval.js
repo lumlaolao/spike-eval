@@ -12,6 +12,15 @@ function headCard(h) {
     // The headline card shows the latest condition (the list's last run); the forest below shows them all.
     const best = h.result.runs[h.result.runs.length - 1];
     const fl = best ? best.headline.floors : {};
+    // A margin puzzle_score withholds (no line verification, stale floors) is withheld here too: the raw rate shows.
+    if (best && best.withheld) {
+      return `<div class="head"><h3>${esc(h.key)} <span class="status recorded">recorded</span></h3>
+      <p class="what">${esc(h.what)}</p>
+      <div class="big">&mdash;</div>
+      <p class="what">raw solve rate (pass@1) ${f3(best["pass@1"].value)}, 95% CI ${ci(best["pass@1"].ci95)} · ${esc(best.label)} · ${esc(best.puzzles)} puzzles × k=${esc(best.k)}</p>
+      <p class="floor">${esc(best.withheld)}</p>
+      <p class="floor">${esc(h.floor)}</p></div>`;
+    }
     return `<div class="head"><h3>${esc(h.key)} <span class="status recorded">recorded</span></h3>
       <p class="what">${esc(h.what)}</p>
       ${best ? `<div class="big">${f3(best.headline.value)}</div>
@@ -30,6 +39,13 @@ function headCard(h) {
 
 // A forest plot on a fixed axis: each condition's headline and interval, the floors as dashed lines.
 function forest(puz, caption) {
+  // A withheld margin has no point to plot: the rows say so, with the raw rate and the scorer's reason.
+  if (puz.runs.some(r => r.withheld)) {
+    return `<table class="forest">${puz.runs.map(r => `<tr><td>${esc(r.label)}</td>
+      <td class="num">${r.withheld ? "margin withheld" : f3(r.headline.value)}</td>
+      <td class="num">raw pass@1 ${f3(r["pass@1"].value)} ${ci(r["pass@1"].ci95)}</td></tr>`).join("")}</table>
+      <p class="lede">${esc(puz.runs.find(r => r.withheld).withheld)} ${caption}</p>`;
+  }
   const lo = -0.2, hi = 1.0, x = v => `${((v - lo) / (hi - lo)) * 100}%`;
   const fl = puz.runs[0] ? puz.runs[0].headline.floors : {};
   const floors = [["random", fl.random], ["PASS", fl.pass], ["first", fl.first]].filter(f => f[1] != null);
@@ -61,7 +77,8 @@ fetch("api/eval").then(r => r.json()).then(r => {
   if (pr && pr.runs.length) {
     $("#puz-title").hidden = false;
     $("#puz").innerHTML = forest(pr, `Luna, ${esc(pr.runs[0].puzzles)} frozen rules puzzles (${esc(pr.suite)}), 5 attempts each. ` +
-      `The headline subtracts each puzzle's random solve rate, so random play scores 0. Source: ${esc(pr.report)}.`);
+      (pr.runs.some(r => r.withheld) ? "" : "The headline subtracts each puzzle's random solve rate, so random play scores 0. ") +
+      `Source: ${esc(pr.report)}.`);
   }
   // The hard pilot stands apart from the recorded PUZ runs, so it shows without them; one that could not be scored
   // says so rather than leaving the row out.

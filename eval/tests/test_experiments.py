@@ -92,6 +92,13 @@ def legacy_line(seed, swap, winner):
 
 
 def write(d, name, lines):
+    # An LLM seat's game with no decision line gets one clean decision: an arm with none fails the fallback gate
+    # (audit 16), and these fixtures test other things.
+    lines = list(lines)
+    if not any(isinstance(ln, dict) and ln.get("t") == "decision" for ln in lines):
+        lines += [{"t": "decision", "seat": ln["deck_a"], "tier": "smart", "type": "play", "latency_ms": 1,
+                   "fallback": None} for ln in lines
+                  if isinstance(ln, dict) and ln.get("t") == "game" and ln.get("controller_a") == "llm"]
     with open(Path(d) / name, "w", encoding="utf-8") as f:
         for ln in lines:
             f.write((ln if isinstance(ln, str) else json.dumps(ln)) + "\n")
@@ -325,7 +332,7 @@ class GroupingTest(unittest.TestCase):
             games, decisions, warnings = aggregate.parse_dir(Path(d))
             self.assertEqual(len(games), 2)
             self.assertEqual(len({g["_experiment"] for g in games}), 2)
-            self.assertEqual(decisions, [])
+            self.assertEqual(len(decisions), 2)  # write() adds one per LLM game
 
     def test_every_game_line_key_is_in_the_experiment_key_or_is_an_outcome(self):
         """The game line's single writer, read from the Java source. A stamp left out of

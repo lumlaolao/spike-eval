@@ -83,8 +83,9 @@ out="$REPO/runs/human/$(date -u +%Y%m%dT%H%M%SZ)"
 # The pilot condition, from the panels file. Every other key a batch scrubs (run_batch.build_env: the run-defining
 # keys, the heuristic shortcuts and plans, CTX_* overrides) is unset, and the further keys below (ones the overlay
 # reads that a batch sets from its own flags), so the caller's shell does not change what the seat is asked or shown.
-# Kept: the seed, the operator's own Claude CLI effort and thinking settings, and infrastructure (endpoint,
-# timeouts, recording, DEMO_FEED). No apostrophe or backtick inside the heredoc: bash 3.2 (STANDARDS section 4).
+# Kept: the seed, the operator's own Claude CLI effort and thinking settings, a set OPENROUTER_MAX_PRICE (a
+# person's game is never scored and the ceiling is a cost safety, as on the launcher's window route), and
+# infrastructure (endpoint, timeouts, recording, DEMO_FEED). No apostrophe or backtick inside the heredoc: bash 3.2 (STANDARDS section 4).
 condition="$(python3 - "$REPO" <<'PY'
 import json, os, sys
 sys.path.insert(0, sys.argv[1] + "/eval")
@@ -96,6 +97,8 @@ scrub = list(run_batch.RUN_DEFINING_KEYS + run_batch.CITED_FORCED_KEYS) + [
     "PUZZLE", "PUZZLE_DIRS", "SMART_BUDGET", "FAST_BUDGET"]
 scrub += [k for k in os.environ if k.startswith((run_batch.CTX_OVERRIDE_PREFIX, "PZL_", "FORK_"))]
 for k in dict.fromkeys(scrub):
+    if k == "OPENROUTER_MAX_PRICE" and os.environ.get(k):
+        continue
     if not k.startswith("CLAUDE_") and k != "GAME_SEED":
         print("%s=%s" % (k, cond.get(k, "")))
 PY
@@ -105,7 +108,7 @@ while IFS='=' read -r k v; do
   cond_vars="$cond_vars $k"
   if [ -n "$v" ]; then export "$k=$v"; else unset "$k"; fi
 done <<< "$condition"
-vars="$cond_vars MATCH_GAMES TRANSCRIPTS RECORD RECORD_OUT GAME_SEED CLAUDE_BRIDGE_EFFORT CLAUDE_BRIDGE_EFFORT_SMART
+vars="$cond_vars OPENROUTER_MAX_PRICE MATCH_GAMES TRANSCRIPTS RECORD RECORD_OUT GAME_SEED CLAUDE_BRIDGE_EFFORT CLAUDE_BRIDGE_EFFORT_SMART
 CLAUDE_BRIDGE_EFFORT_FAST CLAUDE_CLI_THINKING_TOKENS"
 export CONTROLLER_A=human CONTROLLER_B=llm
 export DECK_A="$deck_a" DECK_B="$deck_b"

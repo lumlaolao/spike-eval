@@ -81,6 +81,17 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(p["cwd"], self.repo)
         self.assertEqual(p["env"]["FORGE_HOME"], self.forge)
 
+    def test_the_persons_own_price_ceiling_reaches_a_play_vs_llm_game_without_a_drop_note(self):
+        # play-vs-llm.sh keeps a set OPENROUTER_MAX_PRICE (test_play_vs_llm checks the script); the page no longer
+        # warns that it is dropped, and the child's environment still holds it.
+        self.env["OPENROUTER_MAX_PRICE"] = '{"prompt": 1, "completion": 2}'
+        p = self.plan(format="constructed", players=2, games=1, consent_openrouter=True,
+                      seats=[seat("human", "burn"), seat("llm", "ur-delver", "openrouter:acme/m1")])
+        self.assertEqual(p["route"], "play-vs-llm")
+        self.assertFalse(any("MAX_PRICE" in x for x in p["notes"]), p["notes"])
+        self.assertEqual(launcher.child_env(p, self.repo, self.env)["OPENROUTER_MAX_PRICE"],
+                         '{"prompt": 1, "completion": 2}')
+
     def test_a_commander_pod_of_four_with_a_model_in_seat_c_uses_the_forge_window_launcher(self):
         a, b = "Abzan Armor [TDC] [2025].dck", "Breed Lethality [C16] [2016].dck"
         p = self.plan(format="commander", players=4, consent_openrouter=True,
@@ -711,11 +722,13 @@ class LaunchEnvTest(unittest.TestCase):
         script = open(str(evalpath.REPO / "play-vs-llm.sh"), encoding="utf-8").read()
         code = re.search(r"<<'PY'\n(.*?)\nPY\n", script, re.S).group(1)
         shell = dict(os.environ, CTX_SOME_OVERRIDE="1", PZL_X="1", FORK_Y="1")
-        shell.pop("OPENROUTER_MAX_PRICE", None)
-        out = subprocess.run([sys.executable, "-c", code, str(evalpath.REPO)], env=shell, check=True,
-                             stdout=subprocess.PIPE, universal_newlines=True).stdout
-        unset_by_script = sorted(line.split("=", 1)[0] for line in out.splitlines() if line)
-        self.assertEqual(sorted(launcher.window_strip(shell)), unset_by_script)
+        # With and without a price ceiling in the shell: both routes keep a set one and unset an empty one.
+        for ceiling in ("", '{"prompt": 1}'):
+            shell["OPENROUTER_MAX_PRICE"] = ceiling
+            out = subprocess.run([sys.executable, "-c", code, str(evalpath.REPO)], env=shell, check=True,
+                                 stdout=subprocess.PIPE, universal_newlines=True).stdout
+            unset_by_script = sorted(line.split("=", 1)[0] for line in out.splitlines() if line)
+            self.assertEqual(sorted(launcher.window_strip(shell)), unset_by_script, ceiling)
         for kept in ("GAME_SEED", "CLAUDE_BRIDGE_EFFORT", "CLAUDE_BRIDGE_EFFORT_SMART",
                      "CLAUDE_BRIDGE_EFFORT_FAST", "CLAUDE_CLI_THINKING_TOKENS"):
             self.assertIn(kept, launcher.KEPT_FROM_SHELL)

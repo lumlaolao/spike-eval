@@ -200,7 +200,9 @@ python3 eval/demo/demo_server.py --game runs/loop/g33 --acceptance /tmp/acc-<sha
 
 `demo_eval.py` builds the page from files on disk: every stage of that acceptance run as its `summary.txt` reports
 it (the canary stages themselves fail when a pin moves), PUZ computed by `puzzle_score.score` from the recorded Luna runs in
-`eval/puzzles/rules-pilot/benchmark-v1/` (each condition's headline, 95% interval and floors, as a forest plot), and
+`eval/puzzles/rules-pilot/benchmark-v1/` and passed through the scorer's own gate (line verification, stale floors;
+audit 16): where `puzzle_score.py` withholds the margin, the page shows the raw solve rate and why the margin is
+withheld; otherwise each condition's headline, 95% interval and floors, as a forest plot), and
 STR-AI and STR-HELDOUT shown as not yet run, with the mirror panel's size (16 cells, 1600 games) and its cost (about
 $150: `demo_eval.GAME_COST_USD`, the measured $0.094 a game of CLAUDE.md, which a test keeps equal). Every other number on the page is read from a scorer or a summary.
 

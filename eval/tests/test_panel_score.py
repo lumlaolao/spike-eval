@@ -56,7 +56,10 @@ def write_block(d, deck_sha, results, controller_a="llm", smart_a=PILOT, control
             if controller_a == "llm":
                 g.update(DOC["pilot_condition"]["fields"])
             g.update(kw)
-            f.write_text(json.dumps(g) + "\n")
+            # An LLM seat's game carries its decisions: an arm with none fails the fallback gate (audit 16).
+            dec = (json.dumps({"t": "decision", "seat": "Identity-A", "tier": "smart", "type": "play",
+                               "latency_ms": 1, "fallback": None}) + "\n") if g["controller_a"] == "llm" else ""
+            f.write_text(json.dumps(g) + "\n" + dec)
 
 
 def results(wins, n_seeds=4):
@@ -275,13 +278,14 @@ class TestMirrorPanel(unittest.TestCase):
         identical duplicate stays a note."""
         panel_run(self.root, "mirror", sanity=ZERO_ARMS)
         first = self.root / "burn" / "game-7802-1000.jsonl"            # identity A lost seed 7802 unswapped
-        g = json.loads(first.read_text())
-        (self.root / "burn" / "game-7802-5000.jsonl").write_text(json.dumps(g) + "\n")   # the same loss again
+        g, rest = json.loads(first.read_text().splitlines()[0]), first.read_text().split("\n", 1)[1]
+        # each copy keeps the game's decision rows: a game with none fails the fallback gate on its own
+        (self.root / "burn" / "game-7802-5000.jsonl").write_text(json.dumps(g) + "\n" + rest)   # the same loss again
         r = self.score()
         self.assertEqual(r["status"], "VALID")
         self.assertEqual(len(r["duplicate_notes"]), 1)
         g["winner"] = "A"
-        (self.root / "burn" / "game-7802-6000.jsonl").write_text(json.dumps(g) + "\n")   # a later win
+        (self.root / "burn" / "game-7802-6000.jsonl").write_text(json.dumps(g) + "\n" + rest)   # a later win
         r = self.score()
         self.assertEqual(r["status"], "NOT VALID")
         bad = [x for x in r["problems"] if "different results" in x]
@@ -294,8 +298,8 @@ class TestMirrorPanel(unittest.TestCase):
         smoke test) under the pinned pilot fields scored VALID. One exploratory block is enough."""
         panel_run(self.root, "mirror", sanity=ZERO_ARMS)
         for f in (self.root / "burn").glob("game-*.jsonl"):
-            g = json.loads(f.read_text())
-            f.write_text(json.dumps(dict(g, discipline="exploratory")) + "\n")
+            g, rest = json.loads(f.read_text().splitlines()[0]), f.read_text().split("\n", 1)[1]
+            f.write_text(json.dumps(dict(g, discipline="exploratory")) + "\n" + rest)
         r = self.score()
         self.assertFalse(r["valid"])
         self.assertEqual(r["status"], "EXPLORATORY")
@@ -311,7 +315,8 @@ class TestMirrorPanel(unittest.TestCase):
         baseline in" line printed under that status alone."""
         panel_run(self.root, "mirror")                       # no sanity arms: no random baseline
         for f in (self.root / "burn").glob("game-*.jsonl"):
-            f.write_text(json.dumps(dict(json.loads(f.read_text()), discipline="exploratory")) + "\n")
+            g, rest = json.loads(f.read_text().splitlines()[0]), f.read_text().split("\n", 1)[1]
+            f.write_text(json.dumps(dict(g, discipline="exploratory")) + "\n" + rest)
         r = self.score()
         self.assertEqual(r["status"], "EXPLORATORY")
         out = io.StringIO()
@@ -325,9 +330,9 @@ class TestMirrorPanel(unittest.TestCase):
         exploratory and the panel could score VALID."""
         panel_run(self.root, "mirror", sanity=ZERO_ARMS)
         for f in (self.root / "burn").glob("game-*.jsonl"):
-            g = json.loads(f.read_text())
+            g, rest = json.loads(f.read_text().splitlines()[0]), f.read_text().split("\n", 1)[1]
             g.pop("discipline")
-            f.write_text(json.dumps(g) + "\n")
+            f.write_text(json.dumps(g) + "\n" + rest)
         r = self.score()
         self.assertFalse(r["valid"])
         self.assertEqual((r["status"], r["unstamped_blocks"]), ("UNSTAMPED", ["burn"]))
@@ -347,7 +352,8 @@ class TestMirrorPanel(unittest.TestCase):
                                               7803: ("B", "invalid")}, capped=False)
         for seed in (7802, 7803):
             f = self.root / "burn" / ("game-%d-1001.jsonl" % seed)
-            f.write_text(json.dumps(dict(json.loads(f.read_text()), capped=True)) + "\n")
+            g, rest = json.loads(f.read_text().splitlines()[0]), f.read_text().split("\n", 1)[1]
+            f.write_text(json.dumps(dict(g, capped=True)) + "\n" + rest)
         write_block(self.root / "elves", DOC["deck_pool"][[d["name"] for d in DOC["deck_pool"]].index("elves")]
                     ["sha12"], {7803: ("B", "crash")})
         write_block(self.root / "doomsday", DOC["deck_pool"][[d["name"] for d in DOC["deck_pool"]].index("doomsday")]
