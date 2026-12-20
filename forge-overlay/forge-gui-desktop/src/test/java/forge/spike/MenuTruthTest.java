@@ -1676,8 +1676,8 @@ public class MenuTruthTest {
      *  keyed by turn, phase and stack top, so in the seat's main phase with an empty stack a cancel made before a
      *  spell resolved still counts in the next priority window. One cancelled Shock target, then Shock cast and
      *  resolved; the next window (the seat passes) should start with no cancels counted. Red at 519cc14a
-     *  (found 1): disabled until the window key is decided; enable it with the fix. */
-    @Test(enabled = false)
+     *  (found 1); green since a play made resets the count. */
+    @Test
     public void theLoopGuardCountStartsAgainAfterASpellResolves() throws Exception {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0);
@@ -1697,5 +1697,39 @@ public class MenuTruthTest {
         java.lang.reflect.Field f = PlayerControllerLLM.class.getDeclaredField("cancels");
         f.setAccessible(true);
         Assert.assertEquals(f.getInt(ctrl), 0, "a cancel from before the resolved Shock counts in the next window");
+    }
+
+    /** The loop guard still ends a window with no progress: the seat picks Shock and cancels its target every time;
+     *  the 31st ask is not made, the window is passed and logged as a `t:"window"` row with reason loop-guard. */
+    @Test
+    public void thirtyCancelsWithNoPlayMadeStillEndTheWindow() throws Exception {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Mountain", me, ZoneType.Battlefield);
+        card("Shock", me, ZoneType.Hand);
+        int[] targetAsks = {0};
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Shock"))
+                .on("Choose the TARGET", p -> { targetAsks[0]++; return "CHOICE: " + GoldenChecksTest.opt(p, "CANCEL"); });
+        PlayerControllerLLM ctrl = seat(g, model);
+        java.io.StringWriter rows = new java.io.StringWriter();
+        EvalLog.closeForTest();
+        List<forge.game.spellability.SpellAbility> r = null;
+        int menus = 0;
+        try {
+            EvalLog.initToWriter(rows, "loop-guard.jsonl");
+            for (; menus < 60; menus++) {
+                r = ctrl.chooseSpellAbilityToPlay();
+                if (r == null) break;
+                ctrl.playChosenSpellAbility(r.get(0));
+            }
+        } finally {
+            EvalLog.closeForTest();
+        }
+        Assert.assertNull(r, "the window never ended");
+        Assert.assertEquals(targetAsks[0], PlayerControllerLLM.WINDOW_LOOP_GUARD, "cancels before the guard");
+        Assert.assertEquals(ctrl.windowSkips.get("loop-guard"), Integer.valueOf(1), "the guard's skip was not counted");
+        Assert.assertTrue(rows.toString().contains("\"t\":\"window\"") && rows.toString().contains("\"reason\":\"loop-guard\""),
+                "no window row for the loop guard: " + rows);
     }
 }

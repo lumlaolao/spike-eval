@@ -221,6 +221,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  offered the same unpayable craft 999 times in one window. */
     private final java.util.Set<String> failedInWindow = new java.util.HashSet<>();
     private void failedPlay(String key) { windowFailures++; failedInWindow.add(key); }
+    /** A play was made (a land played, a spell or ability put on the stack): the window made progress, so the loop
+     *  guard's count starts again. The window key (turn, phase, stack top) is the same in an own main phase with an
+     *  empty stack before and after a spell resolves; the guard is for a window with no progress (audit 3, item 4). */
+    private void playMade() { cancels = 0; windowFailures = 0; }
     /** The note on a play the harness's test payment could not pay but the seat's mana might (full-play #2). */
     static final String UNTESTED_PAY_NOTE =
             " (the automatic payment could not pay this; it may work if you first make the mana with the mana abilities on this menu)";
@@ -3377,7 +3381,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // hint: hidden, as for every check a harness seat asks (pr-review of #277: an effect-cast Gitaxian Probe).
         final SpellAbility cast = tgtSA;
         boolean played = seatCheck(cast, () -> forge.ai.ComputerUtil.playStack(cast, getPlayer(), getGame()));
-        if (played) playSeen(tgtSA, from); else playsNotMade++;
+        if (played) { playSeen(tgtSA, from); playMade(); } else playsNotMade++;
         return played;
     }
 
@@ -5214,7 +5218,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // The inherited routine returns true whatever happened: read what it did from the game.
             boolean happened = sa.isLandAbility() ? sa.getHostCard() != null && sa.getHostCard().getZone() != from
                     : getGame().getStack().size() > stackBefore;
-            if (happened) playSeen(sa, from); else playsNotMade++;
+            if (happened) { playSeen(sa, from); playMade(); } else playsNotMade++;
             return played;
         }
 
@@ -5304,6 +5308,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 return true;
             }
             playSeen(sa, hz);
+            playMade();
             repeatCastOk = true;   // a repeat's iteration happened (repeatNext reads it)
             if (hasSplices(sa))
                 game.getAction().reveal(sa.getSplicedCards(), ai, true, getPlayer().getName() + " reveals spliced cards from ");
