@@ -696,6 +696,54 @@ def test_a_pods_model_seat_c_is_judged_by_the_model_identity_gate():
     check("a two-seat line keeps its four fields", sorted(two) == sorted(aggregate.SERVED_FIELDS), str(two))
 
 
+def test_a_served_model_other_than_the_one_asked_is_noted_not_failed():
+    """Nothing compared the model a seat was served with the one it asked for. A served id that neither equals the
+    asked id (lane prefix removed) nor starts with it (a dated snapshot) is now listed per seat and tier with its
+    game count, and printed; never a gate failure. Lanes whose spec is no provider id are exempt."""
+    def line(seed, smart_a, served_smart_a, fast_a=None, served_fast_a=None, **kw):
+        g = identity_line(seed, False, "A", **kw)
+        g.update({"smart_a": smart_a, "served_smart_a": served_smart_a,
+                  "fast_a": fast_a or smart_a, "served_fast_a": served_fast_a or served_smart_a})
+        return g
+    ident = lambda games: aggregate.summarize_model_identity(games, aggregate.summarize_provenance(games))
+    same = [line(1, "openrouter:vendor/model", "vendor/model"),
+            line(2, "openrouter:vendor/model", "vendor/model-2026-01-01"),
+            line(3, "openrouter:vendor/model:free", "vendor/model"),
+            line(4, "jev:fake/decisions-model", "fake/decisions-model"),
+            line(5, "claude-cli:opus", "claude-opus-5-5"),
+            line(6, "replay:/runs/x", "something-else"),
+            line(7, "script:relaxed:/runs/y", "something-else"),
+            line(8, "openrouter:vendor/model", "unknown")]
+    m = ident(same)
+    check("no note when served is the asked model, a snapshot of it, or an exempt lane",
+          "served_differs_from_asked" not in m, str(m.get("served_differs_from_asked")))
+    differ = [line(1, "openrouter:vendor/alias", "other/name", fast_a="openrouter:vendor/fast",
+                   served_fast_a="vendor/fast"),
+              line(2, "openrouter:vendor/alias", "other/name", fast_a="openrouter:vendor/fast",
+                   served_fast_a="vendor/fast")]
+    pod = dict(pod_identity_line(3, False), smart_a="openrouter:vendor/alias", served_smart_a="other/name",
+               fast_a="openrouter:vendor/fast", served_fast_a="vendor/fast")
+    m = ident(differ + [pod])
+    check("a differing served model is listed per seat and tier with its games",
+          m.get("served_differs_from_asked") == [
+              {"seat": "a", "tier": "smart", "asked": "openrouter:vendor/alias", "served": "other/name", "games": 3},
+              {"seat": "c", "tier": "fast", "asked": "spec-c", "served": "student-stage2-a1b2c3", "games": 1},
+              {"seat": "c", "tier": "smart", "asked": "spec-c", "served": "student-stage2-a1b2c3", "games": 1}],
+          str(m.get("served_differs_from_asked")))
+    check("and the gate does not fail on it", m["failed"] is False, str(m))
+    with tempfile.TemporaryDirectory() as d:
+        for i, g in enumerate(differ):
+            write_jsonl(d, "game-%d-%d.jsonl" % (g["seed"], 1000 + i), [g])
+        s = aggregate.build_summary(Path(d), 200, 1)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            aggregate.print_model_identity(s)
+        out = buf.getvalue()
+        check("the report prints one note line per pair",
+              out.count("note: served") == 1 and "note: served model differs from the one asked: identity A smart "
+              "asked openrouter:vendor/alias, served other/name (2 game(s))" in out, out)
+
+
 def test_a_pods_seats_c_and_d_have_their_identity_in_the_tool_accounting():
     """_seat_identity mapped seat names from deck_a/deck_b only, so a pod's seat C or D read as identity None and
     controller "unknown": a Forge AI seat D was costed as a possible model seat."""
@@ -1568,6 +1616,7 @@ def main():
     test_a_directory_of_single_games_has_no_match_block()
     test_every_rate_says_which_games_and_pairs_it_left_out_and_why()
     test_a_pods_games_are_left_out_of_the_two_player_win_rates()
+    test_a_served_model_other_than_the_one_asked_is_noted_not_failed()
     print()
     if FAILURES:
         print("FAILED: %d check(s): %s" % (len(FAILURES), ", ".join(FAILURES)))

@@ -1182,6 +1182,27 @@ def summarize_provenance(games):
     }
 
 
+# Lanes whose spec names no provider model id, so a served id is never compared with it (served_differs_from_asked):
+# claude-cli: asks the Claude Code CLI for an alias ("opus") and stamps the id its reply's modelUsage names, which
+# never equals or starts with the alias; replay: and script: name a recording or a file, not a model (neither bridge
+# stamps a served model). jev: (DecisionsBridge) and openrouter: (fake model included) ask a provider id and stamp the
+# reply's `model`, so they are compared.
+SERVED_COMPARE_EXEMPT_LANES = ("claude-cli:", "replay:", "script:")
+
+
+def served_differs(asked, served):
+    """True when a resolved served id neither equals the asked id (its lane prefix, the text up to the first colon,
+    removed, and an OpenRouter variant suffix such as ":free" after the vendor/name) nor starts with it (a dated
+    snapshot name). False for an exempt lane, an unresolved served id or a spec that is not text."""
+    if not isinstance(asked, str) or not isinstance(served, str) or not _is_resolved(served) \
+            or asked.startswith(SERVED_COMPARE_EXEMPT_LANES):
+        return False
+    ident = asked.split(":", 1)[1] if ":" in asked else asked
+    if "/" in ident and ":" in ident.rsplit("/", 1)[1]:
+        ident = ident.rsplit(":", 1)[0]
+    return not (served == ident or served.startswith(ident))
+
+
 def summarize_model_identity(games, prov):
     """Can this directory's numbers be attributed to a specific model?
 
@@ -1259,6 +1280,21 @@ def summarize_model_identity(games, prov):
     # to it are stamped, and whatever their endpoints happened to name. A
     # pre-provenance game (fields absent) is excused because nothing was asked
     # of it; a game that HAS the fields and left them empty is not.
+    # A NOTE, never a failure: a provider may answer with an alias or a dated snapshot name, and three pairs on
+    # record are too few to gate on. Per (seat, tier, asked, served), the games in which that llm seat was served a
+    # model other than the one it asked for (served_differs).
+    differs = Counter()
+    for g in real:
+        seats = [i for i in ("a", "b") if g.get("controller_%s" % i) == "llm"] + sorted(pod_models(g))
+        for ident in seats:
+            for tier in ("smart", "fast"):
+                asked, served = value(g, "%s_%s" % (tier, ident)), value(g, "served_%s_%s" % (tier, ident))
+                if served_differs(asked, served):
+                    differs[(ident, tier, asked, served)] += 1
+    differs_key = {"served_differs_from_asked": [
+        {"seat": i, "tier": t, "asked": a, "served": v, "games": n}
+        for (i, t, a, v), n in sorted(differs.items())]} if differs else {}
+
     unresolved_cited = []
     for g in real:
         if g.get("discipline") != "cited":
@@ -1267,7 +1303,7 @@ def summarize_model_identity(games, prov):
         if any(x["status"] == SERVED_UNRESOLVED for x in status.values()):
             unresolved_cited.append(g.get("_file"))
 
-    return {
+    return dict({
         "llm_identities": llm_identities,
         "vacuous": vacuous,
         "legacy": legacy,
@@ -1290,7 +1326,7 @@ def summarize_model_identity(games, prov):
         # Cited numbers must be attributable; exploratory ones only warn. A game
         # that predates the fields is excused either way -- see MISSING.
         "failed": bool(unresolved_cited),
-    }
+    }, **differs_key)
 
 
 def _llm_seat_names(g):
@@ -2044,6 +2080,10 @@ def print_model_identity(s):
         print("ineligible experiment(s): %s — cited games whose endpoint never named "
               "the model; kept apart from every resolved experiment, never merged."
               % ", ".join(m["failed_experiments"]))
+    for x in m.get("served_differs_from_asked") or []:
+        print("note: served model differs from the one asked: identity %s %s asked %s, served %s (%d game(s)); "
+              "not gated (a provider may name an alias or a snapshot)"
+              % (x["seat"].upper(), x["tier"], x["asked"], x["served"], x["games"]))
 
 
 def print_fallback_gate(s):

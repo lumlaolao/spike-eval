@@ -2146,7 +2146,9 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
 - **`aggregate.py`** reports win rates with confidence intervals, kept apart per condition. A file with no game line
   is a started game (0 in the strict score) only for a (seed, seat order) that holds no game line, and only in a
   directory of one condition; in a mixed one it is counted and charged to none (`docs/eval/SCORING.md`, "Started
-  games"). **`defect_analyzer.py`** is the run oracle: its four hard invariants (`docs/STANDARDS.md` section 4) hold, or the
+  games"). Its model-identity block notes, never gates, a model seat whose resolved served id neither equals the
+  asked id (lane prefix removed) nor starts with it (`served_differs_from_asked`: seat, tier, asked, served, games);
+  `claude-cli:`, `replay:` and `script:` specs name no provider id and are not compared. **`defect_analyzer.py`** is the run oracle: its four hard invariants (`docs/STANDARDS.md` section 4) hold, or the
   run fails. Its crash check gives every log of the
   directory exactly one owner: the game file its `[EVAL] jsonl` line names when that file is in the directory, else
   the file `pair_dir` paired it with (seat order, one claim per log), else none; a file's crash is the crash its owned
