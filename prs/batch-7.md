@@ -41,13 +41,14 @@ there.
 
 ## Evidence
 
-- acceptance @ HEAD_SHA: OUT=evidence/batch-7 TIER=full 23/23 stages PASS, JAVA_N Java, PY_N Python
+- acceptance @ c105bd2f: OUT=evidence/batch-7 TIER=full 23/23 stages PASS, 1726 Java, 1928 Python
 - every pin unchanged: seed 42 floor A/108/1828, random A/55/365; commander seed 5 B/51 and C/37
-- each check has a test seen red first: the new checks in test_aggregate (319 pass), and new cases in test_rating and
+- each check has a test seen red first: the new checks in test_aggregate (323 pass), and new cases in test_rating and
   test_panel_score
-- the keyword gauntlet, three arms of 29 games: KW_LINE
+- the keyword gauntlet, three arms of 29 games: 0 defect lines and 0 untested tries failed in each
 - the sweep, 2 blocks of 40 decks (seeds fz1, fz2), random then first-option policy, 160 games: defect lines
-  SWEEP_LINE
+  0,0,0,1 and the same untested-try counts run for run as main at #510 (the one line is `g-fz29: no finished
+  game` in fz2 first-option, as on main)
 - the two-seat game line compared byte for byte before and after the log change (3,428 bytes, identical);
   acceptance's fake-model game now fails if a two-seat line carries a pod's or a changed model's key
 - no puzzle replay: no stamp moved, the stored records stay at epoch 117

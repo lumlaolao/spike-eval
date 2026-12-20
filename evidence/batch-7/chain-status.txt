@@ -1,0 +1,9 @@
+final rc=0 436 s head=c105bd2f HARNESS ACCEPTANCE: PASS
+kw-default rc=0 29 games, 0 defect lines, 0 swallowed at an (expected) site, 0 untested tries failed
+kw-random rc=0 29 games, 0 defect lines, 0 swallowed at an (expected) site, 0 untested tries failed
+kw-tools rc=0 29 games, 0 defect lines, 0 swallowed at an (expected) site, 0 untested tries failed
+fz1 random rc=0 40 games, 0 defect lines, 0 swallowed at an (expected) site, 0 untested tries failed
+fz1 first rc=0 40 games, 0 defect lines, 0 swallowed at an (expected) site, 6 untested tries failed
+fz2 random rc=0 40 games, 0 defect lines, 0 swallowed at an (expected) site, 1 untested tries failed
+fz2 first rc=1 40 games, 1 defect lines, 0 swallowed at an (expected) site, 0 untested tries failed
+ALL DONE 21:36:47
