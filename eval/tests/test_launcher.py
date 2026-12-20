@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # eval/
 import evalpath  # noqa: E402,F401  (every eval script folder on sys.path)
@@ -321,6 +322,30 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.call("GET", "/api/options", host="evil.example")[0], 403)
         self.assertEqual(self.started, [])
         self.assertEqual(self.call("POST", "/api/plan", body, origin="http://127.0.0.1:%d" % self.port)[0], 200)
+
+    def test_the_feed_shows_the_tail_of_a_launch_log_with_the_token_only_from_the_log_directory(self):
+        # On the play-vs-llm route the commentary goes to the launch's log file (audit 15, item 5).
+        logs = os.path.join(self.repo, "runs", "launcher")
+        os.makedirs(logs)
+        log = os.path.join(logs, "launcher-20261220T120000.log")
+        write(log, "".join("line %d\n" % i for i in range(100)))
+        q = "/api/feed?n=3&log=" + urllib.parse.quote(log)
+        status, data = self.call("GET", q)
+        self.assertEqual(status, 200, data)
+        self.assertEqual(json.loads(data)["lines"], ["line 97", "line 98", "line 99"])
+        self.assertEqual(self.call("GET", q, token=False)[0], 403, "the feed needs the token")
+        self.assertEqual(self.call("GET", q, host="evil.example:%d" % self.port)[0], 403)
+        self.assertEqual(self.call("GET", q, origin="https://evil.example")[0], 403)
+        secret = os.path.join(self.tmp.name, "launcher-20261220T120001.log")
+        write(secret, "OPENROUTER_API_KEY=x\n")
+        os.symlink(secret, os.path.join(logs, "launcher-20261220T120002.log"))
+        write(os.path.join(logs, "notes.txt"), "x\n")
+        for bad in (secret, os.path.join(logs, "..", "..", "launcher-20261220T120001.log"),
+                    os.path.join(logs, "launcher-20261220T120002.log"), os.path.join(logs, "notes.txt"),
+                    "/etc/hostname", "launcher-20261220T120000.log", ""):
+            status, data = self.call("GET", "/api/feed?log=" + urllib.parse.quote(bad))
+            self.assertEqual(status, 403, (bad, data))
+            self.assertNotIn("OPENROUTER_API_KEY", data)
 
     def test_launch_with_problems_starts_nothing(self):
         body = {"format": "constructed", "players": 2, "seats": [seat("human"), seat("human")]}

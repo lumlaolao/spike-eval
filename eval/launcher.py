@@ -417,6 +417,10 @@ def child_env(p, repo, env):
     return out
 
 
+PROCS = {}   # a started game's log file -> its process, so the feed can say whether the game still runs
+LOG_NAME = re.compile(r"launcher-\d{8}T\d{6}\.log\Z")
+
+
 def start_process(p, env):
     """Start the plan's command detached, its output in a log file beside the game's records."""
     logdir = os.path.join(p["env"].get("EVAL_OUT") or os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -427,6 +431,7 @@ def start_process(p, env):
     with open(log, "ab") as fh:
         proc = subprocess.Popen(p["argv"], cwd=p["cwd"], env=env, stdout=fh, stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, **kw)
+    PROCS[log] = proc
     return {"pid": proc.pid, "log": log}
 
 
@@ -485,6 +490,22 @@ class Launcher:
     def plan(self, choices):
         return plan(choices, self.repo, self.forge_home, self.env)
 
+    def feed(self, log, n):
+        """The last n lines of a launch's log file (where play-vs-llm.sh's commentary goes), or None when the path
+        is not a launch log inside the launcher's own log directory (resolved, so no '..' or link leaves it)."""
+        root = os.path.realpath(os.path.join(self.repo, "runs", "launcher"))
+        if not log or not os.path.isabs(log):
+            return None
+        real = os.path.realpath(log)
+        if os.path.commonpath([real, root]) != root or not LOG_NAME.match(os.path.basename(real)) \
+                or not os.path.isfile(real):
+            return None
+        with open(real, "rb") as fh:
+            fh.seek(max(0, os.path.getsize(real) - 65536))
+            lines = fh.read().decode("utf-8", "replace").splitlines()
+        proc = PROCS.get(log)
+        return {"lines": lines[-max(1, min(n, 200)):], "running": None if proc is None else proc.poll() is None}
+
     def launch(self, choices):
         p = self.plan(choices)
         if p["problems"]:
@@ -528,12 +549,12 @@ def make_server(app, port, host="127.0.0.1"):
             p = self.server.server_address[1]
             return {"127.0.0.1:%d" % p, "localhost:%d" % p}
 
-        def _guard(self, post):
+        def _guard(self, post, token=None):
             if not _loopback(self.client_address[0]):
                 return "only this computer may use the launcher"
             if self.headers.get("Host", "") not in self._allowed_origins():
                 return "the Host header is not this launcher's loopback address"
-            if post:
+            if post or token:
                 origin = self.headers.get("Origin")
                 if origin and urllib.parse.urlsplit(origin).netloc not in self._allowed_origins():
                     return "a request from another site"
@@ -550,6 +571,17 @@ def make_server(app, port, host="127.0.0.1"):
                 return self._send(200, page_html(app.token), "text/html")
             if url.path == "/api/options":
                 return self._send(200, app.options())
+            if url.path == "/api/feed":
+                why = self._guard(False, token=True)
+                q = urllib.parse.parse_qs(url.query)
+                try:
+                    n = int(q.get("n", ["40"])[0])
+                except ValueError:
+                    n = 40
+                out = None if why else app.feed(q.get("log", [""])[0], n)
+                if out is None:
+                    return self._send(403, {"error": why or "not a launch log in the launcher's log directory"})
+                return self._send(200, out)
             if url.path == "/api/models":
                 q = urllib.parse.parse_qs(url.query).get("q", [""])[0]
                 return self._send(200, app.models(q))

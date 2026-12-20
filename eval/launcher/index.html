@@ -90,6 +90,12 @@
 
   <p><button id="play" type="button">Play</button> <span id="result"></span></p>
   <p class="muted" id="forge"></p>
+  <section class="card" id="feed-box" hidden>
+    <strong>The game's output</strong> <span class="muted" id="feed-state"></span>
+    <p class="muted">The last lines of this launch's log: with "Print each model decision" ticked, the model's
+      decisions (they show its hand).</p>
+    <pre id="feed"></pre>
+  </section>
 </main>
 
 <datalist id="models-list"></datalist>
@@ -114,8 +120,8 @@ function el(tag, attrs, ...kids) {
 }
 
 async function api(path, body) {
-  const init = body === undefined ? {} : {method: "POST", body: JSON.stringify(body),
-    headers: {"Content-Type": "application/json", "X-Launcher-Token": TOKEN}};
+  const init = body === undefined ? {headers: {"X-Launcher-Token": TOKEN}} : {method: "POST",
+    body: JSON.stringify(body), headers: {"Content-Type": "application/json", "X-Launcher-Token": TOKEN}};
   const r = await fetch(path, init);
   let data = {};
   try { data = await r.json(); } catch (e) { data = {error: "the launcher sent no JSON (" + r.status + ")"}; }
@@ -208,6 +214,21 @@ function replan() {
   }, 150);
 }
 
+let feedTimer = null;
+function follow(log) {   // poll the launch's log while its game runs
+  clearInterval(feedTimer);
+  $("feed-box").hidden = false;
+  const tick = async () => {
+    const r = await api("/api/feed?n=60&log=" + encodeURIComponent(log));
+    if (r.status !== 200) { $("feed-state").textContent = r.data.error || ""; clearInterval(feedTimer); return; }
+    $("feed").textContent = r.data.lines.join("\n");
+    $("feed-state").textContent = r.data.running === false ? "(the game has ended)" : "(running)";
+    if (r.data.running === false) clearInterval(feedTimer);
+  };
+  tick();
+  feedTimer = setInterval(tick, 3000);
+}
+
 let modelTimer = null;
 function searchModels(q, L) {
   clearTimeout(modelTimer);
@@ -251,6 +272,7 @@ async function init() {
     show(out.data);
     $("result").textContent = out.data.started ? "Started (process " + out.data.pid + "); its output: " + out.data.log
       : "Not started: see the list above.";
+    if (out.data.started && out.data.log) follow(out.data.log);
     $("consent_openrouter").checked = false;   // a consent is for one launch
     $("consent_claude_cli").checked = false;
     $("consent_unpriced").checked = false;
