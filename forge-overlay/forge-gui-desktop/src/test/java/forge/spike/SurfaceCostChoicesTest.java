@@ -192,6 +192,121 @@ public class SurfaceCostChoicesTest {
         Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
     }
 
+    // ------------------------------------------------------------------ costs naming the granting card
+
+    /** The ability an Equipment grants the creature it is attached to (its original host is the Equipment). */
+    private static SpellAbility granted(Card holder, Card equipment) {
+        SpellAbility sa = holder.getSpellAbilities().stream().filter(s -> s.getOriginalHost() == equipment)
+                .findFirst().orElse(null);
+        Assert.assertNotNull(sa, equipment.getName() + " grants " + holder.getName() + " an ability");
+        sa.setActivatingPlayer(holder.getController());
+        return sa;
+    }
+
+    private static Card equipped(Player me, String equipment, String holder) {
+        Card h = card(holder, me, ZoneType.Battlefield);
+        Card e = card(equipment, me, ZoneType.Battlefield);
+        e.attachToEntity(h, null);
+        me.getGame().getAction().checkStaticAbilities();
+        return e;
+    }
+
+    /** The seat's payment of {@code sa}'s first cost part of {@code kind}. */
+    private static forge.game.cost.PaymentDecision payPart(Player me, SpellAbility sa, Class<?> kind) {
+        for (forge.game.cost.CostPart p : sa.getPayCosts().getCostParts())
+            if (kind.isInstance(p)) return p.accept(new LlmCostDecision(me, sa, false));
+        throw new AssertionError("no " + kind.getSimpleName() + " in " + sa.getPayCosts());
+    }
+
+    /** Fishing Pole's granted "{1}, {T}, Tap Fishing Pole: put a bait counter on Fishing Pole" ({@code tapXType<1/
+     *  OriginalHost/...>}). The tap part has no choice: it is the Pole. Forge's AI class has no OriginalHost case and
+     *  refused it, so the menu offered a play that could not be paid (390 FAILED-to-pay rows in one sweep game). */
+    @Test
+    public void fishingPoleTapsTheCreatureAndThePole() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Island", me, ZoneType.Battlefield);
+        Card pole = equipped(me, "Fishing Pole", "Grizzly Bears");
+        Card bears = pole.getAttachedTo() instanceof Card ? (Card) pole.getAttachedTo() : null;
+        Script model = new Script("CHOICE: 1").on("You have priority", choice("ACTIVATE Grizzly Bears"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "the granted ability was offered: " + decisions(model));
+        Assert.assertSame(r.get(0).getOriginalHost(), pole, "the Pole's ability was chosen: " + decisions(model));
+        ctrl.playChosenSpellAbility(r.get(0));
+        while (!g.getStack().isEmpty()) g.getStack().resolveStack();
+        Assert.assertTrue(bears.isTapped(), "{T} tapped the creature: " + decisions(model));
+        Assert.assertTrue(pole.isTapped(), "the tap part tapped the Pole: " + decisions(model));
+        Assert.assertEquals(pole.getCounters(forge.game.card.CounterEnumType.BAIT), 1, "the Pole has its bait counter");
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+        Assert.assertTrue(asked.stream().noneMatch(p -> p.contains("you must TAP")), "no tap ask: nothing to choose");
+    }
+
+    /** With the Pole already tapped the ability cannot be paid, so it is not on the menu; the seat's tap part
+     *  refuses it too, as Forge's human path does. */
+    @Test
+    public void aTappedFishingPoleIsNotOffered() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Island", me, ZoneType.Battlefield);
+        Card pole = equipped(me, "Fishing Pole", "Grizzly Bears");
+        pole.setTapped(true);
+        seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        Assert.assertTrue(PlayerControllerLLM.enumeratePlayOptions(me, true).spells.stream()
+                .noneMatch(sa -> sa.getOriginalHost() == pole), "the bait ability offered with the Pole tapped");
+        SpellAbility sa = granted((Card) pole.getAttachedTo(), pole);
+        Assert.assertNull(payPart(me, sa, forge.game.cost.CostTapType.class), "a tapped Pole cannot pay the tap part");
+    }
+
+    /** Blazing Torch ({@code Sac<1/OriginalHost/...>}): the sacrifice is the Torch. */
+    @Test
+    public void blazingTorchSacrificesTheTorch() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card torch = equipped(me, "Blazing Torch", "Grizzly Bears");
+        card("Hill Giant", me, ZoneType.Battlefield);
+        seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        forge.game.cost.PaymentDecision d = payPart(me, granted((Card) torch.getAttachedTo(), torch),
+                forge.game.cost.CostSacrifice.class);
+        Assert.assertNotNull(d, "the Torch's sacrifice is payable");
+        Assert.assertEquals(new ArrayList<>(d.cards), Collections.singletonList(torch));
+    }
+
+    /** The Dominion Bracelet ({@code Exile<1/OriginalHost/...>}): the exile is the Bracelet. */
+    @Test
+    public void dominionBraceletExilesTheBracelet() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card bracelet = equipped(me, "The Dominion Bracelet", "Grizzly Bears");
+        card("Sol Ring", me, ZoneType.Battlefield);
+        seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        forge.game.cost.PaymentDecision d = payPart(me, granted((Card) bracelet.getAttachedTo(), bracelet),
+                forge.game.cost.CostExile.class);
+        Assert.assertNotNull(d, "the Bracelet's exile is payable");
+        Assert.assertEquals(new ArrayList<>(d.cards), Collections.singletonList(bracelet));
+    }
+
+    /** Hankyu ({@code SubCounter<All/AIM/OriginalHost/...>}): every aim counter comes off Hankyu. */
+    @Test
+    public void hankyuRemovesItsAimCounters() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card hankyu = equipped(me, "Hankyu", "Grizzly Bears");
+        hankyu.setCounters(forge.game.card.CounterEnumType.AIM, 2);
+        seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        SpellAbility dmg = ((Card) hankyu.getAttachedTo()).getSpellAbilities().stream()
+                .filter(s -> s.getOriginalHost() == hankyu && s.getPayCosts().hasSpecificCostType(
+                        forge.game.cost.CostRemoveCounter.class)).findFirst().orElse(null);
+        Assert.assertNotNull(dmg, "Hankyu grants its damage ability");
+        dmg.setActivatingPlayer(me);
+        forge.game.cost.PaymentDecision d = payPart(me, dmg, forge.game.cost.CostRemoveCounter.class);
+        Assert.assertNotNull(d, "removing Hankyu's aim counters is payable");
+        // "All" is Hankyu's count, not the creature's (Forge's AI class read the creature's: it removed none).
+        Assert.assertEquals(d.counterTable.get(null, hankyu, forge.game.card.CounterEnumType.AIM), 2,
+                "both aim counters come off Hankyu");
+        Assert.assertEquals(d.counterTable.totalValues(), 2, "and nothing else");
+    }
+
     // ------------------------------------------------------------------ every cost type (review D1)
 
     /** Every cost part Forge's AI pays through a {@code visit} of {@link forge.ai.AiCostDecision} is either overridden

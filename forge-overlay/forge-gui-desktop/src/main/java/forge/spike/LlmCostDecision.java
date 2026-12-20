@@ -215,6 +215,13 @@ final class LlmCostDecision extends AiCostDecision {
     @Override
     public PaymentDecision visit(CostExile cost) {
         String type = cost.getType();
+        // "Exile <the card that granted this>" (The Dominion Bracelet): no choice, that card, as Forge's human path
+        // pays it. Forge's AI class has no such case and refused it, so an offered play failed to pay.
+        if ("OriginalHost".equals(type)) {
+            Card host = ability.getOriginalHost();
+            return host != null && host.getZone() != null && cost.getFrom().contains(host.getZone().getZoneType())
+                    && CardPredicates.canExiledBy(ability, isEffect()).test(host) ? PaymentDecision.card(host) : null;
+        }
         if (cost.payCostFromSource() || "All".equals(type)
                 || (cost.getFrom().size() == 1 && cost.getFrom().get(0) == ZoneType.Library)) {
             return super.visit(cost);
@@ -548,9 +555,23 @@ final class LlmCostDecision extends AiCostDecision {
         }
     }
 
+    /** "Remove all counters of a kind from the card that granted this" (Hankyu): no choice. Forge's AI class counts
+     *  "All" on the ability's host (the equipped creature), so it removed none; Forge's human path counts them on
+     *  the granting card, and with none there the cost is not paid. */
+    private PaymentDecision allFromOriginalHost(CostRemoveCounter cost) {
+        Card host = ability.getOriginalHost();
+        int n = host == null ? 0 : host.getCounters(cost.counter);
+        if (n <= 0) return null;
+        GameEntityCounterTable table = new GameEntityCounterTable();
+        table.put(null, host, cost.counter, n);
+        return PaymentDecision.counters(table);
+    }
+
     /** Remove N counters of a kind from one permanent that is not the source: which permanent. */
     @Override
     public PaymentDecision visit(CostRemoveCounter cost) {
+        if ("OriginalHost".equals(cost.getType()) && "All".equals(cost.getAmount()) && cost.counter != null)
+            return allFromOriginalHost(cost);
         if (cost.payCostFromSource() || "OriginalHost".equals(cost.getType()) || "All".equals(cost.getAmount())
                 || cost.counter == null) return super.visit(cost);
         try {
@@ -887,6 +908,13 @@ final class LlmCostDecision extends AiCostDecision {
     @Override
     public PaymentDecision visit(CostTapType cost) {
         String shape = cost.getType();
+        // "Tap <the card that granted this>" (Fishing Pole's equipped creature): no choice, that card when it can tap,
+        // as Forge's human path pays it. Forge's AI class has no such case and refused it, so the offered play failed
+        // to pay (390 times in one sweep game). Reserved, so this ability's mana payment cannot tap it too.
+        if ("OriginalHost".equals(shape)) {
+            Card host = ability.getOriginalHost();
+            return host == null || !host.canTap() || tapped.contains(host) ? null : reserve(new CardCollection(host));
+        }
         if (shape.contains("+withTotalPowerGE") || shape.contains(".sharesCreatureTypeWith")) {
             PaymentDecision d = tapByPowerOrType(cost, shape);
             if (d != null || cancelled || lostCancel()) return d;   // a lost answer: not the engine's tap
@@ -928,11 +956,12 @@ final class LlmCostDecision extends AiCostDecision {
         return PaymentDecision.card(pick);
     }
 
-    /** The permanents this tap part may take, or null for a shape the engine keeps: crewing (total
-     *  power) and creature-type sharing. */
+    /** The permanents this tap part may take, or null for a shape with its own pick: crewing (total
+     *  power), creature-type sharing and the granting card (OriginalHost, no choice). */
     private CardCollection tapCandidates(CostTapType cost) {
         String type = cost.getType();
-        if (type.contains("+withTotalPowerGE") || type.contains("sharesCreatureTypeWith")) return null;
+        if (type.contains("+withTotalPowerGE") || type.contains("sharesCreatureTypeWith")
+                || "OriginalHost".equals(type)) return null;
         CardCollection all = new CardCollection(player.getCardsIn(ZoneType.Battlefield));
         all.removeAll(tapped);
         all.removeAll(manaSources());
