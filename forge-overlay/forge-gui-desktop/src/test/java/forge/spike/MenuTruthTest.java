@@ -1856,4 +1856,23 @@ public class MenuTruthTest {
         Assert.assertTrue(manaPlays[0] > 1, "no mana ability was played between the cancels");
         Assert.assertEquals(targetAsks[0], PlayerControllerLLM.WINDOW_LOOP_GUARD, "cancels before the guard");
     }
+
+    /** A paid play effect (Toshiro Umezawa's "you may cast target instant card from your graveyard": no
+     *  WithoutManaCost) may cast the card by an alternative cost, as PlayEffect lists its spells: Cyclonic Rift with
+     *  no nonland permanent to target can still be cast overloaded, which targets nothing, so the seat is asked
+     *  (the forced decline read only the card's basic spells, which leave the overload out). */
+    @Test
+    public void aPaidPlayEffectWithAnUntargetedAlternativeCostIsAsked() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card toshiro = card("Toshiro Umezawa", me, ZoneType.Battlefield);
+        Card rift = card("Cyclonic Rift", me, ZoneType.Graveyard);
+        forge.game.spellability.SpellAbility play = forge.game.ability.AbilityFactory.getAbility(toshiro.getSVar("TrigPlay"), toshiro);
+        play.setActivatingPlayer(me);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 2");
+        PlayerControllerLLM ctrl = seat(g, model);
+        ctrl.confirmAction(play, null, "Do you want to play Cyclonic Rift?", rift, null);
+        Assert.assertTrue(model.prompts.stream().anyMatch(p -> decision(p).contains("Cyclonic Rift")),
+                "the overload cast was declined for the seat");
+    }
 }

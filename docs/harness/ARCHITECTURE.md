@@ -233,6 +233,8 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   epoch-62 fix commit 343c0b6). A spell an effect lets the seat cast that has no legal target now (the menu's
   `targetsAvailable`, modes counted; a spell with X or optional costs is still asked) is not asked: the confirm or
   "Cast it?" is a forced decline, logged `no legal target` (Bloodbraid Elf into Disfigure; early-read audit 3).
+  The spells judged are PlayEffect's own list (`getSpellsFromPlayEffect`, alternative costs such as Overload
+  included unless the play is free or has its own cost); a `CastTransformed` play is always asked.
 - Puzzles: while the board is put down, the arms take the first option and draw nothing, and the .pzl's `NamedCard`
   is set exactly afterwards (GameState adds it to the name chosen during setup; RP_207).
 - A play is on the menu only if the engine's `canPlay()` and `checkRestrictions` both allow it. `canPlay()` leaves out

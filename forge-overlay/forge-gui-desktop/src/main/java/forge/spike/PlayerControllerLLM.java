@@ -3398,11 +3398,16 @@ class PlayerControllerLLM extends PlayerControllerAi {
         } catch (Exception e) { Swallow.note("LlmSpikeGui.castableForTargets", e); return true; }
     }
 
-    /** Whether no spell a play effect could cast from {@code c} (its basic spells, as PlayEffect lists them) has the
-     *  targets it needs; false when it has a non-spell play (a land) or none is found. */
-    private boolean noTargetablePlay(Card c) {
+    /** Whether no spell play effect {@code play} could cast from {@code c} has the targets it needs; false when it
+     *  has a non-spell play (a land) or none is found. The spells are listed as PlayEffect lists them (alternative
+     *  costs such as Overload unless the play is free or has its own cost; ValidSA not applied, so a superset);
+     *  false for a CastTransformed play, whose back face is cast (the seat is asked: generous). */
+    private boolean noTargetablePlay(Card c, SpellAbility play) {
         try {
-            List<SpellAbility> spells = forge.game.ability.AbilityUtils.getBasicSpellsFromPlayEffect(c, getPlayer());
+            if (play.hasParam("CastTransformed")) return false;
+            boolean altCost = play.hasParam("WithoutManaCost") || play.hasParam("PlayCost");
+            List<SpellAbility> spells = forge.game.ability.AbilityUtils.getSpellsFromPlayEffect(c, getPlayer(),
+                    forge.card.CardStateName.Original, !altCost, null);
             if (spells.isEmpty()) return false;
             for (SpellAbility s : spells) if (!s.isSpell() || castableForTargets(s)) return false;
             return true;
@@ -6495,7 +6500,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         }
         // "Do you want to play X?" (PlayEffect, a single way to cast it) for a spell with no legal target: the
         // stack would refuse it after a yes, so the decline is the only outcome (early-read audit 3, item 2).
-        if (sa != null && sa.getApi() == ApiType.Play && cardToShow != null && noTargetablePlay(cardToShow)) {
+        if (sa != null && sa.getApi() == ApiType.Play && cardToShow != null && noTargetablePlay(cardToShow, sa)) {
             clearLast();
             lastTopOrderSa = null;
             playConfirmed = null;
