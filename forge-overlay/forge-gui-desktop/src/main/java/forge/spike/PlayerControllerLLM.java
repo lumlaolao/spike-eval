@@ -550,6 +550,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
 
     static final String YIELD_HINT = "If you PASS, you may also add a line `YIELD: end-of-turn` or `YIELD: my-next-turn`: "
             + "until then " + AnswerTool.YIELD_RULE + " ";
+    /** The play ask's line, on the answer tool, outside the seat's own main phases (audit 12, change 8): the `yield`
+     *  field's description says the rest; the fake model and Luna's asks never mentioned it there. */
+    static final String YIELD_LINE = "To stop being asked until end of turn or your next turn, add `yield` to a PASS.\n";
     /** {@link #YIELD_HINT} for the answer tool: a field of the answer, not a line. */
     static final String YIELD_TOOL_HINT = "If you PASS, you may also give `yield` in your `answer` (end-of-turn or my-next-turn): "
             + "until then " + AnswerTool.YIELD_RULE + " ";
@@ -4300,6 +4303,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
                           + (repeatNote != null && attempt == 0 ? "NOTE: " + repeatNote + "\n" : "")
                           // On the tool lane the `yield` field's description says it: not re-sent with every play ask (P8).
                           + (observer != null && attempt == 0 && !playTool ? YIELD_HINT : "")
+                          // ...but outside its own main phases one line says the field exists (audit 12, change 8).
+                          + (observer != null && attempt == 0 && playTool && !ownMain ? YIELD_LINE : "")
                           + (asks.isEmpty() ? PLAY_PROMPT_TAIL : asks + "Then end with EXACTLY: CHOICE: <number>")
                         // The retry carries the WHOLE decision again. It used to be this one sentence
                         // alone ("...from the list above") sent to a stateless backend with no list

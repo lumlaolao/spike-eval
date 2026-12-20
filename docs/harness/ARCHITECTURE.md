@@ -816,7 +816,9 @@ frozen legacy profiles keep their old wording.
 **Said once, not in every message (harness-epoch-106, critique batch 3).** The faithful profile asks for a plan only
 while the seat has none and for the opponent profile only while it is empty (the seat replaces either when it wants);
 the ANSWER line is one sentence (no `set_plan` and lookup reminders); the yield is explained by its field's
-description, not a hint on every play ask; the mana caveat, NOT VISIBLE's fixed sentences and what a plan is are in the
+description, not a hint on every play ask, and a play ask outside the seat's own main phases ends with one line
+saying the field exists (`YIELD_LINE`, 80 characters, audit 12 change 8: no play ask mentioned it and the fake model
+never yielded); the mana caveat, NOT VISIBLE's fixed sentences and what a plan is are in the
 guide, and the plan line says how many turns ago it was stated; what is left of the lookup budget comes with each
 lookup's result, and the archive lines show each reveal once, none whose words the same request already holds in
 its record or events (audit 12 change 3, `ContextMemory.revealsInState`; a record cut in a long game keeps the line),

@@ -3,6 +3,9 @@ package forge.spike;
 import static forge.spike.LineFindingProbeTest.bareGame;
 import static forge.spike.LineFindingProbeTest.card;
 
+import java.util.ArrayList;
+import java.util.List;
+import forge.ai.LobbyPlayerAi;
 import org.testng.Assert;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeClass;
@@ -72,5 +75,60 @@ public class FaithfulAskWordingTest {
         LineFindingProbeTest.Recorder model = new LineFindingProbeTest.Recorder("CHOICE: 1");
         seat(g, model).chooseBinary(null, null, BinaryChoiceType.HeadsOrTails, (Boolean) null);
         Assert.assertTrue(decision(model).startsWith("DECISION: Choose: Heads or Tails"), decision(model));
+    }
+    /** A model on function calls that answers PASS at a play ask (the option the menu numbers PASS) and option 1
+     *  elsewhere, keeping each ask's messages. */
+    static final class Passer implements LLMBridge {
+        final List<String> asks = new ArrayList<>();
+        @Override public boolean supportsNativeTools() { return true; }
+        @Override public String ask(String prompt) { return "CHOICE: 1"; }
+        @Override public NativeTools.Turn chat(String messagesJson, String toolsJson, boolean allowCalls) {
+            asks.add(messagesJson);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)[.):] ?PASS").matcher(messagesJson);
+            String option = m.find() ? m.group(1) : "1";
+            List<NativeTools.Call> calls = new ArrayList<>();
+            calls.add(new NativeTools.Call("c" + asks.size(), AnswerTool.NAME, "{\"option\":" + option + "}"));
+            return NativeTools.Turn.ofCalls(calls);
+        }
+        @Override public String getLabel() { return "passer"; }
+        @Override public String getModel() { return "fake"; }
+        @Override public long getTotalMs() { return 0; }
+        @Override public int getCalls() { return asks.size(); }
+    }
+
+    private static Passer playAsk(PhaseType phase) {
+        Game g = bareGame(phase);
+        Player me = g.getPlayers().get(0);
+        card("Mountain", me, ZoneType.Battlefield);
+        card("Lightning Bolt", me, ZoneType.Hand);
+        Passer b = new Passer();
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me, new LobbyPlayerAi("Seat", null), "Seat", "", b, b, "llm");
+        me.dangerouslySetController(ctrl);
+        ctrl.chooseSpellAbilityToPlay();
+        return b;
+    }
+
+    /** Audit 12, change 8: a play ask outside the seat's own main phases says, in one line of its tail, that `yield`
+     *  exists; its main-phase play ask and other asks do not. */
+    @Test
+    public void aPlayAskOutsideTheOwnMainPhaseSaysYieldExists() {
+        Passer upkeep = playAsk(PhaseType.UPKEEP);
+        Assert.assertFalse(upkeep.asks.isEmpty());
+        String first = upkeep.asks.get(0);
+        Assert.assertTrue(first.contains(PlayerControllerLLM.YIELD_LINE.replace("`", "\\u0060").trim())
+                || first.contains(PlayerControllerLLM.YIELD_LINE.trim()), first);
+        Assert.assertTrue(PlayerControllerLLM.YIELD_LINE.length() <= 90, PlayerControllerLLM.YIELD_LINE);
+        Passer main = playAsk(PhaseType.MAIN1);
+        Assert.assertFalse(main.asks.isEmpty());
+        Assert.assertFalse(main.asks.get(0).contains("add `yield`") || main.asks.get(0).contains("add \\u0060yield"), main.asks.get(0));
+        Game g = bareGame(PhaseType.UPKEEP);
+        Passer binary = new Passer();
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        Player me = g.getPlayers().get(0);
+        new PlayerControllerLLM(g, me, new LobbyPlayerAi("Seat", null), "Seat", "", binary, binary, "llm")
+                .chooseBinary(null, null, BinaryChoiceType.HeadsOrTails, (Boolean) null);
+        Assert.assertFalse(binary.asks.isEmpty());
+        Assert.assertFalse(binary.asks.get(0).contains("yield"), binary.asks.get(0));
     }
 }
