@@ -101,13 +101,16 @@ stalls (a call of 60 s or more) and the ten slowest calls, each marked when its 
 
 | On the sheet | Means | It is a defect when |
 |---|---|---|
-| `TAKEN` | the harness decided without asking | always, unless the choice really was forced: say why in the log |
-| `LOST` | the model was asked and its answer was not used | always: open the row, read `raw_reply` and the rounds before it |
-| `SKIP` | a priority window the play loop passed without asking while the seat had something usable (`t:"window"` rows; `reason` names the shortcut) | always, until the shortcut is replaced by a pass the model asked for |
-| `TOOL REFUSED` / `FAILED` | the model asked for a lookup and the harness refused or broke | always |
+| `TAKEN` | the harness decided without asking (a render failure, a no-budget play pass, named `pay_with` sources dropped) | always, unless the choice really was forced: say why in the log |
+| `LOST` | the model was asked and its answer was not used (`refused twice`, `err:<Class>`, an illegal second block set that stood) | always: open the row, read `raw_reply` and the rounds before it |
+| `UNCLASSIFIED` | a fallback reason the sheet does not know, with its JSONL line | always: classify it in `match_review.py` (`LostSpellingTest` names the list) |
+| `SKIP` | a priority window the play loop passed without asking while the seat had something usable (`t:"window"` rows; `reason` names the shortcut), or a failed play hidden for its window (legacy profiles) | always, until the shortcut is replaced by a pass the model asked for |
+| `TOOL REFUSED` / `FAILED` | the model asked for a lookup and the harness refused or broke (an unknown tool name, a preview the copy could not play) | always |
+| `TOOL text-call` | a lookup written as text on a tool ask, not run | when it repeats: the model is not using its function calls |
 | `TOOL empty` / `bad-args` | the lookup found nothing or named something not there | when what it asked for exists under other words, or it is something the model reasonably wants (a land drop previewed, a token inspected) |
-| `SLOW`, `truncated reply` | retries, cut-off replies | when it repeats: it costs time and money and often precedes a `LOST` |
-| `LOG` | an AI fallback, an exception, a failed payment | always |
+| `SLOW`, `truncated reply` | retries (an attack the engine refused and re-asked), cut-off replies | when it repeats: it costs time and money and often precedes a `LOST` |
+| `LOG` | an AI fallback, an exception, a failed payment, a `[TEXT-PARSE]` or a seat's `[TALLY]` with `ai=` / `textParses=` above 0, a circuit-breaker trip, a play offered with no legal target, a state that did not render | always |
+| `NOTE` | the game line's `menu_unpayable`, `untested_*` and `pay_with_dropped` counts | when they explain a TAKEN or SKIP beside them |
 | `LEAK` | the prompt showed an engine id, a placeholder or the engine's filter syntax | always |
 | `REPORT` | the seat said a question was broken (`report_unclear_decision`) | when the report is true (read every one); a false one is a model mistake |
 | `PROPOSAL` | under `PROPOSE_ACTIONS`, all four proposals refused by the engine | never a harness defect by itself (the model's error); read it when they repeat |

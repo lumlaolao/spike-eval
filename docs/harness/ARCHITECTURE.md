@@ -566,7 +566,12 @@ A reply that calls only `set_plan` is reminded as one that calls nothing (`PLAN_
 PASS is dropped, the play made, and the tool result says the yield was not recorded (`Answer.note`); a `keep_untapped`
 handle the seat was not shown is refused with a correction on a play and ignored on a PASS, where the field does
 nothing. The review sheet counts a row as LOST by its `lost_reason` field or by a spelling in
-`match_review.LOST_REASONS` (a test keeps that list and `NOT_LOST_REASONS` covering every spelling the Java writes).
+`match_review.LOST_REASONS`; the "(reason)" is split at `,` and `:` into parts (an exception class or `err:<Class>` is
+`err`, numbers are N), and a part in `TAKEN_REASONS` (render-failed, a pay_with drop, a targeting safety net, the turn
+cap) or a `play(no-budget)->PASS` makes it TAKEN; a reason none of whose parts is in a list is an UNCLASSIFIED line
+with its JSONL line, never "other". `LostSpellingTest` keeps the lists two-way: every spelling the Java writes,
+including those assembled at runtime (`"(" + why + ")->"`, values listed per site), has a part in exactly one list,
+and every list entry is written by some Java line (audit 14).
 Never a land drop or
 an attack, never Forge's AI, never an option read out of the model's plan text (the "plan-named" fallbacks went in
 harness-epoch-30, review M2). The row's fallback names the cause and what was done (`entity(no-budget)->decline`,
