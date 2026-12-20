@@ -118,14 +118,22 @@ a BLOCKER, a token copy of a face-down card named it; a HIGH, a normal draw read
 fixed in 87e2c4ac..9f9ebbcc, head 9f9ebbcc, not re-reviewed. Known gap left: a card exiled face down from a library
 (hideaway, Praetor's Grasp) gets no history line (the engine turns it face down after the move event).
 
-## In progress: fix/combat-asks (worktree /home/user/wt-c9; on top of fix/seat-reads; head ebf1df88)
+## In progress: fix/combat-asks (worktree /home/user/wt-c9; on top of fix/seat-reads; head 6679d37e)
 Audit 9 (reviews/audit-9-*). Fixed, each with a test seen red (CombatAsksTest): Butcher Orgg's free division offers
 the defending player; a planeswalker's lethal under trample-over is its loyalty; simulate says inside-line choices
 were the engine AI's (lookahead-preview v22); attack and block tax stated on the declare asks; the repeat-window
 key also covers face up/down, name, damage, attachments and pool colours; the commander zone ask, Fact or
 Fiction's chooser and counters division say what is decided; "mana i of N" on colour-combination asks; an "OUT OF
 THE GAME" line. Not done: keeping a known opponent library top / the seat's scried bottom in the simulate copy
-(needs a new record fed by the look and scry hooks). Unit-tested only; a read-only review started 10:21 UTC.
+(needs a new record fed by the look and scry hooks). Unit-tested only. Reviewed at ebf1df88 (MEDIUM x3, no HIGH):
+fixed in 20ff1f4d..6679d37e (attack tax names the payers; the simulate note only when a copy controller was asked a
+choice, through the new PreviewChoiceCounter and `resolveCounting`; the repeat-window key also covers keywords,
+player counters, monarch, stack item ids, own hand and graveyard ids). Head 6679d37e; the last two fixes are read by
+the orchestrator only.
+Audit 10 (read-only: game start, game end and scoring of each ending, concession, between games, rare turn asks)
+started 10:38 UTC.
+fix/completeness chain at 10:35 UTC: replay as expected, records committed (d739a7b4), final acceptance PASS,
+kw-default clean; random/tools gauntlets and 16 sweeps to go.
 Plan: answer-routing, seat-reads and combat-asks land together (one closing chain on fix/combat-asks, epoch 115).
 Plan: fix/answer-routing and fix/seat-reads land together (one closing chain at epoch 115) after fix/completeness
 is merged.
