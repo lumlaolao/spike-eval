@@ -1269,7 +1269,11 @@ public final class LlmSpikeGui {
     /** {@link #cardText(Deck)}, with each card's type line after its cost when {@code typeLine} ("  Lava Spike {R} |
      *  Sorcery - Arcane — ..."): a puzzle's solver reads Arcane, Equipment or Aura nowhere else (#391). That form also
      *  drops a land's "no cost" and the card script's literal line breaks ("\n"), which the deck form still prints. */
-    static String cardText(Deck d, boolean typeLine) {
+    static String cardText(Deck d, boolean typeLine) { return cardText(d, typeLine, false); }
+
+    /** {@link #cardText(Deck, boolean)}, with a double-faced card's other face when {@code otherFaces}: only the
+     *  faithful profiles' prompts carry it; the legacy profiles' prompt bytes are frozen. */
+    static String cardText(Deck d, boolean typeLine, boolean otherFaces) {
         if (d == null) return "";
         try {
             java.util.TreeMap<String, String> lines = new java.util.TreeMap<>();
@@ -1300,7 +1304,7 @@ public final class LlmSpikeGui {
                             t = t.replaceAll("\\s+", " ").trim();
                             b.append(" — ").append(t);
                         }
-                        String other = SeatObservation.otherFace(r, false);
+                        String other = otherFaces ? SeatObservation.otherFace(r, false) : null;
                         if (other != null) b.append(" // other face: ").append(other);
                     }
                 } catch (Exception ignore) { Swallow.note("LlmSpikeGui.cardText#1", ignore); }
@@ -1320,7 +1324,7 @@ public final class LlmSpikeGui {
                 + "YOUR DECKLIST (you know your own deck's contents; only the draw order is hidden): " + list;
         // Card rules text, from Forge's own card DB, so the model reads what its cards do rather
         // than recalling them. Same DECKLIST gate (this IS the decklist's expansion).
-        String text = cardText(d);
+        String text = cardText(d, false, PlayerControllerLLM.profile().faithfulObservation);
         if (!text.isEmpty()) plan += "\nYOUR CARDS (what each card in your deck does):\n" + text;
         return plan;
     }

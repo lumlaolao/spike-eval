@@ -109,7 +109,7 @@ public class SeatReadsTest {
         forge.deck.Deck d = new forge.deck.Deck();
         d.getMain().add(forge.model.FModel.getMagicDb().getCommonCards().getCard("Valakut Awakening"), 1);
         d.getMain().add(forge.model.FModel.getMagicDb().getCommonCards().getCard("Bonecrusher Giant"), 1);
-        String t = LlmSpikeGui.cardText(d, true);
+        String t = LlmSpikeGui.cardText(d, true, true);
         Assert.assertTrue(t.contains("// other face: Valakut Stoneforge | Land"), t);
         Assert.assertTrue(t.contains("// other face: Stomp {1}{R} | Instant - Adventure — "), t);
     }
@@ -378,5 +378,22 @@ public class SeatReadsTest {
         g.getStack().add(forge.game.card.CardFactory.copySpellAbilityAndPossiblyHost(sa, sa, rival));
         String st = stackLine(g);
         Assert.assertTrue(st.matches(".*#2 spell Into the Roil @\\d+ \\(Rival\\) \\[copy\\] \\[kicked\\]: .*"), st);
+    }
+
+    /** The legacy profiles are frozen byte for byte: their deck text has no other face; the faithful one has. */
+    @Test
+    public void onlyTheFaithfulDeckTextShowsTheOtherFace() {
+        forge.deck.Deck d = new forge.deck.Deck();
+        d.getMain().add(forge.model.FModel.getMagicDb().getCommonCards().getCard("Delver of Secrets"), 1);
+        String old = "YOUR CARDS (what each card in your deck does):\n  Delver of Secrets {U} — At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform Delver of Secrets.\n";
+        try {
+            PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V3_COMPACT;
+            String legacy = LlmSpikeGui.withDecklist("plan", d);
+            Assert.assertTrue(legacy.endsWith(old), legacy);
+            Assert.assertEquals(LlmSpikeGui.cardText(d), old.substring(old.indexOf('\n') + 1));
+            PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+            String faithful = LlmSpikeGui.withDecklist("plan", d);
+            Assert.assertTrue(faithful.contains(" // other face: Insectile Aberration"), faithful);
+        } finally { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
     }
 }
