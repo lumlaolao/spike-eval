@@ -308,6 +308,10 @@ Anything new asks again: an opponent's spell or ability, every attack and block,
   plan execution and the whole-game chat were measurement arms, deleted with their flags on 2026-12-17 (their
   game-line fields stay, always off).
 
+**The cards enumerated:** the AI's list (`ComputerUtilAbility.getAvailableCards`: own hand, graveyard and command
+zone, library tops, all exile, the battlefield) plus any card elsewhere the engine lets the seat play now
+(`mayPlayElsewhere`: a may-play permission for it, as in an opponent's hand under Sen Triplets; lands too).
+
 **A play the test payment cannot pay (2026-12-19, full-play #2):** `enumeratePlayOptions` keeps a play when
 `offerCheck` says the engine allows it now (`playable`: timing, restrictions; a legal target) and the harness's test
 payment pays it (`seatCanPay`, the AI's greedy `ComputerUtilMana.canPayManaCost` plus the tap-type search, or
@@ -505,7 +509,8 @@ collapsing only repeats in a row.
 - The state as the seat's player could know it:
   - its own hand;
   - every public zone;
-  - the opponent's hand count, plus cards revealed to it;
+  - the opponent's hand count, plus cards revealed to it, and a "you may play:" line naming any card of that player's
+    the seat may play now (Sen Triplets: that hand; `mayPlayFrom`, early-read audit 2);
   - what was cast and happened since its last decision;
   - mana available, and what each hand card needs.
 - **What a player keeps track of** (as MTGA shows it): the opponent's cards cast and lands played this

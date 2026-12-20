@@ -1375,4 +1375,31 @@ public class MenuTruthTest {
         Assert.assertFalse(probe.isInZone(ZoneType.Hand), "not cast: " + probe.getZone());
         Assert.assertEquals(me.getLife(), 0);
     }
+
+    /** Item 2: a card the seat may play from an opponent's hand was never listed (the enumeration read the seat's
+     *  own zones). Sen Triplets' trigger resolved at the rival, who holds Lightning Bolt; the seat has a Mountain. */
+    @Test
+    public void aCardTheSeatMayPlayFromAnOpponentsHandIsOfferedAndCast() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Mountain", me, ZoneType.Battlefield);
+        Card triplets = card("Sen Triplets", me, ZoneType.Battlefield);
+        Card bolt = card("Lightning Bolt", rival, ZoneType.Hand);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        forge.game.spellability.SpellAbility trig = triplets.getTriggers().iterator().next().ensureAbility();
+        trig.setActivatingPlayer(me);
+        trig.getTargets().add(rival);
+        forge.game.ability.AbilityUtils.resolve(trig);
+        g.getAction().checkStaticAbilities();
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Lightning Bolt"))
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Grizzly Bears"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Lightning Bolt"), "hidden: the seat may cast it from the rival's hand");
+        GoldenChecksTest.playAndResolve(ctrl, g, "Lightning Bolt from the rival's hand");
+        String state = model.prompts.stream().filter(p -> p.contains("You have priority")).findFirst().orElse("");
+        Assert.assertTrue(java.util.regex.Pattern.compile("you may play: Lightning Bolt[^\n]*\\(in their hand\\)").matcher(state).find(),
+                "the state does not say the seat may play it: " + state);
+        Assert.assertTrue(bears.isInZone(ZoneType.Graveyard), "not cast: " + bears.getZone() + ", bolt " + bolt.getZone());
+    }
 }

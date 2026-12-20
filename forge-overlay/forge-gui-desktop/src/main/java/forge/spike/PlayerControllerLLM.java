@@ -9549,6 +9549,29 @@ class PlayerControllerLLM extends PlayerControllerAi {
     /** {@code everyLand}: offer every distinct playable land, not the first 4 (the faithful seat;
      *  a five-land-type hand had its fifth land unofferable). The legacy and teacher menus keep
      *  the cap so their bytes, and the zero-model canaries, do not move. */
+    /** The cards whose plays the menu enumerates: the AI's list (ComputerUtilAbility.getAvailableCards: the seat's
+     *  hand, graveyard and command zone, library tops, all exile, the battlefield) and {@link #mayPlayElsewhere}. */
+    static CardCollection availableCards(Player me) {
+        CardCollection all = ComputerUtilAbility.getAvailableCards(me.getGame(), me);
+        for (Card c : mayPlayElsewhere(me)) if (!all.contains(c)) all.add(c);
+        return all;
+    }
+
+    /** Cards outside that list the engine lets {@code me} play now (a may-play permission for this player): an
+     *  opponent's hand under Sen Triplets, an opponent's graveyard, a library card below the top. The AI's list
+     *  never read them, so they were never offered (early-read audit 2, item 2). The engine's own checks decide. */
+    static List<Card> mayPlayElsewhere(Player me) {
+        List<Card> out = new ArrayList<>();
+        for (Player p : me.getGame().getPlayers())
+            for (ZoneType z : new ZoneType[] {ZoneType.Hand, ZoneType.Graveyard, ZoneType.Library, ZoneType.Command}) {
+                if (p == me && z != ZoneType.Library) continue;   // the seat's own hand, graveyard and command: listed
+                CardCollectionView cs = p.getCardsIn(z);
+                for (int i = z == ZoneType.Library && !cs.isEmpty() ? 1 : 0; i < cs.size(); i++)   // the top: listed
+                    if (!cs.get(i).mayPlay(me).isEmpty()) out.add(cs.get(i));
+            }
+        return out;
+    }
+
     static PlayOptions enumeratePlayOptions(Player me, boolean ownMain, boolean everyLand) {
         List<SpellAbility> options = new ArrayList<>();
         // getSpellAbilities drops a spell's alternative costs whenever the spell is also castable
@@ -9557,8 +9580,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // (runs/loop/g08: Unmask in hand beside four black cards, never on the menu). Expand here.
         List<SpellAbility> candidates = new ArrayList<>();
         java.util.Set<SpellAbility> altCosts = new java.util.HashSet<>();
-        for (SpellAbility sa : ComputerUtilAbility.getSpellAbilities(
-                ComputerUtilAbility.getAvailableCards(me.getGame(), me), me)) {
+        for (SpellAbility sa : ComputerUtilAbility.getSpellAbilities(availableCards(me), me)) {
             candidates.add(sa);
             // An activated ability has alternative costs too (Forge Anew: equip for {0}, rules pilot RP_026).
             if ((!sa.isSpell() && !sa.isActivatedAbility()) || sa.isManaAbility() || sa.getAlternativeCost() != null) continue;
@@ -9605,6 +9627,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (ownMain) {
             CardCollection lands = ComputerUtilAbility.getAvailableLandsToPlay(me.getGame(), me);
             if (lands != null) {
+                for (Card c : mayPlayElsewhere(me))
+                    if (c.hasPlayableLandFace() && !lands.contains(c)) lands.add(c);
                 java.util.HashSet<String> seen = new java.util.HashSet<>();
                 for (Card lc : lands) {
                     // Copies are one option only where a player cannot tell them apart: same name, same zone.

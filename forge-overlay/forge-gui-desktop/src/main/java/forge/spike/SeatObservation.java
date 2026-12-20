@@ -1421,6 +1421,7 @@ final class SeatObservation {
                 boolean isOpp = viewer.isOpponentOf(opp);
                 s.append(isOpp ? "OPP [" : "OTHER [").append(opp.getName()).append("] ").append(playerLine(opp)).append('\n');
                 s.append("  hand: ").append(opp.getCardsIn(ZoneType.Hand).size()).append(" cards (hidden)\n");
+                s.append(mayPlayFrom(opp));
                 s.append("  board: ").append(perms(opp)).append('\n');
                 s.append("  lands: ").append(lands(opp)).append('\n');
                 s.append("  mana available: ").append(manaLine(opp)).append('\n');
@@ -1560,6 +1561,21 @@ final class SeatObservation {
             }
             return b.append('}').toString();
         } catch (Exception e) { Swallow.note("SeatObservation.manaPool#r1", e); return "?"; }
+    }
+
+    /** The cards of {@code opp}'s the viewer may play now (Sen Triplets: that player's hand), which the menu offers
+     *  (PlayerControllerLLM.mayPlayElsewhere): a line only in that rare state, so the seat knows what they are
+     *  (early-read audit 2, item 2). */
+    private String mayPlayFrom(Player opp) {
+        StringBuilder b = new StringBuilder();
+        try {
+            for (Card c : PlayerControllerLLM.mayPlayElsewhere(viewer)) {
+                if (c.getZone() == null || c.getZone().getPlayer() != opp) continue;
+                b.append(b.length() == 0 ? "" : ", ").append(describe(c, true))   // the engine lets it be played: shown
+                 .append(" (in their ").append(c.getZone().getZoneType().name().toLowerCase()).append(')');
+            }
+        } catch (Exception e) { Swallow.note("SeatObservation.mayPlayFrom#r1", e); }
+        return b.length() == 0 ? "" : "  you may play: " + b + "\n";
     }
 
     private String handList() {
