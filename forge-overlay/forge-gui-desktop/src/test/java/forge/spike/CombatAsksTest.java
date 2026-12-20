@@ -266,4 +266,91 @@ public class CombatAsksTest {
             Assert.assertEquals(model.prompts.size(), asked + 1, "after " + what[i] + " the window is asked");
         }
     }
+    private static String decision(GoldenChecksTest.Script model, String needle) {
+        for (int i = model.prompts.size() - 1; i >= 0; i--) {
+            String q = model.prompts.get(i);
+            q = q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
+            if (q.contains(needle)) return q;
+        }
+        return "";
+    }
+
+    private static void noEngineId(String q) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("[A-Za-z] \\(\\d+\\)").matcher(q);
+        Assert.assertFalse(m.find(), "no engine id in the ask:\n" + q);
+    }
+
+    /** Audit 9, item 6: the commander's zone-change replacement passed the engine's question as is: "hand or library"
+     *  with no word of which, and the card's toString carried the engine id. */
+    @Test
+    public void theCommanderReplacementSaysWhereItWouldGo() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card cmdr = card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card host = card("Island", me, ZoneType.Battlefield);
+        String desc = "If a commander would be put into its owner's hand or library from anywhere, its owner may put it"
+                + " into the command zone instead.";
+        forge.game.replacement.ReplacementEffect re = forge.game.replacement.ReplacementHandler.parseReplacement(
+                "Event$ Moved | ValidCard$ Card.IsCommander | Secondary$ True | Optional$ True | OptionalDecider$ You"
+                + " | CommanderMoveReplacement$ True | Destination$ Hand,Library | Description$ " + desc, host, true);
+        re.setOverridingAbility(forge.game.ability.AbilityFactory.getAbility(
+                "DB$ ChangeZone | Origin$ Battlefield | Destination$ Command | Defined$ ReplacedCard", host));
+        forge.game.spellability.SpellAbility esa = re.ensureAbility();
+        Map<forge.game.ability.AbilityKey, Object> rp = forge.game.ability.AbilityKey.mapFromAffected(cmdr);
+        rp.put(forge.game.ability.AbilityKey.Destination, ZoneType.Library);
+        esa.setReplacingObject(forge.game.ability.AbilityKey.OriginalParams, rp);
+        String question = Localizer.getInstance().getMessage("lblApplyCardReplacementEffectToCardConfirm",
+                host.getName(), cmdr.toString(), desc);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1");
+        seat(g, model, model).confirmReplacementEffect(re, esa, cmdr, question);
+        String q = model.prompts.isEmpty() ? "" : model.prompts.get(model.prompts.size() - 1);
+        q = q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
+        Assert.assertTrue(q.contains("library") && !q.contains("hand or library"), "which destination:\n" + q);
+        Assert.assertTrue(q.contains("command zone instead"), "what is decided:\n" + q);
+        noEngineId(q);
+    }
+
+    /** Fact or Fiction: the opponent who separates the piles is asked under the engine's title "Chooser:" with no
+     *  word of what the chosen player does. */
+    @Test
+    public void factOrFictionsSeparatorAskSaysWhatTheChosenPlayerDoes() {
+        Game g = bareGame(PhaseType.MAIN1, 3);
+        Player me = g.getPlayers().get(0);
+        Card fof = card("Fact or Fiction", me, ZoneType.Hand);
+        forge.game.spellability.SpellAbility piles = fof.getFirstSpellAbility().getSubAbility();
+        piles.setActivatingPlayer(me);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1");
+        seat(g, model, model).chooseSingleEntityForEffect(new forge.util.collect.FCollection<>(me.getOpponents()), null, piles,
+                Localizer.getInstance().getMessage("lblChooser") + ":", false, null, null);
+        String q = model.prompts.isEmpty() ? "" : model.prompts.get(model.prompts.size() - 1);
+        q = q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
+        String title = q.contains("[") ? q.substring(0, q.indexOf('[')) : q;   // the card's own text follows in brackets
+        Assert.assertTrue(title.contains("separates"), "what the chosen opponent does:\n" + q);
+    }
+
+    /** Blessing of Frost (divide +1/+1 counters among creatures chosen, no targets): each "how many on this one" ask
+     *  stated neither the total left nor how many cards follow. */
+    @Test
+    public void aCountersDivisionAskStatesWhatRemains() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card elves = card("Llanowar Elves", me, ZoneType.Battlefield);
+        Card lions = card("Savannah Lions", me, ZoneType.Battlefield);
+        Card blessing = card("Blessing of Frost", me, ZoneType.Hand);
+        forge.game.spellability.SpellAbility sa = blessing.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1").on("distribute counters", p -> "PICKS: 1,2,3");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        Map<String, Object> params = new java.util.HashMap<>();
+        params.put("CounterType", forge.game.card.CounterEnumType.P1P1);
+        ctrl.chooseCardsForEffect(new CardCollection(Arrays.asList(bears, elves, lions)), sa,
+                "Choose any number of creatures you control to distribute counters to", 0, 3, false, params);
+        params.put("Target", bears);
+        ctrl.chooseNumber(sa, Localizer.getInstance().getMessage("lblHowManyCountersThis", bears.getTranslatedName()), 1, 4, params);
+        String q = decision(model, "COUNTERS: put how many");
+        Assert.assertTrue(q.contains("4 remaining +1/+1 counters"), "the total left:\n" + q);
+        Assert.assertTrue(q.contains("2 more cards to follow"), "the cards to come:\n" + q);
+        noEngineId(q);
+    }
 }

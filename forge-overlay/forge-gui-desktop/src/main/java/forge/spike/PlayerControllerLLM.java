@@ -4572,7 +4572,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             LLMBridge b = smartOk() ? smart : fast;
             List<String> labels = new ArrayList<>();
             for (T t : opts) labels.add(labelOf(t));
-            String q = (title == null || title.isEmpty() ? "Choose one" : title) + srcAsk(sa);
+            String q = pilesTitle(sa, title) + srcAsk(sa);
             // The engine names the seat by its label: "Choose card(s) to put on top of Seat library" (Thassa's Oracle,
             // runs/loop/g08); the seat is "you" everywhere else.
             if (observer != null) q = q.replace(getPlayer().getName() + "'s library", "your library")
@@ -4590,6 +4590,19 @@ class PlayerControllerLLM extends PlayerControllerAi {
             return noAnswer("entity", "err:" + e.getClass().getSimpleName(), opts, isOptional, sa);
         }
     }
+
+    /** Two piles (Fact or Fiction): the engine asks which player separates the cards, then which chooses a pile, both
+     *  under the title "Chooser:". The ask says what the chosen player does (audit 9, item 6). */
+    private String pilesTitle(SpellAbility sa, String title) {
+        String t = title == null || title.isEmpty() ? "Choose one" : title;
+        if (sa == null || sa.getApi() != forge.game.ability.ApiType.TwoPiles
+                || !t.startsWith(forge.util.Localizer.getInstance().getMessage("lblChooser"))) return t;
+        boolean separator = sa.hasParam("Separator") && (!sa.hasParam("Chooser") || pilesSeparatorAsked != sa);
+        pilesSeparatorAsked = separator ? sa : null;
+        return separator ? "TWO PILES: choose the player who separates the cards into two piles."
+                : "TWO PILES: choose the player who chooses one of the two piles.";
+    }
+    private SpellAbility pilesSeparatorAsked;
 
     /** Route the reanimation / tutor target: "which card leaves this zone" (Reanimate, Animate Dead,
      *  Entomb, Unmarked Grave, fetch effects...). THE key strategic pick for the reanimator deck. */
@@ -6464,6 +6477,18 @@ class PlayerControllerLLM extends PlayerControllerAi {
     @Override
     public CardCollectionView chooseCardsForEffect(CardCollectionView sourceList, SpellAbility sa, String title,
             int min, int max, boolean isOptional, Map<String, Object> params) {
+        CardCollectionView out = chooseCardsForEffectAsked(sourceList, sa, title, min, max, isOptional, params);
+        // The cards a counters division without targets is spread over: its "how many on this one" asks say how many
+        // follow (audit 9, item 6).
+        if (sa != null && sa.getApi() == forge.game.ability.ApiType.PutCounter && sa.isDividedAsYouChoose() && !sa.usesTargeting()) {
+            counterDivisionFor = sa;
+            counterDivisionCards = out == null ? new ArrayList<>() : new ArrayList<>(out);
+        }
+        return out;
+    }
+
+    private CardCollectionView chooseCardsForEffectAsked(CardCollectionView sourceList, SpellAbility sa, String title,
+            int min, int max, boolean isOptional, Map<String, Object> params) {
         clearLast();
         if (sourceList == null || sourceList.isEmpty()) return new CardCollection();   // nothing to choose from
         List<Card> opts = new ArrayList<>(sourceList);
@@ -6777,8 +6802,30 @@ class PlayerControllerLLM extends PlayerControllerAi {
             SpellAbility effectSA, GameEntity affected, String question) {
         // The engine supplies the same question to the human controller. Do not inspect
         // replacement internals or mutate the affected object while answering it.
-        return optionalDecision("confirm-replacement", effectSA,
-                question == null ? "Apply this optional replacement effect?" : question);
+        return optionalDecision("confirm-replacement", effectSA, replacementQuestion(replacementEffect, effectSA, affected, question));
+    }
+
+    /** The replacement's question as the seat reads it: engine ids rendered as handles; the commander's zone-change
+     *  replacement says where the card would go and that the choice is the command zone instead (audit 9, item 6: it
+     *  read "hand or library" with no word of which). */
+    private String replacementQuestion(forge.game.replacement.ReplacementEffect re, SpellAbility effectSA, GameEntity affected,
+            String question) {
+        try {
+            if (re != null && re.hasParam("CommanderMoveReplacement") && effectSA != null) {
+                Object rp = effectSA.getReplacingObject(forge.game.ability.AbilityKey.OriginalParams);
+                Object dest = rp instanceof Map ? ((Map<?, ?>) rp).get(forge.game.ability.AbilityKey.Destination) : null;
+                Object card = rp instanceof Map ? ((Map<?, ?>) rp).get(forge.game.ability.AbilityKey.Affected) : affected;
+                if (dest instanceof ZoneType && card instanceof Card) {
+                    Card c = (Card) card;
+                    String zone = ((ZoneType) dest).name().toLowerCase(java.util.Locale.ROOT);
+                    String whose = c.getOwner() == getPlayer() ? "your " : c.getOwner().getName() + "'s ";
+                    return "COMMANDER: " + (observer != null ? labelOf(c) : c.getName()) + " would be put into " + whose + zone
+                            + ". Put it into the command zone instead? Yes: the command zone. No: it goes to " + whose + zone + ".";
+                }
+            }
+        } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.replacementQuestion", e); }
+        if (question == null) return "Apply this optional replacement effect?";
+        return observer != null ? seatText(question) : question;
     }
 
     /** BidLife's invitation to top the high bid (BidLifeEffect asks every player each round). The
@@ -6913,9 +6960,28 @@ class PlayerControllerLLM extends PlayerControllerAi {
 
     @Override
     public int chooseNumber(SpellAbility sa, String title, int min, int max, Map<String, Object> params) {
-        // Engine params contain internal objects/AI hints, not additional legal alternatives.
+        // Engine params contain internal objects/AI hints, not additional legal alternatives. A counters division
+        // without targets (CountersPutEffect, one card at a time) is said in full: the total left, the counter, the
+        // card and how many cards follow (audit 9, item 6).
+        try {
+            if (params != null && params.get("Target") instanceof Card && sa != null && sa.isDividedAsYouChoose()
+                    && !sa.usesTargeting() && sa.getApi() == forge.game.ability.ApiType.PutCounter) {
+                Card t = (Card) params.get("Target");
+                Object ct = params.get("CounterType");
+                String kind = ct instanceof forge.game.card.CounterType ? ((forge.game.card.CounterType) ct).getName() + " " : "";
+                int at = counterDivisionFor == sa ? counterDivisionCards.indexOf(t) : -1;
+                int more = at < 0 ? -1 : counterDivisionCards.size() - at - 1;
+                title = "COUNTERS: put how many of the " + max + " remaining " + kind + "counters on "
+                        + (observer != null ? labelOf(t) : t.getName()) + "?"
+                        + (more > 0 ? " (" + more + " more card" + (more == 1 ? "" : "s") + " to follow)"
+                           : more == 0 ? " (the last card: it takes the rest)" : "");
+            }
+        } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.chooseNumber#division", e); }
         return chooseNumber(sa, title, min, max);
     }
+    /** The cards a counters division without targets is spread over, in the order the engine asks (audit 9, item 6). */
+    private SpellAbility counterDivisionFor;
+    private List<Card> counterDivisionCards = new ArrayList<>();
 
     @Override
     public int chooseNumber(SpellAbility sa, String title, List<Integer> options, Player relatedPlayer) {
