@@ -655,12 +655,12 @@ final class SeatObservation {
     /** The ids of the cards the seat saw when it last looked through its whole library (a search): from then on those
      *  of them still in the library are shown once, as a current line, instead of a dump of the library in the history
      *  at every search (critique O1). Cards that entered the library since are not shown: the seat never saw them. */
-    private final java.util.Set<Integer> ownLibrarySeen = new java.util.HashSet<>();
+    private final Map<Integer, String> ownLibrarySeen = new HashMap<>();
 
-    /** A search of the seat's own library: what it saw, by card id, at the time it looked. */
+    /** A search of the seat's own library: what it saw, by card id (and the name it saw), at the time it looked. */
     void noteOwnLibrarySearch(Iterable<Card> seen) {
         ownLibrarySeen.clear();
-        for (Card c : seen) ownLibrarySeen.add(c.getId());
+        for (Card c : seen) ownLibrarySeen.put(c.getId(), safeName(c));
     }
 
     /** The library line ({@link #ownLibrarySeen}); "" before a search and once none of what was seen is left. */
@@ -668,15 +668,28 @@ final class SeatObservation {
         if (ownLibrarySeen.isEmpty()) return "";
         Map<String, Integer> counts = new java.util.TreeMap<>();
         forge.game.card.CardCollectionView lib = viewer.getCardsIn(ZoneType.Library);
-        int known = 0;
-        for (Card c : lib) {
-            if (!ownLibrarySeen.contains(c.getId())) continue;
-            counts.merge(safeName(c), 1, Integer::sum);
-            known++;
+        Set<Integer> inLib = new HashSet<>();
+        for (Card c : lib) inLib.add(c.getId());
+        int known = 0, unseen = 0;
+        // A seen card that left where the seat can identify it (drawn, milled face up, cast) is dropped for good; one
+        // that left unseen (the rival's Gonti exiling it face down) keeps its name: the seat never saw which card
+        // went, only that one did (audit 4, item 2).
+        for (java.util.Iterator<Map.Entry<Integer, String>> it = ownLibrarySeen.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<Integer, String> e = it.next();
+            if (!inLib.contains(e.getKey())) {
+                Card c = null;
+                try { c = game.findById(e.getKey()); } catch (Exception x) { Swallow.note("SeatObservation.ownLibraryText#1", x); }
+                if (c != null && identityKnown(c)) { it.remove(); continue; }
+                unseen++;
+            } else known++;
+            counts.merge(e.getValue(), 1, Integer::sum);
         }
         if (known == 0) return "";   // every card it saw has left the library: nothing to show under a header
         StringBuilder b = new StringBuilder("  library (").append(known).append(known == lib.size() ? "" : " of " + lib.size())
-                .append(" cards, unordered, as you saw it when you searched it, minus what has left it since): ");
+                .append(" cards, unordered, as you saw it when you searched it, minus what has left it since");
+        if (unseen > 0) b.append("; ").append(unseen).append(" of the cards you saw left it unseen, so ")
+                .append(unseen == 1 ? "one" : String.valueOf(unseen)).append(" of these names may no longer be there");
+        b.append("): ");
         int i = 0;
         for (Map.Entry<String, Integer> e : counts.entrySet())
             b.append(i++ == 0 ? "" : ", ").append(e.getKey()).append(e.getValue() > 1 ? " x" + e.getValue() : "");

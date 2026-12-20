@@ -1526,4 +1526,46 @@ public class SeatObservationTest {
             Assert.assertTrue(r[0].contains("Saw It Coming") && r[0].contains("Exalted Angel"), r[0]);
         }
     }
+
+    /** The seat searched its library, so it knows the contents; the rival's Gonti exiles one of them face down. The
+     *  library line must not drop that card's name (the seat never saw which card went). A card drawn is dropped. */
+    @Test
+    public void aCardLeavingTheSeatsKnownLibraryUnseenKeepsItsName() {
+        String[] movers = {"Island", "Counterspell"};
+        String[] r = new String[2];
+        for (int i = 0; i < 2; i++) {
+            Game g = world(new String[] {"Entomb"}, new String[] {"Swamp"});
+            Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+            card("Island", me, ZoneType.Library);
+            card("Counterspell", me, ZoneType.Library);
+            SeatObservation o = observerFor(g, 0);
+            o.noteOwnLibrarySearch(me.getCardsIn(ZoneType.Library));
+            Card mover = null;
+            for (Card c : me.getCardsIn(ZoneType.Library)) if (c.getName().equals(movers[i])) mover = c;
+            Zone lib = me.getZone(ZoneType.Library), exile = me.getZone(ZoneType.Exile);
+            lib.remove(mover);
+            exile.add(mover);
+            o.onZoneChange(new GameEventCardChangeZone(mover, lib, exile));
+            mover.turnFaceDown(true);
+            mover.addMayLookFaceDownExile(rival);
+            r[i] = render(o, "");
+        }
+        Assert.assertEquals(r[0], r[1], "the library line says which card left it unseen");
+        Assert.assertTrue(r[0].contains("Island") && r[0].contains("Counterspell"), r[0]);
+        Assert.assertTrue(r[0].contains("1 of the cards you saw left it unseen"), r[0]);
+
+        // A card the seat draws leaves publicly: its name goes.
+        Game g = world(new String[] {"Entomb"}, new String[] {"Swamp"});
+        Player me = g.getPlayers().get(0);
+        Card island = card("Island", me, ZoneType.Library);
+        SeatObservation o = observerFor(g, 0);
+        o.noteOwnLibrarySearch(me.getCardsIn(ZoneType.Library));
+        Zone lib = me.getZone(ZoneType.Library), hand = me.getZone(ZoneType.Hand);
+        lib.remove(island);
+        hand.add(island);
+        o.onZoneChange(new GameEventCardChangeZone(island, lib, hand));
+        String line = o.ownLibraryText();
+        Assert.assertFalse(line.contains("Island") || line.contains("unseen"), line);
+        Assert.assertTrue(line.contains("Snapcaster Mage x2"), line);
+    }
 }
