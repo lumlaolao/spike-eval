@@ -228,6 +228,32 @@ public class GameStartEndTest {
         Assert.assertSame(play.get(1), sas.get(1), "the second resolves first: it goes on the stack last");
     }
 
+    /** One Blood Artist triggering for two dying creatures of one name with different counters: the engine's
+     *  triggering card is the creature that died, not the trigger's source. Its one host makes the two triggers
+     *  interchangeable, so the order is not asked (the review of 2117e27d: compared the dying creatures). */
+    @Test
+    public void oneHostTriggeringForTwoDifferentCreaturesIsNotOrdered() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("PICKS: 2, 1");
+        Card artist = card("Blood Artist", me, ZoneType.Battlefield);
+        forge.game.trigger.Trigger t = artist.getTriggers().get(0);
+        List<forge.game.spellability.SpellAbility> sas = new ArrayList<>();
+        for (int n : new int[] {0, 2}) {
+            Card dead = card("Savannah Lions", me, ZoneType.Graveyard);
+            if (n > 0) dead.addCounterInternal(forge.game.card.CounterEnumType.P1P1, n, me, false, null, null);
+            forge.game.spellability.SpellAbility sa = t.ensureAbility().copy(artist, me, false);
+            sa.setActivatingPlayer(me);
+            sa.setTriggeringObject(forge.game.ability.AbilityKey.Card, dead);
+            forge.game.trigger.WrappedAbility w = new forge.game.trigger.WrappedAbility(t, sa, me);
+            w.setTriggeringObject(forge.game.ability.AbilityKey.Card, dead);
+            sas.add(w);
+        }
+        LineFindingProbeTest.seat(g, model, model).orderSimultaneousSa(sas);
+        Assert.assertTrue(decision(model, "go on the stack at the same time").isEmpty(),
+                "no order ask: " + model.prompts);
+    }
+
     /** The skip stays where the triggers are truly interchangeable: one source's trigger twice. */
     @Test
     public void theSameSourcesTriggerTwiceIsNotOrdered() {

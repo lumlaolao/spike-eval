@@ -458,9 +458,12 @@ The stack says what each item is and does: a spell or ability "not yet resolved"
 copies the engine will make ("trigger of Tendrils of Agony: Storm (...) -> makes 9 copies"), and none of Forge's debug
 notes. Identical items (a batch of storm copies, whose targets come after) have no order to choose and are not asked
 (harness-epoch-33). *Why:* Luna read "1 pending" as a choice it was owed, and was asked to order ten storm copies
-labelled like the card in hand (C3 ANT). Items are identical only when their sources' counters match too (the triggering card's, the
-last known one for a dies trigger): two Hangarback Walkers of one size with 1 and 3 counters are asked, each label
-naming its source's counters (audit 10).
+labelled like the card in hand (C3 ANT). Same-text triggers are identical when one host triggered each (one Blood
+Artist for two dying creatures: the engine's triggering card is the creature, not the source) or when their hosts'
+visible state (counters, power/toughness; the last known host for a dies trigger) matches: two Hangarback Walkers of one
+size with 1 and 3 counters are asked, each label naming its host by handle and its state (audit 10 and its review).
+The random arm draws at such an ask (a pair that was forced before now draws from the arm), so the random canary pin
+holds only while seed 42 meets no such pair; the acceptance run shows whether it does.
 
 **Targets on the stack and announced values (2026-10-16, harness-epoch-34):** when the stack is a spell's only target
 zone ("counter target spell", Stifle), its choices are the spells and abilities on the stack themselves, as the human
