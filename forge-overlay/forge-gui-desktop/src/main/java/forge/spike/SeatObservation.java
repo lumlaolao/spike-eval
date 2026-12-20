@@ -1898,6 +1898,7 @@ final class SeatObservation {
              .append(zoneList(viewer.getCardsIn(ZoneType.Sideboard), 15)).append('\n');
 
             s.append(turnOrderLine());
+            s.append(lostPlayersLine());
             for (Player opp : game.getPlayers()) {
                 if (opp == viewer) continue;
                 boolean isOpp = viewer.isOpponentOf(opp);
@@ -2069,6 +2070,18 @@ final class SeatObservation {
 
     /** With three or more players in the game, the order turns pass in, from the active player (the engine's own
      *  Game.getPlayersInTurnOrder, so a reversed direction reads reversed); "" with two (audit 8, suspect 7). */
+    /** The players who have left the game (Game.onPlayerLost takes them out of getPlayers(), so they were simply
+     *  unmentioned; audit 9, not checked (b)). "" while every player is in. */
+    private String lostPlayersLine() {
+        try {
+            List<String> out = new ArrayList<>();
+            for (Player p : game.getLostPlayers()) out.add(p == viewer ? "you" : p.getName());
+            if (out.isEmpty()) return "";
+            return "OUT OF THE GAME: " + String.join(", ", out) + " (" + (out.size() == 1 ? "has" : "have")
+                    + " lost; their cards left the game)\n";
+        } catch (Exception e) { Swallow.note("SeatObservation.lostPlayersLine", e); return ""; }
+    }
+
     private String turnOrderLine() {
         try {
             Player active = game.getPhaseHandler().getPlayerTurn();

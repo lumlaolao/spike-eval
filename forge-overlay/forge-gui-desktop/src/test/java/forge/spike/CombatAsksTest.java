@@ -370,4 +370,27 @@ public class CombatAsksTest {
         String q1 = decision(model, "mana 1 of 2"), q2 = decision(model, "mana 2 of 2");
         Assert.assertFalse(q1.isEmpty() || q2.isEmpty(), "each ask says which mana of how many: " + model.prompts.size());
     }
+    /** Audit 9, not checked (b): a player who has lost a four-player game (Game.onPlayerLost takes it out of
+     *  getPlayers()): its permanents leave, it is no attack target or spell target, and the seat's state says it is
+     *  out rather than leaving it unmentioned. */
+    @Test
+    public void aPlayerWhoLostIsOutEverywhere() {
+        Game g = bareGame(PhaseType.MAIN1, 4);
+        Player me = g.getPlayers().get(0), third = g.getPlayers().get(2);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Mountain", me, ZoneType.Battlefield);
+        Card bolt = card("Lightning Bolt", me, ZoneType.Hand);
+        Card thirdsBears = card("Grizzly Bears", third, ZoneType.Battlefield);
+        third.setLife(0, null);
+        g.onPlayerLost(third);
+        Assert.assertFalse(thirdsBears.isInZone(ZoneType.Battlefield), "its permanents left the game");
+        forge.game.combat.Combat combat = new forge.game.combat.Combat(me);
+        Assert.assertFalse(combat.getDefendingPlayers().contains(third), "no attack target");
+        forge.game.spellability.SpellAbility sa = bolt.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        // The candidates the seat's target ask offers (the engine's list); canTarget alone does not read who is in.
+        Assert.assertFalse(sa.getTargetRestrictions().getAllCandidates(sa, true).contains(third), "no spell target");
+        String state = new SeatObservation(g, me).render("Seat", ContextProfile.V4_FAITHFUL, "", null, 0);
+        Assert.assertTrue(state.contains("Third") && state.contains("has lost"), "the state says Third is out:\n" + state);
+    }
 }
