@@ -108,12 +108,17 @@ The container restarted about 08:54 UTC and killed the fix/completeness chain in
 it; nothing else was lost). Restarted 09:30 UTC on 3de0f201. A chain does not survive a restart: check
 `pgrep -f wt-c6/chain.sh` at each check-in, and restart it (after `git checkout -- eval/suites/verified/`) if gone.
 
-## In progress: fix/seat-reads (worktree /home/user/wt-s8; on top of fix/answer-routing; head 6ed360fb)
+## In progress: fix/seat-reads (worktree /home/user/wt-s8; on top of fix/answer-routing; head 9f9ebbcc)
 Audit 8 (reviews/audit-8-*): all eight items were real, each with a test seen red first (SeatReadsTest). The seat
 now reads: optional costs and cast-from marks on stack entries, a double-faced card's other face, the play-menu
 cost after increases, reductions and commander tax, "[ring-bearer]", token rules text and copy marks, the turn
 order with 3+ players, cards drawn this turn and extra turns queued, and a history line for an unrevealed
-library-to-hand move. observation-faithful-v54. Unit-tested only; a read-only review started 09:31 UTC.
+library-to-hand move. observation-faithful-v54. Unit-tested only. Reviewed at 6ed360fb (reviews/seat-reads-review-*:
+a BLOCKER, a token copy of a face-down card named it; a HIGH, a normal draw read as a tutor; seven MEDIUM); all
+fixed in 87e2c4ac..9f9ebbcc, head 9f9ebbcc, not re-reviewed. Known gap left: a card exiled face down from a library
+(hideaway, Praetor's Grasp) gets no history line (the engine turns it face down after the move event).
+Audit 9 (read-only: combat answers, the passed-spot key, sideboard swaps, the preview's opponent, commander zone
+choice, each-opponent choices, counters division) started 09:51 UTC.
 Plan: fix/answer-routing and fix/seat-reads land together (one closing chain at epoch 115) after fix/completeness
 is merged.
 
