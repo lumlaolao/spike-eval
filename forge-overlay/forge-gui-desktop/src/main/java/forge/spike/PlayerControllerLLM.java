@@ -5609,9 +5609,11 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return ma.getHostCard().getName() + " (" + flat(ma.getDescription()) + ")";
     }
 
-    /** 2n life the seat may pay for Phyrexian symbols: payable, and never to 0 unless it cannot lose for it. */
+    /** 2n life the seat may pay for Phyrexian symbols: whatever the rules allow (Player.canPayLife: enough life and
+     *  no "can't pay life" effect), down to 0 (CR 119.4); losing for it is the seat's choice (early-read audit 2,
+     *  item 5: life equal to 2n was refused). */
     private static boolean lifePayable(Player me, int n, boolean effect, SpellAbility sa) {
-        return me.canPayLife(2 * n, effect, sa) && (me.getLife() > 2 * n || me.cantLoseForZeroOrLessLife());
+        return me.canPayLife(2 * n, effect, sa);
     }
 
     /** Phyrexian mana is the seat's: how many Phyrexian symbols it pays with 2 life each. Forge's

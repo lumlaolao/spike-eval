@@ -1356,4 +1356,23 @@ public class MenuTruthTest {
         Assert.assertTrue(goblin.isTapped() && piker.isTapped(), "the red creatures did not pay");
         Assert.assertEquals(me.getCardsIn(ZoneType.Battlefield).stream().filter(Card::isTapped).count(), 4L);
     }
+
+    /** Item 5: Phyrexian mana may be paid with life equal to the life total (CR 119.4, 119.5). Gitaxian Probe at
+     *  2 life with no blue source is offered and cast for 2 life; the seat is at 0 (its choice). */
+    @Test
+    public void phyrexianManaIsPayableWithAllTheLifeLeft() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        me.setLife(2, null);
+        card("Island", g.getPlayers().get(1), ZoneType.Library);
+        card("Island", me, ZoneType.Library);
+        Card probe = card("Gitaxian Probe", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Gitaxian Probe"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Gitaxian Probe"), "hidden: 2 life pays {U/P}");
+        GoldenChecksTest.playAndResolve(ctrl, g, "Gitaxian Probe for 2 life");
+        Assert.assertFalse(probe.isInZone(ZoneType.Hand), "not cast: " + probe.getZone());
+        Assert.assertEquals(me.getLife(), 0);
+    }
 }

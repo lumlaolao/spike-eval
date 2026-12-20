@@ -547,7 +547,8 @@ collapsing only repeats in a row.
     offered only when the engine can pay the rest with mana, one way to pay is taken without asking (a `tier=auto`
     row), and the Phyrexian life is paid only after the mana. If a mana source's own life cost (Horizon Canopy) has
     left too little, the Phyrexian life is not paid and the mana is refunded; that source's life is not. Found by
-    h_0's written line.
+    h_0's written line. Any life `Player.canPayLife` allows is payable, down to 0 (CR 119.4; losing is the seat's
+    choice): life equal to the payment was refused (early-read audit 2).
 
   - The one hint still worked out by the harness: "(need 1 more B)" compares the cost's coloured pips
     with the per-colour mana. It is shown only when the engine has already said the card cannot be
