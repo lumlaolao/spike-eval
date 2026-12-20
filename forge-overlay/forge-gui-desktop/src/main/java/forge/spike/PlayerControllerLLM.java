@@ -9685,19 +9685,28 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  adjustment, which picks the creature to sacrifice, records it on {@code sa} and marks it used to pay; only
      *  the engine's test payment clears that, so a price read without it (the mana bound, the shown cost) left the
      *  creature marked and its own abilities refused on later menus (early-read audit item 1). A record that was
-     *  already there (a cast in flight) is put back with its mark. */
+     *  already there (a cast in flight) is put back, and every mark on the battlefield is put back exactly as it
+     *  was: clearing only the creature pricing picked unmarked one a payment in flight had marked (review of
+     *  4f055be0). */
     static <T> T keepingSacrificeMarks(SpellAbility sa, java.util.function.Supplier<T> price) {
         if (sa == null || !(sa.isEmerge() || sa.isOffering())) return price.get();
         Card em = sa.getSacrificedAsEmerge(), of = sa.getSacrificedAsOffering();
-        boolean emMarked = em != null && em.isUsedToPay(), ofMarked = of != null && of.isUsedToPay();
+        Card host = sa.getHostCard();
+        java.util.Map<Card, Boolean> marks = new java.util.IdentityHashMap<>();
+        if (host != null && host.getGame() != null)
+            for (Card c : host.getGame().getCardsIn(ZoneType.Battlefield)) marks.put(c, c.isUsedToPay());
+        if (em != null) marks.put(em, em.isUsedToPay());
+        if (of != null) marks.put(of, of.isUsedToPay());
         try {
             return price.get();
         } finally {
             Card emNow = sa.getSacrificedAsEmerge(), ofNow = sa.getSacrificedAsOffering();
-            if (emNow != null && emNow != em) emNow.setUsedToPay(false);
-            if (ofNow != null && ofNow != of) ofNow.setUsedToPay(false);
-            if (em == null) sa.resetSacrificedAsEmerge(); else { sa.setSacrificedAsEmerge(em); em.setUsedToPay(emMarked); }
-            if (of == null) sa.resetSacrificedAsOffering(); else { sa.setSacrificedAsOffering(of); of.setUsedToPay(ofMarked); }
+            if (emNow != null && !marks.containsKey(emNow)) emNow.setUsedToPay(false);
+            if (ofNow != null && !marks.containsKey(ofNow)) ofNow.setUsedToPay(false);
+            for (java.util.Map.Entry<Card, Boolean> m : marks.entrySet())
+                if (m.getKey().isUsedToPay() != m.getValue()) m.getKey().setUsedToPay(m.getValue());
+            if (em == null) sa.resetSacrificedAsEmerge(); else sa.setSacrificedAsEmerge(em);
+            if (of == null) sa.resetSacrificedAsOffering(); else sa.setSacrificedAsOffering(of);
         }
     }
     static boolean seatCanPay(SpellAbility sa, Player p, int extra, boolean effect) {

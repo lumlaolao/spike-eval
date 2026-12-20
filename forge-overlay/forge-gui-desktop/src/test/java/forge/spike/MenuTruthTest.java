@@ -713,6 +713,22 @@ public class MenuTruthTest {
         }
     }
 
+    /** Review of item 1: a mark another payment in flight set (here by hand) is left as it was when pricing an
+     *  emerge picks the marked creature; restoring only the record's own creature cleared it. */
+    @Test
+    public void pricingAnEmergeKeepsAMarkSetBeforeIt() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 7; i++) card("Island", me, ZoneType.Battlefield);
+        Card sorcerer = card("Prodigal Sorcerer", me, ZoneType.Battlefield);
+        sorcerer.setUsedToPay(true);
+        card("Elder Deep-Fiend", me, ZoneType.Hand);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        modelMenu(ctrl, me);
+        Assert.assertTrue(sorcerer.isUsedToPay(), "a mark set before pricing was cleared by it");
+        sorcerer.setUsedToPay(false);
+    }
+
     /** Early-read audit item 3: Ajani's Response ({4}{W}) costs {3} less if it targets a tapped creature. With two
      *  Plains and a tapped opposing creature it is offered, and cast at that creature it is paid and destroys it. */
     @Test

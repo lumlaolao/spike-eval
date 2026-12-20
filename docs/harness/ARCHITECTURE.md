@@ -140,7 +140,7 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   targets and a target the gift makes required has no "No target" row; a part that can take no target and has no
   X still to come is not asked (`noTargetAtX`: gifted Into the Flood Maw's creature part). Early-read audit 2, 4.
   Pricing an emerge or offering (the engine picks and marks the creature to sacrifice) puts the record and the
-  used-to-pay mark back as they were (`keepingSacrificeMarks`): the mana bound left the creature marked and its own
+  used-to-pay mark back as they were (`keepingSacrificeMarks`, every battlefield mark restored exactly): the mana bound left the creature marked and its own
   abilities off later menus (`pricingAnUnpayableEmergeLeavesTheCreatureUsable`). A reduction that reads the spell's
   target (`ReduceCost` with `ValidTarget`: Ajani's Response) is priced in the bound at a legal target that gets it
   (`aimAtReducingTarget`), so the cast is an untested offer; aimed elsewhere it is dropped unpaid. Audit 1, 3.
