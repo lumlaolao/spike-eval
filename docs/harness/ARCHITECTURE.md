@@ -498,9 +498,17 @@ pays a coloured symbol: a creature or artifact tapped for waterbend pays {1}, as
 bridge, a lost or unreadable answer, a hook that threw): the do-nothing option where one exists (PASS, no attack, no
 block, decline, keep on top), a play not yet made is not made (its target ask had CANCEL on the list: the window
 passes, `target(<cause>)->cancel play`; so does a lost split of its divided amount, `split(<cause>)->cancel play`, a
-lost emerge/offering sacrifice, `sacrifice(<cause>, emerge)->cancel cast`, and a lost "which way to play it" ask,
-`ability-to-play(<cause>)->cancel play`: audit 7), and the first legal option only where a choice is mandatory (a split
-of divided damage nothing can cancel: even, `split(unanswered)->even`; a Phyrexian payment: its first option, mana).
+lost emerge/offering sacrifice, `sacrifice(<cause>, emerge)->cancel cast`, a lost sacrifice-as-a-cost on a seat that
+offers the cost cancel, `sacrifice(<cause>)->cancel play` (LlmCostDecision then refuses the payment), and a lost "which
+way to play it" ask, `ability-to-play(<cause>)->cancel play`: audit 7), and the first legal option only where a choice
+is mandatory (a split of divided damage nothing can cancel: even, `split(unanswered)->even`; a Phyrexian payment: its
+first option, mana; an edict's sacrifice: the first N, `sacrifice(unparsed)`). A lost mandatory target nothing can
+cancel (a trigger, an effect) takes the first of the opponents-first order (the opponents' objects, then the rest,
+then the seat's own): a fixed, card-blind rule, so a lost pump lands on an opponent's creature as a lost removal does;
+the reverse would put a lost removal, which is not undone, on the seat's own permanent (audit 7 item 5, pinned by
+`aLostMandatoryTargetTakesTheOpponentsObjectFirst`). A lost binary choice takes the engine's own default for the spot
+(Untap, TapOrUntap), else the second label: the eight kinds are neutral pairs with no "no" among them, so there is no
+one cautious value (audit 7 item 6, pinned). A copy's "keep: no longer a legal target" mark is per targeted part.
 A reply that calls only `set_plan` is reminded as one that calls nothing (`PLAN_THEN_ANSWER`, on the `MAX_NUDGES`
 count); a `yield` on a play answer other than PASS and a `keep_untapped` handle the seat was not shown are refused with
 a correction. The review sheet counts a row as LOST by its `lost_reason` field or by a spelling in
