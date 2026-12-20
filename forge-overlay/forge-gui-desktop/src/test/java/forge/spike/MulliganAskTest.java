@@ -15,6 +15,7 @@ import org.testng.annotations.Test;
 
 import forge.ai.LobbyPlayerAi;
 import forge.game.Game;
+import forge.game.mulligan.LondonMulligan;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.zone.ZoneType;
@@ -70,5 +71,43 @@ public class MulliganAskTest {
         ctrl.mulliganKeepHand(me, 1);
         Assert.assertTrue(decision(model.prompts.get(model.prompts.size() - 1)).contains("you put 2 of them"),
                 "one more card each mulligan");
+    }
+
+    /** The engine's own London mulligan (LondonMulligan.mulliganDraw): after one mulligan it deals 7 and asks for
+     *  the bottom card AT ONCE, before the keep ask comes again; so the second keep ask holds 6 cards, and "If you
+     *  keep, you play this hand" is true there (134819de had it 7 cards with one still to bottom, which was false). */
+    @Test
+    public void theRealLondonFlowBottomsBeforeTheSecondKeepAskWhichShowsTheHandPlayed() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 4; i++) card("Plains", me, ZoneType.Hand);
+        for (int i = 0; i < 3; i++) card("Ajani, Nacatl Pariah", me, ZoneType.Hand);
+        for (int i = 0; i < 20; i++) card(i % 2 == 0 ? "Plains" : "Savannah Lions", me, ZoneType.Library);
+        int[] keepAsks = {0};
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("KEEP")
+                .on("BOTTOM of your library", p -> "PICKS: 1")
+                .on("MULLIGAN:", p -> keepAsks[0]++ == 0 ? "MULLIGAN" : "KEEP");
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
+                new LobbyPlayerAi("Seat", null), "Seat", "", model, model, "llm");
+        me.dangerouslySetController(ctrl);
+        // MulliganService.runPlayerMulligans for one seat, on the engine's LondonMulligan.
+        LondonMulligan m = new LondonMulligan(me, false);
+        while (!m.hasKept()) {
+            if (!m.canMulligan() || ctrl.mulliganKeepHand(me, m.tuckCardsDuringMulligan())) { m.keep(); break; }
+            m.mulligan();
+        }
+        List<String> decisions = new ArrayList<>();
+        for (String p : model.prompts) decisions.add(decision(p));
+        Assert.assertEquals(decisions.size(), 3, "keep, bottom, keep: " + decisions);
+        Assert.assertTrue(decisions.get(0).contains("This hand has 7 cards"), decisions.get(0));
+        String bottom = decisions.get(1);
+        Assert.assertTrue(bottom.contains("EXACTLY 1 card(s)"), bottom);
+        Assert.assertEquals(bottom.split("(?m)^\\s*\\d+\\) ").length - 1, 7, "one card of 7: " + bottom);
+        Assert.assertFalse(bottom.toLowerCase().contains("keep"), "the bottom ask does not say the hand is kept: "
+                + bottom);
+        String second = decisions.get(2);
+        Assert.assertTrue(second.contains("This hand has 6 cards"), second);
+        Assert.assertTrue(second.contains("If you keep, you play this hand."), second);
+        Assert.assertEquals(me.getCardsIn(ZoneType.Hand).size(), 6, "the engine bottomed one before the second ask");
     }
 }
