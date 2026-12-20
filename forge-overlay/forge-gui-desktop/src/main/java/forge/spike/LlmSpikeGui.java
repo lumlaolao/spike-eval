@@ -405,8 +405,12 @@ public final class LlmSpikeGui {
      *  the mana values in hand, never Integer.MAX_VALUE), offered only if one pays, and capped by legal targets.
      *  Also in 112: a type named with `card` and a pick with a CANCEL row say so on their answer line
      *  (answer-tool-v32), and a play dropped for a target part with no legal target re-asks the window.
+     *  113 (2026-12-20, early-read audit 2): the menu prices gift copies with the gift, target-dependent cost
+     *  reductions, emerge (its pricing marks cleared), convoke by probe, waterbend as generic only and Phyrexian
+     *  life down to 0; it offers cards the seat may play from another player's zones, only those it may see
+     *  with a zone-granting may-play option (observation-faithful-v52 names them; Fires of Invention names none).
      */
-    static final String HARNESS_EPOCH = "harness-epoch-112";
+    static final String HARNESS_EPOCH = "harness-epoch-113";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */

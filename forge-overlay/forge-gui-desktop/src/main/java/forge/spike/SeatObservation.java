@@ -117,7 +117,9 @@ final class SeatObservation {
     // v50 (2026-12-19, full-play #2): the guide explains the hand tag of a play the automatic payment could not pay.
     // v51 (2026-12-19, full-play #3): the seat's own mana source with more than one product, or a cost or rider beyond
     // tapping, says what each ability makes as `pay_with` names it ("makes: C | W (... 1 damage to you) | U (...)").
-    static final String VERSION = "observation-faithful-v51";
+    // v52 (2026-12-20, early-read audit 2): an opponent's block may carry "you may play: <card> (in their hand)" for
+    // a card of that player's the seat may play now and may see (Sen Triplets), never one it may not see.
+    static final String VERSION = "observation-faithful-v52";
 
     /** The version a game is stamped with: under PROPOSE_ACTIONS the state shows no hand tags and lists the seat's
      *  activated abilities ({@link #abilitiesBlock}), so it is its own observation (2026-11-03). */
