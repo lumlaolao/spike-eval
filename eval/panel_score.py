@@ -151,6 +151,8 @@ def read_block(run_dir, expected_deck_sha=None, expected_b=None, expected_a=None
     # refused.
     refused = rating.match_problems([g for e in exps for g in e["games"] + e.get("unscored_match_games", [])]
                                     + [g for m in parsed.get("incomplete_matches") or [] for g in m["games"]])
+    # A panel cell is two-seat Constructed: a pod's game (three or four seats) is no A-versus-B result.
+    refused += rating.pod_problems([g for e in exps for g in e["games"] + e.get("unscored_match_games", [])])
     if refused:
         raise PanelError("%s: %s" % (p, refused[0]))
     if not exps:

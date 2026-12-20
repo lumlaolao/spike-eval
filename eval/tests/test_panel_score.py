@@ -794,5 +794,21 @@ class TestMatchGamesRefused(unittest.TestCase):
             self.assertIn("best-of-three", str(cm.exception))
 
 
+class TestPodGamesRefused(unittest.TestCase):
+    """A panel cell is two-seat Constructed: a game of three or four seats is refused with a plain message, never
+    scored as a game between A and B (a pod's seat C or D may have won, and the dev-lane and identity checks read
+    seats A and B only)."""
+
+    def test_a_cell_of_pod_games_is_refused(self):
+        pod = [{"seat": "A", "name": "Identity-A", "controller": "llm"}, {"seat": "B", "name": "Identity-B", "controller": "ai"},
+       {"seat": "C", "name": "Coven", "controller": "ai"}, {"seat": "D", "name": "Dregs", "controller": "ai"}]
+        with tempfile.TemporaryDirectory() as d:
+            write_block(d, "d" * 12, {7800: ("A", "B")}, n_players=4, players=pod)
+            with self.assertRaises(ps.PanelError) as cm:
+                ps.read_block(d)
+            self.assertIn("4 players", str(cm.exception))
+            self.assertIn("two-player", str(cm.exception))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

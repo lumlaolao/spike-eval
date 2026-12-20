@@ -2070,7 +2070,8 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   model fails) and the tool accounting's seat identity.
 - `run_batch.py --players N --deck-c/-d --name-c/-d --controller-c/-d --smart-c/-d --fast-c/-d --ai-profile-c/-d`, and
   `--format commander`, are exploratory only: placement scoring is not built (the study's stage 5), and a panel is
-  two-seat Constructed. A seat C or D may be a model seat (`--controller-c llm --smart-c --fast-c`): every model check
+  two-seat Constructed (`rating.py` and `panel_score.py` refuse a pod's games, `rating.pod_problems`). A seat C or D
+  may be a model seat (`--controller-c llm --smart-c --fast-c`): every model check
   of the batch (pinned tiers, prices, the budget's paid-seat test, egress, reasoning effort, the Claude-CLI opt-in)
   loops over the model seats in play (`run_batch.llm_seats`), so four model seats cost about four games. So do
   the answer tool and the native lookups (`ANSWER_TOOL`, `NATIVE_TOOLS`): a pod whose only model seat is C turns
