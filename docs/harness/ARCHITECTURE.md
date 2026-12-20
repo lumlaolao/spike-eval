@@ -1957,8 +1957,10 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
 `DECK_X`, `DECK_X_NAME` (default: the deck file's name), `CONTROLLER_X` (default `ai`), `SMART_MODEL_X` /
 `FAST_MODEL_X`, `AI_PROFILE_X` and `PLAN_X`, as A and B are built.
 - The game line of such a game adds `n_players` and `players`, one entry per seat in seat order: `seat` (A-D), `name`,
-  `controller`, `deck` (the file's name), `place` (1 the winner, then the reverse order of losses; null for a seat
-  still playing when the game ended without a winner), `eliminated_turn` (the turn in progress at the first game event
+  `controller`, `deck` (the file's name), `place` (1 the winner, then the reverse order of losses; seats that lose
+  in one state-based check share a place, 1 + the seats that outlasted them, so the last losers of a drawn game
+  share 1 (audit 10: `MultiSeat.Places` notes a loser when its outcome is set, and the engine sets every loser's
+  outcome in a check before removing any); null for a seat still playing when the game ended without a winner), `eliminated_turn` (the turn in progress at the first game event
   after the loss: the engine records the order of losses, not their turns), `reason` (`won`, the engine's
   `GameLossReason`, or `draw` / `capped` / `error`), `bridge_down_decisions` and the seat's models as the two-player
   line has them per seat (`smart`, `fast`, `served_smart`, `served_fast`, `reasoning_effort`, `temperature`; `none`
