@@ -37,17 +37,21 @@ next menu (review, confirmed by a test), and a gifted spell whose chosen target 
 
 ## Evidence
 
-- acceptance @ ACC_SHA: OUT=evidence/gauntlet-sweep 23/23 stages PASS, ACC_COUNTS
+- acceptance @ 67cc349b: OUT=evidence/gauntlet-sweep 23/23 stages PASS, 1482 Java, 1833 Python
 - every pin unchanged: seed 42 floor A/108/1828, random A/55/365; commander seed 5 B/51 and C/37
 - the sweep, 4 blocks of 40 decks (seeds fz1 to fz4), random then first-option policy, defect lines before the
-  fixes and on the final code: SWEEP_LINES
+  fixes and on the final code: fz1 95 and 3,240 to 1 and 0; fz2 18 and 434 to 0
+  and 3; fz3 15 and 62 to 5 and 2; fz4 15 and 2,965 to 3 and 4 (320 games; no seat-side failed payment or failed
+  target is left)
 - what remains in the sweep is the fake model's own limit (it names a card for a type, splits with zeros, picks the
   cancel row with others) and one game capped while the first-option policy answers yes to "repeat?" for ever
-- the keyword gauntlet, three arms of 29 games: KW_LINES
+- the keyword gauntlet, three arms of 29 games: 0 defect lines and 0 untested tries failed in each
 - each fix has a test seen red first: GoldenChecksTest (3 X tests), MenuTruthTest (the two target-group tests, the
   two X-target tests, the dropped-X test, the pricing test, the gifted-cast test), AnswerToolTest (2),
   test_gauntlet_scan.py, test_gauntlet_decks.py
-- puzzle lines replayed at epoch 112 on all five suites: VERIFY_LINE
+- puzzle lines replayed at epoch 112 on all five suites: rules-sample 36, hard-gen 116, hard-gen2 236, hard-gen3
+  68 with 0 failed; forge-builtin 30 replayed, 2 failed (forge-PS_WAR1 as before, forge-PS_GRND: see Provenance).
+  The replay first failed rules-RP_475 on 0e450eca, which is how the gifted-cast defect was found
 
 ## Provenance
 
