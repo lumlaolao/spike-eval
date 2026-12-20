@@ -1963,6 +1963,16 @@ public class SeatObservationTest {
                 "the opponent does not see the public trigger:\n" + t);
         Assert.assertTrue(lineWith(t, "PENDING").split("Pact of Negation").length == 3, "their own Pact: " + lineWith(t, "PENDING"));
         Assert.assertFalse(render(observerFor(bareGame(), 0), "").contains("PENDING"), "an empty state gained a line");
+
+        // The engine writes a card in such text as "Name (id)" (Blitz: "Sacrifice Caldaia Strongarm (54) at the
+        // beginning of the next end step."): the seat reads the card's handle, never the engine id.
+        Card strong = card("Caldaia Strongarm", me, ZoneType.Battlefield);
+        g.getTriggerHandler().registerDelayedTrigger(forge.game.trigger.TriggerHandler.parseTrigger(
+                "Mode$ Phase | Phase$ End of Turn | TriggerDescription$ Sacrifice " + strong
+                        + " at the beginning of the next end step.", strong, false));
+        String withId = lineWith(render(observerFor(g, 0), ""), "PENDING");
+        Assert.assertFalse(withId.matches("(?s).*\\(\\d+\\).*"), "an engine id in the pending line: " + withId);
+        Assert.assertTrue(withId.matches("(?s).*Sacrifice Caldaia Strongarm @\\d+ at the beginning.*"), "no handle: " + withId);
     }
 
     /** Audit 6, item 5: an emblem and a command-zone effect (Silence) had no text anywhere in the state or inspect. */
@@ -1990,6 +2000,26 @@ public class SeatObservationTest {
         String cmd = lineWith(theirs, "command:");
         String insp = o.inspect("@" + handle(cmd));
         Assert.assertTrue(insp.contains("are indestructible"), "inspect prints no text for the emblem:\n" + insp);
+
+        // Circle of Protection: Red's effect: the engine prefixes a replacement's text with its host, "Circle of
+        // Protection: Red (1)'s Effect (11) - The next time ...": the seat reads the effect's plain name.
+        Card cop = card("Circle of Protection: Red", me, ZoneType.Battlefield);
+        Card goblin = card("Raging Goblin", rival, ZoneType.Battlefield);
+        cop.setChosenCards(java.util.List.of(goblin));
+        forge.game.spellability.SpellAbility eff = null;
+        for (forge.game.spellability.SpellAbility sa : cop.getSpellAbilities())
+            if (sa.getApi() == forge.game.ability.ApiType.ChooseSource) eff = sa.getSubAbility();
+        Assert.assertNotNull(eff, "no effect ability");
+        eff.setActivatingPlayer(me);
+        forge.game.ability.AbilityUtils.resolve(eff);
+        SeatObservation o2 = observerFor(g, 0);
+        String mine = render(o2, "");
+        mine = mine.substring(0, mine.indexOf("OPP ["));
+        String copLine = lineWith(mine, "command:");
+        Assert.assertTrue(copLine.contains("The next time the chosen red source deals damage to you"), "no CoP text: " + copLine);
+        Assert.assertFalse(copLine.matches("(?s).*\\(\\d+\\).*"), "an engine id in the command line: " + copLine);
+        String cinsp = o2.inspect("@" + handle(copLine.substring(copLine.indexOf("Circle of Protection"))));
+        Assert.assertFalse(cinsp.matches("(?s).*\\(\\d+\\).*"), "an engine id in inspect: " + cinsp);
     }
 
     /** Audit 6, item 9: mana that may be spent only on some things showed as plain mana in the pool. */
