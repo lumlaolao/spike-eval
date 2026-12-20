@@ -71,7 +71,9 @@ final class PlayerLookahead {
     // v20 (2026-12-18, review M3 of feat/seat-full-play): a land option plays the face it names on the copy (a Pathway's
     // back face played the front) and is reported by that face's name; the copy's stack is resolved for the seat's
     // opponent from either seat (review D4: in a swapped game, seat B resolved it for itself).
-    static final String VERSION = "lookahead-preview-v20";
+    // v21 (2026-12-20, hidden-information audit): an opponent's unseen cards are blanks on the copy and its face-down
+    // cards unknown 2/2s; a card out of a hidden zone is "an unknown card"; a result that read a blank is marked.
+    static final String VERSION = "lookahead-preview-v21";
 
     private PlayerLookahead() { }
 
@@ -344,13 +346,157 @@ final class PlayerLookahead {
      * states that differ only in hidden cards give the same copy, and so the same preview.
      */
     static void determinize(Game copy, Player copySeat) {
-        determinize(copy, copySeat, 0, java.util.Collections.emptyMap());
+        determinize(copy, copySeat, 0, java.util.Collections.emptyMap(), null);
     }
 
     /** {@code knownTop}: how many cards from the top of the seat's own library it knows in order; they stay where they
      *  are and only the rest is shuffled. {@code knownHands}: by player name, cards the seat knows are in an opponent's
      *  hand; they stay in that hand and only the rest of it is re-dealt from hand plus library (critique O4: a preview
      *  threw away the top the seat had just set with Brainstorm, and re-dealt a hand Thoughtseize had shown it). */
+    static boolean determinize(Game copy, Player copySeat, int knownTop, java.util.Map<String, java.util.List<String>> knownHands,
+            GameCopier copier) {
+        determinize(copy, copySeat, knownTop, knownHands);
+        if (copySeat == null) return true;
+        boolean ok = true;
+        for (forge.game.card.Card c : copy.getCardsInGame()) {
+            if (!c.isFaceDown() || faceKnownToSeat(c, copySeat, copier)) continue;
+            ok &= neutralize(c);
+        }
+        // Every other player's hand, library and sideboard card the seat cannot identify becomes a blank: the copy
+        // holds no identity the seat lacks, so no effect of one (an enters trigger, its power, its type) shows.
+        java.util.Set<Integer> hidden = hiddenFromSeat(copy, copySeat, knownTop, knownHands);
+        for (Player p : copy.getPlayers()) {
+            if (p == copySeat) continue;
+            for (ZoneType z : new ZoneType[] {ZoneType.Hand, ZoneType.Library, ZoneType.Sideboard})
+                for (forge.game.card.Card c : p.getCardsIn(z)) {
+                    if (!hidden.contains(c.getId()) || c.isFaceDown() || faceKnownToSeat(c, copySeat, copier)) continue;
+                    ok &= blank(c);
+                }
+        }
+        return ok;
+    }
+
+    /** What an opponent's unseen hand, library or sideboard card becomes in the copy: a nameless card with no mana
+     *  cost, no abilities and NO card type. Any type is a guess; no type claims the least: it is not a land, a
+     *  permanent or a creature, so it cannot be cast, played or put onto the battlefield ("if it is a permanent card,
+     *  put it onto the battlefield" does nothing), and its mana value is 0. */
+    private static final forge.item.PaperCard BLANK_CARD = blankCard();
+
+    private static forge.item.PaperCard blankCard() {
+        try {
+            return new forge.item.PaperCard(forge.card.CardRules.fromScript(java.util.Arrays.asList("Name:" + HIDDEN_CARD_NAME,
+                    "ManaCost:no cost", "Types:", "Oracle:")), "", forge.card.CardRarity.Common);
+        } catch (RuntimeException | LinkageError e) { Swallow.note("PlayerLookahead.blankCard#1", e); return null; }
+    }
+
+    /** Card's paper-card field, looked up once per field name. */
+    private static java.lang.reflect.Field paperField;
+
+    private static java.lang.reflect.Field paperField() throws ReflectiveOperationException {
+        java.lang.reflect.Field f = paperField;
+        if (f == null || !f.getName().equals(paperCardField)) {
+            f = forge.game.card.Card.class.getDeclaredField(paperCardField);
+            f.setAccessible(true);
+            paperField = f;
+        }
+        return f;
+    }
+
+    /** Turns the copy's card into {@link #BLANK_CARD} in place, as {@link #neutralize} does a face-down card: its states
+     *  are replaced by one blank state and its paper card is swapped, so a nested copy rebuilds the blank. False when
+     *  the swap failed (the caller refuses the preview). */
+    static boolean blank(forge.game.card.Card c) {
+        if (BLANK_CARD == null) return false;
+        try {
+            paperField().set(c, BLANK_CARD);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Swallow.note("PlayerLookahead.blank#1", e);
+            return false;
+        }
+        forge.game.card.CardState original = new forge.game.card.CardState(c, forge.card.CardStateName.Original);
+        original.setName(HIDDEN_CARD_NAME);
+        original.setType(new forge.card.CardType(false));
+        java.util.Map<forge.card.CardStateName, forge.game.card.CardState> states = new java.util.EnumMap<>(forge.card.CardStateName.class);
+        states.put(forge.card.CardStateName.Original, original);
+        c.setStates(states);
+        c.removeCloneStates();
+        c.setState(forge.card.CardStateName.Original, false, true);
+        c.updateStateForView();
+        return true;
+    }
+
+    /** The name of the blank an opponent's unseen hand, library or sideboard card becomes in the copy. */
+    static final String HIDDEN_CARD_NAME = "Unknown card";
+    /** Ends a preview whose simulation moved an opponent's blank or changed an opponent's hidden zone. */
+    static final String HIDDEN_NOTE = ". An opponent's hidden card was involved: its real effect is unknown";
+
+    /** The name of Card's paper-card field; a test points it at a missing field to make the swap fail. */
+    static String paperCardField = "paperCard";
+
+    /** Whether the seat may know this face-down card: the engine's own predicate (CardView.canFaceDownBeShownTo),
+     *  asked of the LIVE card when the copier maps it, since the copier drops look grants (the owner's look at its
+     *  foretold card); the copy's card otherwise. */
+    private static boolean faceKnownToSeat(forge.game.card.Card c, Player copySeat, GameCopier copier) {
+        if (copier != null) {
+            try {
+                Object live = copier.reverseFind(c), liveSeat = copier.reverseFind(copySeat);
+                if (live instanceof forge.game.card.Card && liveSeat instanceof Player)
+                    return faceKnown((forge.game.card.Card) live, (Player) liveSeat);
+            } catch (RuntimeException e) { Swallow.note("PlayerLookahead.faceKnownToSeat#1", e); }
+        }
+        return faceKnown(c, copySeat);
+    }
+
+    /** canFaceDownBeShownTo, also for a card whose view was not told it is face down (the copier turns a face-down
+     *  exiled card down without updating its view, which then reads face up to everyone). */
+    private static boolean faceKnown(forge.game.card.Card c, Player seat) {
+        try {
+            forge.game.card.CardView v = c.getView();
+            if (v.isFaceDown()) return v.canFaceDownBeShownTo(seat.getView());
+            return v.mayPlayerLook(seat.getView())
+                    || (c.isInZone(ZoneType.Battlefield) || c.isInZone(ZoneType.Stack)) && c.getController() == seat;
+        } catch (RuntimeException e) { Swallow.note("PlayerLookahead.faceKnown#1", e); return false; }
+    }
+
+    /** What a face-down card the seat may not look at becomes in the copy: a nameless vanilla 2/2 creature card. */
+    private static final forge.item.PaperCard UNKNOWN_CARD = unknownCard();
+
+    /** Built from an inline script (no card database lookup); null, never a class-load error, if that fails: every
+     *  {@link #neutralize} then fails and the preview is refused. */
+    private static forge.item.PaperCard unknownCard() {
+        try {
+            return new forge.item.PaperCard(forge.card.CardRules.fromScript(java.util.Arrays.asList("Name:Unknown face-down card",
+                    "ManaCost:no cost", "Types:Creature", "PT:2/2", "Oracle:")), "", forge.card.CardRarity.Common);
+        } catch (RuntimeException | LinkageError e) { Swallow.note("PlayerLookahead.unknownCard#1", e); return null; }
+    }
+
+    /** Turns the copy's face-down card into {@link #UNKNOWN_CARD} in place (audit 4, item 4): the same Card object, so
+     *  its zone, controller, tapped state, counters, damage, attachments, combat role and the copier's map all stay;
+     *  its states are replaced (no name, no abilities, no morph or foretell cost: nothing turns it face up or casts
+     *  it), and its paper card is swapped so the simulator's nested GameCopier copies, which rebuild every card from
+     *  its paper card, rebuild the unknown card and not the real one. False when the swap failed: a nested copy would
+     *  rebuild the real card, so the caller refuses the preview (it fails toward no preview, never toward a leak). */
+    static boolean neutralize(forge.game.card.Card c) {
+        if (UNKNOWN_CARD == null) return false;
+        try {
+            paperField().set(c, UNKNOWN_CARD);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Swallow.note("PlayerLookahead.neutralize#1", e);
+            return false;
+        }
+        forge.game.card.CardState original = forge.game.card.CardUtil.getFaceDownCharacteristic(c, forge.card.CardStateName.Original);
+        original.setName(UNKNOWN_CARD.getName());
+        java.util.Map<forge.card.CardStateName, forge.game.card.CardState> states = new java.util.EnumMap<>(forge.card.CardStateName.class);
+        states.put(forge.card.CardStateName.Original, original);
+        c.setStates(states);
+        c.removeCloneStates();
+        c.setManifested(null);
+        c.setCloaked(null);
+        c.setState(forge.card.CardStateName.FaceDown, false, true);   // a fresh face-down state from the new original
+        c.updateStateForView();
+        return true;
+    }
+
     static void determinize(Game copy, Player copySeat, int knownTop, java.util.Map<String, java.util.List<String>> knownHands) {
         for (Player p : copy.getPlayers()) {
             Zone lib = p.getZone(ZoneType.Library);
@@ -385,6 +531,12 @@ final class PlayerLookahead {
      *  graveyard / exile sizes. Deliberately narrow — it reports counts, never hidden identities, so it is
      *  safe to show the model. Returns "no change" when nothing moved. */
     static String publicDelta(Player before, Player after) {
+        return publicDelta(before, after, java.util.Collections.emptySet());
+    }
+
+    /** {@code hidden}: ids of the copy's cards the seat could not identify when the simulation began
+     *  ({@link #hiddenFromSeat}); such a card that entered the battlefield is "an unknown card", not its name. */
+    static String publicDelta(Player before, Player after, java.util.Set<Integer> hidden) {
         if (before == null || after == null) return "(state unavailable)";
         StringBuilder b = new StringBuilder();
         int lifeBefore = before.getLife(), lifeAfter = after.getLife();
@@ -409,7 +561,7 @@ final class PlayerLookahead {
         if (libAfter != libBefore) b.append("library ").append(libBefore).append(" -> ").append(libAfter).append("; ");
         // WHICH permanents left or arrived: the battlefield is public, and a count alone hides the
         // whole point of a sacrifice or a removal spell.
-        String left = namesOnlyIn(before, after), entered = namesOnlyIn(after, before);
+        String left = namesOnlyIn(before, after, java.util.Collections.emptySet()), entered = namesOnlyIn(after, before, hidden);
         if (!left.isEmpty()) b.append("left the battlefield: ").append(left).append("; ");
         if (!entered.isEmpty()) b.append("entered the battlefield: ").append(entered).append("; ");
         String out = b.toString().trim();
@@ -417,16 +569,89 @@ final class PlayerLookahead {
         return out.isEmpty() ? "no change" : out;
     }
 
-    /** Names (with multiplicity) of battlefield permanents {@code a} controls that {@code b} does not. */
-    private static String namesOnlyIn(Player a, Player b) {
+    /** Names (with multiplicity) of battlefield permanents {@code a} controls that {@code b} does not; one whose id is
+     *  in {@code hidden} is counted as an unknown card instead (audit 5: a Chaos Warp preview named the opponent's
+     *  library card it revealed, a Collected Company preview named two cards of the seat's own shuffled library). */
+    private static String namesOnlyIn(Player a, Player b, java.util.Set<Integer> hidden) {
         java.util.List<String> other = new java.util.ArrayList<>();
         for (forge.game.card.Card c : b.getCardsIn(ZoneType.Battlefield)) other.add(c.getName());
         java.util.List<String> out = new java.util.ArrayList<>();
+        int unknown = 0;
         for (forge.game.card.Card c : a.getCardsIn(ZoneType.Battlefield)) {
-            if (!other.remove(c.getName())) out.add(c.getName());
+            if (other.remove(c.getName())) continue;
+            if (hidden.contains(c.getId())) unknown++; else out.add(c.getName());
         }
         java.util.Collections.sort(out);
+        if (unknown > 0) out.add(unknown == 1 ? "an unknown card" : unknown + " unknown cards");
         return String.join(", ", out);
+    }
+
+    /** Ids of the copy's cards whose identity the seat cannot know, taken after {@link #determinize} and before
+     *  anything resolves: the seat's library below the {@code knownTop} cards it knows in order, every other player's
+     *  library and sideboard, and every other player's hand but the cards {@code knownHands} says the seat knows
+     *  there. A name in the preview's delta comes only from a card outside this set. */
+    static java.util.Set<Integer> hiddenFromSeat(Game copy, Player copySeat, int knownTop,
+            java.util.Map<String, java.util.List<String>> knownHands) {
+        java.util.Set<Integer> out = new java.util.HashSet<>();
+        if (copySeat == null) return out;
+        for (Player p : copy.getPlayers()) {
+            java.util.List<forge.game.card.Card> lib = new java.util.ArrayList<>(p.getCardsIn(ZoneType.Library));
+            for (int i = p == copySeat ? Math.max(0, knownTop) : 0; i < lib.size(); i++) out.add(lib.get(i).getId());
+            if (p == copySeat) continue;
+            for (forge.game.card.Card c : p.getCardsIn(ZoneType.Sideboard)) out.add(c.getId());
+            java.util.List<String> known = new java.util.ArrayList<>(knownHands.getOrDefault(p.getName(), java.util.Collections.emptyList()));
+            for (forge.game.card.Card c : p.getCardsIn(ZoneType.Hand)) if (!known.remove(c.getName())) out.add(c.getId());
+        }
+        return out;
+    }
+
+    /** The ids, in order, of every other player's hand, library and sideboard in the copy; null when none of them holds
+     *  a blank ({@link #blank}). A preview whose line changed this touched an opponent's hidden card and says so. */
+    private static String opponentsHiddenZones(Game copy, Player copySeat) {
+        if (copySeat == null) return null;
+        StringBuilder b = new StringBuilder();
+        boolean blanks = false;
+        for (Player p : copy.getPlayers()) {
+            if (p == copySeat) continue;
+            for (ZoneType z : new ZoneType[] {ZoneType.Hand, ZoneType.Library, ZoneType.Sideboard}) {
+                b.append(p.getId()).append(z).append(':');
+                for (forge.game.card.Card c : p.getCardsIn(z)) {
+                    b.append(c.getId()).append(',');
+                    blanks |= c.getPaperCard() == BLANK_CARD;
+                }
+            }
+        }
+        return blanks ? b.toString() : null;
+    }
+
+    /** Empties {@code p}'s revealed-cards memory on the copy (its controller is Forge's AI there). */
+    private static void forgetRevealed(Player p) {
+        try { forge.ai.AiCardMemory.clearMemorySet(p, forge.ai.AiCardMemory.MemorySet.REVEALED_CARDS); }
+        catch (RuntimeException e) { Swallow.note("PlayerLookahead.forgetRevealed#1", e); }
+    }
+
+    private static boolean isBlank(Object o) {
+        return o instanceof forge.game.card.Card && (((forge.game.card.Card) o).getPaperCard() == BLANK_CARD
+                || HIDDEN_CARD_NAME.equals(((forge.game.card.Card) o).getName()));
+    }
+
+    /** True when the simulation READ a blank that stayed where it was: a blank was revealed or looked at (every
+     *  reveal and look on the copy goes through a controller's {@code reveal}, which Forge's AI remembers in
+     *  REVEALED_CARDS: Cerebral Eruption, Counterbalance, Dark Confidant, Dig, a revealed hand), or one is still
+     *  remembered or imprinted by a card. Not caught: a script that reads a hidden card's attributes with no reveal,
+     *  no look and no move (the move is caught by {@link #opponentsHiddenZones}). */
+    static boolean readABlank(Game copy) {
+        for (Player p : copy.getPlayers()) {
+            java.util.Set<forge.game.card.Card> seen = null;
+            try { seen = forge.ai.AiCardMemory.getMemorySet(p, forge.ai.AiCardMemory.MemorySet.REVEALED_CARDS); }
+            catch (RuntimeException e) { Swallow.note("PlayerLookahead.readABlank#1", e); }
+            if (seen != null) for (forge.game.card.Card c : seen) if (isBlank(c)) return true;
+        }
+        for (forge.game.card.Card c : copy.getCardsInGame()) {
+            for (Object o : c.getRemembered()) if (isBlank(o)) return true;
+            for (forge.game.card.Card o : c.getImprintedCards()) if (isBlank(o)) return true;
+        }
+        return false;
     }
 
     /** Immediate-resolution preview of playing {@code liveOption} (a spell or an activated ability): play it on a copy,
@@ -540,8 +765,12 @@ final class PlayerLookahead {
                 SeatObservation o = ((PlayerControllerLLM) seat.getController()).observer();
                 if (o != null) { knownTop = o.knownTopCount(); knownHands = o.knownInHands(); }
             }
-            determinize(simGame, (Player) sim.getGameCopier().find(seat), knownTop, knownHands);
+            if (!determinize(simGame, (Player) sim.getGameCopier().find(seat), knownTop, knownHands, sim.getGameCopier()))
+                return "(preview unavailable)";   // a face-down card could not be hidden in the copy
             COPY_SEAT.set((Player) sim.getGameCopier().find(seat));
+            java.util.Set<Integer> hidden = hiddenFromSeat(simGame, COPY_SEAT.get(), knownTop, knownHands);
+            String blanksBefore = opponentsHiddenZones(simGame, COPY_SEAT.get());
+            for (Player p : simGame.getPlayers()) forgetRevealed(p);   // only what this line reveals counts
             StringBuilder b = new StringBuilder("if you ");
             String stopped = null, delta = "";
             boolean sacrifice = false;
@@ -605,9 +834,9 @@ final class PlayerLookahead {
                 sacrifice |= o.getPayCosts() != null && o.getPayCosts().hasSpecificCostType(forge.game.cost.CostSacrifice.class);
                 // Taken after EACH completed step: a later step that fails to be paid for can leave
                 // the copy half-changed (its card already off the hand), and that must not be reported.
-                StringBuilder d = new StringBuilder(": you ").append(publicDelta(seat, (Player) sim.getGameCopier().find(seat)));
+                StringBuilder d = new StringBuilder(": you ").append(publicDelta(seat, (Player) sim.getGameCopier().find(seat), hidden));
                 for (Player opp : seat.getOpponents())
-                    d.append("; ").append(opp.getName()).append(' ').append(publicDelta(opp, (Player) sim.getGameCopier().find(opp)));
+                    d.append("; ").append(opp.getName()).append(' ').append(publicDelta(opp, (Player) sim.getGameCopier().find(opp), hidden));
                 delta = d.toString();
             }
             b.append(delta);
@@ -617,6 +846,8 @@ final class PlayerLookahead {
                  .append(" on the copy, so the line stops there");
             // A cost with a choice in it (sacrifice a creature) was paid by the engine on the copy.
             if (sacrifice) b.append(". The engine chose what to sacrifice for this preview; in the real play YOU choose");
+            if (blanksBefore != null && (!blanksBefore.equals(opponentsHiddenZones(simGame, COPY_SEAT.get()))
+                    || readABlank(simGame))) b.append(HIDDEN_NOTE);
             return b.toString();
         } catch (Throwable t) {
             // The model is told only that the preview failed; the log says why. Failing without a

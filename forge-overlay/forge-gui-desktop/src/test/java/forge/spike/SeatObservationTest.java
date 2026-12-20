@@ -1372,8 +1372,9 @@ public class SeatObservationTest {
         // 2026-11-17: moved with observation-faithful-v47 (critique P4), on purpose; 2026-12-12 with v49 (batches 3-4);
         // 2026-12-19 with v50 (the guide line on the untested-payment hand tag); 2026-12-19 with v51 (the version string
         // is in the profile's preimage; the board's makes: note; the guide is unchanged); 2026-12-20 with v52 (the
-        // version string only: the "you may play:" line is absent from this state).
-        Assert.assertEquals(ContextProfile.V4_FAITHFUL.sha(), "e847d91b84de", "v4-faithful's context_sha moved");
+        // version string only: the "you may play:" line is absent from this state); 2026-12-20 with v53 (the version string: the
+        // hidden-information lines are absent from this state).
+        Assert.assertEquals(ContextProfile.V4_FAITHFUL.sha(), "5b80d06b982d", "v4-faithful's context_sha moved");
     }
 
     /** The cache order opens the state with a record that only grows: a decision's state starts with the previous
@@ -1440,5 +1441,683 @@ public class SeatObservationTest {
         Assert.assertFalse(guide.contains("GAME HISTORY,"), guide);
         Assert.assertEquals(SeatObservation.version(ContextProfile.V5_CACHE),
                 SeatObservation.VERSION + "+" + SeatObservation.CACHE_VERSION);
+    }
+
+    // ---- hidden information that leaves a hidden zone unseen (audit 4, items 1-3) ---------------
+
+    /** Duress-style knowledge of the rival's hand: Saw It Coming, Exalted Angel, Plains, all presented. */
+    private static Game knownHandWorld() {
+        return world(new String[] {"Saw It Coming", "Exalted Angel", "Plains"}, new String[] {"Entomb"});
+    }
+
+    private static int handleIn(String described) {
+        Matcher m = HANDLE.matcher(described);
+        Assert.assertTrue(m.find(), described);
+        return Integer.parseInt(m.group(1));
+    }
+
+    /** Moves a rival's hand card as the engine's foretell does: exiled (the zone-change event fires while it is still
+     *  face up), then turned face down with only its owner allowed to look. */
+    private static void foretell(SeatObservation o, Card c) {
+        Player owner = c.getOwner();
+        Zone hand = owner.getZone(ZoneType.Hand), exile = owner.getZone(ZoneType.Exile);
+        hand.remove(c);
+        exile.add(c);
+        o.onZoneChange(new GameEventCardChangeZone(c, hand, exile));
+        c.setForetold(true);
+        c.turnFaceDown(true);
+        c.addMayLookFaceDownExile(owner);
+    }
+
+    /** A known card that leaves the rival's hand face down (foretold, a morph cast, a Brainstorm put-back) must not
+     *  say WHICH known card left: the known list, the old handle's history and every other line read the same
+     *  whichever known card it was. */
+    @Test
+    public void aKnownCardLeavingAHandFaceDownDoesNotSayWhichCardLeft() {
+        String[] movers = {"Saw It Coming", "Exalted Angel"};
+        String[] renders = new String[2], inspects = new String[2];
+        for (int i = 0; i < 2; i++) {
+            Game g = knownHandWorld();
+            Player rival = g.getPlayers().get(1);
+            SeatObservation o = observerFor(g, 0);
+            int sawHandle = -1;
+            Card mover = null;
+            for (Card c : new ArrayList<>(rival.getCardsIn(ZoneType.Hand))) {
+                String d = o.describe(c, true);   // Duress: the engine shows the seat the hand
+                if (c.getName().equals("Saw It Coming")) sawHandle = handleIn(d);
+                if (c.getName().equals(movers[i])) mover = c;
+            }
+            Assert.assertTrue(render(o, "").contains("Saw It Coming"), render(o, ""));
+            foretell(o, mover);
+            renders[i] = render(o, "");
+            inspects[i] = o.inspect("@" + sawHandle);
+        }
+        Assert.assertEquals(inspects[0], inspects[1], "the old handle says which known card left the hand");
+        Assert.assertFalse(inspects[0].contains("exile"), inspects[0]);
+        Assert.assertEquals(renders[0], renders[1], "the state says which known card left the hand face down");
+        Assert.assertTrue(renders[0].contains("Saw It Coming") && renders[0].contains("Exalted Angel"), renders[0]);
+        Assert.assertTrue(renders[0].contains("left unseen"), renders[0]);
+    }
+
+    /** Moves {@code c} from its zone to {@code to} of its owner (or the stack) and fires the engine's event. */
+    private static void move(SeatObservation o, Card c, ZoneType to) {
+        Player owner = c.getOwner();
+        Zone from = c.getZone(), dest = to == ZoneType.Stack ? owner.getGame().getStackZone() : owner.getZone(to);
+        from.remove(c);
+        dest.add(c);
+        o.onZoneChange(new GameEventCardChangeZone(c, from, dest));
+    }
+
+    /** The whole hand was seen (Thoughtseize), then the rival drew a card the seat never saw. One card leaving face
+     *  down reads the same whether it was that unknown card or a known one: the presence of the note must not say
+     *  that a known card left (review of 3943690e, HIGH). */
+    @Test
+    public void anUnseenExitReadsTheSameWhetherOrNotTheCardWasKnown() {
+        String[] renders = new String[2], previews = new String[2], inspects = new String[2];
+        for (int i = 0; i < 2; i++) {
+            Game g = knownHandWorld();
+            Player rival = g.getPlayers().get(1);
+            SeatObservation o = observerFor(g, 0);
+            Card saw = null;
+            int sawHandle = -1;
+            for (Card c : new ArrayList<>(rival.getCardsIn(ZoneType.Hand))) {
+                String d = o.describe(c, true);
+                if (c.getName().equals("Saw It Coming")) { saw = c; sawHandle = handleIn(d); }
+            }
+            Card drawn = card("Lightning Bolt", rival, ZoneType.Library);
+            move(o, drawn, ZoneType.Hand);   // an unseen draw: nothing about the known cards changes
+            String plain = render(o, "");
+            Assert.assertTrue(plain.contains("Saw It Coming") && !plain.contains("left unseen"), plain);
+            Assert.assertEquals(o.knownInHands().get(rival.getName()).size(), 3, String.valueOf(o.knownInHands()));
+            foretell(o, i == 0 ? drawn : saw);
+            renders[i] = render(o, "");
+            previews[i] = String.valueOf(o.knownInHands());
+            inspects[i] = o.inspect("@" + sawHandle);
+        }
+        Assert.assertEquals(inspects[0], inspects[1], "the known card's handle says whether it left face down");
+        Assert.assertEquals(renders[0], renders[1], "the state says whether the card that left face down was known");
+        Assert.assertEquals(previews[0], previews[1], "the preview says whether a known card left");
+        Assert.assertTrue(renders[0].contains("left unseen") && renders[0].contains("Saw It Coming"), renders[0]);
+        Assert.assertEquals(previews[0], "{}");
+    }
+
+    /** The KNOWN IN HIDDEN ZONES line of {@code who}'s {@code zone}, or "" when none. */
+    private static String knownLine(String r, String who, String zone) {
+        for (String line : r.split("\n")) if (line.trim().startsWith(who + "'s " + zone + ":")) return line;
+        return "";
+    }
+
+    /** A second whole-hand reveal (a second Duress) shows the seat the hand again: what it knows of that hand is
+     *  exactly the cards shown, all plain; a card gone since the first reveal is dropped, and a card revealed, cast,
+     *  bounced and revealed again is one card, not "x2" (re-review of the hidden-info branch, LOW 1). */
+    @Test
+    public void aSecondWholeHandRevealResetsWhatIsKnownOfThatHand() {
+        Game g = knownHandWorld();
+        Player rival = g.getPlayers().get(1);
+        SeatObservation o = observerFor(g, 0);
+        Card saw = null, plains = null;
+        List<Card> hand = new ArrayList<>(rival.getCardsIn(ZoneType.Hand));
+        o.noteRevealed(hand, ZoneType.Hand, rival);
+        for (Card c : hand) {
+            o.describe(c, true);
+            if (c.getName().equals("Saw It Coming")) saw = c;
+            if (c.getName().equals("Plains")) plains = c;
+        }
+        foretell(o, plains);   // a card leaves unseen: all three may be gone
+        String before = knownLine(render(o, ""), rival.getName(), "hand");
+        Assert.assertTrue(before.contains("left unseen") && before.contains("Exalted Angel"), before);
+        move(o, saw, ZoneType.Stack);
+        move(o, saw, ZoneType.Hand);
+        saw.setGameTimestamp(g.getNextTimestamp());   // a new object in hand, as the engine makes one
+        hand = new ArrayList<>(rival.getCardsIn(ZoneType.Hand));
+        Assert.assertEquals(hand.size(), 2, String.valueOf(hand));
+        o.noteRevealed(hand, ZoneType.Hand, rival);   // the whole hand again
+        for (Card c : hand) o.describe(c, true);
+        String after = knownLine(render(o, ""), rival.getName(), "hand");
+        Assert.assertTrue(after.contains("Saw It Coming") && after.contains("Exalted Angel"), after);
+        Assert.assertFalse(after.contains("left unseen"), "a card just seen in hand still reads may be gone: " + after);
+        Assert.assertFalse(after.contains("Plains"), "a card missing from the new whole reveal is still known: " + after);
+        Assert.assertFalse(after.contains(" x2"), "one card counted twice: " + after);
+        // A partial reveal of a card already known by the same engine id adds no copy.
+        Card angel = null;
+        for (Card c : hand) if (c.getName().equals("Exalted Angel")) angel = c;
+        o.noteRevealed(java.util.Collections.singletonList(angel), ZoneType.Hand, rival);
+        o.describe(angel, true);
+        String partial = knownLine(render(o, ""), rival.getName(), "hand");
+        Assert.assertFalse(partial.contains(" x2"), "a partial re-reveal duplicated a known card: " + partial);
+        Assert.assertEquals(o.knownInHands().get(rival.getName()).size(), 2, String.valueOf(o.knownInHands()));
+    }
+
+    /** A partial reveal after an unseen exit re-learns that card at the current count: it is plain, the others are
+     *  still under the note. */
+    @Test
+    public void aPartialRevealRelearnsOnlyThatCard() {
+        Game g = knownHandWorld();
+        Player rival = g.getPlayers().get(1);
+        SeatObservation o = observerFor(g, 0);
+        Card angel = null, plains = null;
+        for (Card c : new ArrayList<>(rival.getCardsIn(ZoneType.Hand))) {
+            o.describe(c, true);
+            if (c.getName().equals("Exalted Angel")) angel = c;
+            if (c.getName().equals("Plains")) plains = c;
+        }
+        foretell(o, plains);
+        render(o, "");
+        o.noteRevealed(java.util.Collections.singletonList(angel), ZoneType.Hand, rival);
+        o.describe(angel, true);
+        String line = knownLine(render(o, ""), rival.getName(), "hand");
+        int but = line.indexOf("; but");
+        Assert.assertTrue(but > 0 && line.indexOf("Exalted Angel") < but, "the card just shown is not plain: " + line);
+        Assert.assertTrue(line.indexOf("Saw It Coming") > but, line);
+        Assert.assertFalse(line.contains(" x2"), line);
+    }
+
+    /** An unseen exit still queued (no read since) when a known permanent is bounced to that hand: the bounced card
+     *  was learned after the exit, so it is plain (re-review of the hidden-info branch, LOW 2). */
+    @Test
+    public void aCardBouncedAfterAQueuedUnseenExitIsPlain() {
+        Game g = knownHandWorld();
+        Player rival = g.getPlayers().get(1);
+        SeatObservation o = observerFor(g, 0);
+        Card swamp = null;
+        for (Card c : rival.getCardsIn(ZoneType.Battlefield)) if (c.getName().equals("Swamp")) swamp = c;
+        render(o, "");   // the seat has seen the rival's Swamp
+        Card drawn = card("Lightning Bolt", rival, ZoneType.Library);
+        move(o, drawn, ZoneType.Hand);
+        foretell(o, drawn);   // an unknown card leaves unseen; no read in between
+        move(o, swamp, ZoneType.Hand);
+        String line = knownLine(render(o, ""), rival.getName(), "hand");
+        Assert.assertTrue(line.contains("Swamp"), line);
+        Assert.assertFalse(line.contains("left unseen"), "a card learned after the exit reads may be gone: " + line);
+    }
+
+    /** The seat was shown the rival's top library card; the rival draws a card: the seat does NOT infer that the
+     *  drawn card is the one it saw, since the rival may have reordered its top in private in between (Sensei's
+     *  Divining Top, a scry) and the inference would reveal that private choice (review of cadec599, LOW). */
+    @Test
+    public void aRivalDrawingTheTopCardTheSeatOnceSawIsNotInferredInHand() {
+        Game g = world(new String[] {"Plains"}, new String[] {"Entomb"});
+        Player rival = g.getPlayers().get(1);
+        SeatObservation o = observerFor(g, 0);
+        Card top = rival.getCardsIn(ZoneType.Library).get(0);
+        Assert.assertEquals(top.getName(), "Entomb");
+        o.describe(top, true);   // "look at the top card of target player's library"
+        Assert.assertTrue(knownLine(render(o, ""), rival.getName(), "library").contains("Entomb"), render(o, ""));
+        move(o, top, ZoneType.Hand);
+        top.setDrawnThisTurn(true);
+        String r = render(o, "");
+        Assert.assertFalse(knownLine(r, rival.getName(), "hand").contains("Entomb"), "the drawn card is inferred in hand: " + r);
+        Assert.assertTrue(knownLine(r, rival.getName(), "library").contains("Entomb"), "the library card is dropped: " + r);
+    }
+
+    /** A known card cast face up and bounced back before the seat reads again: events apply in order, so the card is
+     *  known in hand and its history reads cast, then returned (review of 3943690e, LOW 2). */
+    @Test
+    public void aKnownCardCastAndBouncedBeforeARereadIsKnownInHand() {
+        Game g = knownHandWorld();
+        Player rival = g.getPlayers().get(1);
+        SeatObservation o = observerFor(g, 0);
+        Card saw = null;
+        int h = -1;
+        for (Card c : new ArrayList<>(rival.getCardsIn(ZoneType.Hand))) {
+            String d = o.describe(c, true);
+            if (c.getName().equals("Saw It Coming")) { saw = c; h = handleIn(d); }
+        }
+        move(o, saw, ZoneType.Stack);
+        move(o, saw, ZoneType.Hand);
+        String trail = o.inspect("@" + h), r = render(o, "");
+        int cast = trail.indexOf("hand -> stack"), back = trail.indexOf("stack -> hand");
+        Assert.assertTrue(cast >= 0 && back > cast, "out of order: " + trail);
+        Assert.assertTrue(o.knownInHands().get(rival.getName()).contains("Saw It Coming"), String.valueOf(o.knownInHands()));
+        Assert.assertFalse(r.contains("left unseen"), r);
+    }
+
+    /** A known card that leaves publicly and comes back publicly after an unseen exit is known again, listed plainly;
+     *  the cards known only from before the unseen exit stay under the note (review of 3943690e, LOW 3). */
+    @Test
+    public void aKnownCardReturningInPublicAfterAnUnseenExitIsListedPlainly() {
+        Game g = knownHandWorld();
+        Player rival = g.getPlayers().get(1);
+        SeatObservation o = observerFor(g, 0);
+        Card angel = null, plains = null;
+        for (Card c : new ArrayList<>(rival.getCardsIn(ZoneType.Hand))) {
+            o.describe(c, true);
+            if (c.getName().equals("Exalted Angel")) angel = c;
+            if (c.getName().equals("Plains")) plains = c;
+        }
+        move(o, angel, ZoneType.Battlefield);
+        render(o, "");
+        foretell(o, plains);
+        render(o, "");
+        move(o, angel, ZoneType.Hand);
+        String r = render(o, "");
+        String line = r.substring(r.indexOf(rival.getName() + "'s hand:"));
+        line = line.substring(0, line.indexOf('\n'));
+        int note = line.indexOf("left unseen");
+        Assert.assertTrue(note > 0, line);
+        Assert.assertTrue(line.indexOf("Exalted Angel") >= 0 && line.indexOf("Exalted Angel") < note, line);
+        Assert.assertTrue(line.indexOf("Saw It Coming") > note, line);
+        Assert.assertEquals(o.knownInHands().get(rival.getName()), List.of("Exalted Angel"));
+    }
+
+    /** The same for a morph cast (face down before it moves) and a put-back onto the library (hidden to hidden). A
+     *  public move out (a discard) still drops the name, as {@link #seenMovesIntoHiddenZonesAreKnownThenInvalidated}
+     *  pins. */
+    @Test
+    public void aMorphCastOrAPutBackFromAKnownHandDoesNotSayWhichCardLeft() {
+        for (ZoneType to : new ZoneType[] {ZoneType.Stack, ZoneType.Library}) {
+            String[] r = new String[2];
+            String[] movers = {"Saw It Coming", "Exalted Angel"};
+            for (int i = 0; i < 2; i++) {
+                Game g = knownHandWorld();
+                Player rival = g.getPlayers().get(1);
+                SeatObservation o = observerFor(g, 0);
+                Card mover = null;
+                for (Card c : new ArrayList<>(rival.getCardsIn(ZoneType.Hand))) {
+                    o.describe(c, true);
+                    if (c.getName().equals(movers[i])) mover = c;
+                }
+                Zone hand = rival.getZone(ZoneType.Hand), dest = to == ZoneType.Stack ? g.getStackZone() : rival.getZone(to);
+                if (to == ZoneType.Stack) mover.turnFaceDown(true);
+                hand.remove(mover);
+                dest.add(mover);
+                o.onZoneChange(new GameEventCardChangeZone(mover, hand, dest));
+                r[i] = render(o, "");
+            }
+            Assert.assertEquals(r[0], r[1], "a face-down move to " + to + " says which known card left");
+            Assert.assertTrue(r[0].contains("Saw It Coming") && r[0].contains("Exalted Angel"), r[0]);
+        }
+    }
+
+    /** The seat searched its library, so it knows the contents; the rival's Gonti exiles one of them face down. The
+     *  library line must not drop that card's name (the seat never saw which card went). A card drawn is dropped. */
+    @Test
+    public void aCardLeavingTheSeatsKnownLibraryUnseenKeepsItsName() {
+        String[] movers = {"Island", "Counterspell"};
+        String[] r = new String[2];
+        for (int i = 0; i < 2; i++) {
+            Game g = world(new String[] {"Entomb"}, new String[] {"Swamp"});
+            Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+            card("Island", me, ZoneType.Library);
+            card("Counterspell", me, ZoneType.Library);
+            SeatObservation o = observerFor(g, 0);
+            o.noteOwnLibrarySearch(me.getCardsIn(ZoneType.Library));
+            Card mover = null;
+            for (Card c : me.getCardsIn(ZoneType.Library)) if (c.getName().equals(movers[i])) mover = c;
+            Zone lib = me.getZone(ZoneType.Library), exile = me.getZone(ZoneType.Exile);
+            lib.remove(mover);
+            exile.add(mover);
+            o.onZoneChange(new GameEventCardChangeZone(mover, lib, exile));
+            mover.turnFaceDown(true);
+            mover.addMayLookFaceDownExile(rival);
+            r[i] = render(o, "");
+        }
+        Assert.assertEquals(r[0], r[1], "the library line says which card left it unseen");
+        Assert.assertTrue(r[0].contains("Island") && r[0].contains("Counterspell"), r[0]);
+        Assert.assertTrue(r[0].contains("1 of the cards you saw left it unseen"), r[0]);
+
+        // A card the seat draws leaves publicly: its name goes.
+        Game g = world(new String[] {"Entomb"}, new String[] {"Swamp"});
+        Player me = g.getPlayers().get(0);
+        Card island = card("Island", me, ZoneType.Library);
+        SeatObservation o = observerFor(g, 0);
+        o.noteOwnLibrarySearch(me.getCardsIn(ZoneType.Library));
+        Zone lib = me.getZone(ZoneType.Library), hand = me.getZone(ZoneType.Hand);
+        lib.remove(island);
+        hand.add(island);
+        o.onZoneChange(new GameEventCardChangeZone(island, lib, hand));
+        String line = o.ownLibraryText();
+        Assert.assertFalse(line.contains("Island") || line.contains("unseen"), line);
+        Assert.assertTrue(line.contains("Snapcaster Mage x2"), line);
+    }
+
+    /** Telepathy ("your opponents play with their hands revealed") and the rival's Courser of Kruphix ("play with
+     *  the top card of your library revealed"): the engine lets the seat look, so the state shows those cards. */
+    @Test
+    public void cardsTheEngineLetsTheSeatLookAtInHiddenZonesAreShown() {
+        Game g = world(new String[] {"Entomb", "Reanimate"}, new String[] {"Fireblast", "Daze"});
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Telepathy", me, ZoneType.Battlefield);
+        card("Courser of Kruphix", rival, ZoneType.Battlefield);
+        g.getAction().checkStaticAbilities();
+        SeatObservation o = observerFor(g, 0);
+        String r = render(o, "");
+        Assert.assertTrue(r.contains("Entomb") && r.contains("Reanimate"), "Telepathy's revealed hand is not shown:\n" + r);
+        String top = rival.getCardsIn(ZoneType.Library).get(0).getName();
+        String second = rival.getCardsIn(ZoneType.Library).get(1).getName();
+        Assert.assertTrue(r.contains(top), "the rival's revealed library top is not shown:\n" + r);
+        Assert.assertFalse(r.contains(second), "a card below the revealed top is shown:\n" + r);
+    }
+    /** A face-up card in an opponent's hand the seat may not look at (a reference from an effect that names it) was
+     *  labelled "face-down Creature - Bear 2/2": its type line and P/T are its identity (audit 4, item 7). */
+    @Test
+    public void aHiddenFaceUpCardIsLabelledWithoutItsTypeLine() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Hand);
+        SeatObservation o = new SeatObservation(g, me);
+        for (String label : new String[] {o.shortRef(bears), o.describe(bears, false)}) {
+            Assert.assertFalse(label.contains("Creature") || label.contains("Bear") || label.contains("2/2"),
+                    "an unknown card shows its identity: " + label);
+            Assert.assertTrue(label.contains("hidden card"), "an unknown card is a hidden card: " + label);
+        }
+    }
+
+    /** A graveyard longer than the profile's cap listed its OLDEST cards and dropped the newest, the top that
+     *  matters (Reanimate, flashback, delve order). The cap keeps the newest and says how many older are left out. */
+    @Test
+    public void aCappedGraveyardKeepsItsNewestCards() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0);
+        for (String n : new String[] {"Pyroclasm", "Lava Spike", "Fireball", "Shock"}) card(n, me, ZoneType.Graveyard);
+        String y = observerFor(g, 0).yardList(me.getCardsIn(ZoneType.Graveyard), 2);
+        Assert.assertTrue(y.contains("Fireball") && y.contains("Shock"), "the newest cards are dropped: " + y);
+        Assert.assertFalse(y.contains("Pyroclasm") || y.contains("Lava Spike"), "the oldest are kept: " + y);
+        Assert.assertTrue(y.startsWith("(+2 older not shown"), "the omission is not said first: " + y);
+        Assert.assertTrue(y.indexOf("Fireball") < y.indexOf("Shock"), "the top is no longer last: " + y);
+    }
+
+    /** Audit 5 item 3: the seat's own sideboard is listed when a card it can see fetches from outside the game
+     *  (Burning Wish, learn); not otherwise (tokens in every prompt of a sideboarded deck); an opponent's never. */
+    @Test
+    public void theSeatsSideboardIsListedWhenACardItSeesCanFetchFromIt() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0), opp = g.getPlayers().get(1);
+        for (String n : new String[] {"Pyroclasm", "Lava Spike", "Fireball"}) card(n, me, ZoneType.Sideboard);
+        card("Thragtusk", opp, ZoneType.Sideboard);
+        String without = render(observerFor(g, 0), "");
+        Assert.assertFalse(without.contains("sideboard"), "no fetcher, no sideboard line: " + without);
+        card("Burning Wish", me, ZoneType.Hand);
+        String with = render(observerFor(g, 0), "");
+        Assert.assertTrue(with.contains("  sideboard(3): "), "the seat's sideboard is not listed: " + with);
+        for (String n : new String[] {"Pyroclasm", "Lava Spike", "Fireball"}) Assert.assertTrue(with.contains(n), with);
+        Assert.assertFalse(with.contains("Thragtusk"), "the opponent's sideboard is shown: " + with);
+        card("Burning Wish", opp, ZoneType.Hand);
+        Assert.assertFalse(render(observerFor(g, 1), "").contains("Pyroclasm"), "the seat's sideboard shown to its opponent");
+    }
+
+    /** Audit 5 item 4 (a pin: green before any change). The history's bare-name log lines ("X triggered/activated
+     *  Y", "Y fizzles") come from a stack entry; a trigger that goes on the stack while its source stays in a hidden
+     *  zone would name a card nobody was shown. No card script has one: every trigger living in a hand or library
+     *  (Summitfest Closing Ceremony's covercast) is Static$ True, which resolves without a stack entry and so without
+     *  a log line; Miracle's keyword trigger is static too and reveals the card before its stack trigger. An ability
+     *  activated from a hand is public on the stack (cycling, channel, ninjutsu, Tetzimoc's printed reveal). */
+    @Test
+    public void noCardScriptHasAStackTriggerThatLivesInAHiddenZone() {
+        java.util.List<String> bad = new java.util.ArrayList<>();
+        int scanned = 0;
+        for (forge.item.PaperCard pc : FModel.getMagicDb().getCommonCards().getUniqueCards())
+            for (forge.card.ICardFace f : pc.getRules().getAllFaces()) {
+                if (f == null) continue;
+                for (String t : f.getTriggers()) {
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("TriggerZones\\$ ([A-Za-z,]+)").matcher(t);
+                    if (!m.find()) continue;
+                    scanned++;
+                    boolean hidden = false;
+                    for (String z : m.group(1).split(",")) hidden |= z.equals("Hand") || z.equals("Library") || z.equals("Sideboard");
+                    if (hidden && !t.contains("Static$ True")) bad.add(f.getName());
+                }
+            }
+        Assert.assertTrue(scanned > 100, "the scan read no triggers: " + scanned);
+        Assert.assertTrue(bad.isEmpty(), "a stack trigger from a hidden zone would be logged by name: " + bad);
+    }
+
+    /** Audit 5 item 5: a reveal list holding a card the game no longer finds falls back to the view's own name; a
+     *  face-down card's view must not carry its real name to a player who may not look at it. */
+    @Test
+    public void aFaceDownCardsViewNameIsNotItsRealName() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card morph = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Assert.assertTrue(morph.turnFaceDown(true));
+        forge.game.card.CardView cv = morph.getView();
+        String inPlay = PlayerControllerLLM.revealedName(cv, me.getView());
+        g.getAction().exile(morph, null, null);
+        rival.getZone(ZoneType.Exile).remove(morph);   // gone from the game: findByView finds nothing
+        String gone = PlayerControllerLLM.revealedName(cv, me.getView());
+        System.out.println("[REVEAL-NAME] raw=" + cv.getName() + " inPlay=" + inPlay + " gone=" + gone);
+        Assert.assertFalse(inPlay.contains("Grizzly"), inPlay);
+        Assert.assertFalse(gone.contains("Grizzly"), gone);
+        Assert.assertEquals(gone, "a face-down card", "a face-down card read as an empty item");
+        Assert.assertEquals(PlayerControllerLLM.revealedName(card("Island", me, ZoneType.Hand).getView(), me.getView()), "Island");
+    }
+
+    /** Audit 6, item 1: the seat was never told what it drew; the hand was re-listed and the new card just had the
+     *  next handle. A player always knows which cards it drew, and which came back to its hand. An opponent's
+     *  observation gets no such mark (its draws stay a count). */
+    @Test
+    public void theSeatIsToldWhatItDrewAndWhatCameToItsHand() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, me);
+        card("Island", me, ZoneType.Hand);
+        card("Counterspell", me, ZoneType.Library);
+        card("Brainstorm", me, ZoneType.Library);
+        Card bear = card("Grizzly Bears", me, ZoneType.Battlefield);
+        SeatObservation o = observerFor(g, 0), theirs = observerFor(g, 1);
+        render(o, ""); render(theirs, "");
+        me.drawCards(2);
+        g.getAction().moveToHand(bear, null);
+        String r = render(o, "");
+        String hand = r.substring(r.indexOf("hand("), r.indexOf('\n', r.indexOf("hand(")));
+        Assert.assertTrue(hand.matches(".*Counterspell[^,]*drawn.*") && hand.matches(".*Brainstorm[^,]*drawn.*"),
+                "the seat is not told which cards it drew: " + hand);
+        Assert.assertFalse(hand.matches(".*Island[^,]*drawn.*"), "a card it already held is marked drawn: " + hand);
+        Assert.assertTrue(hand.matches(".*Grizzly Bears[^,]*from the battlefield.*"),
+                "the card returned to its hand is not marked: " + hand);
+        String t = render(theirs, "");
+        Assert.assertFalse(t.contains("drawn") || t.contains("from the battlefield"), "an opponent saw the mark:\n" + t);
+    }
+
+    /** Audit 6, item 2: a permanent holding cards "until it leaves the battlefield" (Banishing Light, Oblivion Ring,
+     *  Fiend Hunter) did not say what it holds, and the exiled card did not say what holds it. Face-up exile is
+     *  public; a face-down exiled card stays anonymous. */
+    @Test
+    public void aPermanentNamesTheCardsExiledWithIt() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, me);
+        Card light = card("Banishing Light", rival, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", me, ZoneType.Exile);
+        Card hidden = card("Lightning Bolt", me, ZoneType.Exile);
+        hidden.turnFaceDown(true);
+        for (Card c : new Card[] {bears, hidden}) { light.addExiledCard(c); c.setExiledWith(light); }
+        String r = render(observerFor(g, 1), "");
+        String lightLine = r.substring(r.lastIndexOf('\n', r.indexOf("Banishing Light")), r.indexOf('\n', r.indexOf("Banishing Light")));
+        Assert.assertTrue(lightLine.contains("Grizzly Bears"), "the Light does not name what it exiled: " + lightLine);
+        Assert.assertFalse(lightLine.contains("Lightning Bolt"), "a face-down exiled card was named: " + lightLine);
+        Assert.assertTrue(lightLine.contains("a face-down card"), "the face-down one is not counted: " + lightLine);
+        String mine = render(observerFor(g, 0), "");
+        String ex = mine.substring(mine.indexOf("exile("), mine.indexOf('\n', mine.indexOf("exile(")));
+        Assert.assertTrue(ex.matches(".*Grizzly Bears[^,]*Banishing Light.*"), "the exiled card does not say what holds it: " + ex);
+    }
+
+    // ---- audit 6, items 4-13: public state the seat was not shown ---------------------------------------------
+
+    static String lineWith(String r, String needle) {
+        for (String l : r.split("\n")) if (l.contains(needle)) return l;
+        return "";
+    }
+
+    /** Audit 6, item 4: a delayed trigger (Pact of Negation's upkeep payment) was rendered nowhere. It is public when
+     *  the card that made it can be identified; one made by a card the seat cannot identify stays unshown. */
+    @Test
+    public void aDelayedTriggerIsShownAsPending() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card pact = card("Pact of Negation", me, ZoneType.Graveyard);
+        forge.game.spellability.SpellAbility sub = pact.getFirstSpellAbility().getSubAbility();
+        sub.setActivatingPlayer(me);
+        forge.game.ability.AbilityUtils.resolve(sub);
+        Card hidden = card("Pact of Negation", rival, ZoneType.Hand);
+        forge.game.spellability.SpellAbility hsub = hidden.getFirstSpellAbility().getSubAbility();
+        hsub.setActivatingPlayer(rival);
+        forge.game.ability.AbilityUtils.resolve(hsub);
+        String r = render(observerFor(g, 0), "");
+        String line = lineWith(r, "PENDING");
+        Assert.assertTrue(line.contains("Pact of Negation @") && line.contains("yours")
+                && line.contains("At the beginning of your next upkeep, pay {3}{U}{U}"), "no pending line:\n" + r);
+        Assert.assertEquals(line.split("Pact of Negation").length, 2, "the hidden Pact's trigger was shown: " + line);
+        String t = render(observerFor(g, 1), "");
+        Assert.assertTrue(lineWith(t, "PENDING").contains("Pact of Negation @") && lineWith(t, "PENDING").contains("Viewer's"),
+                "the opponent does not see the public trigger:\n" + t);
+        Assert.assertTrue(lineWith(t, "PENDING").split("Pact of Negation").length == 3, "their own Pact: " + lineWith(t, "PENDING"));
+        Assert.assertFalse(render(observerFor(bareGame(), 0), "").contains("PENDING"), "an empty state gained a line");
+
+        // The engine writes a card in such text as "Name (id)" (Blitz: "Sacrifice Caldaia Strongarm (54) at the
+        // beginning of the next end step."): the seat reads the card's handle, never the engine id.
+        Card strong = card("Caldaia Strongarm", me, ZoneType.Battlefield);
+        g.getTriggerHandler().registerDelayedTrigger(forge.game.trigger.TriggerHandler.parseTrigger(
+                "Mode$ Phase | Phase$ End of Turn | TriggerDescription$ Sacrifice " + strong
+                        + " at the beginning of the next end step.", strong, false));
+        String withId = lineWith(render(observerFor(g, 0), ""), "PENDING");
+        Assert.assertFalse(withId.matches("(?s).*\\(\\d+\\).*"), "an engine id in the pending line: " + withId);
+        Assert.assertTrue(withId.matches("(?s).*Sacrifice Caldaia Strongarm @\\d+ at the beginning.*"), "no handle: " + withId);
+    }
+
+    /** Audit 6, item 5: an emblem and a command-zone effect (Silence) had no text anywhere in the state or inspect. */
+    @Test
+    public void anEmblemAndAnEffectSayWhatTheyDo() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card elspeth = card("Elspeth, Knight-Errant", rival, ZoneType.Battlefield);
+        forge.game.spellability.SpellAbility ult = null;
+        for (forge.game.spellability.SpellAbility sa : elspeth.getSpellAbilities())
+            if (sa.getApi() == forge.game.ability.ApiType.Effect) ult = sa;
+        Assert.assertNotNull(ult, "no emblem ability");
+        ult.setActivatingPlayer(rival);
+        forge.game.ability.AbilityUtils.resolve(ult);
+        Card silence = card("Silence", me, ZoneType.Graveyard);
+        forge.game.spellability.SpellAbility sil = silence.getFirstSpellAbility();
+        sil.setActivatingPlayer(me);
+        forge.game.ability.AbilityUtils.resolve(sil);
+        SeatObservation o = observerFor(g, 0);
+        String r = render(o, "");
+        String theirs = r.substring(r.indexOf("OPP ["));
+        Assert.assertTrue(lineWith(theirs, "command:").contains("Artifacts, creatures, enchantments, and lands you control are indestructible"),
+                "the emblem has no text:\n" + r);
+        Assert.assertTrue(lineWith(r, "command:").contains("Your opponents can't cast spells"), "Silence's effect has no text:\n" + r);
+        String cmd = lineWith(theirs, "command:");
+        String insp = o.inspect("@" + handle(cmd));
+        Assert.assertTrue(insp.contains("are indestructible"), "inspect prints no text for the emblem:\n" + insp);
+
+        // Circle of Protection: Red's effect: the engine prefixes a replacement's text with its host, "Circle of
+        // Protection: Red (1)'s Effect (11) - The next time ...": the seat reads the effect's plain name.
+        Card cop = card("Circle of Protection: Red", me, ZoneType.Battlefield);
+        Card goblin = card("Raging Goblin", rival, ZoneType.Battlefield);
+        cop.setChosenCards(java.util.List.of(goblin));
+        forge.game.spellability.SpellAbility eff = null;
+        for (forge.game.spellability.SpellAbility sa : cop.getSpellAbilities())
+            if (sa.getApi() == forge.game.ability.ApiType.ChooseSource) eff = sa.getSubAbility();
+        Assert.assertNotNull(eff, "no effect ability");
+        eff.setActivatingPlayer(me);
+        forge.game.ability.AbilityUtils.resolve(eff);
+        SeatObservation o2 = observerFor(g, 0);
+        String mine = render(o2, "");
+        mine = mine.substring(0, mine.indexOf("OPP ["));
+        String copLine = lineWith(mine, "command:");
+        Assert.assertTrue(copLine.contains("The next time the chosen red source deals damage to you"), "no CoP text: " + copLine);
+        Assert.assertFalse(copLine.matches("(?s).*\\(\\d+\\).*"), "an engine id in the command line: " + copLine);
+        String cinsp = o2.inspect("@" + handle(copLine.substring(copLine.indexOf("Circle of Protection"))));
+        Assert.assertFalse(cinsp.matches("(?s).*\\(\\d+\\).*"), "an engine id in inspect: " + cinsp);
+    }
+
+    /** Audit 6, item 9: mana that may be spent only on some things showed as plain mana in the pool. */
+    @Test
+    public void restrictedManaInThePoolSaysWhatItIsFor() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0);
+        Card hawker = card("Omen Hawker", me, ZoneType.Battlefield);
+        Card island = card("Island", me, ZoneType.Battlefield);
+        forge.game.spellability.AbilityManaPart part = hawker.getManaAbilities().get(0).getManaPart();
+        forge.game.spellability.AbilityManaPart plain = island.getManaAbilities().get(0).getManaPart();
+        me.getManaPool().addMana(new forge.game.mana.Mana(forge.card.MagicColor.COLORLESS, hawker, part, me),
+                new forge.game.mana.Mana(forge.card.MagicColor.BLUE, hawker, part, me),
+                new forge.game.mana.Mana(forge.card.MagicColor.BLUE, island, plain, me));
+        String line = lineWith(render(observerFor(g, 0), ""), "YOU [");
+        Assert.assertTrue(line.contains("mana pool {U:2 C:1}"), line);
+        Assert.assertTrue(line.contains("Omen Hawker") && line.contains("Spend this mana only to activate abilities")
+                && line.contains("{U}{C}"), "the restriction is dropped: " + line);
+    }
+
+    /** Audit 6, item 6: an ability another card grants (Cryptolith Rite's mana ability) was shown nowhere. */
+    @Test
+    public void aGrantedAbilityIsShown() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0);
+        card("Cryptolith Rite", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        g.getAction().checkStaticAbilities();
+        SeatObservation o = observerFor(g, 0);
+        String board = lineWith(render(o, ""), "  board:");
+        String b = board.substring(board.indexOf("Grizzly Bears"));
+        Assert.assertTrue(b.substring(0, b.indexOf('@')).contains("[granted: {T}: Add one mana of any color.]"),
+                "the board line does not show the granted ability: " + board);
+        String insp = o.inspect("@" + handle(o.describe(bears, false)));
+        Assert.assertTrue(insp.contains("granted: {T}: Add one mana of any color."), insp);
+        Assert.assertFalse(board.substring(0, board.indexOf("Grizzly")).contains("granted"), "the Rite itself: " + board);
+    }
+
+    /** Audit 6, item 7: a permanent controlled by a player who does not own it did not say so on the board line. */
+    @Test
+    public void aStolenPermanentNamesItsOwner() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card bears = Card.fromPaperCard(FModel.getMagicDb().getCommonCards().getCard("Grizzly Bears"), rival);
+        bears.setGameTimestamp(g.getNextTimestamp());
+        bears.setController(me, g.getNextTimestamp());
+        me.getZone(ZoneType.Battlefield).add(bears);
+        card("Llanowar Elves", me, ZoneType.Battlefield);
+        String r = render(observerFor(g, 0), "");
+        String board = lineWith(r, "  board:");
+        Assert.assertTrue(board.contains("[owned by Rival]"), "no owner on the board line: " + board);
+        Assert.assertEquals(board.split("owned by").length, 2, board);
+        Assert.assertTrue(lineWith(render(observerFor(g, 1), ""), "  board:").contains("[owned by you]")
+                || render(observerFor(g, 1), "").contains("[owned by you]"), render(observerFor(g, 1), ""));
+    }
+
+    /** Audit 6, item 8: monstrous, renowned and goaded were not on the board line. */
+    @Test
+    public void theBoardLineShowsMonstrousRenownedAndGoaded() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        bears.setMonstrous(true);
+        bears.setRenowned(true);
+        bears.addGoad(g.getNextTimestamp(), me);
+        String r = render(observerFor(g, 0), "");
+        String board = lineWith(r.substring(r.indexOf("OPP [")), "  board:");
+        Assert.assertTrue(board.contains("[monstrous]") && board.contains("[renowned]") && board.contains("[goaded by you]"),
+                "status marks missing: " + board);
+        Assert.assertTrue(render(observerFor(g, 1), "").contains("[goaded by Viewer]"), render(observerFor(g, 1), ""));
+    }
+
+    /** Audit 6, item 10: a maximum hand size other than seven (Reliquary Tower) was not shown. */
+    @Test
+    public void aMaximumHandSizeOtherThanSevenIsShown() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        String before = render(observerFor(g, 0), "");
+        Assert.assertFalse(before.contains("hand size"), before);
+        me.setUnlimitedHandSize(true);
+        rival.setMaxHandSize(5);
+        String r = render(observerFor(g, 0), "");
+        Assert.assertTrue(lineWith(r, "YOU [").contains("| no maximum hand size"), lineWith(r, "YOU ["));
+        Assert.assertTrue(lineWith(r, "OPP [").contains("| maximum hand size 5"), lineWith(r, "OPP ["));
+    }
+
+    /** Audit 6, item 13: the graveyard's order was unlabelled; the engine keeps it oldest first (its top is last). */
+    @Test
+    public void theGraveyardSaysWhichEndIsTheTop() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0);
+        card("Ponder", me, ZoneType.Graveyard);
+        String one = render(observerFor(g, 0), "");
+        Assert.assertTrue(one.contains("  graveyard(1): Ponder"), one);
+        Card bs = card("Brainstorm", me, ZoneType.Graveyard);
+        g.getAction().moveToGraveyard(card("Opt", me, ZoneType.Hand), null);
+        String line = lineWith(render(observerFor(g, 0), ""), "  graveyard(3");
+        Assert.assertTrue(line.startsWith("  graveyard(3, oldest first; the top is last): Ponder"), line);
+        Assert.assertTrue(line.indexOf("Brainstorm") < line.indexOf("Opt"), line);
     }
 }

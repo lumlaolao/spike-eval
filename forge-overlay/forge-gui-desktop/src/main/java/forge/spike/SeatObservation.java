@@ -119,7 +119,11 @@ final class SeatObservation {
     // tapping, says what each ability makes as `pay_with` names it ("makes: C | W (... 1 damage to you) | U (...)").
     // v52 (2026-12-20, early-read audit 2): an opponent's block may carry "you may play: <card> (in their hand)" for
     // a card of that player's the seat may play now and may see (Sen Triplets), never one it may not see.
-    static final String VERSION = "observation-faithful-v52";
+    // v53 (2026-12-20, hidden-information audit): a known hand's unseen exit says a card "may be gone" without
+    // naming it; "hand cards revealed to you" and "library cards revealed to you" show the cards the engine lets
+    // the seat look at; the seat's sideboard is listed when a card it has can fetch from it; a card the seat may
+    // not identify is an `unknownRef` label with no type line.
+    static final String VERSION = "observation-faithful-v53";
 
     /** The version a game is stamped with: under PROPOSE_ACTIONS the state shows no hand tags and lists the seat's
      *  activated abilities ({@link #abilitiesBlock}), so it is its own observation (2026-11-03). */
@@ -454,6 +458,9 @@ final class SeatObservation {
         final ZoneType zone;
         int count;
         int turn;
+        /** The zone's unseen-exit count ({@link #unseenExits}) when the seat learned this card; a later unseen exit
+         *  makes it "may be gone". */
+        int since;
         KnownLoc(String name, Player owner, ZoneType zone) { this.name = name; this.owner = owner; this.zone = zone; }
     }
     /** Keyed "ownerName|zone|name" (an object gets a new engine id across a zone change, so identity
@@ -475,6 +482,35 @@ final class SeatObservation {
 
     Player viewer() { return viewer; }
 
+    /** Events this observer handled (a test reads it: a temporary observer handles none once control ends). */
+    private int eventsHandled;
+    int eventsHandled() { return eventsHandled; }
+    /** Set on the observer of a controller made for a player the seat controls (Mindslaver): the seat sees that
+     *  player's hand but never its sideboard (CR 723.5), nor any other line only the player itself may read. */
+    private boolean controlledView;
+    /** True while that control lasts (null: the seat's own observer, live for the whole game). */
+    private java.util.function.BooleanSupplier inControl;
+    private boolean detached;
+    /** Marks this observer as a controlled-turn view, which stops following the game when control ends. */
+    void controlledView(java.util.function.BooleanSupplier inControl) { this.controlledView = true; this.inControl = inControl; }
+    boolean isControlledView() { return controlledView; }
+    /** Whether this observer still follows the game: counts the event when it does. A controlled-turn observer
+     *  leaves the event bus the first event after its control ended (the engine has no hook for the end). */
+    private boolean live() {
+        if (detached) return false;
+        if (inControl != null && !inControl.getAsBoolean()) {
+            detached = true;
+            try {
+                java.lang.reflect.Field f = Game.class.getDeclaredField("events");
+                f.setAccessible(true);
+                ((com.google.common.eventbus.EventBus) f.get(game)).unregister(this);
+            } catch (Exception e) { Swallow.note("SeatObservation.live#unregister", e); }
+            return false;
+        }
+        eventsHandled++;
+        return true;
+    }
+
     /** handle -> engine card id, a copy, for the demo's audience feed (DemoFeed) only. Reading it changes nothing
      *  the seat is shown: it is never rendered into a prompt. */
     Map<Integer, Integer> handleMap() {
@@ -489,8 +525,9 @@ final class SeatObservation {
     boolean zoneVisible(ZoneType zt, Player zoneOwner) {
         if (zt == null) return true;
         switch (zt) {
-            case Hand:
             case Sideboard:
+                return zoneOwner == viewer && !controlledView;   // CR 723.5: never the controlled player's
+            case Hand:
             case ExtraHand:
                 return zoneOwner == viewer;
             case Library:
@@ -524,7 +561,31 @@ final class SeatObservation {
 
     /** Zone visible and face known: the full test for state rendering. */
     boolean identityKnown(Card c) {
-        return zoneVisible(zoneTypeOf(c), zoneOwnerOf(c)) && faceKnown(c);
+        return mayLook(c) && faceKnown(c);
+    }
+
+    /** The zone is one the seat sees, or the engine lets it look at this card where it is (CardView.canBeShownTo, the
+     *  menu's predicate: Telepathy's revealed hands, Courser of Kruphix's revealed top card), per card (audit 4,
+     *  item 3). A may-play permission alone grants no look. */
+    boolean mayLook(Card c) {
+        if (zoneVisible(zoneTypeOf(c), zoneOwnerOf(c))) return true;
+        try { CardView cv = c.getView(); return cv != null && cv.canBeShownTo(viewer.getView()); }
+        catch (Exception e) { Swallow.note("SeatObservation.mayLook#r1", e); return false; }
+    }
+
+    /** The cards of {@code p}'s {@code zone} (a hidden zone) the engine lets the seat look at, as
+     *  "1) Name @h, 3) Name @h" (position from the top), or "" when none. */
+    private String lookableIn(Player p, ZoneType zone) {
+        StringBuilder b = new StringBuilder();
+        try {
+            int i = 0;
+            for (Card c : p.getCardsIn(zone)) {
+                i++;
+                if (zoneVisible(zone, p) || !mayLook(c)) continue;
+                b.append(b.length() == 0 ? "" : ", ").append(zone == ZoneType.Library ? i + ") " : "").append(describe(c, false));
+            }
+        } catch (Exception e) { Swallow.note("SeatObservation.lookableIn#r1", e); }
+        return b.toString();
     }
 
     // ---- registry -----------------------------------------------------------------------------
@@ -532,18 +593,107 @@ final class SeatObservation {
     @Subscribe
     public void onZoneChange(GameEventCardChangeZone ev) {
         try {
+            if (!live()) return;
             if (ev == null || ev.card() == null) return;
+            noteToOwnHand(ev);
+            settleHiddenExits(ev.card().getId());   // this card's earlier moves first: events apply in order
             Tracked t = byEngineId.get(ev.card().getId());
-            if (t == null) return; // never sighted: nothing to sever, a future sighting is fresh
+            if (t == null) {
+                // Never sighted: nothing to sever. But a move out of a hidden zone still counts as an unseen exit when
+                // the seat cannot identify the card where it lands, exactly as for a known card, or the note's
+                // presence would say a known card left.
+                if (ev.from() != null && !zoneViewVisible(ev.from()))
+                    hiddenExits.add(new HiddenExit(ev.card().getId(), null, ev.from(), ev.to(), ""));
+                return;
+            }
             t.pendingNew = true;
             if (!zoneViewVisible(ev.from()) || !zoneViewVisible(ev.to())) t.linkAllowed = false;
-            updateKnownHidden(t, ev.from(), ev.to());
             // Where it went, for as long as we could watch it. This is the object-level half of
             // continuity: the model can ask what happened to a thing it saw earlier.
             String from = ev.from() == null ? "?" : zoneWord(ev.from().zoneType());
             String to = ev.to() == null ? "?" : zoneWord(ev.to().zoneType());
-            t.trail.add("T" + safeTurn() + ": " + from + " -> " + to + (t.linkAllowed ? "" : " (via a hidden zone)"));
+            String line = "T" + safeTurn() + ": " + from + " -> " + to + (t.linkAllowed ? "" : " (via a hidden zone)");
+            // Out of a zone the seat cannot see, the seat learns WHICH card moved only if it can identify the card
+            // where it lands; the engine turns a foretold card face down after the event, so this is settled at the
+            // next read (settleHiddenExits), not here.
+            if (ev.from() != null && !zoneViewVisible(ev.from())) { hiddenExits.add(new HiddenExit(ev.card().getId(), t, ev.from(), ev.to(), line)); return; }
+            updateKnownHidden(t, ev.from(), ev.to());
+            t.trail.add(line);
         } catch (Exception ignore) { Swallow.note("SeatObservation.onZoneChange#1", ignore); }
+    }
+
+    /** Engine id -> how a card came into the VIEWER's own hand and when ("drawn T5", "to your hand from the
+     *  battlefield T5"): a player knows which cards it drew (audit 6, item 1). Only the viewer's own hand. */
+    private final Map<Integer, String> toOwnHand = new HashMap<>();
+    private final Map<Integer, Integer> toOwnHandTurn = new HashMap<>();
+    private void noteToOwnHand(GameEventCardChangeZone ev) {
+        try {
+            if (ev.to() == null || ev.to().zoneType() != ZoneType.Hand || playerFromView(ev.to().player()) != viewer) return;
+            ZoneType from = ev.from() == null ? null : ev.from().zoneType();
+            boolean own = ev.from() != null && playerFromView(ev.from().player()) == viewer;
+            int turn = safeTurn();
+            if (turn < 1) return;   // the opening hand: every card in it was drawn
+            String how = from == ZoneType.Library && own ? "drawn T" + turn
+                    : "to your hand" + (from == null ? "" : " from " + (own || from == ZoneType.Battlefield || from == ZoneType.Stack
+                        || from == ZoneType.Exile ? "the " : playerFromView(ev.from().player()).getName() + "'s ")
+                        + zoneWord(from)) + " T" + turn;
+            toOwnHand.put(ev.card().getId(), how);
+            toOwnHandTurn.put(ev.card().getId(), turn);
+        } catch (Exception e) { Swallow.note("SeatObservation.noteToOwnHand#1", e); }
+    }
+    /** " (drawn T5)" on a hand card that came this turn or the turn before, else "". */
+    private String handArrival(Card c) {
+        String how = toOwnHand.get(c.getId());
+        Integer t = toOwnHandTurn.get(c.getId());
+        return how == null || t == null || t < safeTurn() - 1 ? "" : " (" + how + ")";
+    }
+
+    /** A move out of a zone the seat cannot see, waiting for {@link #settleHiddenExits}. */
+    private static final class HiddenExit {
+        final int engineId; final Tracked t; final ZoneView from, to; final String line;
+        HiddenExit(int engineId, Tracked t, ZoneView from, ZoneView to, String line) {
+            this.engineId = engineId; this.t = t; this.from = from; this.to = to; this.line = line;
+        }
+    }
+    private final List<HiddenExit> hiddenExits = new ArrayList<>();
+    /** "Rival's hand" -> how many cards have left it unseen (a foretell, a morph cast, a Brainstorm put-back), sighted
+     *  or not: a known card of that zone learned before the latest of them may be the one that left. */
+    private final Map<String, Integer> unseenExits = new HashMap<>();
+    /** Engine id -> the {@link #knownHidden} key of what the seat learned from that card (a presentation or a public
+     *  move into a hidden zone), so the same card shown again is not a second copy. */
+    private final Map<Integer, String> knownById = new HashMap<>();
+    private int unseenCount(Player owner, ZoneType zone) {
+        return unseenExits.getOrDefault(owner.getName() + "'s " + zoneWord(zone), 0);
+    }
+
+    /** Settles the pending moves out of hidden zones. A card the seat can identify where it went (cast face up,
+     *  discarded) left publicly: the known list drops its name and its trail gets the move. Otherwise the seat saw
+     *  only that A card left: no trail line on any handle, and the known cards of that zone become "may have left"
+     *  rather than one of them silently vanishing (audit 4, item 1). */
+    private void settleHiddenExits() { settleHiddenExits(null); }
+
+    /** As {@link #settleHiddenExits()}, only the moves of engine id {@code onlyId} when it is not null. */
+    private void settleHiddenExits(Integer onlyId) {
+        if (hiddenExits.isEmpty()) return;
+        List<HiddenExit> todo = new ArrayList<>();
+        for (java.util.Iterator<HiddenExit> it = hiddenExits.iterator(); it.hasNext(); ) {
+            HiddenExit x = it.next();
+            if (onlyId == null || x.engineId == onlyId) { todo.add(x); it.remove(); }
+        }
+        for (HiddenExit x : todo) {
+            try {
+                Card c = null;
+                try { c = game.findById(x.engineId); } catch (Exception e) { Swallow.note("SeatObservation.settleHiddenExits#1", e); }
+                boolean seen = x.to != null && zoneViewVisible(x.to) && c != null && faceKnown(c);
+                if (seen) {
+                    if (x.t != null) { updateKnownHidden(x.t, x.from, x.to); x.t.trail.add(x.line); }
+                    continue;
+                }
+                Player owner = playerFromView(x.from.player());
+                if (owner == null || owner == viewer) continue;
+                unseenExits.merge(owner.getName() + "'s " + zoneWord(x.from.zoneType()), 1, Integer::sum);
+            } catch (Exception e) { Swallow.note("SeatObservation.settleHiddenExits#2", e); }
+        }
     }
 
     /** Maintain {@link #knownHidden} from PUBLIC moves only. A move we can see OUT of a hidden zone
@@ -555,11 +705,14 @@ final class SeatObservation {
         boolean fromVisible = zoneViewVisible(from), toVisible = zoneViewVisible(to);
         if (from != null && !fromVisible) {
             Player owner = playerFromView(from.player());
-            if (owner != viewer) removeKnown(t.lastKnownName, owner, from.zoneType());
+            if (owner != viewer) { removeKnown(t.lastKnownName, owner, from.zoneType()); knownById.remove(t.engineId); }
         }
         if (to != null && !toVisible && fromVisible) {
             Player owner = playerFromView(to.player());
-            if (owner != null && owner != viewer) addKnown(t.lastKnownName, owner, to.zoneType());
+            if (owner != null && owner != viewer) {
+                addKnown(t.lastKnownName, owner, to.zoneType());
+                knownById.put(t.engineId, knownKey(t.lastKnownName, owner, to.zoneType()));
+            }
         }
     }
 
@@ -567,10 +720,22 @@ final class SeatObservation {
         return owner.getName() + "|" + zone + "|" + name;
     }
 
+    /** Records that the seat now knows {@code name} is in {@code owner}'s {@code zone}. The queued unseen exits are
+     *  settled first (their own events completed), so a card learned after one of them is not dated before it. */
     private void addKnown(String name, Player owner, ZoneType zone) {
+        settleHiddenExits();
+        learnKnown(name, owner, zone);
+    }
+
+    /** As {@link #addKnown} with the queue left as it is (called while it is being settled). */
+    private void learnKnown(String name, Player owner, ZoneType zone) {
         if (name == null || name.isEmpty() || owner == null || zone == null) return;
         KnownLoc k = knownHidden.get(knownKey(name, owner, zone));
-        if (k == null) { k = new KnownLoc(name, owner, zone); knownHidden.put(knownKey(name, owner, zone), k); }
+        if (k == null) {
+            k = new KnownLoc(name, owner, zone);
+            k.since = unseenCount(owner, zone);
+            knownHidden.put(knownKey(name, owner, zone), k);
+        }   // another copy joining a "may be gone" entry keeps it "may be gone": knowledge may only be lost
         k.count++;
         k.turn = safeTurn();
     }
@@ -610,12 +775,12 @@ final class SeatObservation {
     /** The ids of the cards the seat saw when it last looked through its whole library (a search): from then on those
      *  of them still in the library are shown once, as a current line, instead of a dump of the library in the history
      *  at every search (critique O1). Cards that entered the library since are not shown: the seat never saw them. */
-    private final java.util.Set<Integer> ownLibrarySeen = new java.util.HashSet<>();
+    private final Map<Integer, String> ownLibrarySeen = new HashMap<>();
 
-    /** A search of the seat's own library: what it saw, by card id, at the time it looked. */
+    /** A search of the seat's own library: what it saw, by card id (and the name it saw), at the time it looked. */
     void noteOwnLibrarySearch(Iterable<Card> seen) {
         ownLibrarySeen.clear();
-        for (Card c : seen) ownLibrarySeen.add(c.getId());
+        for (Card c : seen) ownLibrarySeen.put(c.getId(), safeName(c));
     }
 
     /** The library line ({@link #ownLibrarySeen}); "" before a search and once none of what was seen is left. */
@@ -623,15 +788,28 @@ final class SeatObservation {
         if (ownLibrarySeen.isEmpty()) return "";
         Map<String, Integer> counts = new java.util.TreeMap<>();
         forge.game.card.CardCollectionView lib = viewer.getCardsIn(ZoneType.Library);
-        int known = 0;
-        for (Card c : lib) {
-            if (!ownLibrarySeen.contains(c.getId())) continue;
-            counts.merge(safeName(c), 1, Integer::sum);
-            known++;
+        Set<Integer> inLib = new HashSet<>();
+        for (Card c : lib) inLib.add(c.getId());
+        int known = 0, unseen = 0;
+        // A seen card that left where the seat can identify it (drawn, milled face up, cast) is dropped for good; one
+        // that left unseen (the rival's Gonti exiling it face down) keeps its name: the seat never saw which card
+        // went, only that one did (audit 4, item 2).
+        for (java.util.Iterator<Map.Entry<Integer, String>> it = ownLibrarySeen.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<Integer, String> e = it.next();
+            if (!inLib.contains(e.getKey())) {
+                Card c = null;
+                try { c = game.findById(e.getKey()); } catch (Exception x) { Swallow.note("SeatObservation.ownLibraryText#1", x); }
+                if (c != null && identityKnown(c)) { it.remove(); continue; }
+                unseen++;
+            } else known++;
+            counts.merge(e.getValue(), 1, Integer::sum);
         }
         if (known == 0) return "";   // every card it saw has left the library: nothing to show under a header
         StringBuilder b = new StringBuilder("  library (").append(known).append(known == lib.size() ? "" : " of " + lib.size())
-                .append(" cards, unordered, as you saw it when you searched it, minus what has left it since): ");
+                .append(" cards, unordered, as you saw it when you searched it, minus what has left it since");
+        if (unseen > 0) b.append("; ").append(unseen).append(" of the cards you saw left it unseen, so ")
+                .append(unseen == 1 ? "one" : String.valueOf(unseen)).append(" of these names may no longer be there");
+        b.append("): ");
         int i = 0;
         for (Map.Entry<String, Integer> e : counts.entrySet())
             b.append(i++ == 0 ? "" : ", ").append(e.getKey()).append(e.getValue() > 1 ? " x" + e.getValue() : "");
@@ -646,9 +824,11 @@ final class SeatObservation {
 
     /** The cards the seat knows are in each opponent's hand, by player name (KNOWN IN HIDDEN ZONES), for a preview. */
     Map<String, List<String>> knownInHands() {
+        settleHiddenExits();
+        pruneEmptyHands();
         Map<String, List<String>> out = new HashMap<>();
         for (KnownLoc k : knownHidden.values())
-            if (k.owner != viewer && k.zone == ZoneType.Hand)
+            if (k.owner != viewer && k.zone == ZoneType.Hand && !mayBeGone(k))
                 for (int i = 0; i < Math.max(1, k.count); i++) out.computeIfAbsent(k.owner.getName(), n -> new ArrayList<>()).add(k.name);
         return out;
     }
@@ -669,7 +849,30 @@ final class SeatObservation {
 
     /** The KNOWN IN HIDDEN ZONES block. Empty when nothing is known, so a seat that has learned
      *  nothing sees no extra line (and the section cannot be mistaken for engine truth). */
+    /** A hand with no cards holds none of the cards the seat knew in it. */
+    private void pruneEmptyHands() {
+        knownHidden.values().removeIf(k -> k.zone == ZoneType.Hand && k.owner.getCardsIn(ZoneType.Hand).isEmpty());
+    }
+
+    /** True when a card left this known card's zone unseen after the seat learned it was there. */
+    private boolean mayBeGone(KnownLoc k) {
+        return unseenExits.getOrDefault(k.owner.getName() + "'s " + zoneWord(k.zone), 0) > k.since;
+    }
+
+    private static void appendKnown(StringBuilder b, List<KnownLoc> ks) {
+        boolean first = true;
+        for (KnownLoc k : ks) {
+            if (!first) b.append(", ");
+            first = false;
+            b.append(k.name);
+            if (k.count > 1) b.append(" x").append(k.count);
+            b.append(" (T").append(k.turn).append(')');
+        }
+    }
+
     private String knownHiddenText() {
+        settleHiddenExits();
+        pruneEmptyHands();
         if (knownHidden.isEmpty()) return "";
         LinkedHashMap<String, List<KnownLoc>> groups = new LinkedHashMap<>();
         for (KnownLoc k : knownHidden.values()) {
@@ -680,13 +883,20 @@ final class SeatObservation {
                 + "and it is dropped once you see the card leave):\n");
         for (Map.Entry<String, List<KnownLoc>> e : groups.entrySet()) {
             b.append("  ").append(e.getKey()).append(": ");
-            boolean first = true;
+            List<KnownLoc> plain = new ArrayList<>(), stale = new ArrayList<>();
+            int oldest = Integer.MAX_VALUE;
             for (KnownLoc k : e.getValue()) {
-                if (!first) b.append(", ");
-                first = false;
-                b.append(k.name);
-                if (k.count > 1) b.append(" x").append(k.count);
-                b.append(" (T").append(k.turn).append(')');
+                if (mayBeGone(k)) { stale.add(k); oldest = Math.min(oldest, k.since); } else plain.add(k);
+            }
+            appendKnown(b, plain);
+            if (!stale.isEmpty()) {
+                KnownLoc k0 = stale.get(0);
+                int gone = unseenExits.getOrDefault(e.getKey(), 0) - oldest;
+                b.append(plain.isEmpty() ? "" : "; but ").append(gone).append(gone == 1 ? " card" : " cards")
+                 .append(" left unseen (face down or to a hidden zone) since you learned of these, so any of them may be")
+                 .append(" gone: ");
+                appendKnown(b, stale);
+                b.append("; it now holds ").append(k0.owner.getCardsIn(k0.zone).size()).append(" cards");
             }
             b.append('\n');
         }
@@ -872,7 +1082,7 @@ final class SeatObservation {
      *  viewer this card explicitly (a revealed hand, a searched library): the zone rule is waived, the
      *  face-down rule is not. Presenting a card from a hidden zone is itself a reveal and is recorded. */
     String describe(Card c, boolean presented) {
-        boolean zoneOk = zoneVisible(zoneTypeOf(c), zoneOwnerOf(c));
+        boolean zoneOk = mayLook(c);
         boolean known = presented ? faceKnown(c) : identityKnown(c);
         if (presented && !zoneOk && known) notePresented(c);
         Tracked t = sight(c, known);
@@ -885,7 +1095,7 @@ final class SeatObservation {
             s.append(n.isEmpty() ? "(unnamed " + typeLine(c) + ")" : n);
             if (c.isFaceDown()) s.append(" [face-down, you may look]");
         } else {
-            s.append("face-down ").append(typeLine(c));
+            s.append(unknownRef(c));
         }
         if (known && !c.isLand() && !inPlay) {
             String mc = PlayerControllerLLM.costStr(c);
@@ -904,12 +1114,23 @@ final class SeatObservation {
             s.append(c.isTapped() ? " [tapped]" : " [untapped]");
             if (c.isSick()) s.append(" [sick]");
             try { if (c.isPhasedOut()) s.append(" [phased out]"); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#3", ignore); }
+            // Who owns a permanent another player controls (audit 6, item 7): it goes back to its owner.
+            try {
+                if (c.getOwner() != null && c.getOwner() != c.getController())
+                    s.append(" [owned by ").append(c.getOwner() == viewer ? "you" : c.getOwner().getName()).append(']');
+            } catch (Exception ignore) { Swallow.note("SeatObservation.describe#12", ignore); }
             String cts = counters(c);
             if (!cts.isEmpty()) s.append(" [").append(cts).append(']');
             try { int dmg = c.getDamage(); if (dmg > 0) s.append(" [damage ").append(dmg).append(']'); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#4", ignore); }
             if (known) {
                 String kw = keywords(c);
                 if (!kw.isEmpty()) s.append(" [").append(kw).append(']');
+                s.append(statusMarks(c));
+                List<String> granted = engineTexts(grantedTexts(c));
+                if (!granted.isEmpty()) {
+                    String g = String.join("; ", granted);
+                    s.append(g.length() <= 80 ? " [granted: " + g + "]" : " [+granted abilities: inspect it]");
+                }
                 s.append(chosen(c));
             }
             try {
@@ -935,6 +1156,12 @@ final class SeatObservation {
             try { if (c.isOnAdventure()) s.append(" [on an adventure: may be cast as the creature]"); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#8", ignore); }
             try { if (c.isForetold()) s.append(" [foretold]"); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#9", ignore); }
             try { if (c.isPlotted()) s.append(" [plotted]"); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#10", ignore); }
+            if (zt == ZoneType.Command) { String e = engineText(effectText(c)); if (!e.isEmpty()) s.append(" [does: ").append(e).append(']'); }
+            try {
+                Card w = zt == ZoneType.Exile ? c.getExiledWith() : null;
+                if (w != null && w.isInZone(ZoneType.Battlefield) && w.getExiledCards().contains(c))
+                    s.append(" [exiled with ").append(shortRef(w)).append("]");
+            } catch (Exception ignore) { Swallow.note("SeatObservation.describe#11", ignore); }
         }
         s.append(" @").append(t.handle);
         if (t.showWas(safeTurn())) s.append(" (was @").append(t.predecessor).append(')');
@@ -961,7 +1188,29 @@ final class SeatObservation {
             for (Card i : c.getImprintedCards()) imp.add(identityKnown(i) ? shortRef(i) : "a face-down card");
             if (!imp.isEmpty()) b.append(" [imprinted: ").append(String.join(", ", imp)).append(']');
         } catch (Exception ignore) { Swallow.note("SeatObservation.chosen#7", ignore); }
+        // What it holds in exile "until it leaves the battlefield" (Banishing Light, Oblivion Ring, Fiend Hunter): the
+        // engine's exiled-with link, public for a face-up card (audit 6, item 2). Imprinted cards are listed above.
+        try {
+            List<String> held = new ArrayList<>();
+            int faceDown = 0;
+            for (Card e : c.getExiledCards()) {
+                if (!e.isInZone(ZoneType.Exile) || c.getImprintedCards().contains(e)) continue;
+                if (identityKnown(e)) held.add(shortRef(e)); else faceDown++;
+            }
+            if (faceDown > 0) held.add(faceDown == 1 ? "a face-down card" : faceDown + " face-down cards");
+            if (!held.isEmpty()) b.append(" [exiled with it: ").append(String.join(", ", held)).append(']');
+        } catch (Exception ignore) { Swallow.note("SeatObservation.chosen#8", ignore); }
         return b.toString();
+    }
+
+    /** A card whose identity the seat may not know: a face-down card by its public face-down type line, a face-up
+     *  card in a hidden zone as only a hidden card there (its type line named it; audit 4, item 7). */
+    private String unknownRef(Card c) {
+        if (c.isFaceDown()) return "face-down " + typeLine(c);
+        ZoneType zt = zoneTypeOf(c);
+        Player owner = zoneOwnerOf(c);
+        return "a hidden card" + (zt == null ? "" : " in " + (owner == viewer ? "your " : owner == null ? "" : "an opponent's ")
+                + zt.name().toLowerCase(Locale.ROOT));
     }
 
     /** Compact reference for cross-references (attachments, targets, combat): identity + P/T + handle. */
@@ -973,29 +1222,70 @@ final class SeatObservation {
             String n = safeName(c);
             s.append(n.isEmpty() ? "(unnamed " + typeLine(c) + ")" : n);
         } else {
-            s.append("face-down ").append(typeLine(c));
+            s.append(unknownRef(c));
         }
         // A face-down card off the battlefield (foretold, plotted, a hidden exile) is a 2/2 only in Forge's face-down
         // state: "Saw It Coming 2/2" named a counterspell as a creature (surface check).
         boolean faceDownAway = c.isFaceDown() && !c.isInZone(ZoneType.Battlefield);
-        if (c.isCreature() && !faceDownAway) s.append(' ').append(c.getNetPower()).append('/').append(c.getNetToughness());
+        if (c.isCreature() && !faceDownAway && (known || c.isFaceDown())) s.append(' ').append(c.getNetPower()).append('/').append(c.getNetToughness());
         s.append(" @").append(t.handle);
         return s.toString();
     }
 
+    /** The engine revealed {@code cards} of {@code owner}'s {@code zone} to the seat (a Duress, "reveal your hand").
+     *  When they are the WHOLE of an opponent's hidden hand, what the seat knows of that hand is reset to exactly these
+     *  cards, each learned now (all plain): a card gone since an earlier reveal is dropped and none is counted twice.
+     *  A partial reveal is learned card by card as it is described ({@link #learnPresented}). */
+    void noteRevealed(Iterable<Card> cards, ZoneType zone, Player owner) {
+        try {
+            if (cards == null || owner == null || owner == viewer || zone != ZoneType.Hand || zoneVisible(zone, owner)) return;
+            Map<Integer, Card> shown = new LinkedHashMap<>();
+            for (Card c : cards) {
+                if (c == null || zoneTypeOf(c) != zone || zoneOwnerOf(c) != owner || !faceKnown(c)) return;
+                shown.put(c.getId(), c);
+            }
+            if (shown.isEmpty() || shown.size() < owner.getCardsIn(zone).size()) return;   // partial
+            settleHiddenExits();
+            String prefix = owner.getName() + "|" + zone + "|";
+            knownHidden.keySet().removeIf(k -> k.startsWith(prefix));
+            knownById.values().removeIf(k -> k.startsWith(prefix));
+            for (Card c : shown.values()) {
+                String n = safeName(c);
+                addKnown(n, owner, zone);
+                knownById.put(c.getId(), knownKey(n, owner, zone));
+            }
+        } catch (Exception e) { Swallow.note("SeatObservation.noteRevealed#1", e); }
+    }
+
+    /** The seat was shown {@code c} in {@code owner}'s hidden {@code zone}. The same card (engine id) already known
+     *  there is learned again now (plain) rather than added as a second copy; when the name is known as several
+     *  copies, which copy was seen is not known, so the entry keeps its date. */
+    private void learnPresented(Card c, Player owner, ZoneType zone) {
+        String name = safeName(c), kk = knownKey(name, owner, zone);
+        KnownLoc k = knownHidden.get(kk);
+        if (k != null && kk.equals(knownById.get(c.getId()))) {
+            settleHiddenExits();
+            if (k.count == 1) k.since = unseenCount(owner, zone);
+            k.turn = safeTurn();
+        } else {
+            addKnown(name, owner, zone);
+            knownById.put(c.getId(), kk);
+        }
+    }
+
     private void notePresented(Card c) {
         String key = c.getId() + "|" + c.getGameTimestamp() + "|" + zoneTypeOf(c);
-        if (!presentedNoted.add(key)) return;
         Player owner = zoneOwnerOf(c);
         ZoneType zone = zoneTypeOf(c);
+        // A card presented out of an opponent's HIDDEN zone is a revealed hand/library: the seat now
+        // knows that card is there (this is the Thoughtseize/duress half of the knowledge), each time it is shown.
+        if (owner != null && owner != viewer && !zoneVisible(zone, owner)) learnPresented(c, owner, zone);
+        if (!presentedNoted.add(key)) return;
         // A card of the seat's own library offered for a search is not news: one "engine presented" line per card was
         // printed into the history on every search (critique O1). The search's own line says it happened.
         if (owner == viewer && zone == ZoneType.Library) return;
         recordReveal("engine presented " + safeName(c) + " from " + (owner == null ? "?" : owner.getName())
                 + "'s " + zone + " for a choice");
-        // A card presented out of an opponent's HIDDEN zone is a revealed hand/library: the seat now
-        // knows that card is there (this is the Thoughtseize/duress half of the knowledge).
-        if (owner != null && owner != viewer && !zoneVisible(zone, owner)) addKnown(safeName(c), owner, zone);
     }
 
     /** The identity a permitted viewer knows: for a face-down card that is its real (original) face,
@@ -1196,6 +1486,28 @@ final class SeatObservation {
     /** {@link #redact} for text the seat is asked with (a stack description in a question). */
     String redactIds(String msg) { return redact(msg, null, cardsById()); }
 
+    private static final Pattern EFFECT_HOST_ID = Pattern.compile("\\s*\\(\\d+\\)(?='s Effect)");
+    private static final Pattern EFFECT_OWN_ID = Pattern.compile("('s Effect)\\s*\\(\\d+\\)");
+
+    /** An effect card named in engine text, "Circle of Protection: Red (1)'s Effect (11)", as its plain name
+     *  "Circle of Protection: Red's Effect" (a replacement's text starts with its host so). */
+    static String effectRefsOut(String s) {
+        return s == null ? "" : EFFECT_OWN_ID.matcher(EFFECT_HOST_ID.matcher(s).replaceAll("")).replaceAll("$1");
+    }
+
+    /** The engine's own description text in a state line (a pending trigger, an effect's "does", a granted
+     *  ability): the engine names a card in it as "Name (id)", which the seat never reads; a card it may identify
+     *  becomes its handle, one it may not is redacted, an effect card is its plain name ({@link #redact}). */
+    String engineText(String s) {
+        return s == null || s.isEmpty() ? "" : redactIds(effectRefsOut(s)).trim();
+    }
+
+    List<String> engineTexts(List<String> l) {
+        List<String> out = new ArrayList<>();
+        for (String x : l) { String t = engineText(x); if (!t.isEmpty()) out.add(t); }
+        return out;
+    }
+
     private static boolean endsWith(StringBuilder sb, String s) {
         int n = s.length();
         if (n == 0 || sb.length() < n) return false;
@@ -1255,6 +1567,7 @@ final class SeatObservation {
     @Subscribe
     public void onCast(GameEventSpellAbilityCast ev) {
         try {
+            if (!live()) return;
             if (ev != null && ev.si() != null && ev.sa() != null && !ev.sa().isSpell()) {
                 for (SpellAbilityStackInstance si : game.getStack()) {
                     if (si.getId() != ev.si().getId()) continue;
@@ -1280,6 +1593,7 @@ final class SeatObservation {
     @Subscribe
     public void onLandPlayed(GameEventLandPlayed ev) {
         try {
+            if (!live()) return;
             if (ev == null || ev.land() == null) return;
             Player who = playerFromView(ev.player());
             if (who == null) return;
@@ -1388,6 +1702,7 @@ final class SeatObservation {
 
     private String renderState(String seatLabel, ContextProfile ctx, String history, String turnPlan, int planTurn,
                                boolean cacheOrdered) {
+        settleHiddenExits();
         try {
             StringBuilder s = new StringBuilder();
             PhaseHandler ph = game.getPhaseHandler();
@@ -1406,29 +1721,36 @@ final class SeatObservation {
             s.append("YOU [").append(seatLabel).append("] ").append(playerLine(viewer)).append('\n');
             s.append("  hand(").append(viewer.getCardsIn(ZoneType.Hand).size()).append("): ").append(handList()).append('\n');
             s.append(ownTopText());
+            String ownLook = lookableIn(viewer, ZoneType.Library);
+            if (!ownLook.isEmpty()) s.append("  library cards revealed to you (position from the top): ").append(ownLook).append('\n');
             s.append(ownLibraryText());
             s.append("  board: ").append(perms(viewer)).append('\n');
             s.append("  lands: ").append(lands(viewer)).append('\n');
             s.append("  mana available: ").append(manaLine(viewer)).append('\n');
             if (AnswerTool.proposeActions()) s.append(abilitiesBlock());
-            s.append("  graveyard(").append(viewer.getCardsIn(ZoneType.Graveyard).size()).append("): ")
-             .append(zoneList(viewer.getCardsIn(ZoneType.Graveyard), ctx.yardCap)).append('\n');
+            s.append("  graveyard(").append(yardCount(viewer)).append("): ")
+             .append(yardList(viewer.getCardsIn(ZoneType.Graveyard), ctx.yardCap)).append('\n');
             s.append("  exile(").append(viewer.getCardsIn(ZoneType.Exile).size()).append("): ")
              .append(zoneList(viewer.getCardsIn(ZoneType.Exile), ctx.exileCap)).append('\n');
             String myCmd = zoneList(commandCards(viewer), ctx.exileCap);
             if (!"(none)".equals(myCmd)) s.append("  command: ").append(myCmd).append('\n');
+            if (sideboardRelevant()) s.append("  sideboard(").append(viewer.getCardsIn(ZoneType.Sideboard).size()).append("): ")
+             .append(zoneList(viewer.getCardsIn(ZoneType.Sideboard), 15)).append('\n');
 
             for (Player opp : game.getPlayers()) {
                 if (opp == viewer) continue;
                 boolean isOpp = viewer.isOpponentOf(opp);
                 s.append(isOpp ? "OPP [" : "OTHER [").append(opp.getName()).append("] ").append(playerLine(opp)).append('\n');
                 s.append("  hand: ").append(opp.getCardsIn(ZoneType.Hand).size()).append(" cards (hidden)\n");
+                String handLook = lookableIn(opp, ZoneType.Hand), libLook = lookableIn(opp, ZoneType.Library);
+                if (!handLook.isEmpty()) s.append("  hand cards revealed to you: ").append(handLook).append('\n');
+                if (!libLook.isEmpty()) s.append("  library cards revealed to you (position from the top): ").append(libLook).append('\n');
                 s.append(mayPlayFrom(opp));
                 s.append("  board: ").append(perms(opp)).append('\n');
                 s.append("  lands: ").append(lands(opp)).append('\n');
                 s.append("  mana available: ").append(manaLine(opp)).append('\n');
-                s.append("  graveyard(").append(opp.getCardsIn(ZoneType.Graveyard).size()).append("): ")
-                 .append(zoneList(opp.getCardsIn(ZoneType.Graveyard), ctx.yardCap)).append('\n');
+                s.append("  graveyard(").append(yardCount(opp)).append("): ")
+                 .append(yardList(opp.getCardsIn(ZoneType.Graveyard), ctx.yardCap)).append('\n');
                 s.append("  exile(").append(opp.getCardsIn(ZoneType.Exile).size()).append("): ")
                  .append(zoneList(opp.getCardsIn(ZoneType.Exile), ctx.exileCap)).append('\n');
                 String cmd = zoneList(commandCards(opp), ctx.exileCap);
@@ -1447,6 +1769,7 @@ final class SeatObservation {
             }
 
             s.append(STACK_LINE).append(stack()).append('\n');
+            s.append(pending());
             s.append("COMBAT: ").append(combat()).append('\n');
             s.append("NOT VISIBLE: ").append(notVisible()).append('\n');
             s.append(history);
@@ -1492,6 +1815,102 @@ final class SeatObservation {
         return b.toString();
     }
 
+    /** Delayed triggers waiting to fire (Pact of Negation's upkeep payment, Sneak Attack's sacrifice, "exile it at
+     *  the beginning of the next end step"), each with its source, whose it is and its text, which says when it fires
+     *  (audit 6, item 4). One whose source the seat cannot identify is left out. The engine keeps them in private
+     *  lists of its TriggerHandler with no accessor, read here without changing them. */
+    @SuppressWarnings("unchecked")
+    private String pending() {
+        List<forge.game.trigger.Trigger> all = new ArrayList<>();
+        try {
+            forge.game.trigger.TriggerHandler th = game.getTriggerHandler();
+            java.lang.reflect.Field f = forge.game.trigger.TriggerHandler.class.getDeclaredField("delayedTriggers");
+            f.setAccessible(true);
+            all.addAll((List<forge.game.trigger.Trigger>) f.get(th));
+            java.lang.reflect.Field pf = forge.game.trigger.TriggerHandler.class.getDeclaredField("playerDefinedDelayedTriggers");
+            pf.setAccessible(true);
+            all.addAll(((com.google.common.collect.Multimap<Player, forge.game.trigger.Trigger>) pf.get(th)).values());
+        } catch (ReflectiveOperationException | RuntimeException e) { Swallow.note("SeatObservation.pending#1", e); return ""; }
+        StringBuilder b = new StringBuilder();
+        for (forge.game.trigger.Trigger t : all) {
+            try {
+                Card host = t.getHostCard();
+                if (host == null) continue;
+                Card now = game.getCardState(host, null);
+                if (now != null) host = now;
+                if (!identityKnown(host)) continue;
+                String text = engineText(LlmSpikeGui.flat(t.toString()).trim());
+                if (text.isEmpty()) text = "(a delayed " + t.getMode() + " trigger)";
+                forge.game.spellability.SpellAbility spawn = t.getSpawningAbility();
+                Player who = spawn != null && spawn.getActivatingPlayer() != null ? spawn.getActivatingPlayer() : host.getController();
+                b.append(b.length() == 0 ? "" : "; ").append(shortRef(host)).append(" (")
+                 .append(who == viewer ? "yours" : who.getName() + "'s").append("): ").append(text);
+            } catch (RuntimeException e) { Swallow.note("SeatObservation.pending#2", e); }
+        }
+        return b.length() == 0 ? "" : "PENDING (delayed triggers waiting to fire): " + b + "\n";
+    }
+
+    /** What an emblem or a command-zone effect does (Elspeth's emblem, Silence's effect): such a card has no oracle
+     *  text, so its static abilities', triggers' and replacement effects' own descriptions, as the engine's card detail
+     *  shows them (audit 6, item 5). Empty for a card with oracle text (a commander, a companion). */
+    static String effectText(Card c) {
+        try {
+            String o = c.getOracleText();
+            if (o != null && !o.isBlank()) return "";
+            if (!(c.isEmblem() || c.getGamePieceType() == forge.card.GamePieceType.EFFECT)) return "";
+            java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+            for (forge.game.staticability.StaticAbility st : c.getStaticAbilities()) out.add(LlmSpikeGui.flat(st.toString()).trim());
+            for (forge.game.trigger.Trigger t : c.getTriggers()) out.add(LlmSpikeGui.flat(t.toString()).trim());
+            for (forge.game.replacement.ReplacementEffect r : c.getReplacementEffects()) out.add(LlmSpikeGui.flat(r.toString()).trim());
+            out.remove("");
+            return String.join(" ", out);
+        } catch (RuntimeException e) { Swallow.note("SeatObservation.effectText#1", e); return ""; }
+    }
+
+    /** The abilities another card grants this permanent that are not keywords (Cryptolith Rite's "{T}: Add one mana
+     *  of any color."): the engine marks them not intrinsic (audit 6, item 6). Keywords are on the keyword list. */
+    static List<String> grantedTexts(Card c) {
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        try {
+            for (forge.game.spellability.SpellAbility sa : c.getSpellAbilities())
+                if (!sa.isIntrinsic() && sa.getKeyword() == null) out.add(LlmSpikeGui.flat(sa.getDescription()).trim());
+            for (forge.game.trigger.Trigger t : c.getTriggers())
+                if (!t.isIntrinsic() && t.getKeyword() == null) out.add(LlmSpikeGui.flat(t.toString()).trim());
+            for (forge.game.staticability.StaticAbility st : c.getStaticAbilities())
+                if (!st.isIntrinsic() && st.getKeyword() == null) out.add(LlmSpikeGui.flat(st.toString()).trim());
+        } catch (RuntimeException e) { Swallow.note("SeatObservation.grantedTexts#1", e); }
+        out.remove("");
+        return new ArrayList<>(out);
+    }
+
+    /** Public statuses with a plain getter (audit 6, item 8): monstrous, renowned, goaded (by whom), suspected,
+     *  saddled, a Class's level, transformed or flipped (the name is the face now up). */
+    private String statusMarks(Card c) {
+        StringBuilder b = new StringBuilder();
+        try {
+            if (c.isMonstrous()) b.append(" [monstrous]");
+            if (c.isRenowned()) b.append(" [renowned]");
+            if (c.isGoaded()) {
+                List<String> by = new ArrayList<>();
+                for (Player p : c.getGoaded()) by.add(p == viewer ? "you" : p.getName());
+                b.append(" [goaded by ").append(String.join(", ", by)).append(']');
+            }
+            if (c.isSuspected()) b.append(" [suspected]");
+            if (c.isSaddled()) b.append(" [saddled]");
+            if (c.isClassCard()) b.append(" [class level ").append(c.getClassLevel()).append(']');
+            if (c.isTransformed()) b.append(" [transformed]");
+            if (c.isFlipped()) b.append(" [flipped]");
+        } catch (RuntimeException e) { Swallow.note("SeatObservation.statusMarks#1", e); }
+        return b.toString();
+    }
+
+    /** The graveyard's count, and once it holds two or more cards which end is its top: the engine keeps it oldest
+     *  first, so the top is the last card listed (audit 6, item 13). */
+    private static String yardCount(Player p) {
+        int n = p.getCardsIn(ZoneType.Graveyard).size();
+        return n >= 2 ? n + ", oldest first; the top is last" : String.valueOf(n);
+    }
+
     private String playerLine(Player p) {
         StringBuilder b = new StringBuilder("life ").append(p.getLife());
         int poison = 0;
@@ -1507,6 +1926,11 @@ final class SeatObservation {
             }
         } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#2", ignore); }
         b.append(" | hand ").append(p.getCardsIn(ZoneType.Hand).size());
+        // A maximum hand size other than seven (Reliquary Tower, a reduced one), only then (audit 6, item 10).
+        try {
+            if (p.isUnlimitedHandSize()) b.append(" | no maximum hand size");
+            else if (p.getMaxHandSize() != 7) b.append(" | maximum hand size ").append(p.getMaxHandSize());
+        } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#10", ignore); }
         b.append(" | library ").append(p.getCardsIn(ZoneType.Library).size()).append(" (hidden, order unknown)");
         b.append(" | graveyard ").append(p.getCardsIn(ZoneType.Graveyard).size());
         b.append(" | exile ").append(p.getCardsIn(ZoneType.Exile).size());
@@ -1532,6 +1956,37 @@ final class SeatObservation {
             }
         } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#9", ignore); }
         return b.toString();
+    }
+
+    /** Whether the seat's own sideboard is listed (audit 5 item 3): it is non-empty and a card the seat owns or
+     *  controls, in its hand or a public zone, can take a card from the sideboard or from outside the game (Burning
+     *  Wish's Origin$ Sideboard, learn). Not always: that would add the list to every prompt of a sideboarded deck.
+     *  A companion is in the command zone, already listed. An opponent's sideboard is never shown. */
+    boolean sideboardRelevant() {
+        try {
+            if (controlledView || viewer.getCardsIn(ZoneType.Sideboard).isEmpty()) return false;
+            for (Player p : game.getPlayers())
+                for (ZoneType zt : OWN_SEEN_ZONES)
+                    for (Card c : p.getCardsIn(zt)) {
+                        if (zt == ZoneType.Hand && p != viewer || c.isFaceDown()) continue;
+                        if ((c.getOwner() == viewer || c.getController() == viewer) && fetchesFromOutside(c)) return true;
+                    }
+        } catch (RuntimeException e) { Swallow.note("SeatObservation.sideboardRelevant#1", e); }
+        return false;
+    }
+
+    /** A card whose spells, abilities or triggers (with their sub-abilities) name the sideboard or learn. */
+    static boolean fetchesFromOutside(Card c) {
+        List<forge.game.spellability.SpellAbility> todo = new ArrayList<>(c.getSpellAbilities());
+        for (forge.game.trigger.Trigger t : c.getTriggers())
+            if (t.getOverridingAbility() != null) todo.add(t.getOverridingAbility());
+        for (int i = 0; i < todo.size() && i < 200; i++) {
+            forge.game.spellability.SpellAbility sa = todo.get(i);
+            if (sa.getApi() == forge.game.ability.ApiType.Learn) return true;
+            for (String v : sa.getMapParams().values()) if (v != null && v.contains("Sideboard")) return true;
+            if (sa.getSubAbility() != null) todo.add(sa.getSubAbility());
+        }
+        return false;
     }
 
     /** The command zone as the seat reads it: without the engine's "Keyword Effects" object, which only holds the
@@ -1561,8 +2016,44 @@ final class SeatObservation {
                 if (b.length() > 1) b.append(' ');
                 b.append(label[i]).append(':').append(n);
             }
-            return b.append('}').toString();
+            return b.append('}').append(restrictedMana(pool, colors, label)).toString();
         } catch (Exception e) { Swallow.note("SeatObservation.manaPool#r1", e); return "?"; }
+    }
+
+    /** The pool's mana that may be spent only on some things (Eldrazi Temple, Omen Hawker), grouped by source and
+     *  restriction: " (restricted: {U}{C} from Omen Hawker: Spend this mana only to activate abilities.)" (audit 6,
+     *  item 9). Empty when no floating mana is restricted. */
+    private static String restrictedMana(forge.game.mana.ManaPool pool, byte[] colors, String[] label) {
+        Map<String, int[]> groups = new LinkedHashMap<>();
+        for (forge.game.mana.Mana m : pool) {
+            if (!m.isRestricted()) continue;
+            String why = ENGINE_ID.matcher(effectRefsOut(restrictionText(m.getManaAbility()))).replaceAll("");
+            Card src = m.getSourceCard();
+            String key = (src == null ? "an effect" : withoutEngineId(src, src.getName())) + ": " + why;
+            int[] n = groups.computeIfAbsent(key, k -> new int[colors.length]);
+            for (int i = 0; i < colors.length; i++) if (m.getColor() == colors[i]) { n[i]++; break; }
+        }
+        if (groups.isEmpty()) return "";
+        StringBuilder b = new StringBuilder(" (restricted: ");
+        boolean first = true;
+        for (Map.Entry<String, int[]> e : groups.entrySet()) {
+            if (!first) b.append("; ");
+            first = false;
+            for (int i = 0; i < colors.length; i++) for (int k = 0; k < e.getValue()[i]; k++) b.append('{').append(label[i]).append('}');
+            b.append(" from ").append(e.getKey());
+        }
+        return b.append(')').toString();
+    }
+
+    /** The rules sentence of a mana ability's restriction ("Spend this mana only to ..."), else the engine's term. */
+    private static String restrictionText(forge.game.spellability.AbilityManaPart part) {
+        try {
+            String d = part.getSourceSA() == null ? "" : LlmSpikeGui.flat(part.getSourceSA().getDescription());
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)spend this mana only[^.]*\\.?").matcher(d);
+            if (m.find()) return m.group();
+            String r = part.getManaRestrictions() + " " + part.getExtraManaRestriction();
+            return "spend only on " + r.trim();
+        } catch (RuntimeException e) { Swallow.note("SeatObservation.restrictionText#1", e); return "spend only as its source says"; }
     }
 
     /** The cards of {@code opp}'s the viewer may play now (Sen Triplets: that player's hand), which the menu offers
@@ -1585,7 +2076,7 @@ final class SeatObservation {
         StringBuilder b = new StringBuilder();
         for (Card c : viewer.getCardsIn(ZoneType.Hand)) {
             if (b.length() > 0) b.append(", ");
-            b.append(describe(c, false));
+            b.append(describe(c, false)).append(handArrival(c));
             // PROPOSE_ACTIONS: no tag. castTag runs the play menu's own legality check, so it would show the hand half
             // of the list that condition hides.
             if (!c.isLand() && !AnswerTool.proposeActions()) {
@@ -1708,6 +2199,16 @@ final class SeatObservation {
             if (t > 0) { if (kinds.length() > 0) kinds.append(", "); kinds.append(e.getKey()).append(" x").append(t).append(" [tapped ").append(hs[1]).append(']').append(note); }
         }
         return untapped + " untapped / " + total + " total" + (kinds.length() == 0 ? "" : " (" + kinds + ")");
+    }
+
+    /** A graveyard's list under the profile's cap: the engine keeps it oldest first and its top (the last card) is
+     *  the one that matters, so a cap drops the OLDEST and says so first. (zoneList dropped the newest.) */
+    String yardList(Iterable<Card> cards, int cap) {
+        List<Card> all = new ArrayList<>();
+        for (Card c : cards) all.add(c);
+        if (all.size() <= cap) return zoneList(all, cap);
+        int older = all.size() - cap;
+        return "(+" + older + " older not shown; profile cap " + cap + ") " + zoneList(all.subList(older, all.size()), cap);
     }
 
     private String zoneList(Iterable<Card> cards, int cap) {
@@ -1865,10 +2366,11 @@ final class SeatObservation {
         Card c = null;
         try { for (Card x : game.getCardsInGame()) if (x.getId() == t.engineId) { c = x; break; } } catch (Exception ignore) { Swallow.note("SeatObservation.currentCard#1", ignore); }
         boolean current = c != null && byEngineId.get(t.engineId) == t && !t.pendingNew && c.getGameTimestamp() == t.timestamp;
-        return current && zoneVisible(zoneTypeOf(c), zoneOwnerOf(c)) ? c : null;
+        return current && mayLook(c) ? c : null;
     }
 
     String inspect(String arg) {
+        settleHiddenExits();
         if (arg == null) return "ERROR: INSPECT needs @<handle> or an exact card name.";
         String a = arg.trim();
         if (a.isEmpty()) return "ERROR: INSPECT needs @<handle> or an exact card name.";
@@ -1884,7 +2386,7 @@ final class SeatObservation {
             Card c = null;
             try { for (Card x : game.getCardsInGame()) if (x.getId() == t.engineId) { c = x; break; } } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#1", ignore); }
             boolean current = c != null && byEngineId.get(t.engineId) == t && !t.pendingNew && c.getGameTimestamp() == t.timestamp;
-            if (!current || !zoneVisible(zoneTypeOf(c), zoneOwnerOf(c))) {
+            if (!current || !mayLook(c)) {
                 return "@" + h + " is HISTORICAL (no longer the current object, or now in a zone you cannot see). Last seen: "
                         + (t.lastKnownName == null ? "identity unknown" : t.lastKnownName)
                         + (t.lastZone == null ? "" : " in " + t.lastZone) + ". Use current handles for current objects."
@@ -1897,6 +2399,10 @@ final class SeatObservation {
                 b.append("\ntypes: ").append(typeLine(c));
                 try { String mc = PlayerControllerLLM.costStr(c); if (mc != null) b.append(" | cost ").append(mc); } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#2", ignore); }
                 try { String o = c.getOracleText(); if (o != null && !o.isEmpty()) b.append("\noracle: ").append(LlmSpikeGui.flat(o)); } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#3", ignore); }
+                String eff = engineText(effectText(c));
+                if (!eff.isEmpty()) b.append("\nwhat it does: ").append(eff);
+                List<String> granted = engineTexts(grantedTexts(c));
+                if (!granted.isEmpty()) b.append("\ngranted: ").append(String.join("; ", granted));
             } else {
                 b.append("\ntypes: ").append(typeLine(c)).append(" | identity hidden from you (face-down)");
             }

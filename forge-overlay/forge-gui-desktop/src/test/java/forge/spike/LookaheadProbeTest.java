@@ -114,6 +114,170 @@ public class LookaheadProbeTest {
         Assert.assertTrue(cult.isPrepared(), "the live card is untouched");
     }
 
+    /** The preview's copy must not carry the hidden identity of an opponent's face-down card (a morph on the
+     *  battlefield, a foretold card in exile): a preview or the attack outlook played on it would depend on whether
+     *  the face-down 2/2 is an Exalted Angel (audit 4, item 4). The seat's own morph keeps its identity. */
+    @Test
+    public void theCopyCarriesNoHiddenIdentityOfAnOpponentsFaceDownCard() {
+        Game g = SeatObservationTest.bareGame();
+        forge.game.player.Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        forge.game.card.Card angel = SeatObservationTest.card("Exalted Angel", rival, forge.game.zone.ZoneType.Battlefield);
+        angel.turnFaceDown(true);
+        forge.game.card.Card saw = SeatObservationTest.card("Saw It Coming", rival, forge.game.zone.ZoneType.Exile);
+        saw.setForetold(true);
+        saw.turnFaceDown(true);
+        saw.addMayLookFaceDownExile(rival);
+        forge.game.card.Card mine = SeatObservationTest.card("Exalted Angel", me, forge.game.zone.ZoneType.Battlefield);
+        mine.turnFaceDown(true);
+        Game copy = new forge.ai.simulation.GameCopier(g).makeCopy();
+        forge.game.player.Player copySeat = copy.getPlayers().get(0);
+        PlayerLookahead.determinize(copy, copySeat);
+        int faceDown = 0;
+        for (forge.game.card.Card c : copy.getCardsInGame()) {
+            if (!c.isFaceDown()) continue;
+            faceDown++;
+            String real = c.getState(forge.card.CardStateName.Original).getName();
+            if (c.getOwner() == copySeat) Assert.assertEquals(real, "Exalted Angel", "the seat's own morph is its own to know");
+            else Assert.assertFalse(real.equals("Exalted Angel") || real.equals("Saw It Coming"),
+                    "the copy carries the hidden identity of a face-down " + c.getZone().getZoneType() + " card: " + real);
+        }
+        Assert.assertEquals(faceDown, 3, "every face-down card stays face down in the copy");
+    }
+
+    /** A rival's morph and foretold card, copied as production does (with the live copier): the copy holds the
+     *  stand-in, and a nested copy of the copy (the simulator's own) rebuilds the stand-in, not the real card. */
+    private static Game rivalFaceDownWorld() {
+        Game g = SeatObservationTest.bareGame();
+        forge.game.player.Player rival = g.getPlayers().get(1);
+        SeatObservationTest.card("Exalted Angel", rival, forge.game.zone.ZoneType.Battlefield).turnFaceDown(true);
+        forge.game.card.Card saw = SeatObservationTest.card("Saw It Coming", rival, forge.game.zone.ZoneType.Exile);
+        saw.setForetold(true);
+        saw.turnFaceDown(true);
+        saw.addMayLookFaceDownExile(rival);
+        return g;
+    }
+
+    @Test
+    public void aNestedCopyOfTheLiveCopierCopyRebuildsTheStandIn() {
+        Game g = rivalFaceDownWorld();
+        SeatObservationTest.card("Thragtusk", g.getPlayers().get(1), forge.game.zone.ZoneType.Library);
+        SeatObservationTest.card("Thragtusk", g.getPlayers().get(1), forge.game.zone.ZoneType.Library);
+        forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(g);
+        Game copy = copier.makeCopy();
+        Assert.assertTrue(PlayerLookahead.determinize(copy, copy.getPlayers().get(0), 0, java.util.Collections.emptyMap(), copier));
+        for (Game x : new Game[] {copy, new forge.ai.simulation.GameCopier(copy).makeCopy()}) {
+            int standIns = 0;
+            for (forge.game.card.Card c : x.getPlayers().get(1).getCardsIn(forge.game.zone.ZoneType.Library)) {
+                Assert.assertEquals(c.getName(), PlayerLookahead.HIDDEN_CARD_NAME, "a library card in " + (x == copy ? "the copy" : "the nested copy"));
+                Assert.assertEquals(c.getPaperCard().getName(), PlayerLookahead.HIDDEN_CARD_NAME);
+                Assert.assertTrue(c.getSpellAbilities().isEmpty() && c.getTriggers().isEmpty(), "the stand-in has abilities");
+            }
+            Assert.assertEquals(x.getPlayers().get(1).getCardsIn(forge.game.zone.ZoneType.Library).size(), 2);
+            for (forge.game.card.Card c : x.getCardsInGame()) {
+                if (c.getOwner() != x.getPlayers().get(1) || !c.isFaceDown()) continue;
+                String real = c.getState(forge.card.CardStateName.Original).getName();
+                Assert.assertEquals(real, "Unknown face-down card", "a face-down " + c.getZone().getZoneType() + " card");
+                Assert.assertEquals(c.getPaperCard().getName(), "Unknown face-down card");
+                standIns++;
+            }
+            Assert.assertEquals(standIns, 2, "both face-down cards are stand-ins in " + (x == copy ? "the copy" : "the nested copy"));
+        }
+    }
+
+    /** When the paper-card swap fails, the copy may still rebuild the real card: the preview is refused. */
+    @Test
+    public void aFailedPaperCardSwapRefusesThePreview() {
+        Game g = rivalFaceDownWorld();
+        Player me = g.getPlayers().get(0);
+        forge.game.spellability.SpellAbility drop =
+                landAbility(SeatObservationTest.card("Mountain", me, forge.game.zone.ZoneType.Hand), me);
+        Assert.assertNotNull(drop, "fixture: no land-play ability on Mountain");
+        forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(g);
+        Game copy = copier.makeCopy();
+        String field = PlayerLookahead.paperCardField;
+        PlayerLookahead.paperCardField = "noSuchField";
+        try {
+            Assert.assertFalse(PlayerLookahead.determinize(copy, copy.getPlayers().get(0), 0, java.util.Collections.emptyMap(), copier),
+                    "the paper-card swap failed and the copy was still offered for a preview");
+            String report = PlayerLookahead.previewLine(g, me, java.util.Arrays.asList(drop), 5L, null);
+            Assert.assertEquals(report, "(preview unavailable)", "the preview ran on a copy whose swap failed");
+        } finally { PlayerLookahead.paperCardField = field; }
+    }
+
+    /** The seat's own foretold card keeps its identity in the copy (the engine lets its owner look at it). */
+    @Test
+    public void theSeatsOwnForetoldCardKeepsItsIdentityInTheCopy() {
+        Game g = SeatObservationTest.bareGame();
+        forge.game.player.Player me = g.getPlayers().get(0);
+        forge.game.card.Card saw = SeatObservationTest.card("Saw It Coming", me, forge.game.zone.ZoneType.Exile);
+        saw.setForetold(true);
+        saw.turnFaceDown(true);
+        saw.addMayLookFaceDownExile(me);
+        forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(g);
+        Game copy = copier.makeCopy();
+        PlayerLookahead.determinize(copy, copy.getPlayers().get(0), 0, java.util.Collections.emptyMap(), copier);
+        forge.game.card.Card c = copier.find(saw);
+        Assert.assertTrue(c.isFaceDown() && c.isForetold(), "the seat's foretold card stays foretold and face down");
+        Assert.assertEquals(c.getState(forge.card.CardStateName.Original).getName(), "Saw It Coming",
+                "the seat's own foretold card is its own to know");
+    }
+
+    /** An opponent's foretold card is an unknown card in the copy: no name, no foretell cost to cast it by. */
+    @Test
+    public void anOpponentsForetoldCardIsNeutralInTheCopy() {
+        Game g = SeatObservationTest.bareGame();
+        forge.game.player.Player rival = g.getPlayers().get(1);
+        forge.game.card.Card saw = SeatObservationTest.card("Saw It Coming", rival, forge.game.zone.ZoneType.Exile);
+        saw.setForetold(true);
+        saw.turnFaceDown(true);
+        saw.addMayLookFaceDownExile(rival);
+        forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(g);
+        Game copy = copier.makeCopy();
+        PlayerLookahead.determinize(copy, copy.getPlayers().get(0), 0, java.util.Collections.emptyMap(), copier);
+        forge.game.card.Card c = copier.find(saw);
+        Assert.assertTrue(c.isFaceDown() && c.isInZone(forge.game.zone.ZoneType.Exile), "still face down in exile");
+        Assert.assertNotEquals(c.getState(forge.card.CardStateName.Original).getName(), "Saw It Coming",
+                "the copy names the opponent's foretold card");
+        Assert.assertNotEquals(c.getPaperCard().getName(), "Saw It Coming", "a nested copy would rebuild the real card");
+        for (forge.game.spellability.SpellAbility sa : c.getAllSpellAbilities())
+            Assert.assertFalse(sa.isAlternativeCost(forge.game.spellability.AlternativeCost.Foretold),
+                    "the opponent's foretold card keeps its foretell cost in the copy: " + sa);
+    }
+
+    /** The public facts of an opponent's morph survive: a face-down 2/2 creature, tapped, its counters, its
+     *  controller; it cannot be turned face up; and the simulator's own nested copy rebuilds the stand-in. */
+    @Test
+    public void anOpponentsMorphKeepsItsPublicFactsAndStaysNeutralInANestedCopy() {
+        Game g = SeatObservationTest.bareGame();
+        forge.game.player.Player rival = g.getPlayers().get(1);
+        forge.game.card.Card angel = SeatObservationTest.card("Exalted Angel", rival, forge.game.zone.ZoneType.Battlefield);
+        angel.turnFaceDown(true);
+        angel.setTapped(true);
+        angel.addCounterInternal(forge.game.card.CounterEnumType.P1P1, 1, rival, false, null, null);
+        forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(g);
+        Game copy = copier.makeCopy();
+        PlayerLookahead.determinize(copy, copy.getPlayers().get(0), 0, java.util.Collections.emptyMap(), copier);
+        forge.game.card.Card c = copier.find(angel);
+        Assert.assertTrue(c.isFaceDown() && c.isCreature() && c.isInZone(forge.game.zone.ZoneType.Battlefield));
+        Assert.assertTrue(c.isTapped(), "the morph's tapped state was lost");
+        Assert.assertEquals(c.getCounters(forge.game.card.CounterEnumType.P1P1), 1, "the morph's counter was lost");
+        Assert.assertEquals(c.getNetPower(), 3, "a face-down 2/2 with a +1/+1 counter");
+        Assert.assertEquals(c.getController(), copy.getPlayers().get(1), "the morph changed controller");
+        for (forge.game.spellability.SpellAbility sa : c.getAllSpellAbilities())
+            Assert.assertFalse(sa.isTurnFaceUp(), "the copy's opponent can still turn the morph face up: " + sa);
+        Assert.assertNotEquals(c.getState(forge.card.CardStateName.Original).getName(), "Exalted Angel");
+        Game nested = new forge.ai.simulation.GameCopier(copy).makeCopy();
+        int faceDown = 0;
+        for (forge.game.card.Card n : nested.getCardsIn(forge.game.zone.ZoneType.Battlefield)) {
+            if (!n.isFaceDown()) continue;
+            faceDown++;
+            Assert.assertNotEquals(n.getState(forge.card.CardStateName.Original).getName(), "Exalted Angel",
+                    "the simulator's nested copy rebuilt the real card");
+            Assert.assertTrue(n.isTapped() && n.isCreature(), "the nested copy lost the stand-in's public state");
+        }
+        Assert.assertEquals(faceDown, 1, "the nested copy keeps the face-down creature");
+    }
+
     @Test
     public void gameCopierBehaviorProbe() {
         Game g = SeatObservationTest.bareGame();
@@ -1009,5 +1173,161 @@ public class LookaheadProbeTest {
         Assert.assertTrue(report.contains("unchanged"), report);
         Assert.assertTrue(report.contains("opponent's turn"),
                 "a PASS preview must not imply it plays out their turn: " + report);
+    }
+
+    // ---- audit 5: a preview names no card that came out of a hidden zone ----------------------
+
+    /** Audit 5 item 1: Chaos Warp at the opponent's permanent reveals the top of the copy's library, which is a
+     *  sample of the opponent's real hidden pool; the entered permanent must not be named. */
+    @Test
+    public void aPreviewDoesNotNameAnOpponentsLibraryCardThatEnteredTheBattlefield() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = g.getPlayers().get(0), opp = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) SeatObservationTest.card("Mountain", me, forge.game.zone.ZoneType.Battlefield);
+        forge.game.card.Card warp = SeatObservationTest.card("Chaos Warp", me, forge.game.zone.ZoneType.Hand);
+        SeatObservationTest.card("Grizzly Bears", opp, forge.game.zone.ZoneType.Battlefield);
+        for (int i = 0; i < 12; i++) SeatObservationTest.card("Thragtusk", opp, forge.game.zone.ZoneType.Library);
+        forge.game.spellability.SpellAbility s = spellOn(warp);
+        s.setActivatingPlayer(me);
+        String report = PlayerLookahead.previewLine(g, me, java.util.Arrays.asList(s), 5L, "Grizzly Bears");
+        System.out.println("[LOOKAHEAD] chaos warp: " + report);
+        Assert.assertTrue(report.contains("left the battlefield: Grizzly Bears"), report);
+        Assert.assertFalse(report.contains("Thragtusk"), "a hidden library card is named: " + report);
+        // The revealed top is a blank now (not a permanent card), so nothing enters; the preview says a hidden card
+        // was involved instead of reporting the real card's arrival.
+        Assert.assertTrue(report.endsWith(PlayerLookahead.HIDDEN_NOTE), report);
+    }
+
+    /** The Chaos Warp board with a chosen card on the opponent's whole library; the preview's text. */
+    private static String chaosWarpOnto(String libraryCard) {
+        Game g = SeatObservationTest.bareGame();
+        Player me = g.getPlayers().get(0), opp = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) SeatObservationTest.card("Mountain", me, forge.game.zone.ZoneType.Battlefield);
+        forge.game.card.Card warp = SeatObservationTest.card("Chaos Warp", me, forge.game.zone.ZoneType.Hand);
+        SeatObservationTest.card("Grizzly Bears", opp, forge.game.zone.ZoneType.Battlefield);
+        for (int i = 0; i < 12; i++) SeatObservationTest.card(libraryCard, opp, forge.game.zone.ZoneType.Library);
+        forge.game.spellability.SpellAbility s = spellOn(warp);
+        s.setActivatingPlayer(me);
+        return PlayerLookahead.previewLine(g, me, java.util.Arrays.asList(s), 5L, "Grizzly Bears");
+    }
+
+    /** Audit 5 follow-up: the unnamed card was still the real card in the copy, so its effects showed (Thragtusk's
+     *  enters trigger read "Rival life 20 -> 25"). The opponent's unseen cards are blanks in the copy: the preview is
+     *  the same whatever the unseen card is, and says that a hidden card was involved. */
+    @Test
+    public void aPreviewShowsNoEffectOfAnOpponentsHiddenLibraryCard() {
+        String tusk = chaosWarpOnto("Thragtusk");
+        System.out.println("[LOOKAHEAD] chaos warp onto thragtusk: " + tusk);
+        Assert.assertFalse(tusk.contains("life 20 -> 25") || tusk.contains("Thragtusk"),
+                "the preview shows the hidden card's effect: " + tusk);
+        Assert.assertEquals(chaosWarpOnto("Grizzly Bears"), tusk, "the preview depends on which unseen card is on top");
+        Assert.assertEquals(chaosWarpOnto("Mountain"), tusk, "the preview depends on which unseen card is on top");
+        Assert.assertTrue(tusk.endsWith(PlayerLookahead.HIDDEN_NOTE), tusk);
+    }
+
+    /** Review of 454cb302, MEDIUM: Cerebral Eruption reveals the opponent's top card and deals damage equal to its
+     *  mana value; the blank stays where it is, so no hidden zone changes, yet the result read the blank's mana value
+     *  (0) and type (not a land). A preview that read a blank must say so. */
+    @Test
+    public void aPreviewThatRevealsAnOpponentsHiddenCardSaysSo() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = g.getPlayers().get(0), opp = g.getPlayers().get(1);
+        for (int i = 0; i < 4; i++) SeatObservationTest.card("Mountain", me, forge.game.zone.ZoneType.Battlefield);
+        forge.game.card.Card eruption = SeatObservationTest.card("Cerebral Eruption", me, forge.game.zone.ZoneType.Hand);
+        for (int i = 0; i < 12; i++) SeatObservationTest.card("Thragtusk", opp, forge.game.zone.ZoneType.Library);
+        forge.game.spellability.SpellAbility s = spellOn(eruption);
+        s.setActivatingPlayer(me);
+        String report = PlayerLookahead.previewLine(g, me, java.util.Arrays.asList(s), 5L, null);
+        System.out.println("[LOOKAHEAD] cerebral eruption: " + report);
+        Assert.assertFalse(report.contains("Thragtusk"), report);
+        Assert.assertTrue(report.endsWith(PlayerLookahead.HIDDEN_NOTE), "no note on a result read from a blank: " + report);
+    }
+
+    /** The opponent's Counterbalance reveals its top card when the seat casts a spell: the outcome (countered or
+     *  not) read the blank's mana value, so the preview says a hidden card was involved. */
+    @Test
+    public void anOpponentsCounterbalanceRevealInAPreviewSaysSo() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = g.getPlayers().get(0), opp = g.getPlayers().get(1);
+        for (int i = 0; i < 2; i++) SeatObservationTest.card("Forest", me, forge.game.zone.ZoneType.Battlefield);
+        forge.game.card.Card bears = SeatObservationTest.card("Grizzly Bears", me, forge.game.zone.ZoneType.Hand);
+        SeatObservationTest.card("Counterbalance", opp, forge.game.zone.ZoneType.Battlefield);
+        for (int i = 0; i < 12; i++) SeatObservationTest.card("Thragtusk", opp, forge.game.zone.ZoneType.Library);
+        forge.game.spellability.SpellAbility s = spellOn(bears);
+        s.setActivatingPlayer(me);
+        String report = PlayerLookahead.previewLine(g, me, java.util.Arrays.asList(s), 5L, null);
+        System.out.println("[LOOKAHEAD] counterbalance: " + report);
+        Assert.assertTrue(report.endsWith(PlayerLookahead.HIDDEN_NOTE), "no note on a result read from a blank: " + report);
+    }
+
+    /** What the seat knows of an opponent's hand keeps its identity in the copy; the rest of the hand and the library
+     *  are blanks; the seat's own library keeps its real cards (a player knows its own deck). Also the cost. */
+    @Test
+    public void onlyTheOpponentsUnseenCardsAreBlankInTheCopy() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = g.getPlayers().get(0), opp = g.getPlayers().get(1);
+        SeatObservationTest.card("Force of Will", opp, forge.game.zone.ZoneType.Hand);
+        SeatObservationTest.card("Thragtusk", opp, forge.game.zone.ZoneType.Hand);
+        for (int i = 0; i < 60; i++) {
+            SeatObservationTest.card(i % 2 == 0 ? "Thragtusk" : "Island", opp, forge.game.zone.ZoneType.Library);
+            SeatObservationTest.card(i % 2 == 0 ? "Grizzly Bears" : "Forest", me, forge.game.zone.ZoneType.Library);
+        }
+        forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(g);
+        Game copy = copier.makeCopy();
+        java.util.Map<String, java.util.List<String>> known = java.util.Map.of(opp.getName(), java.util.Arrays.asList("Force of Will"));
+        long best = Long.MAX_VALUE, base = Long.MAX_VALUE;
+        for (int i = 0; i < 10; i++) {   // the first runs pay class loading and JIT warm-up; the fastest is the cost
+            forge.ai.simulation.GameCopier k = new forge.ai.simulation.GameCopier(g);
+            Game x = k.makeCopy();
+            long t0 = System.nanoTime();
+            Assert.assertTrue(PlayerLookahead.determinize(x, x.getPlayers().get(0), 0, known, k));
+            best = Math.min(best, System.nanoTime() - t0);
+            Game y = new forge.ai.simulation.GameCopier(g).makeCopy();
+            t0 = System.nanoTime();
+            PlayerLookahead.determinize(y, y.getPlayers().get(0), 0, known);   // the reshuffle alone, no blanks
+            base = Math.min(base, System.nanoTime() - t0);
+        }
+        System.out.printf("[LOOKAHEAD] determinize, 60+60 library cards and a 2-card hand: %.2f ms (reshuffle alone %.2f ms)%n",
+                best / 1e6, base / 1e6);
+        Assert.assertTrue(PlayerLookahead.determinize(copy, copy.getPlayers().get(0), 0, known, copier));
+        Player cOpp = copy.getPlayers().get(1), cMe = copy.getPlayers().get(0);
+        java.util.List<String> hand = new java.util.ArrayList<>();
+        for (forge.game.card.Card c : cOpp.getCardsIn(forge.game.zone.ZoneType.Hand)) hand.add(c.getName());
+        java.util.Collections.sort(hand);
+        Assert.assertEquals(hand, java.util.Arrays.asList("Force of Will", PlayerLookahead.HIDDEN_CARD_NAME), "the copy's rival hand");
+        for (forge.game.card.Card c : cOpp.getCardsIn(forge.game.zone.ZoneType.Library))
+            Assert.assertEquals(c.getName(), PlayerLookahead.HIDDEN_CARD_NAME, "a rival library card is not blank in the copy");
+        for (forge.game.card.Card c : cMe.getCardsIn(forge.game.zone.ZoneType.Library))
+            Assert.assertTrue(c.getName().equals("Grizzly Bears") || c.getName().equals("Forest"), "the seat's own card: " + c.getName());
+    }
+
+    /** Audit 5 item 2: Collected Company puts two cards of the seat's own unknown library onto the battlefield; the
+     *  copy's library below the known top is a shuffle, so naming them is fiction. A draw spell names nothing (pin). */
+    @Test
+    public void aPreviewDoesNotNameCardsFromTheSeatsUnknownLibrary() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 4; i++) SeatObservationTest.card("Forest", me, forge.game.zone.ZoneType.Battlefield);
+        forge.game.card.Card coco = SeatObservationTest.card("Collected Company", me, forge.game.zone.ZoneType.Hand);
+        forge.game.card.Card div = SeatObservationTest.card("Divination", me, forge.game.zone.ZoneType.Hand);
+        String[] lib = {"Grizzly Bears", "Llanowar Elves", "Elvish Mystic", "Tarmogoyf", "Wild Nacatl", "Kird Ape"};
+        for (String n : lib) SeatObservationTest.card(n, me, forge.game.zone.ZoneType.Library);
+        forge.game.spellability.SpellAbility s = spellOn(coco), d = spellOn(div);
+        s.setActivatingPlayer(me);
+        d.setActivatingPlayer(me);
+        String report = PlayerLookahead.previewLine(g, me, java.util.Arrays.asList(s), 5L, null);
+        System.out.println("[LOOKAHEAD] collected company: " + report);
+        Assert.assertTrue(report.contains("board 4 -> 6"), report);
+        for (String n : lib) Assert.assertFalse(report.contains(n), "an unknown library card is named: " + report);
+        Assert.assertTrue(report.contains("entered the battlefield: 2 unknown cards"), report);
+        SeatObservationTest.card("Island", me, forge.game.zone.ZoneType.Battlefield);
+        String drawn = PlayerLookahead.previewLine(g, me, java.util.Arrays.asList(d), 5L, null);
+        System.out.println("[LOOKAHEAD] divination: " + drawn);
+        Assert.assertTrue(drawn.contains("hand 2 -> 3"), drawn);
+        // A card the seat knows on top of its library (after its own scry) may be named; the rest may not.
+        java.util.List<forge.game.card.Card> cards = new java.util.ArrayList<>(me.getCardsIn(forge.game.zone.ZoneType.Library));
+        java.util.Set<Integer> hidden = PlayerLookahead.hiddenFromSeat(g, me, 1, java.util.Collections.emptyMap());
+        Assert.assertFalse(hidden.contains(cards.get(0).getId()), "the known top card is hidden");
+        Assert.assertTrue(hidden.contains(cards.get(1).getId()), "the card below the known top is not hidden");
     }
 }

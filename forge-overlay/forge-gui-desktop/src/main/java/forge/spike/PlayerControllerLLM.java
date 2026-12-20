@@ -841,7 +841,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
         this.mode = mode == null || mode.isEmpty() ? "llm" : mode;
         // The random arm and the other zero-model puzzle arms (PuzzleArms: script, pass, first) share
         // the random arm's decision paths; each draws the same one long from MyRandom here.
-        this.rnd = PuzzleArms.isArm(this.mode) ? PuzzleArms.forMode(this.mode, MyRandom.getRandom().nextLong(), seat) : null;
+        // A controlled turn's controller (forControlled) takes its seat's own arm after this: a second arm drew a
+        // long from the engine's RNG mid-game and read the script arm's tape from its start again.
+        this.rnd = BUILDING_CONTROLLED.get() != null || !PuzzleArms.isArm(this.mode) ? null
+                : PuzzleArms.forMode(this.mode, MyRandom.getRandom().nextLong(), seat);
         this.smart = smartBridge;
         this.fast  = fastBridge;
         ReplayBridge rb = replayBridge();
@@ -851,9 +854,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // handle continuity is tracked as it happens. Legacy profiles never construct one, so
         // their game behaviour and prompt bytes are untouched.
         this.observer = ctx.faithfulObservation ? new SeatObservation(game, p) : null;
+        boolean controlledTurn = BUILDING_CONTROLLED.get() != null;
         if (observer != null && MEMORY_TOOLS) contextMemory.setInspector(observer::inspect);
         // Display-only: an audience feed for the demo viewer when DEMO_FEED=1 (DemoFeed); off, nothing happens.
-        DemoFeed.attach(game, seat, observer);
+        if (!controlledTurn) DemoFeed.attach(game, seat, observer);   // the audience follows the seat's own view
         contextMemory.setReporter(problem -> p("[REPORT] " + seat + " T" + safeTurn() + ": " + problem));
         contextMemory.offerPreviews(lookaheadEnabled());
         if (rulesToolWired(MEMORY_TOOLS, RULES_TOOL)) {
@@ -873,6 +877,73 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (observer != null && ctx.cacheOrdered) contextMemory.setArchiveAfter(observer::renderedState);
     }
 
+    /** Set on a controller made for a player the seat controls (Mindslaver, Emrakul the Promised End, Worst Fears):
+     *  the line that opens every ask, saying whose turn the seat plays. Null on the seat's own controller. */
+    private String controlling;
+    /** On a controlled-turn controller: the controlled player's name (the rows' `controlled` field) and the seat's
+     *  own controller, whose observer learns the hand seen and whose tallies count this one's. */
+    private String controlled;
+    private PlayerControllerLLM parent;
+    /** On the seat's own controller: the controllers made for the turns it controlled; its tallies include theirs. */
+    private final List<PlayerControllerLLM> controlledTurns = new ArrayList<>();
+    /** Set while forControlled builds its controller: no audience feed is attached for it. */
+    private static final ThreadLocal<String> BUILDING_CONTROLLED = new ThreadLocal<>();
+    /** The sum of {@code f} over the turns this seat controlled (0 for none). */
+    private long kids(java.util.function.ToLongFunction<PlayerControllerLLM> f) {
+        long n = 0;
+        for (PlayerControllerLLM k : controlledTurns) n += f.applyAsLong(k);
+        return n;
+    }
+
+    /** The controller for a player this seat takes control of (the engine's createMindSlaveController, reached
+     *  through LobbyPlayerLLM). LobbyPlayerAi's gave Forge's AI the controlled turn (audit 6, item 12). This one
+     *  asks the SEAT's model (the same bridges) with the controlled player's view: by the rules the controller
+     *  sees that player's hand. Its log rows carry the seat's label with "controlled: <player>". */
+    PlayerControllerLLM forControlled(Player slave, LobbyPlayer lp) {
+        String who = slave.getName();
+        final PlayerControllerLLM c;
+        BUILDING_CONTROLLED.set(who);
+        try {
+            c = new PlayerControllerLLM(getGame(), slave, lp, seat, plan0, smart, fast, mode);
+        } finally {
+            BUILDING_CONTROLLED.remove();
+        }
+        c.controlled = who;
+        c.parent = this;
+        c.rnd = rnd;                 // one draw stream for the seat: a tape replays the controlled turn too
+        c.handedOver = handedOver;
+        controlledTurns.add(c);
+        // Its observer sees what the controller may (the hand, never the sideboard) and leaves the event bus once
+        // the engine has removed this controller (Player.removeController has no hook: checked on each event).
+        // Not when another control is stacked over it (the newest entry wins and this one returns after): it
+        // keeps following the game meanwhile, so its state is current when it is in charge again.
+        if (c.observer != null) c.observer.controlledView(() -> stillControls(slave, c));
+        c.matchBase = matchBase; c.side = side; c.smartSpec = smartSpec; c.fastSpec = fastSpec;
+        c.controlling = "CONTROL: you (" + seat + ") are controlling " + who + " (" + who + "'s turn is yours to"
+                + " play). Below, \"you\" is " + who + ": its hand, permanents and choices; " + seat
+                + " is listed as an opponent. Play this turn as you decide; you cannot concede for " + who
+                + " (you concede your own game at your own decisions).";
+        p("[CONTROL] " + seat + " controls " + who + ": its decisions are asked of " + seat + "'s model");
+        return c;
+    }
+
+    /** Whether {@code pc} is still one of {@code slave}'s controller entries (Player.controlledBy, private: the
+     *  engine stacks controls by timestamp, the newest in charge). True when it cannot be read: never detached
+     *  on a guess. */
+    static boolean stillControls(Player slave, forge.game.player.PlayerController pc) {
+        if (slave.getController() == pc) return true;
+        try {
+            java.lang.reflect.Field f = Player.class.getDeclaredField("controlledBy");
+            f.setAccessible(true);
+            for (Object e : ((java.util.Map<?, ?>) f.get(slave)).values())
+                if (e instanceof org.apache.commons.lang3.tuple.Pair<?, ?> pr && pr.getValue() == pc) return true;
+            return false;
+        } catch (Exception e) {
+            Swallow.note("PlayerControllerLLM.stillControls#controlledBy", e);
+            return true;
+        }
+    }
+
     /** Non-null under a faithful profile; tests use it to drive the live observer directly. */
     SeatObservation observer() { return observer; }
 
@@ -882,23 +953,24 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  prompt and completion tokens and milliseconds, and the lookups it made (ContextMemory's count). */
     java.util.Map<String, Object> budget() {
         java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
-        m.put("model_calls", smartCalls + fastCalls);
-        m.put("prompt_tokens", spentPromptTokens);
-        m.put("completion_tokens", spentCompletionTokens);
-        m.put("model_ms", spentModelMs);
-        m.put("lookups", contextMemory.lookupsUsed());
+        // A turn the seat controlled (forControlled) is the seat's spend too.
+        m.put("model_calls", smartCalls + fastCalls + (int) kids(k -> k.smartCalls + k.fastCalls));
+        m.put("prompt_tokens", spentPromptTokens + kids(k -> k.spentPromptTokens));
+        m.put("completion_tokens", spentCompletionTokens + kids(k -> k.spentCompletionTokens));
+        m.put("model_ms", spentModelMs + kids(k -> k.spentModelMs));
+        m.put("lookups", contextMemory.lookupsUsed() + (int) kids(k -> k.contextMemory.lookupsUsed()));
         // Issue #378: the decisions a dead bridge lost (a 402 when the credits ran out, an outage; the game line's
         // bridge_down_decisions rule). puzzle_score.py refuses a row with any; puzzle_solve.py --resume replays it.
-        m.put("bridge_down_decisions", lostToTransport);
+        m.put("bridge_down_decisions", lostToTransport + (int) kids(k -> k.lostToTransport));
         // Defect D2: the decisions lost to the model's context window; refused and replayed like bridge_down.
-        m.put("context_limit_decisions", lostToContextLimit);
+        m.put("context_limit_decisions", lostToContextLimit + (int) kids(k -> k.lostToContextLimit));
         m.put("eval_log_write_failed", EvalLog.writeFailed());  // issue #427: puzzle_score.py refuses a row with it
         // Under a routing filter (price ceiling, precision list): the decisions lost to it after every retry
         // (puzzle_score.py refuses a row with any), and the HTTP refusals behind them, recovered ones included (a
         // diagnostic; a recovered one lost nothing).
         Integer refused = OpenRouterBridge.routingRefusals(smart, fast);
         if (refused != null) {
-            m.put("routing_refusals", lostToRouting);
+            m.put("routing_refusals", lostToRouting + (int) kids(k -> k.lostToRouting));
             m.put("routing_http_refusals", refused);
             // The filters themselves: puzzle_score.py never pools rows run under different ones.
             if (OpenRouterBridge.maxPriceEnv != null && !OpenRouterBridge.maxPriceEnv.isBlank())
@@ -918,6 +990,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
     private void handOverToSearch() {
         rnd = new PuzzleArms.Search(0L, seat);
         handedOver = true;
+        for (PlayerControllerLLM k : controlledTurns) { k.rnd = rnd; k.handedOver = true; }
         yieldUntil = null;
         p("[REPLAY] handed over to the search arm");
     }
@@ -1299,10 +1372,20 @@ class PlayerControllerLLM extends PlayerControllerAi {
             return;
         }
         try {
+            observer.noteRevealed(cards, zone, owner);   // a whole hand shown again resets what is known of it
             StringBuilder b = new StringBuilder();
             for (Card c : cards) { if (b.length() > 0) b.append(", "); b.append(observer.describe(c, true)); }
             observer.recordReveal(revealPrefix(messagePrefix, zone, owner) + b);
         } catch (Exception ignore) { Swallow.note("LlmSpikeGui.reveal#1", ignore); }
+    }
+    /** The name a reveal shows for a card the game no longer finds (audit 5 item 5): the view's own name, as the
+     *  engine shows it. A face-down card's view carries no name (it read as an empty item), so one the viewer may not
+     *  look at is "a face-down card"; the engine's own predicate decides. */
+    static String revealedName(forge.game.card.CardView cv, forge.game.player.PlayerView viewer) {
+        if (cv == null) return "?";
+        String name = cv.getName();
+        if (cv.isFaceDown() && !cv.canFaceDownBeShownTo(viewer) || name == null || name.isBlank()) return "a face-down card";
+        return name;
     }
     @Override
     public void reveal(List<forge.game.card.CardView> cards, ZoneType zone, forge.game.player.PlayerView owner,
@@ -1310,14 +1393,18 @@ class PlayerControllerLLM extends PlayerControllerAi {
         super.reveal(cards, zone, owner, messagePrefix, addSuffix);
         if (observer == null || cards == null || cards.isEmpty()) return;
         try {
-            StringBuilder b = new StringBuilder();
-            for (forge.game.card.CardView cv : cards) {
-                if (b.length() > 0) b.append(", ");
-                Card c = cv == null ? null : getGame().findByView(cv);
-                b.append(c != null ? observer.describe(c, true) : String.valueOf(cv == null ? "?" : cv.getName()));
-            }
             Player o = null;
             if (owner != null) for (Player pl : getGame().getPlayers()) if (pl.getView() == owner) { o = pl; break; }
+            List<Card> shown = new ArrayList<>();
+            for (forge.game.card.CardView cv : cards) shown.add(cv == null ? null : getGame().findByView(cv));
+            observer.noteRevealed(shown, zone, o);   // a whole hand shown again resets what is known of it
+            StringBuilder b = new StringBuilder();
+            int i = 0;
+            for (forge.game.card.CardView cv : cards) {
+                if (b.length() > 0) b.append(", ");
+                Card c = shown.get(i++);
+                b.append(c != null ? observer.describe(c, true) : revealedName(cv, getPlayer().getView()));
+            }
             observer.recordReveal(revealPrefix(messagePrefix, zone, o) + b);
         } catch (Exception ignore) { Swallow.note("LlmSpikeGui.reveal#2", ignore); }
     }
@@ -1335,7 +1422,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
     @Override
     public boolean isGuiPlayer() { return isPuzzleSolver(getLobbyPlayer()); }
 
-    private void p(String s) { System.out.println("[" + seat + "] " + s); }
+    private void p(String s) {
+        System.out.println("[" + seat + (controlled == null ? "" : " controlling " + controlled) + "] " + s);
+    }
     static String routeLabel(String model, boolean random) {
         return random ? "random baseline (no model call)" : "asking " + model + "...";
     }
@@ -2795,12 +2884,18 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 for (int i : picks)
                     combat.addAttacker(legal.get(i), attackTarget(legal.get(i), firstDefender(legal.get(i), combat, defender), combat));
                 if (CombatUtil.validateAttackers(combat)) break;
+                String broken = null;   // which requirement or restriction, where the engine can say (audit 4, item 5)
+                try {
+                    Map<Card, GameEntity> want = new java.util.LinkedHashMap<>();
+                    for (Card c : combat.getAttackers()) want.put(c, combat.getDefenderByAttacker(c));
+                    broken = attackSetRejection(attacker, combat, want);
+                } catch (Exception ignore) { Swallow.note("LlmSpikeGui.declareAttackers#broken", ignore); }
                 // on the record as asked, answered and overruled (its own row type: JSONL stays additive)
                 for (int i : picks) combat.removeFromCombat(legal.get(i));
                 evalDec("attackers-refused", legal.size(), picks.size(), tierOf(true), 0, null, labels);
                 p("[ROUTER] attackers: refused by the engine: " + namesOf(legal, picks));
                 if (line != null) line.dropChoicesAfter(noted);   // a refused set is no solver choice
-                question = question + " " + illegalAttackNote(attacker, combat);
+                question = question + " " + illegalAttackNote(attacker, combat, broken);
                 picks = null;
                 refused = true;
             }
@@ -2926,14 +3021,18 @@ class PlayerControllerLLM extends PlayerControllerAi {
     }
 
     /** Why the engine refuses a declared attack, for the seat's second ask: the global limit when there is one
-     *  (Silent Arbiter, Crawlspace), else the restrictions and requirements in general. */
-    static String illegalAttackNote(Player attacker, Combat combat) {
+     *  (Silent Arbiter, Crawlspace), else the creature and rule {@code broken} names ({@link #attackSetRejection}: a
+     *  creature that must attack left out, one that can attack only alone), else the restrictions in general. */
+    static String illegalAttackNote(Player attacker, Combat combat, String broken) {
         Integer max = null;
         try { max = forge.game.combat.GlobalAttackRestrictions.getGlobalRestrictions(attacker, combat.getDefenders()).getMax(); }
         catch (Exception ignore) { Swallow.note("LlmSpikeGui.illegalAttackNote#1", ignore); }
+        String named = broken == null || !broken.startsWith("ILLEGAL (") || broken.contains("this attack breaks")
+                ? null : broken.substring(broken.indexOf("): ") + 3).replaceAll("\\.$", "");
         return "That set is not a legal attack: " + (max != null ? "at most " + max + " creature"
-                + (max == 1 ? "" : "s") + " can attack this combat" : "it breaks an attack restriction or requirement"
-                + " (a limit, a creature that must attack, a cost)") + ". Choose again.";
+                + (max == 1 ? "" : "s") + " can attack this combat" : named != null ? named
+                : "it breaks an attack restriction or requirement (a limit, a creature that must attack, a cost)")
+                + ". Choose again.";
     }
 
     /** A declaration the engine would refuse is replaced by the engine's legal one ({@code AttackConstraints}: the
@@ -3963,9 +4062,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // stack) dedupes against the later declare-blockers/pre-damage window (also an empty
             // stack, same menu) and silently swallows a re-ask the model never got to take —
             // SF-1 lost a turn-8 lethal Berserk exactly this way.
-            if (ownMain) p("[TALLY] smart=" + smartCalls + " fast=" + fastCalls + " auto=" + autoPicks + " ai=" + aiDelegations
-                    + " textParses=" + textParsesOnToolAsks
-                    + (textFormatLeaks > 0 ? " text_format_leaks=" + textFormatLeaks : "")
+            // A controlled turn's counts are the seat's: its own line counts them (forControlled), once.
+            long leaks = textFormatLeaks + kids(k -> k.textFormatLeaks);
+            if (ownMain && controlled == null) p("[TALLY] smart=" + (smartCalls + kids(k -> k.smartCalls))
+                    + " fast=" + (fastCalls + kids(k -> k.fastCalls)) + " auto=" + autoPicksCount()
+                    + " ai=" + aiDelegationsCount()
+                    + " textParses=" + (textParsesOnToolAsks + kids(k -> k.textParsesOnToolAsks))
+                    + (leaks > 0 ? " text_format_leaks=" + leaks : "")
                     + latencyAverages(smart, fast));
             p("[ROUTER] play(" + (ownMain ? "main" : "react") + "): " + options.size() + " castable"
                     + (haveLand ? " + " + landPlays.size() + " land" : "") + " -> " + routeLabel(b.getModel(), rnd != null));
@@ -4103,7 +4206,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
                     return c != null && c.isInPlay() && c.getController() == getPlayer();
                 };
                 playSpec.repeat = observer != null;    // the loop shortcut: a field, never set by a zero-model arm
-                playSpec.concede = observer != null;   // a field, never a numbered option: the random arm cannot pick it
+                // A field, never a numbered option: the random arm cannot pick it. Never on a turn the seat controls
+                // for another player: a controller cannot make that player concede (the seat concedes its own game
+                // at its own next decision).
+                playSpec.concede = observer != null && controlled == null;
+                if (controlled != null) playSpec.concedeRefused = "you cannot concede for " + controlled + ": a player"
+                        + " controlling another may not make it concede. Answer with an option.";
                 offerAnswer(b, playSpec.about("play").pass(passIdx));
                 // The preview takes menu numbers, which this arm does not show: no preview under it (run_batch refuses
                 // --lookahead with --propose-actions).
@@ -4208,7 +4316,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // The seat concedes (design full-play #4): a pass row that says so, then the engine's concession and
             // game-over check, as PlayerControllerHuman.concede does; the pass returns the engine to its loop, which
             // sees the game over.
-            if (playAnswer != null && playAnswer.concede) {
+            if (playAnswer != null && playAnswer.concede && controlled == null) {
                 CONCEDED_ROW.set(",\"conceded\":true");
                 evalDec("play", passIdx, -1, tierOf(b == smart), 0, null, playLabels);
                 p("[ROUTER] concede: the seat conceded (turn " + turn + ")"
@@ -4364,7 +4472,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             try {
                 reveal(delayedReveal);
                 List<String> seen = new ArrayList<>();
-                for (forge.game.card.CardView cv : delayedReveal.getCards()) seen.add(cv.getName());
+                for (forge.game.card.CardView cv : delayedReveal.getCards()) seen.add(revealedName(cv, getPlayer().getView()));
                 if (!seen.isEmpty()) remember("REVEALED (" + zoneLabel(delayedReveal.getZone()) + "): " + String.join(", ", seen));
             } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseSingleEntityForEffect#1", ignore); }
         }
@@ -4588,6 +4696,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 hi = Math.max(lo, most);
                 striveNote = "; each target beyond the first adds strive " + costText(strive.toSimpleString());
             }
+            int fixedCount = copyCount(sa);
+            if (fixedCount > 0) {   // a copy: as many targets as the original (CR 707.10c)
+                lo = hi = Math.min(fixedCount, cands.size());
+                striveNote += "; a copy keeps the original's number of targets"
+                        + (divided ? " and its division" : "");
+            }
             List<Integer> tp;
             if (cands.size() <= Math.max(1, min)) {         // forced: all candidates are needed
                 tp = new ArrayList<>();
@@ -4633,7 +4747,31 @@ class PlayerControllerLLM extends PlayerControllerAi {
             for (int i : tp) sa.getTargets().add(cands.get(i));
             if (min > 0 && sa.getTargets().size() < min) return firstLegalTargets(sa, "targets(multi,short)"); // safety net
             StringBuilder split = new StringBuilder();
-            if (divided && divideTotal > 0 && !tp.isEmpty()) {
+            if (divided && divideTotal > 0 && !tp.isEmpty() && fixedCount > 0) {
+                // The division is copied: a kept target keeps its amount, a new one takes a replaced one's, in order.
+                forge.game.spellability.TargetChoices orig = copyOrig.get(sa);
+                List<Integer> freed = new ArrayList<>();
+                for (forge.game.GameObject o : orig)
+                    if (!sa.getTargets().contains(o) && orig.getDividedValue(o) != null) freed.add(orig.getDividedValue(o));
+                int f = 0, total = 0, given = 0;
+                for (forge.game.GameObject o : orig) if (orig.getDividedValue(o) != null) total += orig.getDividedValue(o);
+                forge.game.GameObject last = null;
+                for (int i : tp) {
+                    forge.game.GameObject o = cands.get(i);
+                    Integer v = orig.contains(o) ? orig.getDividedValue(o) : f < freed.size() ? freed.get(f++) : null;
+                    if (v == null) v = 1;   // never reached with the count fixed; the total is restored below
+                    sa.addDividedAllocation(o, v);
+                    given += v;
+                    last = o;
+                    split.append(' ').append(v);
+                }
+                // The division is the original's whole total (a replacement takes the replaced one's amount).
+                if (last != null && given != total && total > 0) {
+                    int fixed = Math.max(1, sa.getDividedValue(last) + total - given);
+                    sa.addDividedAllocation(last, fixed);
+                    auto("copy-division(short " + (total - given) + ")->last target " + fixed + srcOf(sa));
+                }
+            } else if (divided && divideTotal > 0 && !tp.isEmpty()) {
                 List<String> tl = new ArrayList<>();
                 for (int i : tp) tl.add(labels.get(i));
                 List<Integer> alloc = decideAllocation(bridgeFor("targets"), "Split " + divideTotal
@@ -4776,7 +4914,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 if (noTargetAtX(root, sa)) continue;
                 TargetRestrictions tr = sa.getTargetRestrictions();
                 if (tr == null) continue;
-                List<forge.game.GameObject> cands = opponentsFirst(targetCandidates(sa, tr));
+                List<forge.game.GameObject> cands = withCopyOriginals(sa, opponentsFirst(targetCandidates(sa, tr)));
                 if (cands == null || cands.isEmpty()) continue; // no legal target -> let engine cancel/handle
                 // PROPOSE_ACTIONS: the target the accepted proposal named, checked with it (proposalTarget); still
                 // legal after X and costs, it is set without a list being shown.
@@ -4793,7 +4931,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 }
                 if (sa.getMaxTargets() > 1 || sa.isDividedAsYouChoose()) {
                     List<String> many = new ArrayList<>();
-                    for (forge.game.GameObject ge : cands) many.add(targetLabel(ge));
+                    for (forge.game.GameObject ge : cands) many.add(copyTargetLabel(ge));
                     chooseManyTargets(sa, cands, many, sa.getMinTargets(), cancellable);
                     if (targetUnanswered || targetCancelled) return false;
                     continue;
@@ -4801,17 +4939,18 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 int min = Math.max(1, sa.getMinTargets());
                 int pick = 0; // first legal candidate beats leaving it untargeted (which fizzles)
                 String fb = null; // non-null when the pick is a deterministic fallback, not a model choice
-                if ((cands.size() > 1 || sa.getMinTargets() == 0) && okFor("target")) {
+                boolean noTarget = sa.getMinTargets() == 0 && copyCount(sa) <= 0;   // a copy keeps its count
+                if ((cands.size() > 1 || noTarget) && okFor("target")) {
                     List<String> labels = new ArrayList<>();
-                    for (forge.game.GameObject ge : cands) labels.add(targetLabel(ge));
+                    for (forge.game.GameObject ge : cands) labels.add(copyTargetLabel(ge));
                     if (cancellable) labels.add(CANCEL_LABEL);
                     // type=null here -> decideOne never logs internally (incl. its decline branch), so
                     // EVERY exit from this call, including the "optional -> no target" one below, must be
                     // logged by us or it vanishes with zero jsonl/log trace (the exact C5 double-failure shape).
                     int c = decideOne(bridgeFor("target"), null, "Choose the TARGET for " + copyOf(sa) + labelOf(sa) + xNote(sa)
                             + " (the spell/ability resolves against whatever you pick).", labels,
-                            sa.getMinTargets() == 0 ? "No target" : null, play ? targetPreview(root, sa, cands) : null);
-                    if (c == -1 && sa.getMinTargets() == 0) {
+                            noTarget ? "No target" : null, play ? targetPreview(root, sa, cands) : null);
+                    if (c == -1 && noTarget) {
                         // The seat's own "No target" is its decision, not a fallback (runs/luna-std mod-g7 T10 read
                         // it as a lost answer); only an answer that could not be used carries a fallback label.
                         evalDec("target", cands.size(), -1, tierOf(smartTierFor("target")), 0,
@@ -5961,18 +6100,23 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  targets and modes. The inherited version set them with {@code brains.doTrigger}, so Forge's
      *  AI chose every trigger target: Orcish Bowmasters' ping, Snapcaster Mage's card, Fury's
      *  damage, and whether an "up to one" trigger (Solitude, Skyclave Apparition) targets at all.
-     *  A copy that may take new targets (storm, Twincast) gets them from the seat too: the engine path let Forge's AI
-     *  pick them ({@code brains.doTrigger}), so it chose where every Tendrils, Grapeshot or Brain Freeze copy went. */
+     *  A copy that may take new targets (storm, Twincast; a copied ability: Strionic Resonator) gets them from the
+     *  seat too: the engine path let Forge's AI pick them ({@code brains.doTrigger}), so it chose where every Tendrils, Grapeshot or Brain Freeze copy went. */
     @Override
     public void orderAndPlaySimultaneousSa(List<SpellAbility> activePlayerSAs) {
         for (final SpellAbility sa : orderSimultaneousSa(activePlayerSAs)) {
             if (sa.isTrigger() && !sa.isCopied()) {
                 if (prepareTrigger(sa)) seatCheck(sa, () -> forge.ai.ComputerUtil.playStack(sa, getPlayer(), getGame()));
                 else p("[ROUTER] trigger: " + safeName(sa.getHostCard()) + " has no legal target -> not put on the stack");
-            } else if (sa.isCopied() && sa.isSpell() && sa.isMayChooseNewTargets()
+            } else if (sa.isCopied() && sa.isMayChooseNewTargets()
                     && seatTargetsCopies("llm".equals(mode) && rnd == null, rnd) && !sa.hasParam("TargetingPlayer")) {
-                if (!sa.getHostCard().isInZone(ZoneType.Stack)) sa.setHostCard(getGame().getAction().moveToStack(sa.getHostCard(), sa));
-                else getGame().getStackZone().add(sa.getHostCard());
+                // A copied ABILITY (Strionic Resonator, Lithoform Engine) too: the inherited path's
+                // chooseNewTargetsForCopy let Forge's AI pick its targets (audit 6, item 3). A copy with
+                // TargetingPlayer keeps the engine path: setupTargets asks the targeting player's controller.
+                if (sa.isSpell()) {
+                    if (!sa.getHostCard().isInZone(ZoneType.Stack)) sa.setHostCard(getGame().getAction().moveToStack(sa.getHostCard(), sa));
+                    else getGame().getStackZone().add(sa.getHostCard());
+                }
                 retargetCopy(sa);
                 getGame().getStack().add(sa);
             } else {
@@ -5998,6 +6142,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
     private void retargetCopy(SpellAbility copy) {
         List<forge.game.spellability.TargetChoices> old = new ArrayList<>();
         for (SpellAbility s = copy; s != null; s = s.getSubAbility()) old.add(s.getTargets());
+        // CR 707.10c: a copy keeps its number of targets and the division; only WHICH objects may change. The
+        // ask is for the objects alone: the count is fixed to the original's, and the split carried over.
+        copyOrig = new java.util.IdentityHashMap<>();
+        copyKeepOnly = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (SpellAbility s = copy; s != null; s = s.getSubAbility())
+            if (s.usesTargeting() && !s.getTargets().isEmpty()) copyOrig.put(s, s.getTargets().clone());
         boolean ok;
         try {
             for (SpellAbility s = copy; s != null; s = s.getSubAbility()) if (s.usesTargeting()) s.resetTargets();
@@ -6005,12 +6155,37 @@ class PlayerControllerLLM extends PlayerControllerAi {
             ensureTargetsSet(copy);
             ok = true;
             for (SpellAbility s = copy; s != null; s = s.getSubAbility()) if (s.usesTargeting() && !s.isTargetNumberValid()) ok = false;
-        } catch (Exception e) { ok = false; }
+        } catch (Exception e) { ok = false; } finally { copyOrig = null; copyKeepOnly = null; }
         if (!ok) {
             int i = 0;
             for (SpellAbility s = copy; s != null; s = s.getSubAbility()) s.setTargets(old.get(i++));
             auto("copy-targets(no legal choice)->kept the original's targets");
         }
+    }
+
+    /** While retargetCopy asks: each targeted part of the copy and its original targets (with their division). */
+    private java.util.Map<SpellAbility, forge.game.spellability.TargetChoices> copyOrig;
+    /** The original targets of a copy being retargeted that are no longer legal new targets: still keepable. */
+    private java.util.Set<forge.game.GameObject> copyKeepOnly;
+    /** A copy's candidates: the legal new targets, then each original target that is not one, which may still be
+     *  kept (CR 707.10c: an unchanged target stays even if illegal; only a newly chosen one must be legal). */
+    private List<forge.game.GameObject> withCopyOriginals(SpellAbility sa, List<forge.game.GameObject> cands) {
+        forge.game.spellability.TargetChoices orig = copyOrig == null ? null : copyOrig.get(sa);
+        if (orig == null) return cands;
+        List<forge.game.GameObject> out = cands == null ? new ArrayList<>() : new ArrayList<>(cands);
+        for (forge.game.GameObject o : orig)
+            if (!out.contains(o)) { out.add(o); copyKeepOnly.add(o); }
+        return out;
+    }
+    /** A target's label, marked when it is a copy's original target kept though no longer legal. */
+    private String copyTargetLabel(forge.game.GameObject ge) {
+        String l = targetLabel(ge);
+        return copyKeepOnly != null && copyKeepOnly.contains(ge) ? l + " (keep: no longer a legal target)" : l;
+    }
+    /** The original's number of targets when {@code sa} is part of a copy being retargeted, else -1. */
+    private int copyCount(SpellAbility sa) {
+        forge.game.spellability.TargetChoices t = copyOrig == null ? null : copyOrig.get(sa);
+        return t == null ? -1 : t.size();
     }
 
     /** A trigger that resolves without using the stack: the same seat targeting, then the engine plays it. */
@@ -8165,44 +8340,22 @@ class PlayerControllerLLM extends PlayerControllerAi {
             int damageDealt, GameEntity defender, boolean overrideOrder) {
         clearLast();
         try {
-            if (overrideOrder && blockers != null && !blockers.isEmpty() && damageDealt > 0) {
+            // One blocker: its split is free under either rules (no order to keep), so a trampler gives it any amount
+            // from lethal up and tramples the rest; it was offered only "max trample" or "all to the blocker" under the
+            // legacy rules (audit 4, item 6).
+            boolean oneBlocker = blockers != null && blockers.size() == 1;
+            if ((overrideOrder || oneBlocker) && blockers != null && !blockers.isEmpty() && damageDealt > 0) {
                 Map<Card, Integer> free = assignFreeDivision(attacker, blockers, damageDealt, defender);
                 if (free != null) return free;
             }
-            if (blockers != null && blockers.size() == 1) {
+            if (oneBlocker) { // no trample, or not enough damage to trample over: one legal split
                 Card single = blockers.getFirst();
-                boolean trample = defender != null && attacker.hasKeyword(Keyword.TRAMPLE);
-                int[] split = trample
-                        ? trampleSplit(damageDealt, lethalDamage(attacker, single))
-                        : new int[]{damageDealt, 0};
-                int lethal = split[0], trampleOver = split[1];
                 Map<Card, Integer> r = new java.util.HashMap<>();
-                if (trampleOver <= 0) { // no trample, or not enough damage to kill+overflow -> one legal split
-                    r.put(single, damageDealt);
-                    evalDec("damage-assign", 1, 0, "auto", 0,
-                            "forced(only-legal) all " + damageDealt + " -> " + safeName(single),
-                            java.util.Arrays.asList(cardLabel(single) + ": all " + damageDealt + " dmg"));
-                    p("[ROUTER] damage-assign: all " + damageDealt + " -> " + safeName(single) + " (forced)");
-                    return r;
-                }
-                List<String> opts = java.util.Arrays.asList(
-                        "MAX TRAMPLE: " + lethal + " (lethal) -> " + safeName(single) + ", " + trampleOver + " -> " + defender.getName(),
-                        "ALL TO BLOCKER: " + damageDealt + " -> " + safeName(single) + " (no damage tramples through)");
-                if (!fastOk()) {
-                    r.put(single, lethal); r.put(null, trampleOver);
-                    auto("damage-assign(no-model)->max-trample");
-                    return r;
-                }
-                int c = decideOne(fast, "damage-assign", "COMBAT DAMAGE ASSIGNMENT: " + safeName(attacker)
-                        + " deals " + damageDealt + " (has trample), single blocker " + safeName(single)
-                        + ". Choose how to split it.", opts, null);
-                if (c == 1) { r.put(single, damageDealt); }
-                else { // c==0, or -1/-2 unparsed/bridge-down -> deterministic max-trample, never Forge AI
-                    r.put(single, lethal); r.put(null, trampleOver);
-                    if (c == -2) auto("damage-assign(bridge-down)->max-trample");
-                    else if (c < 0) auto("damage-assign(unparsed)->max-trample");
-                }
-                p("[ROUTER] damage-assign: " + (c == 1 ? "all to blocker" : "max-trample"));
+                r.put(single, damageDealt);
+                evalDec("damage-assign", 1, 0, "auto", 0,
+                        "forced(only-legal) all " + damageDealt + " -> " + safeName(single),
+                        java.util.Arrays.asList(cardLabel(single) + ": all " + damageDealt + " dmg"));
+                p("[ROUTER] damage-assign: all " + damageDealt + " -> " + safeName(single) + " (forced)");
                 return r;
             }
             if (blockers != null && blockers.size() > 1) {
@@ -8752,6 +8905,14 @@ class PlayerControllerLLM extends PlayerControllerAi {
 
     private String ask(LLMBridge b, String prompt, java.util.function.Function<String, String> simulate) {
         prompt = withIntent(prompt);
+        if (controlling != null) {
+            prompt = controlling + "\n" + prompt;
+            // The seat saw the controlled player's whole hand: its own observer keeps it as known after control.
+            if (parent != null && parent.observer != null) {
+                Player who = getPlayer();
+                parent.observer.noteRevealed(who.getCardsIn(ZoneType.Hand), ZoneType.Hand, who);
+            }
+        }
         if (b instanceof ChatSessionBridge) {
             try { ((ChatSessionBridge) b).atTurn(getPlayer().getGame().getPhaseHandler().getTurn()); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.ask#1", ignore); }
         }
@@ -8852,8 +9013,16 @@ class PlayerControllerLLM extends PlayerControllerAi {
         }
     }
 
-    private java.util.function.BiConsumer<String, String> contextAudit() {
-        return (command, result) -> EvalLog.write(
+    /** Writes one of this controller's own rows (window, context_tool, context_call); on a controlled turn it
+     *  carries the additive `controlled` field, as the decision rows do (CONTROLLED_ROW). */
+    private void writeRow(String json) {
+        if (controlled != null && json.endsWith("}"))
+            json = json.substring(0, json.length() - 1) + ",\"controlled\":\"" + jsonEscape(controlled) + "\"}";
+        EvalLog.write(json);
+    }
+
+    java.util.function.BiConsumer<String, String> contextAudit() {
+        return (command, result) -> writeRow(
                 "{\"t\":\"context_tool\",\"version\":\"" + ContextMemory.VERSION + "\",\"seat\":\"" + jsonEscape(seat)
                 + "\",\"turn\":" + safeTurn() + ",\"call\":" + contextCallSeq
                 + ",\"request\":\"" + jsonEscape(command) + "\",\"result\":\"" + jsonEscape(result) + "\"}");
@@ -8894,7 +9063,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             });
             // The offline probe set (eval/jev_probe.py): the request a jev: seat would have sent here, off by default.
             if (JevProbe.ON) JevProbe.observe(seat, framingFor(seat, deckPlan, false, JevProbe.SPEC), messages, round, spec, got[0]);
-            EvalLog.write("{\"t\":\"context_call\",\"version\":\"" + ContextMemory.VERSION
+            writeRow("{\"t\":\"context_call\",\"version\":\"" + ContextMemory.VERSION
                     + "\",\"protocol\":\"native\",\"tools_version\":\"" + NativeTools.VERSION
                     + "\",\"seat\":\"" + jsonEscape(seat) + "\",\"turn\":" + safeTurn()
                     + ",\"call\":" + (++contextCallSeq) + ",\"round\":" + round
@@ -8930,7 +9099,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             String response = askModel(b, request);
             // Every memory-mode call, including the final action, has a complete transcript.
             // These rows are supplementary: do not sum them with decision-row token counts.
-            EvalLog.write("{\"t\":\"context_call\",\"version\":\"" + ContextMemory.VERSION
+            writeRow("{\"t\":\"context_call\",\"version\":\"" + ContextMemory.VERSION
                     + "\",\"seat\":\"" + jsonEscape(seat) + "\",\"turn\":" + safeTurn()
                     + ",\"call\":" + (++contextCallSeq) + ",\"tier\":\"" + (b == smart ? "smart" : "fast")
                     + "\",\"elapsed_ms\":" + (System.currentTimeMillis() - start)
@@ -9129,8 +9298,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
     // Package-private instance accessors (mirrors the static ones above) so LlmSpikeTest can assert
     // a decision took the deterministic-fallback/never-Forge-AI path without needing EVAL_OUT wired
     // up to inspect jsonl output.
-    int autoPicksCount() { return autoPicks; }
-    int aiDelegationsCount() { return aiDelegations; }
+    int autoPicksCount() { return autoPicks + (int) kids(k -> k.autoPicks); }
+    int aiDelegationsCount() { return aiDelegations + (int) kids(k -> k.aiDelegations); }
 
     /** Record + loudly log a genuine handoff to Forge's built-in AI. Grep "[FALLBACK->AI]" to audit how
      *  often the engine brain — not the LLM — actually made a call. Goal: keep this near zero. */
@@ -9239,7 +9408,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             try {
                 Game g = getGame();
                 PhaseHandler ph = g.getPhaseHandler();
-                EvalLog.write("{\"t\":\"window\",\"seat\":\"" + jsonEscape(seat) + "\",\"turn\":" + ph.getTurn()
+                writeRow("{\"t\":\"window\",\"seat\":\"" + jsonEscape(seat) + "\",\"turn\":" + ph.getTurn()
                         + ",\"phase\":\"" + ph.getPhase() + "\",\"active\":" + ph.isPlayerTurn(getPlayer())
                         + ",\"reason\":\"" + reason + "\",\"castable\":" + castable
                         + ",\"stack\":" + g.getStack().size()
@@ -9305,6 +9474,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if ("attackers".equals(type) || "blockers".equals(type)) DECLARED_ROW.set(declaredField(getPlayer(), "blockers".equals(type)));
         if (lastAnswer != null && lastAnswer.lostReason != null && "lost".equals(answerVia))
             LOST_ROW.set(",\"lost_reason\":\"" + lastAnswer.lostReason + "\"");
+        if (controlled != null) CONTROLLED_ROW.set(",\"controlled\":\"" + jsonEscape(controlled) + "\"");
         emitDecisionRow(getPlayer(), seat, type, nOptions, choice, tier, ms, fallback, options,
                 lastPrompt, lastReply, lastRetryMs, lastAttempts, lastFinishReason, lastFirstFailedReply,
                 lastPromptTokens, lastCompletionTokens, lastPicks, answerVia, answerInvalid, lastCachedTokens, lastCacheWriteTokens);
@@ -9552,7 +9722,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return attacker != null && attacker.hasKeyword(Keyword.DEATHTOUCH) ? Math.min(l, 1) : l;
     }
 
-    /** Pure trample-split math used by assignCombatDamage's single-blocker/trample menu: how much
+    /** Pure trample-split math (once behind a single-blocker "max trample" menu, now asked as amounts): how much
      *  of `damageDealt` is lethal-to-the-blocker vs. tramples over to the defender. `killDamage` is the
      *  rule's lethal damage ({@link #lethalDamage}); it may exceed damageDealt, and then nothing tramples over.
      *  Returns {lethal, trampleOver}. */

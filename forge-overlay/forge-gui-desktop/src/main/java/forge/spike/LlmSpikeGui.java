@@ -409,8 +409,14 @@ public final class LlmSpikeGui {
      *  reductions, emerge (its pricing marks cleared), convoke by probe, waterbend as generic only and Phyrexian
      *  life down to 0; it offers cards the seat may play from another player's zones, only those it may see
      *  with a zone-granting may-play option (observation-faithful-v52 names them; Fires of Invention names none).
+     *  114 (2026-12-20, hidden-information audit): a known card leaving a hand unseen no longer tells which;
+     *  cards the engine lets the seat look at in a hidden zone are shown, and its sideboard when a card it has
+     *  can fetch from it (observation-faithful-v53); the attack re-ask names the creature that must attack; a
+     *  trampler over one blocker is asked amounts under the legacy rules too; the preview's copy holds blanks
+     *  for an opponent's unseen and face-down cards and marks a result that read one (lookahead-preview-v21,
+     *  seat-tools-v14); a revealed face-down card the game no longer finds reads "a face-down card".
      */
-    static final String HARNESS_EPOCH = "harness-epoch-113";
+    static final String HARNESS_EPOCH = "harness-epoch-114";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */
@@ -908,6 +914,8 @@ public final class LlmSpikeGui {
     static final ThreadLocal<String> CONCEDED_ROW = new ThreadLocal<>();
     /** The `repeat` field ("i/N") of a decision row a repeat answered without an ask (design full-play #3). */
     static final ThreadLocal<String> REPEAT_ROW = new ThreadLocal<>();
+    /** The `controlled` field (the controlled player's name) of a row decided on a turn the seat controls. */
+    static final ThreadLocal<String> CONTROLLED_ROW = new ThreadLocal<>();
 
     /** `,"declared":[...]`: the attackers {@code me} declared ("name#id"), or the blocks its creatures make
      *  ("blocker#id->attacker#id"), read from the game's combat. Engine ids are for the record only, never a prompt. */
@@ -984,6 +992,8 @@ public final class LlmSpikeGui {
             if (conceded != null) sb.append(conceded);
             String repeat = REPEAT_ROW.get();
             if (repeat != null) sb.append(repeat);
+            String controlled = CONTROLLED_ROW.get();
+            if (controlled != null) sb.append(controlled);
             sb.append(cacheFields(cachedTokens, cacheWriteTokens));
             // A game of a best-of-three match: which game (additive; absent for a single game).
             if (MatchMemory.gameNo > 0) sb.append(",\"game_no\":").append(MatchMemory.gameNo);
@@ -1010,6 +1020,7 @@ public final class LlmSpikeGui {
         } finally {
             // This row's fields, written or lost, never reach the next row on this thread (critique A39).
             PROPOSAL_ROW.remove(); DECLARED_ROW.remove(); LOST_ROW.remove(); CONCEDED_ROW.remove(); REPEAT_ROW.remove();
+            CONTROLLED_ROW.remove();
         }
     }
 

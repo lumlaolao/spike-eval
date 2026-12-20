@@ -170,7 +170,8 @@ issue, not harness").** Whether something is offered is the engine's legality, n
 - A creature that can block more than one attacker may: its label says how many, and the `answer` schema allows it.
 - An attack the engine refuses (Silent Arbiter's one attacker, a creature that must attack) is recorded (an
   `attackers-refused` row and a `refused by the engine` log line), asked once more with the reason ("at most 1
-  creature can attack this combat"), then replaced by the engine's legal declaration
+  creature can attack this combat"; else the creature and rule `attackSetRejection` finds broken, such as "Juggernaut
+  attacks this combat if able, and this attack leaves it out", with the general text as the fallback), then replaced by the engine's legal declaration
   (`AttackConstraints.getLegalAttackers`, a constraint solve), recorded as taken. The engine re-asks until the
   declaration is legal, so a seat that kept its answer looped (epoch 66; authored puzzles x_0, x_15, x_18).
 - The attackers offered are the creatures that can attack any defender (a player, a planeswalker or a battle), each
@@ -211,7 +212,9 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   that tramples over before every blocker has lethal goes back with the reason; an unusable answer cascades
   lethal-first in the given order. Before epoch 56 the seat named only an order with that cascade, so "all six on the
   second blocker" or "lethal plus one, trample the rest" were never on offer. The legacy rules (orderCombatants true)
-  keep the declared order. The prover's search arm branches over the splits. A divided spell's or ability's
+  keep the declared order; a single blocker's split is free under them too, so a trampler over one blocker is asked
+  amounts there as well (audit 4 item 6: it was offered only "max trample" or "all to the blocker").
+  The prover's search arm branches over the splits. A divided spell's or ability's
   split gives each chosen target at least 1 (CR 601.2d), so it takes at most as many targets as its total; before
   epoch 64 a model or prover split of [2 0] was taken, and Rolling Thunder for 2 could aim at three targets. "Lethal" is the rule's (CR 702.19b:
   toughness minus damage marked, 1 with deathtouch, power under Zilortha), not what would kill: epoch 57 replaced
@@ -390,6 +393,33 @@ every repeat, and each storm copy's target are asked. Golden checks play each li
 `tendrilsStormCopiesResolveAndTheirTargetsAreTheSeats`, `lionsEyeDiamondCanBeCrackedInResponseToInfernalTutor`,
 `ritualThenPetalThenAdNauseamIsPaid`). The puzzle prover targets a copy that may take new targets (Twincast, storm) the
 same way; under the search arm Forge's AI picked it, so the prover never tried another target (epoch 66, authored z_4).
+A copied ABILITY that may take new targets (Strionic Resonator, Lithoform Engine) is retargeted by the seat the same
+way (`retargetCopy`); the inherited path let Forge's AI pick it (2026-12-20, audit 6 item 3,
+`aCopiedAbilitysNewTargetIsTheSeatsChoice`). Only a copy with `TargetingPlayer` keeps the engine's `setupTargets`.
+A copy keeps the original's number of targets and its division (CR 707.10c): the ask is for the objects only (pick
+exactly N; no "No target" on a one-target copy), a kept target keeps its amount and a new one takes a replaced one's
+(`aCopyKeepsItsNumberOfTargetsAndItsDivision`). An original target no longer legal is still offered,
+marked `(keep: no longer a legal target)`, since only a newly chosen target must be legal; the division always sums
+to the original's total (`aCopyMayKeepATargetThatIsNoLongerLegal`, `aDividedCopyKeepsItsWholeTotal`).
+A turn the seat controls (Mindslaver, Emrakul the Promised End, Worst Fears) is played by the seat's model:
+`LobbyPlayerLLM.createMindSlaveController` returns `forControlled`, a controller for that player over the seat's own
+bridges, with that player's view (its hand) and every ask opened by `CONTROL: you (<seat>) are controlling <player>`.
+The inherited one gave the turn to Forge's AI (2026-12-20, audit 6 item 12, `theSeatPlaysATurnItControls`).
+On a zero-model arm it draws from the seat's own arm (one stream: a tape replays the controlled turn too, and
+taking control draws nothing from the engine's RNG; `aControlledTurnDrawsFromTheSeatsOwnArm`). Its rows
+(decision, window, `context_tool`, `context_call`; `writeRow`) carry the seat's own name in `seat` and the
+controlled player's in the additive `controlled` field, so every reader
+(`aggregate.py`, `cost_report.py`, `defect_analyzer.py`) counts the decision and its cost under the model seat, and
+`match_review.py` marks it `[controlling <player>]`; its counters (smart, fast, auto, ai, lost, tokens, lookups) add
+into the seat's own `[TALLY]` line and `budget()`, and it prints no `[TALLY]` of its own. The rules bound it: no
+concede is offered (the field is not on its play spec, the CONTROL line says so, and `concede: true` is refused
+with a note and asked again; the seat concedes its own game at its own next decision); its observer
+(`controlledView`) never lists the controlled player's sideboard (CR 723.5) and leaves the event bus at the first
+event after the engine removed the controller (`Player.removeController` has no hook), that is when it is in
+none of the player's stacked controller entries (`controlledBy`: under a nested control it keeps following the
+game; `aControlledTurnsObserverStaysCurrentUnderANestedControl`); and at each controlled ask
+the hand the seat sees is fed to its own observer as a whole-hand reveal, so after control it is listed as known
+(review of b4a2e6b5, `aControlledTurnOffersNoConcede` and the four tests after it).
 The stack says what each item is and does: a spell or ability "not yet resolved", a copy effect with the number of
 copies the engine will make ("trigger of Tendrils of Agony: Storm (...) -> makes 9 copies"), and none of Forge's debug
 notes. Identical items (a batch of storm copies, whose targets come after) have no order to choose and are not asked
@@ -513,7 +543,9 @@ seat was shown the opposite, and the golden check encoded it).
 **Smaller and labelled for what it is (observation-faithful-v49, harness-epoch-106, critique batch 4).** A search of
 the seat's own library (a reveal of the whole library) is one history line ("you looked through your library (N
 cards...)") and, from then on, one current `library (N cards, unordered, ...)` line under the hand, listing only the
-cards seen at the search that are still there ("N of M" once others entered; no line once none is); a partial reveal (cascade, a dig) is
+cards seen at the search that are still there ("N of M" once others entered; no line once none is); a seen card that left
+unseen (the rival's Gonti exiling it face down) keeps its name, with "1 of the cards you saw left it unseen" (audit 4
+item 2: dropping it by engine id told the seat which card went); a partial reveal (cascade, a dig) is
 named in its reveal line and never shows the rest: each search printed the whole library into GAME
 HISTORY and REVEALS TO YOU, and one "engine presented" line per card, re-sent at every later decision (two thirds of a
 turn-25 prompt; `OWN_LIBRARY_SEARCH`, `ownLibraryText`). "(was @k)" is printed the turn of the move only. A permanent
@@ -529,6 +561,12 @@ collapsing only repeats in a row.
   - the opponent's hand count, plus cards revealed to it, and a "you may play:" line naming any card of that player's
     the seat may play now and may see (Sen Triplets: that hand; `mayPlayFrom`, the same `mayListElsewhere` rule as
     the menu: a may-play option without zone permission or sight, as under Fires of Invention, names nothing);
+  - the cards of a hidden zone the engine lets the seat look at, per card (`mayLook`: `CardView.canBeShownTo`, the
+    menu's predicate): "hand cards revealed to you" under Telepathy, "library cards revealed to you (position from the
+    top)" under either player's Courser of Kruphix (audit 4 item 3; before, a hidden zone showed nothing);
+  - a reference to a card it may not identify (a target in an opponent's hand) reads "a hidden card in an
+    opponent's hand", a face-down one "face-down" plus its face-down type; before, a face-up hidden card was
+    "face-down" plus its real type line and P/T (`unknownRef`, audit 4 item 7);
   - what was cast and happened since its last decision;
   - mana available, and what each hand card needs.
 - **What a player keeps track of** (as MTGA shows it): the opponent's cards cast and lands played this
@@ -538,6 +576,19 @@ collapsing only repeats in a row.
   - *Why the library top is checked on every render:* it is the seat's knowledge, not engine truth, so
     it may never claim more than the seat knows. Drawn cards drop off, a shuffle (the controller's
     `cheatShuffle` hook, delegated unchanged) forgets it, and anything that stops matching is forgotten.
+  - *Why a move out of a hidden zone waits for the next read* (`settleHiddenExits`, audit 4 item 1): a card
+    that leaves an opponent's hand face down (foretold, cast as a morph, put back by Brainstorm) is not named: no
+    trail line on its handle, and the zone's known cards learned before it read "1 card left unseen ... since you
+    learned of these, so any of them may be gone" (the preview no longer keeps them); a card it can identify where it
+    lands (cast face up, discarded) drops by name. Every such exit counts, sighted card or not, so the note never
+    says that a known card left; a card seen returning to the hand afterwards is listed plainly (each known card
+    keeps the zone's unseen-exit count at the time it was learned). The engine turns a foretold card face down after
+    the zone event, so this is decided at the next read, or before the same card's next move (events apply in order).
+    A card learned later settles the queue first, so it is never dated before an exit that came earlier. A second
+    reveal of an opponent's WHOLE hand (`noteRevealed`: as many cards shown as the hand holds) resets what is known
+    of it to exactly the cards shown, all plain; a partial reveal re-learns only the card shown, and the same card
+    (engine id) shown again is never a second copy. A rival drawing the top library card the seat was shown, with
+    no unseen exit from that library and no shuffle since, moves that card to "known in hand".
 - Objects are named by handles (`@12`), never by engine ids.
 - **Every fact in it is asked of the engine, the way Forge's own AI asks, never re-derived by the
   harness.** Re-deriving is how the seat came to be told less than Forge AI knows.
@@ -599,6 +650,31 @@ collapsing only repeats in a row.
   asked that what comes from the Forge log never be confused with agent output.
 - Only the faithful profile carries the labels (`GameHistoryTest`); the frozen legacy profiles do not.
 
+**The seat is told what came to its hand (2026-12-20, audit 6 item 1).** A card in its own hand that it drew this
+turn or the turn before reads `Counterspell {U}{U} @3 (drawn T5)`; one returned or fetched reads `(to your hand from
+the battlefield T5)` (`SeatObservation.noteToOwnHand`; not the opening hand; an opponent's view gets no mark;
+`SeatObservationTest.theSeatIsToldWhatItDrewAndWhatCameToItsHand`).
+**What a permanent holds in exile is shown (2026-12-20, audit 6 item 2).** The engine's exiled-with link:
+`Banishing Light [untapped] [exiled with it: Grizzly Bears @2] @1`, and in exile `Grizzly Bears ... [exiled with
+Banishing Light @1]`; a face-down one is "a face-down card" (`SeatObservationTest.aPermanentNamesTheCardsExiledWithIt`).
+**Delayed triggers are shown (2026-12-20, audit 6 item 4).** A line after the stack, only when one waits:
+`PENDING (delayed triggers waiting to fire): Pact of Negation @1 (yours): At the beginning of your next upkeep, ...`;
+read from the engine's TriggerHandler lists (no accessor: reflection, read-only); one whose source the seat cannot
+identify is left out (`SeatObservationTest.aDelayedTriggerIsShownAsPending`).
+**Emblems and effects say what they do (audit 6 item 5).** `command: Silence's Effect [does: Your opponents can't cast
+spells.] @2`, and inspect's "what it does:" (`effectText`; `anEmblemAndAnEffectSayWhatTheyDo`).
+**Restricted mana in the pool (audit 6 item 9).** `mana pool {U:2 C:1} (restricted: {U}{C} from Omen Hawker: Spend
+this mana only to activate abilities.)` (`restrictedManaInThePoolSaysWhatItIsFor`).
+**Granted abilities, owner, statuses (audit 6 items 6-8).** On the board line, only when true: `[granted: {T}: Add one
+mana of any color.]` (an ability not intrinsic and not a keyword; over 80 characters `[+granted abilities: inspect
+it]`, inspect's "granted:" line), `[owned by Rival]`, `[monstrous]`, `[renowned]`, `[goaded by you]`, `[suspected]`,
+`[saddled]`, `[class level N]`, `[transformed]`, `[flipped]` (`aGrantedAbilityIsShown`, `aStolenPermanentNamesItsOwner`,
+`theBoardLineShowsMonstrousRenownedAndGoaded`).
+**Hand size and graveyard order (audit 6 items 10, 13).** The player line says `| no maximum hand size` or `| maximum
+hand size 5` when it is not seven; a graveyard of two or more cards reads `graveyard(3, oldest first; the top is
+last): ...` (`aMaximumHandSizeOtherThanSevenIsShown`, `theGraveyardSaysWhichEndIsTheTop`). A graveyard longer
+than the profile's cap keeps its newest cards and opens `(+N older not shown; profile cap C)` (it dropped the
+top before; `aCappedGraveyardKeepsItsNewestCards`; no shipped faithful profile caps it, the legacy line is untouched).
 **Every public facet of the state is shown (2026-10-16, observation-faithful-v35).** Probed facet by facet against the
 engine's state (`SeatObservationTest.everyPublicStateFacetIsShown`, `whatAPermanentRemembersIsShown`,
 `aSuspendedCardShowsItsTimeCounters`): counters, damage, attachments, loyalty, tapped, summoning sickness, face-down and
@@ -694,6 +770,11 @@ shown, the card or effect that gives it is, and the state guide says so (observa
 keeps those keywords on a "Keyword Effects" object in the command zone, which is not a card the seat could
 inspect, cast or target, so `commandCards` leaves it out of the `command:` line, where it had been listed with a
 handle.
+
+**The seat's sideboard, when a card can fetch from it** (audit 5, item 3). A `sideboard(N):` line lists the seat's
+own sideboard only while a card it owns or controls, in its hand or a public zone, names the sideboard or learns
+(`SeatObservation.sideboardRelevant`: Burning Wish's `Origin$ Sideboard`); otherwise it is left out, so a
+sideboarded deck's every prompt does not carry it. An opponent's sideboard is never shown.
 
 **User message per decision:**
 - the `<archive>` brief (what older evidence exists and how to search it);
@@ -1132,6 +1213,21 @@ Limits: 16 calls an ask, 1,000 a game. These are loop guards, not rationing.
 keeps the cards at the top of the seat's library that it knows in order (its library-top line) and only shuffles the
 rest, and keeps in an opponent's hand the cards KNOWN IN HIDDEN ZONES puts there, re-dealing only the rest from that
 hand plus library; every other player's hand is hidden, a teammate's too.
+A face-down card the seat may not look at (an opponent's morph, manifest or foretold card;
+`CardView.canFaceDownBeShownTo` asked of the live card) becomes an unknown vanilla 2/2 in the copy
+(`PlayerLookahead.neutralize`): same Card object, zone, controller, tapped state and counters, no
+abilities, and its paper card swapped so the simulator's nested copies rebuild the unknown card (audit 4, item 4).
+If the swap fails, a nested copy would rebuild the real card, so the preview is refused instead.
+A permanent that entered the battlefield in the copy out of a zone hidden from the seat (its library below
+the known top, another player's library, sideboard or hand but the cards it knows there;
+`PlayerLookahead.hiddenFromSeat`, taken before anything resolves) is reported as "an unknown card" with its
+count, never by name: the copy's hidden cards are a sample of the real ones (audit 5, items 1 and 2).
+Another player's unseen hand, library and sideboard cards are blanks in the copy (`PlayerLookahead.blank`: no name,
+cost, ability or card type, paper card swapped), so no effect of one shows; a line that moved one or changed such
+a zone, or READ one in place (`PlayerLookahead.readABlank`: a blank revealed or looked at, which the copy's Forge
+AI controllers remember, or still remembered or imprinted: Cerebral Eruption reads mana value 0, Counterbalance)
+ends "An opponent's hidden card was involved: its real effect is unknown". Not caught: a script that reads a hidden
+card with no reveal, look or move. The seat's own cards stay real.
 
 ## 8. Memory across decisions
 
@@ -1908,8 +2004,8 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
     marks the episode invalid, and `defect_analyzer.py` fails on it (`eval_log_write_failed_total`). The game line is
     itself a row: a failure on it alone leaves a log with no game line, which is already counted invalid. A decision
     row that cannot be built (a missing game or phase handler) counts the same: `EvalLog.rowLost` prints `[EVAL] row
-    lost: <type>` and sets the flag, and the row's thread-local fields (proposals, `declared`, `lost_reason`) are
-    cleared in a `finally` so they never land on the next row (critique A39).
+    lost: <type>` and sets the flag, and the row's thread-local fields (proposals, `declared`, `lost_reason`,
+    `conceded`, `repeat`, `controlled`) are cleared in a `finally` so they never land on the next row (critique A39).
   - An exception the harness catches and reports nowhere else (an empty catch: 207 sites, most in the menu builder and
     the observation) is noted by site (`Swallow.note`, a tag of class, method and ordinal; `(expected)` for a parse
     probe or an interrupted sleep). The first three per site and class print `[SWALLOWED] site Class: message @ frame`;

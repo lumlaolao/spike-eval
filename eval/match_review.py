@@ -149,6 +149,8 @@ def review_rows(path, rows, unreadable, game, read_log=True):
     out = {"file": path, "game": game, "findings": [], "counts": Counter()}
 
     def add(kind, r, text):
+        if r.get("controlled"):     # decided on a turn the seat controlled for another player (Mindslaver)
+            text += " [controlling %s]" % r.get("controlled")
         out["findings"].append((kind, r.get("_line", 0), r.get("turn"), text))
         out["counts"][kind] += 1
     lookup_rounds = 0   # model rounds since the last decision that were lookups (inspect, memory, simulate), not retries
@@ -161,6 +163,8 @@ def review_rows(path, rows, unreadable, game, read_log=True):
                 lookup_rounds += 1
         if t == "decision":
             looked, lookup_rounds = lookup_rounds, 0
+            if r.get("controlled"):
+                out["counts"]["decisions on a controlled turn"] += 1
             tier = r.get("tier")
             if tier in ("smart", "fast"):
                 out["counts"]["model decisions"] += 1
