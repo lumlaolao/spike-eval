@@ -934,8 +934,9 @@ cards and gives priority only to players still in the game); the pod line's `pla
 `reason` "Conceded" (the engine's loss reason) and its place, so no extra field is written. The play hook of a
 player who has lost passes with no model ask (a guard at its top; `ConcedeTest` plays the three-seat case).
 The field's description (`AnswerTool.CONCEDE_RULE`, one schema for every game kind) is true in each (audit 10):
-"you lose this game at once (with more than two players the others play on without you; a match goes on if this
-loss does not decide it)"; it said the concession "ends it at once".
+"you lose this game at once (if more than one other player is still in the game, they play on without you; a match
+goes on if this loss does not decide it)"; it said the concession "ends it at once", then "with more than two players
+the others play on", false when two seats remain in a pod.
 - *Why a field, not a numbered option:* the random arm picks uniformly among the numbered options and the floor arm
   never builds the menu, so the zero-model arms never concede and the canaries do not move.
 - *Why the model may:* a player facing a lost game concedes; the seat had to play out every lost turn at full cost.

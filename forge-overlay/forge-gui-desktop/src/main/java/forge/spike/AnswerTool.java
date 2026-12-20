@@ -260,8 +260,8 @@ final class AnswerTool {
      *  serves every game kind, so it is true in each: it said "ends it at once", false with more than two players
      *  and silent on a match (audit 10 item 3; within answer-tool-v33 on its unmerged line). */
     static final String CONCEDE_RULE = "Optional, on a play decision only: true concedes: you lose this game at once "
-            + "(with more than two players the others play on without you; a match goes on if this loss does not "
-            + "decide it), so use it only when you judge the game lost.";
+            + "(if more than one other player is still in the game, they play on without you; a match goes on if "
+            + "this loss does not decide it), so use it only when you judge the game lost.";
     /** The most iterations one `repeat` may ask for: ten times the faithful turn's play-decision cap (500), so a loop
      *  that never terminates still stops (design full-play #3). A larger value is clamped to it. */
     static final int MAX_REPEAT = 5000;

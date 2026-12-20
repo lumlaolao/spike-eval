@@ -574,7 +574,9 @@ public class AnswerToolTest {
         String d = AnswerTool.CONCEDE_RULE;
         Assert.assertFalse(d.contains("ends it at once"), d);
         Assert.assertTrue(d.contains("you lose this game at once"), d);
-        Assert.assertTrue(d.contains("more than two players") && d.contains("without you"), d);
+        // "with more than two players the others play on" was false once two seats remain in a pod (review).
+        Assert.assertFalse(d.contains("more than two players"), d);
+        Assert.assertTrue(d.contains("if more than one other player is still in the game, they play on without you"), d);
         Assert.assertTrue(d.contains("match"), d);
     }
 
