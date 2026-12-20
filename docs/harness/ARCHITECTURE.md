@@ -644,6 +644,8 @@ read from the engine's TriggerHandler lists (no accessor: reflection, read-only)
 identify is left out (`SeatObservationTest.aDelayedTriggerIsShownAsPending`).
 **Emblems and effects say what they do (audit 6 item 5).** `command: Silence's Effect [does: Your opponents can't cast
 spells.] @2`, and inspect's "what it does:" (`effectText`; `anEmblemAndAnEffectSayWhatTheyDo`).
+**Restricted mana in the pool (audit 6 item 9).** `mana pool {U:2 C:1} (restricted: {U}{C} from Omen Hawker: Spend
+this mana only to activate abilities.)` (`restrictedManaInThePoolSaysWhatItIsFor`).
 **Every public facet of the state is shown (2026-10-16, observation-faithful-v35).** Probed facet by facet against the
 engine's state (`SeatObservationTest.everyPublicStateFacetIsShown`, `whatAPermanentRemembersIsShown`,
 `aSuspendedCardShowsItsTimeCounters`): counters, damage, attachments, loyalty, tapped, summoning sickness, face-down and

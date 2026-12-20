@@ -1977,4 +1977,22 @@ public class SeatObservationTest {
         String insp = o.inspect("@" + handle(cmd));
         Assert.assertTrue(insp.contains("are indestructible"), "inspect prints no text for the emblem:\n" + insp);
     }
+
+    /** Audit 6, item 9: mana that may be spent only on some things showed as plain mana in the pool. */
+    @Test
+    public void restrictedManaInThePoolSaysWhatItIsFor() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0);
+        Card hawker = card("Omen Hawker", me, ZoneType.Battlefield);
+        Card island = card("Island", me, ZoneType.Battlefield);
+        forge.game.spellability.AbilityManaPart part = hawker.getManaAbilities().get(0).getManaPart();
+        forge.game.spellability.AbilityManaPart plain = island.getManaAbilities().get(0).getManaPart();
+        me.getManaPool().addMana(new forge.game.mana.Mana(forge.card.MagicColor.COLORLESS, hawker, part, me),
+                new forge.game.mana.Mana(forge.card.MagicColor.BLUE, hawker, part, me),
+                new forge.game.mana.Mana(forge.card.MagicColor.BLUE, island, plain, me));
+        String line = lineWith(render(observerFor(g, 0), ""), "YOU [");
+        Assert.assertTrue(line.contains("mana pool {U:2 C:1}"), line);
+        Assert.assertTrue(line.contains("Omen Hawker") && line.contains("Spend this mana only to activate abilities")
+                && line.contains("{U}{C}"), "the restriction is dropped: " + line);
+    }
 }

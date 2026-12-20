@@ -1901,8 +1901,43 @@ final class SeatObservation {
                 if (b.length() > 1) b.append(' ');
                 b.append(label[i]).append(':').append(n);
             }
-            return b.append('}').toString();
+            return b.append('}').append(restrictedMana(pool, colors, label)).toString();
         } catch (Exception e) { Swallow.note("SeatObservation.manaPool#r1", e); return "?"; }
+    }
+
+    /** The pool's mana that may be spent only on some things (Eldrazi Temple, Omen Hawker), grouped by source and
+     *  restriction: " (restricted: {U}{C} from Omen Hawker: Spend this mana only to activate abilities.)" (audit 6,
+     *  item 9). Empty when no floating mana is restricted. */
+    private static String restrictedMana(forge.game.mana.ManaPool pool, byte[] colors, String[] label) {
+        Map<String, int[]> groups = new LinkedHashMap<>();
+        for (forge.game.mana.Mana m : pool) {
+            if (!m.isRestricted()) continue;
+            String why = restrictionText(m.getManaAbility());
+            String key = (m.getSourceCard() == null ? "an effect" : m.getSourceCard().getName()) + ": " + why;
+            int[] n = groups.computeIfAbsent(key, k -> new int[colors.length]);
+            for (int i = 0; i < colors.length; i++) if (m.getColor() == colors[i]) { n[i]++; break; }
+        }
+        if (groups.isEmpty()) return "";
+        StringBuilder b = new StringBuilder(" (restricted: ");
+        boolean first = true;
+        for (Map.Entry<String, int[]> e : groups.entrySet()) {
+            if (!first) b.append("; ");
+            first = false;
+            for (int i = 0; i < colors.length; i++) for (int k = 0; k < e.getValue()[i]; k++) b.append('{').append(label[i]).append('}');
+            b.append(" from ").append(e.getKey());
+        }
+        return b.append(')').toString();
+    }
+
+    /** The rules sentence of a mana ability's restriction ("Spend this mana only to ..."), else the engine's term. */
+    private static String restrictionText(forge.game.spellability.AbilityManaPart part) {
+        try {
+            String d = part.getSourceSA() == null ? "" : LlmSpikeGui.flat(part.getSourceSA().getDescription());
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)spend this mana only[^.]*\\.?").matcher(d);
+            if (m.find()) return m.group();
+            String r = part.getManaRestrictions() + " " + part.getExtraManaRestriction();
+            return "spend only on " + r.trim();
+        } catch (RuntimeException e) { Swallow.note("SeatObservation.restrictionText#1", e); return "spend only as its source says"; }
     }
 
     /** The cards of {@code opp}'s the viewer may play now (Sen Triplets: that player's hand), which the menu offers
