@@ -106,6 +106,27 @@ public class GameStartEndTest {
         return lurrus.getZone() == null ? "none" : lurrus.getZone().getZoneType().name();
     }
 
+    /** The shield's source is named as the observation names it: an opponent's face-down permanent is not named
+     *  (the ask read effectSource.getName() raw; review of a3d4864d). */
+    @Test
+    public void theShieldAskDoesNotNameAFaceDownSource() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card lions = card("Savannah Lions", me, ZoneType.Battlefield);
+        Card hidden = card("Akroma, Angel of Fury", rival, ZoneType.Battlefield);
+        hidden.turnFaceDown(true);
+        Map<GameEntity, Integer> affected = new LinkedHashMap<>();
+        affected.put(bears, 3);
+        affected.put(lions, 2);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("ALLOC: 1, 1");
+        LineFindingProbeTest.seat(g, model, model).divideShield(hidden, affected, 2);
+        String q = decision(model, "DECISION:");
+        Assert.assertTrue(q.contains("DAMAGE SHIELD ("), q);
+        Assert.assertFalse(q.contains("Akroma"), "a face-down source is not named:\n" + q);
+        Assert.assertFalse(q.contains("DAMAGE SHIELD ()"), "nor left blank: it is referred to as the board shows it:\n" + q);
+    }
+
     /** Item 4 (pin, not a defect): the audit suspected that declining the companion, or a lost answer (which
      *  declines), crashes the game before turn 1, as Player.assignCompanion passes the null to moveTo. The engine
      *  patch engine-patches/.../Player.java.patch (2026-10-16) already returns on a null choice: a decline and a
@@ -133,6 +154,28 @@ public class GameStartEndTest {
             Assert.assertTrue(t.contains("a draw"), t);
             Assert.assertTrue(t.contains("you: life reached 0") && t.contains("your opponent: had to draw from an empty library"),
                     "both losers named:\n" + t);
+        } finally {
+            MatchMemory.clear();
+        }
+    }
+
+    /** The legacy profiles keep their bytes: a drawn game names the last loser the loop saw, alone (item 6's fix is
+     *  the faithful profile's only). Pinned whole, so a change to the legacy match memory is seen. */
+    @Test
+    public void aDrawnGameUnderALegacyProfileKeepsTheLastLoserOnly() {
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V3_COMPACT;
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        me.loseConditionMet(forge.game.player.GameLossReason.LifeReachedZero, null);
+        rival.loseConditionMet(forge.game.player.GameLossReason.Milled, null);
+        MatchMemory.clear();
+        try {
+            MatchMemory.recordGame(g);
+            String name = me.getLobbyPlayer() == null ? me.getName() : me.getLobbyPlayer().getName();
+            Assert.assertEquals(MatchMemory.text(name),
+                    "MATCH SO FAR (best of three: the first player to win two games wins the match):\n"
+                    + "  Game 1: a draw on turn -1 (your opponent: had to draw from an empty library).\n"
+                    + "  Games won: you 0, your opponent 0.\n");
         } finally {
             MatchMemory.clear();
         }

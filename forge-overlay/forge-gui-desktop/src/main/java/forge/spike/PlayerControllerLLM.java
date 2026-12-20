@@ -3279,7 +3279,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             }
             String q = observer == null
                     ? "SHIELD: divide " + shieldAmount + " shield counters from " + labelOf(effectSource) + " among these."
-                    : "DAMAGE SHIELD (" + (effectSource == null ? "an effect" : effectSource.getName()) + "): it replaces the"
+                    : "DAMAGE SHIELD (" + (effectSource == null ? "an effect" : refOf(effectSource)) + "): it replaces the"
                       + " next " + shieldAmount + " damage (prevents it, or deals it elsewhere, as its text says). These are"
                       + " about to be dealt " + incoming + " damage in all, more than it covers: divide the " + shieldAmount
                       + " damage it replaces among them.";
