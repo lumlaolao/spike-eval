@@ -674,6 +674,89 @@ public class MenuTruthTest {
         }
     }
 
+    /** Early-read audit item 3: Ajani's Response ({4}{W}) costs {3} less if it targets a tapped creature. With two
+     *  Plains and a tapped opposing creature it is offered, and cast at that creature it is paid and destroys it. */
+    @Test
+    public void aCostReductionFromTheTargetIsCountedOnTheMenu() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Plains", me, ZoneType.Battlefield);
+        Card angel = card("Serra Angel", rival, ZoneType.Battlefield);
+        angel.setTapped(true);
+        card("Ajani's Response", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Ajani's Response"))
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Serra Angel"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        Assert.assertTrue(named(po.mightPay, "Ajani's Response"), "not within the mana bound at the tapped target");
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Ajani's Response"), "hidden: {1}{W} with a tapped target");
+        GoldenChecksTest.playAndResolve(ctrl, g, "Ajani's Response at the tapped Angel");
+        Assert.assertTrue(angel.isInZone(ZoneType.Graveyard), "not destroyed: " + angel.getZone());
+        Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().allMatch(Card::isTapped), "not paid with both");
+    }
+
+    /** The same board with an untapped creature too: aimed at it the spell costs {4}{W}, which two Plains cannot
+     *  pay, so the play is dropped with the card in hand and nothing spent. */
+    @Test
+    public void aTargetWithoutTheReductionDropsThePlayCleanly() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Serra Angel", rival, ZoneType.Battlefield).setTapped(true);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card response = card("Ajani's Response", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Ajani's Response"))
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Grizzly Bears"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        if (r != null) ctrl.playChosenSpellAbility(r.get(0));
+        Assert.assertTrue(response.isInZone(ZoneType.Hand), "not dropped: " + response.getZone());
+        Assert.assertTrue(bears.isInZone(ZoneType.Battlefield), "the Bears died: " + bears.getZone());
+        Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().noneMatch(Card::isTapped), "a Plains was spent");
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+    }
+
+    /** The same spell with only an untapped opposing creature and two Plains cannot be paid: not a tested offer. */
+    @Test
+    public void aCostReductionNoTargetGivesIsNotATestedOffer() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Serra Angel", rival, ZoneType.Battlefield);
+        card("Ajani's Response", me, ZoneType.Hand);
+        Assert.assertFalse(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Ajani's Response"),
+                "a tested offer with no tapped creature to target");
+    }
+
+    /** Strive: Ajani's Presence ({W}, {2}{W} more for each target beyond the first) with a Plains and Llanowar
+     *  Elves is offered; the target ask caps at the one target the mana pays for ("pick 0 to 1"), and an answer
+     *  naming two is refused, so the play is dropped with the card in hand and the Plains untapped. */
+    @Test
+    public void aStriveTargetAskCapsAtTheTargetsTheManaPaysFor() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card plains = card("Plains", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Llanowar Elves", me, ZoneType.Battlefield).setSickness(false);
+        Card presence = card("Ajani's Presence", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Ajani's Presence"))
+                .on("Choose TARGETS", p -> "PICKS: 1, 2");
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Ajani's Presence"), "hidden with mana for one target");
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        if (r != null) ctrl.playChosenSpellAbility(r.get(0));
+        String ask = model.prompts.stream().filter(p -> p.contains("Choose TARGETS")).findFirst().orElse("none");
+        Assert.assertTrue(decision(ask).contains("pick 0 to 1"), decision(ask));
+        Assert.assertTrue(presence.isInZone(ZoneType.Hand), "not dropped: " + presence.getZone());
+        Assert.assertFalse(plains.isTapped(), "dropped with the Plains spent");
+    }
+
     private static boolean named(java.util.Collection<forge.game.spellability.SpellAbility> l, String name) {
         return l.stream().anyMatch(sa -> sa.getHostCard().getName().equals(name));
     }
