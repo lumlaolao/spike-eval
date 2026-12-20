@@ -52,17 +52,41 @@ FORCED = re.compile(r"forced|only-legal|\(forced\)", re.I)
 # overlay's Java is in one of the two (test_match_review.LostSpellingTest greps the source; audit 7 item 1:
 # "split(unanswered)" and "target(unanswered)" were never counted). A row's lost_reason field counts on its own.
 LOST_REASONS = ("unparsed", "unparsed-or-dead", "bridge-down", "err", "lost", "unanswered", "no-answer", "no-match",
-                "illegal-twice", "illegal-set", "divided-count", "too-few", "short")
+                "illegal-twice", "illegal-set", "divided-count", "too-few", "short", "context-limit", "refused twice",
+                "unusable")
+# TAKEN_REASONS: the harness acted while the model had something usable and was not asked, or paid otherwise than
+# the model named (audit 14 items 3 and 5): the state did not render, or named mana sources were dropped.
+TAKEN_REASONS = ("render-failed", "N of N named sources dropped")
 NOT_LOST_REASONS = (
-    "forced", "forced-only-legal", "default", "random", "no-model", "model", "search", "mandatory", "empty", "cost",
-    "no-budget", "no-pool", "no-options", "no options", "no-candidate", "none-legal", "no-defender", "no-blockers",
-    "declined-again", "cannot-pay", "cannot pay", "cannot-pay-keeping-them", "cost not paid", "payment failed",
-    "no legal choice", "no legal target", "no shared type", "none payable", "not a band", "only payable",
-    "power short", "rest unpayable", "together unpayable", "unpayable set", "tap follows the power chosen",
-    "the engine could not pay around the kept sources",
-    "the payment could not be completed with the named sources")
-LOST = re.compile(r"bridge-down|context-limit|unparsed|no-reply|budget-exhausted|parse|\((?:%s)\)"
+    "forced", "forced-only-legal", "only-legal", "default", "random", "no-model", "model", "search", "mandatory",
+    "empty", "cost", "no-budget", "no-pool", "no-options", "no options", "no-candidate", "none-legal", "no-defender",
+    "no-blockers", "declined-again", "cannot-pay", "cannot pay", "cannot-pay-keeping-them", "cost not paid",
+    "payment failed", "no legal choice", "no legal target", "no shared type", "none payable", "not a band",
+    "only payable", "power short", "rest unpayable", "together unpayable", "unpayable set",
+    "tap follows the power chosen", "the engine could not pay around the kept sources",
+    "the payment could not be completed with the named sources", "game-over", "game-capped")
+LOST = re.compile(r"bridge-down|context-limit|unparsed|no-reply|budget-exhausted|parse|\((?:%s)\)|\(err:\w+\)"
                   % "|".join(re.escape(r) for r in LOST_REASONS), re.I)
+REASON = re.compile(r"^[A-Za-z_-]+\(([^()]*)\)")
+
+
+def reason_parts(fallback):
+    """The parts of a fallback's "(reason)", normalized: "x(refused twice, refused)->..." is ["refused twice",
+    "refused"]; "x(err:NullPointerException)" and a bare exception class ("sacrifice-cost(IllegalStateException)") are
+    "err"; digits are N. None when the fallback has no "(reason)"."""
+    m = REASON.match(str(fallback or ""))
+    if not m:
+        return None
+    parts = []
+    for part in re.split(r"[,:]", m.group(1)):
+        part = part.strip()
+        if re.fullmatch(r"[A-Z][A-Za-z0-9_$]*", part):
+            part = "err"
+        parts.append(re.sub(r"\d+", "N", part))
+    return [p for p in parts if p]
+
+
+KNOWN_REASONS = frozenset(LOST_REASONS + TAKEN_REASONS + NOT_LOST_REASONS)
 
 
 def is_lost(row):
@@ -87,10 +111,20 @@ def lost_as(row):
 
 
 def classify_auto(row):
-    """TAKEN / LOST / forced / other for one decision row whose tier is auto."""
+    """TAKEN / LOST / forced / other / UNCLASSIFIED for one decision row whose tier is auto. UNCLASSIFIED: a reason
+    spelling the sheet does not know (none of its parts is in a list above): shown on the sheet, never "other"."""
     fb = str(row.get("fallback") or "")
     if is_lost(row):
         return "LOST"
+    parts = reason_parts(fb) or []
+    if any(p in LOST_REASONS for p in parts):
+        return "LOST"
+    if any(p in TAKEN_REASONS for p in parts):
+        return "TAKEN"
+    # A play window passed for want of calls while the seat had plays on its menu: it was not asked (PCL "play("
+    # + why + ")->PASS"; no window row is written for it, audit 14 item 4).
+    if row.get("type") == "play" and "no-budget" in parts and "->PASS" in fb:
+        return "TAKEN"
     if HEURISTIC.search(fb):
         return "TAKEN"
     m = UNASKED_CHOICE.search(fb)
@@ -99,7 +133,7 @@ def classify_auto(row):
     if FORCED.search(fb):
         # One candidate in a SUBSET decision is not forced (attack or not, keep or not).
         return "TAKEN" if row.get("type") in SUBSET_TYPES else "forced"
-    return "other"
+    return "other" if any(p in KNOWN_REASONS for p in parts) else "UNCLASSIFIED"
 
 
 # An engine card id in what the seat reads: a count follows a lower-case word ("library (50)"), an id follows a
@@ -247,6 +281,10 @@ def review_rows(path, rows, unreadable, game, read_log=True):
                 out["counts"]["forced picks" if kind == "forced" else "other automatic"] += kind in ("forced", "other")
                 if kind in ("TAKEN", "LOST"):
                     add(kind, r, "%s: %s%s" % (r.get("type"), lost_as(r), r.get("fallback")))
+                elif kind == "UNCLASSIFIED":
+                    add(kind, r, "%s: reason %r not known to the sheet (JSONL line %s): %s" % (
+                        r.get("type"), "/".join(reason_parts(r.get("fallback")) or ["(none)"]), r.get("_line"),
+                        r.get("fallback")))
         elif t == "window":
             if (str(r.get("reason") or "").startswith("yield:") and r.get("active")
                     and r.get("phase") in ("MAIN1", "MAIN2") and not r.get("stack")):
@@ -359,7 +397,8 @@ def time_split(text, jsonl_path, log_path, duration_ms=None):
 def defects(r):
     """The findings that mean the harness got in the way, as opposed to cost or noise."""
     c = r["counts"]
-    return c["TAKEN"] + c["LOST"] + c["SKIP"] + c["LEAK"] + c["tool FAILED"] + c["tool REFUSED"]
+    return (c["TAKEN"] + c["LOST"] + c["SKIP"] + c["LEAK"] + c["UNCLASSIFIED"] + c["tool FAILED"]
+            + c["tool REFUSED"])
 
 
 def render_match(m):
@@ -413,7 +452,7 @@ def render(r, label=None):
         key = (kind, re.sub(r"@?\d+", "#", text))
         grouped[key] += 1
         first.setdefault(key, (line, turn, text))
-    order = {"LOST": 0, "TAKEN": 1, "SKIP": 2, "LEAK": 3, "REPORT": 4, "TOOL": 5, "LOG": 6, "SLOW": 7, "PROPOSAL": 8}
+    order = {"LOST": 0, "TAKEN": 1, "UNCLASSIFIED": 1, "SKIP": 2, "LEAK": 3, "REPORT": 4, "TOOL": 5, "LOG": 6, "SLOW": 7, "PROPOSAL": 8}
     for (kind, _), n in sorted(grouped.items(), key=lambda kv: (order.get(kv[0][0], 9), -kv[1])):
         line, turn, text = first[(kind, _)]
         where = (" line %d" % line if line else "") + (" T%s" % turn if turn is not None else "")

@@ -465,6 +465,43 @@ class LostSpellingTest(unittest.TestCase):
             self.assertEqual(mr.classify_auto(dec("x", "auto", "x(%s)->y" % reason)), "LOST", reason)
 
 
+class AuditFourteenSpellingTest(unittest.TestCase):
+    """Audit 14 items 1-5: spellings PlayerControllerLLM writes that fell into "other" (the rows are as the Java writes
+    them: PCL "attackers(" + why + ")->none", auto()'s "(err:<Class>)" rewrite, namedCause's render-failed, the no-budget
+    play pass and the pay_with drop)."""
+
+    def sheet(self, rows):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "game-51-0.jsonl")
+            with open(p, "w") as f:
+                for r in rows:
+                    f.write(json.dumps(r) + "\n")
+            r = mr.review(p)
+            return r, mr.render(r)
+
+    def test_refused_twice_and_a_hook_exception_are_lost(self):
+        for fb in ("attackers(refused twice)->none", "attackers(refused twice, refused)->engine legal x2",
+                   "play(err:NullPointerException)->PASS", "sacrifice(err:IllegalStateException)->not paid",
+                   "sacrifice-cost(IllegalArgumentException)->first 1"):
+            self.assertEqual(mr.classify_auto(dec(fb.split("(")[0], "auto", fb)), "LOST", fb)
+        r, text = self.sheet([dec("play", "auto", "play(err:NullPointerException)->PASS")])
+        self.assertIn("NullPointerException", text)
+        self.assertEqual(r["counts"]["LOST"], 1)
+
+    def test_a_render_failure_a_budget_pass_and_dropped_sources_are_taken(self):
+        for fb in ("play(render-failed)->PASS", "play(no-budget)->PASS",
+                   "pay_with(1 of 2 named sources dropped)->engine payment for the rest [Lightning Bolt]"):
+            self.assertEqual(mr.classify_auto(dec(fb.split("(")[0], "auto", fb)), "TAKEN", fb)
+        # A no-budget answer elsewhere is not a play window passed for the seat.
+        self.assertEqual(mr.classify_auto(dec("attackers", "auto", "attackers(no-budget)->none")), "other")
+
+    def test_an_unknown_reason_is_on_the_sheet_with_its_line(self):
+        r, text = self.sheet([dec("play", "smart"), dec("scry", "auto", "scry(brand-new cause)->top")])
+        self.assertEqual(mr.classify_auto(dec("scry", "auto", "scry(brand-new cause)->top")), "UNCLASSIFIED")
+        self.assertRegex(text, r"UNCLASSIFIED x1 +line 2 T3  scry: reason 'brand-new cause' not known")
+        self.assertEqual(mr.defects(r), 1)
+
+
 class EngineFilterLintTest(unittest.TestCase):
     """The filter-syntax lint is one regex in three places: the sheet, AskContract and the harness (which says the
     filter in words). They had drifted apart once; this keeps them equal and pins what they catch."""
