@@ -55,18 +55,29 @@ Ten of the eleven stale forge-builtin reference lines re-recorded (random-arm ta
 forge-PS_WAR1 is not a hidden action: the random arm splits combat damage evenly and the answer is 1/2/4.
 WORK-PLAN.md on main is rewritten with this and with the stale random baseline (its item 7).
 
-## In progress: test/gauntlet-fuzz (worktree /home/user/wt-fz, from main 005a00f2; not merged)
-The wider free sweep: `eval/gauntlet_decks.py` + `GAUNTLET_DECKS` (random decks from 29,778 eligible cards).
-Scratch: /tmp/claude-0/s/443346542116/scratchpad/wt-fz/ (fuzz.sh <seeds>, fuzz.status, r-fzN/f-fzN run dirs).
-On the branch so far (harness epoch 112): the sweep itself (028f2783); an X paid by a non-mana cost is asked among
-payable values, an X that counts targets is capped (745973cb, 390c1948; reviewed LOW at 390c1948); the review's low
-notes and the `untested_held_asks_a/_b` game-line counter (25763d24, d500cc0a; unit-tested, no acceptance yet).
-A worker is on: casts with a later target group that has no legal target (Animist's Might, Felling Blow, Stolen
-Uniform, Plow Through: offered, paid, refused, up to 1,470 times a game), the scan listing the Forge AI opponent's
-own exceptions apart, and classifying the "decision lost" kinds (some-type, split, cards-for-effect).
-To land: full acceptance on the final head, the three sweep blocks rerun, puzzle lines replayed at epoch 112
-(five suites, 45 min), one review of the last fix, PR text in prs/, fresh helper, merge.
-Known and open: GoldenChecksTest.disciplesExileModeMakesThatPlayerLoseOneLife fails when its class runs alone.
+## Merged 2026-12-20 03:38 UTC: PR #505, main = 29e3de8a
+The wider free sweep (`eval/gauntlet_decks.py`, `GAUNTLET_DECKS`) and what its first 320 games found: an X paid by a
+non-mana cost, an X that counts targets, casts with a later target group that has no legal target, X-dependent
+targets hidden before X is chosen, a dropped cast keeping its X, a gifted cast's chosen target dropped, three ask
+texts. Harness epoch 112, answer tool v32. Full acceptance 23/23 on 67cc349b; three kw gauntlet arms clean; sweep
+defect lines 95/3240/18/434/15/62/15/2965 -> 1/0/0/3/5/2/3/4 (what remains is the fake model's limits). Puzzle lines
+replayed at epoch 112: forge-builtin 2 failed (WAR1, and GRND whose tape drifted because Lazav's {X} ability is no
+longer hidden).
+
+## In progress: fix/early-reads (worktree /home/user/wt-er, from 67cc349b = the merged head; not merged)
+Two read-only audits (reviews/early-read-audit-2026-12-20.md and -2-) of one fault class: a check reads something
+before the cast-time choice it depends on. Round one: 4 of 5 suspects real, fixed with tests (gift copy judged
+without the gift, gifted cast asked for too few targets, emerge pricing leaving a used-to-pay mark, target-dependent
+cost reductions); reviewed MEDIUM (not real, pinned) + 2 LOW (fixed). Unit-tested only: NO acceptance yet.
+A worker is testing round two's five suspects (convoke test pick, opponent's-zone may-play cards, waterbend colour,
+the untested suppression key, Phyrexian life at exactly the life total).
+To land: epoch 113 (versions.py --write and every pin), full acceptance, kw gauntlets + sweep blocks
+(scratch wt-fz/fuzz.sh with FUZZ_BUILD), puzzle replay at 113 (wt-fz/verify.sh pattern, 45 min), one review of the
+round-two fixes, PR text, fresh helper, merge.
+Then: re-record forge-PS_GRND (three hours of free search), more sweep blocks with new seeds (fz5...).
+Design notes for the owner (audit 2, items 6-7): the seat's controller extends Forge's AI controller and isAI() is
+true (the engine drops RemAIDeck cards from random pools for the seat; orderCosts takes the AI default); skips
+beyond "PASS-only or identical spot": the 30-failure loop guard, the 500-decision turn cap.
 
 ## What is left needs the owner
 - The two paid blocks (about $3); a paid read of the new play surface (one game, one match, one pod).
