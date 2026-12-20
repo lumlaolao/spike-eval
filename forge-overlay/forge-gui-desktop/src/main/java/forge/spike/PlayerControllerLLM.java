@@ -9659,6 +9659,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                     if (c.hasPlayableLandFace() && !lands.contains(c)) lands.add(c);
                 java.util.HashSet<String> seen = new java.util.HashSet<>();
                 for (Card lc : lands) {
+                    if (hiddenElsewhere(lc, me) && !mayListElsewhere(lc, me)) continue;   // the card list's rule
                     // Copies are one option only where a player cannot tell them apart: same name, same zone.
                     if (!seen.add(lc.getName() + "|" + lc.getZone())) continue;
                     // One option per land face (review D5): a Pathway's back face is a second land ability.

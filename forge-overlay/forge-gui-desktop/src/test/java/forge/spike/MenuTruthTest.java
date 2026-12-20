@@ -1471,6 +1471,9 @@ public class MenuTruthTest {
         Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
         for (int i = 0; i < 3; i++) card("Mountain", me, ZoneType.Battlefield);
         card("Fires of Invention", me, ZoneType.Battlefield);
+        card("Grenzo, Crooked Jailer", me, ZoneType.Battlefield);   // may play, no zone permission, no look
+        Card forest = card("Forest", rival, ZoneType.Exile);
+        forest.turnFaceDown(true);                                    // the engine's land list reads all exile
         card("Elvish Mystic", me, ZoneType.Hand);
         card("Island", me, ZoneType.Library);
         card("Lightning Bolt", rival, ZoneType.Hand);
@@ -1484,6 +1487,7 @@ public class MenuTruthTest {
         List<forge.game.spellability.SpellAbility> all = new java.util.ArrayList<>(po.spells);
         all.addAll(po.mightPay);
         Assert.assertFalse(named(all, "Lightning Bolt") || named(all, "Grizzly Bears"), "on the menu: " + all);
+        Assert.assertFalse(po.landCards.contains(forest), "a face-down land the seat may not see: " + po.landPlays);
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
                 .on("You have priority", GoldenChecksTest.choiceWith("PASS"));
         PlayerControllerLLM ctrl = seat(g, model);
@@ -1493,5 +1497,51 @@ public class MenuTruthTest {
         Assert.assertFalse(state.isEmpty(), "no prompt was read");
         Assert.assertFalse(state.contains("Lightning Bolt") || state.contains("Grizzly Bears"),
                 "a hidden card is named: " + state);
+    }
+
+    /** The positive side of the rule above: a face-down exiled card the seat may look at and play stays on the
+     *  menu. Augury Raven foretold by the seat (exiled face down, its owner may look), cast on a later turn. */
+    @Test
+    public void aForetoldCardOfTheSeatsOwnStaysOnTheMenu() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        GoldenChecksTest.lands(me, "Island", "Island");
+        card("Augury Raven", me, ZoneType.Hand);
+        GoldenChecksTest.Script fore = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Augury Raven"));
+        GoldenChecksTest.playAndResolve(seat(g, fore), g, "foretelling Augury Raven");
+        Card raven = me.getCardsIn(ZoneType.Exile).stream().filter(Card::isForetold).findFirst().orElse(null);
+        Assert.assertNotNull(raven, "not foretold: " + me.getCardsIn(ZoneType.Exile));
+        for (Card l : me.getCardsIn(ZoneType.Battlefield)) l.setTapped(false);
+        raven.setTurnInZone(g.getPhaseHandler().getTurn() - 1);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("PASS"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(modelMenu(ctrl, me).stream().anyMatch(sa -> sa.getHostCard() == raven),
+                "the foretold Raven is not on the menu: " + modelMenu(ctrl, me));
+        Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "did not pass");
+        String menu = decision(model.prompts.get(model.prompts.size() - 1));
+        Assert.assertTrue(menu.contains("Augury Raven") && menu.contains("(Foretold)"), "not offered: " + menu);
+    }
+
+    /** Gonti, Lord of Luxury exiles the rival's top card face down with a look grant and a cast permission: that
+     *  card is offered to the seat. */
+    @Test
+    public void aCardGontiExiledFaceDownIsOfferedToTheSeat() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        GoldenChecksTest.lands(me, "Swamp", "Swamp", "Swamp", "Swamp", "Swamp", "Swamp");
+        card("Gonti, Lord of Luxury", me, ZoneType.Hand);
+        card("Grizzly Bears", rival, ZoneType.Library);
+        GoldenChecksTest.Script cast = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Gonti"));
+        GoldenChecksTest.playAndResolve(seat(g, cast), g, "Gonti");
+        Card bears = rival.getCardsIn(ZoneType.Exile).stream().findFirst().orElse(null);   // a new object
+        Assert.assertTrue(bears != null && bears.isFaceDown(), "not exiled face down: " + bears);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("PASS"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(modelMenu(ctrl, me).stream().anyMatch(sa -> sa.getHostCard() == bears),
+                "the Gonti card is not on the menu: " + modelMenu(ctrl, me));
     }
 }
