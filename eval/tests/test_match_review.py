@@ -665,6 +665,20 @@ class ZeroModelSeatTest(unittest.TestCase):
         self.assertEqual(mr.classify_auto(rows[0], model=False), "other")
         self.assertEqual(mr.classify_auto(rows[0]), "TAKEN")
 
+    def test_a_random_seats_pick_without_a_reason_is_its_own_pick(self):
+        rows = [self.row("Grixis Reanimator", None), self.row("Mardu Energy", None, "target")]
+        r = self.sheet(rows, controller_a="random", controller_b="ai")
+        self.assertEqual((r["counts"]["UNCLASSIFIED"], r["counts"]["other automatic"]), (0, 2))
+        self.assertEqual(mr.defects(r), 0)
+        # On a model seat the harness decided without saying why: still UNCLASSIFIED.
+        r = self.sheet(rows, controller_a="llm", controller_b="random")
+        self.assertEqual(r["counts"]["UNCLASSIFIED"], 1)
+        self.assertEqual(mr.classify_auto(rows[0]), "UNCLASSIFIED")
+        self.assertEqual(mr.classify_auto(rows[0], model=False), "other")
+        # An unknown spelling is UNCLASSIFIED whoever decided.
+        self.assertEqual(mr.classify_auto(self.row("x", "scry(brand-new cause)->top", "scry"), model=False),
+                         "UNCLASSIFIED")
+
     def test_a_seat_the_game_line_does_not_name_is_read_as_a_model_seat(self):
         # No game line (an unfinished game), or a seat C/D the line has no controller for: the strict reading.
         rows = [self.row("Abzan Armor", "play(no-budget)->PASS")]

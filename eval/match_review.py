@@ -166,6 +166,10 @@ def classify_auto(row, model=True):
     if FORCED.search(fb):
         # One candidate in a SUBSET decision is not forced (attack or not, keep or not).
         return "TAKEN" if row.get("type") in SUBSET_TYPES else "forced"
+    # No "(reason)" at all on a zero-model seat: the arm's own pick (the random arm writes fallback null). On a model
+    # seat the harness decided something without saying why: UNCLASSIFIED.
+    if not parts and not model:
+        return "other"
     return "other" if any(p in KNOWN_REASONS for p in parts) else "UNCLASSIFIED"
 
 
