@@ -5321,9 +5321,6 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return true;
     }
 
-    /** A modal play that did not happen keeps no modes, as Forge's own rollback does (GameActionUtil.rollbackAbility):
-     *  a spree spell cancelled at its target kept both modes' chain with no targets, and the next preview of it
-     *  failed to target (keyword gauntlet with lookups on, Explosive Derailment). */
     /** A play dropped or rolled back before it reached the stack forgets the X announced for it ({@link #announceX}),
      *  as the engine's rollback does for a cast from a zone (not for an ability): a stale X made the next menu read
      *  Entrancing Melody's "creature with mana value X" at the dropped X=0 and hide the cast (re-review of f48aa9c2).
@@ -5341,6 +5338,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
         forgetX(asChosen);
     }
 
+    /** A modal play that did not happen keeps no modes, as Forge's own rollback does (GameActionUtil.rollbackAbility):
+     *  a spree spell cancelled at its target kept both modes' chain with no targets, and the next preview of it
+     *  failed to target (keyword gauntlet with lookups on, Explosive Derailment). */
     private void dropModes(SpellAbility sa) {
         if (sa != null && sa.getApi() == ApiType.Charm) {
             sa.setSubAbility(null);
