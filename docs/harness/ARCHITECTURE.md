@@ -129,7 +129,9 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   the stale X and hid the cast (`aDroppedCastForgetsItsXSoTheNextMenuStillOffersIt`; review of f48aa9c2).
   The mode ask runs after X is announced, so it counts at that X (a mode is a child of the Charm, whose X
   `Count$xPaid` reads). After the targets are set and before any cost is paid, `carryOut` checks every part's
-  target count (`unmetTargetPart`, the stack's own test) and drops the
+  target count (`unmetTargetPart`: only a minimum not met, counted with the card's cast spell set to the spell
+  being cast as the engine sets it on the way to the stack, so Wildfire Howl's gift-dependent "any target" counts 1
+  once the gift is promised; `aGiftedSpellWhoseOnlyTargetIsAPlayerIsCast`, puzzle rules-RP_475) and drops the
   play unpaid (`aSpellWhoseSecondTargetHasNoLegalChoiceIsNotOffered`, `aModeWhoseSecondTargetHasNoLegalChoiceIsNotOffered`);
   the faithful seat is told which part had no legal target and that nothing was paid, and the window is asked again
   (as after a cancel, under the same loop guard); the other arms pass.

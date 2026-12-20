@@ -357,6 +357,32 @@ public class MenuTruthTest {
         Assert.assertEquals(g.getStack().size(), 1, "not on the stack");
     }
 
+    /** Puzzle rules-RP_475: Wildfire Howl's "any target" counts 1 only once the gift is promised (TargetMin$ X,
+     *  X = Count$PromisedGift.1.0, read from the card's cast spell, which the engine sets as the card moves to the
+     *  stack). The pre-cost target check read it with no cast spell set (X = 0, at most 0 targets), so the cast
+     *  whose gift was promised and whose target (the opponent, a player) was chosen was dropped as untargeted. With
+     *  no creature anywhere it is offered, cast with the gift and deals the opponent 1. */
+    @Test
+    public void aGiftedSpellWhoseOnlyTargetIsAPlayerIsCast() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Mountain", me, ZoneType.Battlefield);
+        card("Mountain", rival, ZoneType.Library);
+        card("Wildfire Howl", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Wildfire Howl"))
+                .on("optional additional costs", p -> "PICKS: 1")
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Rival"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Wildfire Howl"), "hidden with the opponent to target");
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "not cast: the gifted cast with a player target was dropped");
+        ctrl.playChosenSpellAbility(r.get(0));
+        Assert.assertEquals(g.getStack().size(), 1, "not on the stack");
+        GoldenChecksTest.resolveAll(g);
+        Assert.assertEquals(rival.getLife(), 20 - 1, "the gift's 1 damage to the opponent");
+    }
+
     /** Sweep fz2 g-fz00: Plow Through's fight mode ("target creature you control fights target creature an opponent
      *  controls") was chosen with no opposing creature; its second target had none and the stack refused the paid
      *  spell. A mode one of whose required targets has no legal choice cannot be chosen (CR 700.2a): with no mode

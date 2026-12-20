@@ -10835,14 +10835,26 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  (MagicStack.hasLegalTargeting's test); null when every such part is ready. Left out: another player's choice
      *  (asked as the play is made) and a divided part the engine targets once X is known (#124). */
     static SpellAbility unmetTargetPart(SpellAbility root) {
-        for (SpellAbility part = root; part != null; part = part.getSubAbility()) {
-            if (!part.usesTargeting() || part.hasParam("TargetingPlayer")) continue;
-            if (part.isDividedAsYouChoose() && (part.getTargets() == null || part.getTargets().isEmpty())) continue;
-            try {
-                if (!part.isTargetNumberValid()) return part;
-            } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.unmetTargetPart", e); }
+        // Only a minimum not met is refused (a legal cast is never dropped), counted on the spell being cast as the
+        // engine counts it once the card is on its way to the stack: a minimum read from the card's cast spell
+        // (Wildfire Howl's TargetMin$ X, X = Count$PromisedGift.1.0) was read with none set, X = 0 and at most 0
+        // targets, and the gifted cast with the opponent chosen was dropped as untargeted (puzzle rules-RP_475).
+        Card host = root.getHostCard();
+        SpellAbility cast = host == null ? null : host.getCastSA();
+        boolean asCast = host != null && root.isSpell() && !host.isInPlay();
+        try {
+            if (asCast) host.setCastSA(root);
+            for (SpellAbility part = root; part != null; part = part.getSubAbility()) {
+                if (!part.usesTargeting() || part.hasParam("TargetingPlayer")) continue;
+                if (part.isDividedAsYouChoose() && (part.getTargets() == null || part.getTargets().isEmpty())) continue;
+                try {
+                    if (!part.isMinTargetChosen()) return part;
+                } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.unmetTargetPart", e); }
+            }
+            return null;
+        } finally {
+            if (asCast) host.setCastSA(cast);
         }
-        return null;
     }
 
     /** Whether {@code part}'s legal targets are defined by an earlier part's target (ParentTarget,
