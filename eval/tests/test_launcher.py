@@ -537,7 +537,7 @@ class ConditionControlsTest(unittest.TestCase):
         self.assertEqual(p["env"]["SMART_REASONING_EFFORT"], "high")
         self.assertNotIn("SMART_REASONING_EFFORT", p["unset"])
         self.assertIn("SMART_REASONING_EFFORT=high", p["command"])
-        self.assertTrue(any("SMART_REASONING_EFFORT=high" in x and "every model seat" in x for x in p["notes"]),
+        self.assertTrue(any("SMART_REASONING_EFFORT=high" in x and "every OpenRouter model seat" in x for x in p["notes"]),
                         p["notes"])
         for bad in ("turbo", "", 3):
             q = self.plan(format="constructed", players=2, consent_openrouter=True, reasoning_effort=bad,
@@ -594,6 +594,44 @@ class ConditionControlsTest(unittest.TestCase):
         p = self.plan(format="constructed", players=2, seats=[seat("ai"), seat("random")])
         self.assertFalse(any("estimate" in x for x in p["notes"]))
 
+    def test_the_cost_estimate_says_how_it_scales_what_it_leaves_out_and_what_effort_does(self):
+        luna = launcher.LUNA_BUDGET_PRICE
+        one = launcher.cost_estimate([luna], 1)
+        self.assertIn("scaled from GPT-6 Luna's measured games by the larger of the input and output price ratios",
+                      one)
+        self.assertNotIn("default effort", one)
+        high = launcher.cost_estimate([luna], 1, effort="high")
+        self.assertIn("measured at the provider's default reasoning effort", high)
+        self.assertIn("a higher effort costs more", high)
+        left = launcher.cost_estimate([luna], 1, unpriced=[("B", "openrouter:acme/m9")])
+        self.assertIn("seat B (model openrouter:acme/m9): no known price, not included", left)
+        free = launcher.cost_estimate([{"prompt": 0, "completion": 0}], 2)
+        self.assertIn("no charge at the listed price", free)
+        self.assertNotIn("under $0.01 to under $0.01", free)
+        p = self.plan(format="constructed", players=2, consent_openrouter=True, consent_unpriced=True,
+                      reasoning_effort="high",
+                      seats=[seat("llm", "burn", "openrouter:acme/m1"), seat("llm", "ur-delver", "openrouter:acme/m9")])
+        est = [x for x in p["notes"] if "rough estimate" in x]
+        self.assertEqual(len(est), 1, p["notes"])
+        self.assertIn("seat B (model openrouter:acme/m9): no known price, not included", est[0])
+        self.assertIn("default reasoning effort", est[0])
+
+    def test_the_effort_note_names_the_openrouter_lane_and_memory_off_says_rules_lookup_goes_too(self):
+        p = self.plan(format="constructed", players=2, consent_openrouter=True, consent_claude_cli=True,
+                      reasoning_effort="high",
+                      seats=[seat("llm", "burn", "openrouter:acme/m1"), seat("llm", "ur-delver", "claude-cli:opus")])
+        note = [x for x in p["notes"] if "SMART_REASONING_EFFORT=high" in x]
+        self.assertEqual(len(note), 1, p["notes"])
+        self.assertIn("every OpenRouter model seat", note[0])
+        self.assertNotIn("the same for every model seat", note[0])
+        self.assertIn("Seat B (claude-cli:) ignores this setting", note[0])
+        q = self.plan(**dict(self.forms()["forge-window"], memory_tools=False))
+        self.assertTrue(any("MEMORY_TOOLS=0" in x and "rules lookup" in x for x in q["notes"]), q["notes"])
+        page = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "launcher",
+                                 "index.html"), encoding="utf-8").read()
+        self.assertIn("rules lookup", page)
+        self.assertNotIn("the same for every model seat", page)
+
     def test_the_luna_reference_price_is_the_price_tables_budget_row(self):
         real = launcher.cost_report.price_of(launcher.budget_table(str(evalpath.EVAL.parent)),
                                              "openrouter:openai/gpt-6-luna")
@@ -625,7 +663,7 @@ class PageTest(unittest.TestCase):
                   "memory_tools: $(\"memory_tools\").checked"):
             self.assertIn(k, page)
         self.assertIn("not every model accepts every level", page)
-        self.assertIn("every model seat", page)
+        self.assertIn("every OpenRouter model seat", page)
 
     def test_the_unpriced_tick_is_never_pre_ticked_is_sent_and_resets_after_a_launch(self):
         page = launcher.PAGE.read_text(encoding="utf-8")

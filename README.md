@@ -96,11 +96,12 @@ only, Forge's AI, a model, a free baseline), the decks, and any OpenRouter model
 game in Forge and shows the tail of the game's output (the model's decisions, when ticked). Commander from the page
 plays under Forge's Commander rules (command zone, 40 life, commander damage) since 2026-12-20, not yet tried on a
 display. A Commander pod with no person seated plays one game only: Forge goes on to the next game unattended only in
-Constructed, so the page refuses more. For model seats the page picks a
-reasoning effort (default unset; not every model accepts every level) and turns the simulate tool and the memory
-tools off (both on by default), the same for every model seat; a person against one model in constructed goes
-through play-vs-llm.sh, which plays the default condition only, so the page refuses a change there. Beside the
-model's price it shows a rough cost for the launch, scaled by price from the measured Luna games; nothing caps a
+Constructed, so the page refuses more. For model seats the page picks a reasoning effort (default unset; not
+every model accepts every level; every OpenRouter model seat reads it, a claude-cli: seat ignores it) and turns the
+simulate tool and the memory tools off (both on by default; memory tools off also turns the rules lookup off); a
+person against one model in constructed goes through play-vs-llm.sh, which plays the default condition only, so the
+page refuses a change there. Beside the model's price it shows a rough cost for the launch, scaled from the measured
+Luna games (at the provider's default effort) by price, naming any seat with no known price as left out; nothing caps a
 game's spending. There is no best-of-three with sideboarding on the page: the window's games do not sideboard (only
 headless `run_batch.py --match bo3` does). The plan summary and the launch log's first lines give the condition.
 Games started there are never scored.

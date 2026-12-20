@@ -245,19 +245,30 @@ def _usd(v):
     return "$%.2f" % v if v >= 0.005 else "under $0.01"
 
 
-def cost_estimate(rows, games):
+def cost_estimate(rows, games, effort=None, unpriced=()):
     """A rough cost for a launch: CLAUDE.md's measured GPT-6 Luna game cost scaled, per model seat, by the larger of
     its input and output price ratios to Luna's, summed over the seats and multiplied by the games. Not a cap: no
-    budget stops a game on these routes."""
+    budget stops a game on these routes. effort: the picked reasoning effort (None for the provider's default);
+    unpriced: (seat, model) pairs with no known price, named as left out."""
     ratio = sum(max(float(r["prompt"]) / LUNA_BUDGET_PRICE["prompt"],
                     float(r["completion"]) / LUNA_BUDGET_PRICE["completion"]) for r in rows)
     mean, low, high = (ratio * v for v in LUNA_GAME_USD)
-    text = "A rough estimate of what this launch costs: about %s a game (%s to %s)" % (_usd(mean), _usd(low),
-                                                                                      _usd(high))
-    if games > 1:
-        text += ", about %s for %d games" % (_usd(mean * games), games)
-    return text + (". Scaled by price from GPT-6 Luna's measured games (mean $0.094, range $0.02 to $0.38 a game, "
-                   "32 games); nothing caps a game's spending here, so a long game can cost more.")
+    if ratio <= 0:
+        text = "A rough estimate of what this launch costs: no charge at the listed price"
+    else:
+        text = "A rough estimate of what this launch costs: about %s a game (%s to %s)" % (_usd(mean), _usd(low),
+                                                                                          _usd(high))
+        if games > 1:
+            text += ", about %s for %d games" % (_usd(mean * games), games)
+    text += (". It is scaled from GPT-6 Luna's measured games by the larger of the input and output price ratios "
+             "(mean $0.094, range $0.02 to $0.38 a game, 32 games); nothing caps a game's spending here, so a long "
+             "game can cost more.")
+    if effort:
+        text += (" Those games were measured at the provider's default reasoning effort; at %s, a higher effort "
+                 "costs more than this figure." % effort)
+    for seat_id, model in unpriced:
+        text += " Left out: seat %s (model %s): no known price, not included." % (seat_id, model)
+    return text
 
 
 def plan(choices, repo, forge_home, env):
@@ -374,7 +385,7 @@ def plan(choices, repo, forge_home, env):
                             % ("s" if len(remote) > 1 else "", " and ".join(remote),
                                "" if len(remote) > 1 else "s", TICK_OPENROUTER))
         table = budget_table(repo)
-        unpriced, priced = [], []
+        unpriced, unpriced_models, priced = [], [], []
         for s in models:
             if not s["model"].startswith(OPENROUTER_PREFIXES):
                 continue
@@ -387,6 +398,7 @@ def plan(choices, repo, forge_home, env):
                 priced.append(row)
             except (TypeError, KeyError, ValueError):
                 unpriced.append(s["seat"])
+                unpriced_models.append((s["seat"], s["model"]))
         if unpriced and _ticked(choices, "consent_unpriced"):
             notes.append("Seat %s: the model has no known price; you ticked \"%s\" for this launch."
                          % (" and ".join(unpriced), TICK_UNPRICED))
@@ -396,7 +408,7 @@ def plan(choices, repo, forge_home, env):
                             % (" and ".join(unpriced), TICK_UNPRICED))
         notes.append(LUNA_GAME_COST)
         if priced:
-            notes.append(cost_estimate(priced, games))
+            notes.append(cost_estimate(priced, games, effort, unpriced_models))
         if not env.get("OPENROUTER_API_KEY") and not secret.get("OPENROUTER_API_KEY"):
             problems.append("No OpenRouter key found: put OPENROUTER_API_KEY=... in secrets.env (secrets.env.example "
                             "shows the line); the launch reads it there and the page never shows it.")
@@ -421,10 +433,16 @@ def plan(choices, repo, forge_home, env):
     condition = " ".join(["SMART_REASONING_EFFORT=" + effort if effort else "SMART_REASONING_EFFORT unset"]
                          + ["%s=%s" % (var, "1" if on else "0") for var, on in switches.items()])
     if models:
-        notes.append("Model seats play with %s: %s, the same for every model seat; the simulate tool "
-                     "(LOOKAHEAD) lets the model try an option before it chooses, the memory tools (MEMORY_TOOLS) "
-                     "let it look things up and keep notes during the game." % (condition, "the provider's default "
-                     "reasoning effort" if not effort else "reasoning effort " + effort))
+        text = ("Model seats play with %s: %s for every OpenRouter model seat; the simulate tool (LOOKAHEAD) "
+                "lets the model try an option before it chooses, the memory tools (MEMORY_TOOLS) let it look "
+                "things up and keep notes during the game (off, the rules lookup goes too: it rides the memory "
+                "tools)." % (condition, "the provider's default reasoning effort" if not effort
+                             else "reasoning effort " + effort))
+        if local:
+            text += (" Seat%s %s (claude-cli:) ignore%s this setting: only openrouter: seats read "
+                     "SMART_REASONING_EFFORT." % ("s" if len(local) > 1 else "", " and ".join(local),
+                                                  "" if len(local) > 1 else "s"))
+        notes.append(text)
     changed = bool(effort) or not all(switches.values())
 
     forge = forge_home or ""
