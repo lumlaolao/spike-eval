@@ -190,4 +190,56 @@ public class GameStartEndTest {
         noEngineId(q);
         Assert.assertSame(kept, b);
     }
+
+    /** Two Hangarback Walkers' triggers, as the engine wraps them, with c1 and c2 +1/+1 counters and the same power
+     *  and toughness: the same text from different permanents whose counters differ. */
+    private static List<forge.game.spellability.SpellAbility> twoWalkerTriggers(Game g, Player me, int c1, int c2) {
+        List<forge.game.spellability.SpellAbility> out = new ArrayList<>();
+        int most = Math.max(c1, c2);
+        for (int n : new int[] {c1, c2}) {
+            Card w = card("Hangarback Walker", me, ZoneType.Battlefield);
+            w.addCounterInternal(forge.game.card.CounterEnumType.P1P1, n, me, false, null, null);
+            // The same power and toughness (a pump makes up the difference): only the counters differ.
+            if (n < most) w.addPTBoost(most - n, most - n, g.getNextTimestamp(), 0);
+            forge.game.trigger.Trigger t = w.getTriggers().get(0);
+            forge.game.spellability.SpellAbility sa = t.ensureAbility().copy(w, me, false);
+            sa.setActivatingPlayer(me);
+            out.add(new forge.game.trigger.WrappedAbility(t, sa, me));
+        }
+        return out;
+    }
+
+    /** Item 10: identical trigger labels skipped the order ask, as storm copies do; two 3/3 Walkers with 1 and 3
+     *  counters make 1 and 3 Thopters, so the order is the seat's, and the labels tell the sources apart. */
+    @Test
+    public void triggersFromDifferentSourcesInADifferentStateAreOrdered() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("PICKS: 2, 1");
+        List<forge.game.spellability.SpellAbility> sas = twoWalkerTriggers(g, me, 1, 3);
+        List<forge.game.spellability.SpellAbility> play = LineFindingProbeTest.seat(g, model, model).orderSimultaneousSa(sas);
+        String q = decision(model, "go on the stack at the same time");
+        Assert.assertFalse(q.isEmpty(), "the order is asked");
+        String opts = q.substring(q.indexOf("1)"));
+        String l1 = opts.substring(0, opts.indexOf('\n')), l2 = opts.substring(opts.indexOf("2)"));
+        l2 = l2.substring(0, l2.indexOf('\n'));
+        Assert.assertNotEquals(l1.substring(3), l2.substring(3), "the labels tell the two apart:\n" + q);
+        noEngineId(q);
+        Assert.assertSame(play.get(1), sas.get(1), "the second resolves first: it goes on the stack last");
+    }
+
+    /** The skip stays where the triggers are truly interchangeable: one source's trigger twice. */
+    @Test
+    public void theSameSourcesTriggerTwiceIsNotOrdered() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("PICKS: 2, 1");
+        List<forge.game.spellability.SpellAbility> one = twoWalkerTriggers(g, me, 2, 2);
+        List<forge.game.spellability.SpellAbility> sas = new ArrayList<>();
+        sas.add(one.get(0));
+        sas.add(new forge.game.trigger.WrappedAbility(((forge.game.trigger.WrappedAbility) one.get(0)).getTrigger(),
+                ((forge.game.trigger.WrappedAbility) one.get(0)).getWrappedAbility().copy(), me));
+        LineFindingProbeTest.seat(g, model, model).orderSimultaneousSa(sas);
+        Assert.assertTrue(decision(model, "go on the stack at the same time").isEmpty(), "no order ask");
+    }
 }

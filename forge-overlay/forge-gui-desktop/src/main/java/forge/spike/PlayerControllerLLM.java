@@ -6454,6 +6454,21 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return true;
     }
 
+    /** The counters on a trigger's source as it triggered (the engine's triggering card, the last known one for a
+     *  dies trigger; else the host), "name xN" joined with ", " as the observation writes them; "" for none. */
+    private static String triggerSourceCounters(SpellAbility sa) {
+        try {
+            Object o = sa.getTriggeringObject(forge.game.ability.AbilityKey.Card);
+            Card c = o instanceof Card ? (Card) o : sa.getHostCard();
+            if (c == null || c.getCounters() == null) return "";
+            List<String> out = new ArrayList<>();
+            for (com.google.common.collect.Multiset.Entry<CounterType> e : c.getCounters().entrySet())
+                if (e.getCount() > 0) out.add(e.getElement().getName() + " x" + e.getCount());
+            java.util.Collections.sort(out);
+            return String.join(", ", out);
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.triggerSourceCounters#r1", e); return ""; }
+    }
+
     @Override
     public List<SpellAbility> orderSimultaneousSa(List<SpellAbility> activePlayerSAs) {
         clearLast();
@@ -6468,9 +6483,19 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 // Ten storm copies are the same until each gets its target, which comes after the order: an order
                 // of identical items changes nothing, so it is not a choice (as exile has no order).
                 // Compared without the "@n" handles: each copy is its own card object, with its own handle.
+                // Two permanents' triggers of one text are not copies: the same label can hide different counters
+                // (two Hangarback Walkers of one size, 1 and 3 counters: 1 and 3 Thopters). They are interchangeable
+                // only when the sources' counters match too; otherwise asked, each label naming its counters
+                // (audit 10 item 10).
                 if (observer != null && labels.stream().map(l -> l.replaceAll(" @\\d+", "")).distinct().count() == 1) {
-                    auto("trigger-order(forced: " + n + " identical, any order is the same)->as-is");
-                    return new ArrayList<>(activePlayerSAs);
+                    List<String> state = new ArrayList<>();
+                    for (SpellAbility sa : activePlayerSAs) state.add(triggerSourceCounters(sa));
+                    if (state.stream().distinct().count() == 1) {
+                        auto("trigger-order(forced: " + n + " identical, any order is the same)->as-is");
+                        return new ArrayList<>(activePlayerSAs);
+                    }
+                    for (int i = 0; i < n; i++)
+                        labels.set(i, labels.get(i) + " (its source's counters: " + (state.get(i).isEmpty() ? "none" : state.get(i)) + ")");
                 }
                 // Storm makes copies, not triggers; the faithful question says which (and gives no advice).
                 boolean copies = activePlayerSAs.stream().allMatch(SpellAbility::isCopied);
