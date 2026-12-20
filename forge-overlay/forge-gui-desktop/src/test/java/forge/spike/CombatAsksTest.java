@@ -557,6 +557,34 @@ public class CombatAsksTest {
         String q1 = decision(diff, "mana 1 of 2"), q2 = decision(diff, "mana 2 of 2");
         Assert.assertFalse(q1.isEmpty() || q2.isEmpty(), "each ask says which mana of how many: " + diff.prompts.size());
     }
+    /** Review of 2026-12-20 item 2: "up to two target creatures" (Blades of Velis Vel, minimum 0) whose answer is
+     *  lost takes no target, and the row said "->first". It now says "->none". */
+    @Test
+    public void aLostUpToTargetSetWithMinimumZeroIsLabelledNone() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card blades = card("Blades of Velis Vel", me, ZoneType.Hand);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Serra Angel", rival, ZoneType.Battlefield);
+        forge.game.spellability.SpellAbility sa = blades.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        // Any reply reads as a legal pick here (an unreadable one is none): no reply is the lost answer.
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("no idea").on("Choose TARGETS", p -> null);
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        java.io.StringWriter rows = new java.io.StringWriter();   // the row goes to the game line only
+        EvalLog.closeForTest();
+        try {
+            EvalLog.initToWriter(rows, "lost-up-to.jsonl");
+            ctrl.chooseTargetsFor(sa);
+        } finally {
+            EvalLog.closeForTest();
+        }
+        Assert.assertTrue(model.prompts.stream().anyMatch(p -> p.contains("Choose TARGETS")), "the targets were asked");
+        String row = rows.toString().replace("\\u003e", ">");   // the JSON writer escapes '>'
+        Assert.assertTrue(row.contains("targets(multi,bridge-down)->none"), row);
+        Assert.assertEquals(sa.getTargets().size(), 0, "no target taken");
+    }
+
     /** Audit 9, not checked (b): a player who has lost a four-player game (Game.onPlayerLost takes it out of
      *  getPlayers()): its permanents leave, it is no attack target or spell target, and the seat's state says it is
      *  out rather than leaving it unmentioned. */

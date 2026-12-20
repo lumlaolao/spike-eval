@@ -4920,7 +4920,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
                     if (cancellable) return targetUnanswered("targets", "multi," + cause, labels);
                     tp = new ArrayList<>();
                     for (int i = 0; i < lo && i < cands.size(); i++) tp.add(i);
-                    evalDec("targets", cands.size(), tp.size(), tierOf(smartTierFor("targets")), 0, "targets(multi," + cause + ")->first", labels);
+                    evalDec("targets", cands.size(), tp.size(), tierOf(smartTierFor("targets")), 0,
+                            "targets(multi," + cause + ")->" + (lo == 0 ? "none" : "first"), labels);   // lo 0: none taken
                 }
             } else if (cancellable && !zeroModelArm()) {
                 return targetUnanswered("targets", "multi,no-budget", labels);
