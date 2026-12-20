@@ -4845,6 +4845,22 @@ class PlayerControllerLLM extends PlayerControllerAi {
         }
     }
 
+    /** The fewest targets the many-target ask allows. A model seat gets the card's own minimum: with 0 it may pick
+     *  none (Blessings of Nature, Fury's trigger), as TargetRestrictions.isMinTargetsChosen allows. The zero-model
+     *  arms (floor, random, script, search, pass, first) keep the bounds they had before harness-epoch-117 (a divided
+     *  spell takes at least one): they draw at this ask, so new bounds would move the pinned canaries and every
+     *  stored puzzle tape that passes it. Their floors are to be measured again with the v2 suites (WORK-PLAN 7). */
+    static int manyTargetsLow(boolean modelSeat, boolean divided, int min) {
+        return modelSeat ? Math.max(0, min) : Math.max(divided ? 1 : 0, min);
+    }
+
+    /** Whether every candidate is taken with no ask: for a model seat only when there are none, or no more than a
+     *  NON-ZERO minimum (one candidate with a minimum of 0 is asked, since no target is legal); the zero-model arms
+     *  keep their old rule (no more than max(1, min)), for the reason above. */
+    static boolean manyTargetsForced(boolean modelSeat, int min, int candidates) {
+        return modelSeat ? candidates == 0 || (min > 0 && candidates <= min) : candidates <= Math.max(1, min);
+    }
+
     /** Several targets for one ability ("up to two target creatures", "any number of target creatures") or a
      *  divided one ("4 damage divided as you choose"): the seat picks the set, and a division is the seat's, with an
      *  even split as the legal fallback (#124). Both targeting paths use it: the play loop and triggers went through
@@ -4853,9 +4869,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
                                       boolean cancellable) {
         int max = sa.getMaxTargets();
         boolean divided = sa.isDividedAsYouChoose();
-            // The card's own minimum, divided or not: TargetRestrictions.isMinTargetsChosen accepts no target when
-            // it is 0, so Blessings of Nature ("any number of target creatures") may be cast with none (audit 16).
-            int lo = Math.max(0, min), hi = Math.min(Math.max(max, 1), cands.size());
+            // The card's own minimum for a model seat, divided or not (audit 16); the zero-model arms keep theirs.
+            boolean modelSeat = "llm".equals(mode) && rnd == null;
+            int lo = manyTargetsLow(modelSeat, divided, min), hi = Math.min(Math.max(max, 1), cands.size());
             // Each target of a divided spell gets at least 1 (CR 601.2d), so it has at most as many targets as
             // its total: Rolling Thunder for X=2 among three picks fell back to [1 1 0].
             int dividedTotal = 0;
@@ -4880,7 +4896,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                         + (divided ? " and its division" : "");
             }
             List<Integer> tp;
-            if (cands.size() <= Math.max(1, min)) {         // forced: all candidates are needed
+            if (manyTargetsForced(modelSeat, min, cands.size())) {   // forced: all candidates are needed
                 tp = new ArrayList<>();
                 for (int i = 0; i < cands.size(); i++) tp.add(i);
                 evalDec("targets", cands.size(), tp.size(), "auto", 0, "forced(multi)", labels);

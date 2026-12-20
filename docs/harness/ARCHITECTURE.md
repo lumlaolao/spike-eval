@@ -522,7 +522,9 @@ jump-start from the graveyard, an offering that lowers a cost the seat cannot ot
 the hand tag says so. Emerge and offering sacrifices are the seat's, offering only creatures that leave the rest
 payable. A spell or trigger with several targets ("any number of target creatures", divided damage) is asked for the
 set on every path (`chooseManyTargets`), from the card's own minimum: a divided spell whose minimum is 0 (Blessings
-of Nature) may be cast with no target, as the engine allows (audit 16). A creature spell's option shows its rules text. *Why:* Forge's AI asks
+of Nature) may be cast with no target, as the engine allows (audit 16), even with one candidate (a minimum of 0
+with one candidate is asked, not forced). The zero-model arms keep their old bounds there (a divided spell takes at
+least one, one candidate is forced: `manyTargetsLow`, `manyTargetsForced`), so the canaries and stored tapes hold. A creature spell's option shows its rules text. *Why:* Forge's AI asks
 optional costs while listing its options, a step this menu does not use, so no kicker, buyback or entwine was ever paid;
 Fury's trigger could take one target and the default took Fury itself; Elder Deep-Fiend's emerge was never offered.
 Since harness-epoch-39 all 44 are played by a golden check (`eval/play_gaps.txt` is empty):

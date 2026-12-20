@@ -4269,6 +4269,84 @@ public class GoldenChecksTest {
         Assert.assertTrue(sa.isTargetNumberValid(), "the engine accepts the zero-target cast");
     }
 
+    /** Review of fix/leftovers, item 1: with a minimum of 0 and ONE candidate the only target was taken as forced,
+     *  so no target (a legal choice: Blessings of Nature, Fury's trigger with one creature) was never offered. */
+    @Test
+    public void aMinimumOfZeroWithOneCandidateIsAskedAndMayBeNone() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card bn = card("Blessings of Nature", me, ZoneType.Hand);
+        card("Savannah Lions", me, ZoneType.Battlefield);
+        Script model = new Script("CHOICE: 1").on("Choose TARGETS", p -> "PICKS: none");
+        SpellAbility sa = spell(bn, me);
+        Assert.assertTrue(seat(g, model, model).chooseTargetsFor(sa));
+        Assert.assertTrue(model.asked("(pick 0 to 1"), PromptFidelityTest.decisions(model));
+        Assert.assertTrue(sa.getTargets().isEmpty(), "no target was the answer: " + sa.getTargets());
+        Assert.assertTrue(sa.isTargetNumberValid(), "the engine accepts the zero-target cast");
+    }
+
+    /** The zero-target divided cast resolves doing nothing: no split is asked (chooseManyTargets asks it only for a
+     *  non-empty pick), MagicStack.hasFizzled skips a spell with isZeroTargets(), and CountersPutEffect puts counters
+     *  on no target. The spell goes to the graveyard and no creature gets a counter. */
+    @Test
+    public void aZeroTargetDividedCastResolvesDoingNothing() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Blessings of Nature", me, ZoneType.Hand);
+        Card lions = card("Savannah Lions", me, ZoneType.Battlefield);
+        lands(me, "Forest", "Forest", "Forest", "Forest", "Forest");
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Blessings of Nature"))
+                .on("Choose TARGETS", p -> "PICKS: none");
+        playAndResolve(seat(g, model, model), g, "Blessings of Nature with no target");
+        Assert.assertFalse(model.asked("Split 4"), PromptFidelityTest.decisions(model));
+        Assert.assertTrue(has(me, ZoneType.Graveyard, "Blessings of Nature"), "the spell resolved");
+        Assert.assertEquals(lions.getCounters(forge.game.card.CounterEnumType.P1P1), 0);
+    }
+
+    /** Pin: a minimum of 1 (Wind Sail, "one or two target creatures") with one candidate is still forced. */
+    @Test
+    public void aMinimumOfOneWithOneCandidateIsStillForced() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card ws = card("Wind Sail", me, ZoneType.Hand);
+        Card lions = card("Savannah Lions", me, ZoneType.Battlefield);
+        Script model = new Script("CHOICE: 1").on("Choose TARGETS", p -> "PICKS: none");
+        SpellAbility sa = spell(ws, me);
+        Assert.assertEquals(sa.getMinTargets(), 1);
+        Assert.assertTrue(seat(g, model, model).chooseTargetsFor(sa));
+        Assert.assertFalse(model.asked("Choose TARGETS"), PromptFidelityTest.decisions(model));
+        Assert.assertEquals(sa.getTargets().size(), 1);
+        Assert.assertTrue(sa.getTargets().contains(lions));
+    }
+
+    /** Pin: the zero-model arms keep the many-target bounds they had before the model seat's "pick 0 to N" (pins
+     *  and stored puzzle tapes draw at this ask): a divided spell takes at least one target, and a single candidate
+     *  is forced. The random arm draws Blessings of Nature's target count from 1 to 2 with two creatures. */
+    @Test
+    public void theZeroModelArmsKeepTheirManyTargetBounds() {
+        Assert.assertEquals(PlayerControllerLLM.manyTargetsLow(false, true, 0), 1);
+        Assert.assertEquals(PlayerControllerLLM.manyTargetsLow(false, false, 0), 0);
+        Assert.assertTrue(PlayerControllerLLM.manyTargetsForced(false, 0, 1));
+        Assert.assertEquals(PlayerControllerLLM.manyTargetsLow(true, true, 0), 0);
+        Assert.assertFalse(PlayerControllerLLM.manyTargetsForced(true, 0, 1));
+        Assert.assertTrue(PlayerControllerLLM.manyTargetsForced(true, 1, 1));
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card bn = card("Blessings of Nature", me, ZoneType.Hand);
+        card("Savannah Lions", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        LineFindingProbeTest.Recorder r = new LineFindingProbeTest.Recorder("CHOICE: 1");
+        PlayerControllerLLM rnd = new PlayerControllerLLM(g, me,
+                new forge.ai.LobbyPlayerAi("Seat", null), "Seat", "", r, r, "random");
+        me.dangerouslySetController(rnd);
+        for (int i = 0; i < 16; i++) {
+            SpellAbility sa = spell(bn, me);
+            Assert.assertTrue(rnd.chooseTargetsFor(sa));
+            int n = sa.getTargets().size();
+            Assert.assertTrue(n >= 1 && n <= 2, "the random arm drew " + n + " targets");
+        }
+    }
+
     /** Audit 16: "add N mana in any combination of colours" was one request per mana (Klauth: about 15). It is one
      *  ask whose answer is N colour picks, the same colour allowed again (the repeatable-pick form). */
     @Test
