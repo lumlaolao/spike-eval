@@ -1441,4 +1441,89 @@ public class SeatObservationTest {
         Assert.assertEquals(SeatObservation.version(ContextProfile.V5_CACHE),
                 SeatObservation.VERSION + "+" + SeatObservation.CACHE_VERSION);
     }
+
+    // ---- hidden information that leaves a hidden zone unseen (audit 4, items 1-3) ---------------
+
+    /** Duress-style knowledge of the rival's hand: Saw It Coming, Exalted Angel, Plains, all presented. */
+    private static Game knownHandWorld() {
+        return world(new String[] {"Saw It Coming", "Exalted Angel", "Plains"}, new String[] {"Entomb"});
+    }
+
+    private static int handleIn(String described) {
+        Matcher m = HANDLE.matcher(described);
+        Assert.assertTrue(m.find(), described);
+        return Integer.parseInt(m.group(1));
+    }
+
+    /** Moves a rival's hand card as the engine's foretell does: exiled (the zone-change event fires while it is still
+     *  face up), then turned face down with only its owner allowed to look. */
+    private static void foretell(SeatObservation o, Card c) {
+        Player owner = c.getOwner();
+        Zone hand = owner.getZone(ZoneType.Hand), exile = owner.getZone(ZoneType.Exile);
+        hand.remove(c);
+        exile.add(c);
+        o.onZoneChange(new GameEventCardChangeZone(c, hand, exile));
+        c.setForetold(true);
+        c.turnFaceDown(true);
+        c.addMayLookFaceDownExile(owner);
+    }
+
+    /** A known card that leaves the rival's hand face down (foretold, a morph cast, a Brainstorm put-back) must not
+     *  say WHICH known card left: the known list, the old handle's history and every other line read the same
+     *  whichever known card it was. */
+    @Test
+    public void aKnownCardLeavingAHandFaceDownDoesNotSayWhichCardLeft() {
+        String[] movers = {"Saw It Coming", "Exalted Angel"};
+        String[] renders = new String[2], inspects = new String[2];
+        for (int i = 0; i < 2; i++) {
+            Game g = knownHandWorld();
+            Player rival = g.getPlayers().get(1);
+            SeatObservation o = observerFor(g, 0);
+            int sawHandle = -1;
+            Card mover = null;
+            for (Card c : new ArrayList<>(rival.getCardsIn(ZoneType.Hand))) {
+                String d = o.describe(c, true);   // Duress: the engine shows the seat the hand
+                if (c.getName().equals("Saw It Coming")) sawHandle = handleIn(d);
+                if (c.getName().equals(movers[i])) mover = c;
+            }
+            Assert.assertTrue(render(o, "").contains("Saw It Coming"), render(o, ""));
+            foretell(o, mover);
+            renders[i] = render(o, "");
+            inspects[i] = o.inspect("@" + sawHandle);
+        }
+        Assert.assertEquals(inspects[0], inspects[1], "the old handle says which known card left the hand");
+        Assert.assertFalse(inspects[0].contains("exile"), inspects[0]);
+        Assert.assertEquals(renders[0], renders[1], "the state says which known card left the hand face down");
+        Assert.assertTrue(renders[0].contains("Saw It Coming") && renders[0].contains("Exalted Angel"), renders[0]);
+        Assert.assertTrue(renders[0].contains("left unseen"), renders[0]);
+    }
+
+    /** The same for a morph cast (face down before it moves) and a put-back onto the library (hidden to hidden). A
+     *  public move out (a discard) still drops the name, as {@link #seenMovesIntoHiddenZonesAreKnownThenInvalidated}
+     *  pins. */
+    @Test
+    public void aMorphCastOrAPutBackFromAKnownHandDoesNotSayWhichCardLeft() {
+        for (ZoneType to : new ZoneType[] {ZoneType.Stack, ZoneType.Library}) {
+            String[] r = new String[2];
+            String[] movers = {"Saw It Coming", "Exalted Angel"};
+            for (int i = 0; i < 2; i++) {
+                Game g = knownHandWorld();
+                Player rival = g.getPlayers().get(1);
+                SeatObservation o = observerFor(g, 0);
+                Card mover = null;
+                for (Card c : new ArrayList<>(rival.getCardsIn(ZoneType.Hand))) {
+                    o.describe(c, true);
+                    if (c.getName().equals(movers[i])) mover = c;
+                }
+                Zone hand = rival.getZone(ZoneType.Hand), dest = to == ZoneType.Stack ? g.getStackZone() : rival.getZone(to);
+                if (to == ZoneType.Stack) mover.turnFaceDown(true);
+                hand.remove(mover);
+                dest.add(mover);
+                o.onZoneChange(new GameEventCardChangeZone(mover, hand, dest));
+                r[i] = render(o, "");
+            }
+            Assert.assertEquals(r[0], r[1], "a face-down move to " + to + " says which known card left");
+            Assert.assertTrue(r[0].contains("Saw It Coming") && r[0].contains("Exalted Angel"), r[0]);
+        }
+    }
 }

@@ -527,6 +527,7 @@ final class SeatObservation {
         return zoneVisible(zoneTypeOf(c), zoneOwnerOf(c)) && faceKnown(c);
     }
 
+
     // ---- registry -----------------------------------------------------------------------------
 
     @Subscribe
@@ -537,13 +538,57 @@ final class SeatObservation {
             if (t == null) return; // never sighted: nothing to sever, a future sighting is fresh
             t.pendingNew = true;
             if (!zoneViewVisible(ev.from()) || !zoneViewVisible(ev.to())) t.linkAllowed = false;
-            updateKnownHidden(t, ev.from(), ev.to());
             // Where it went, for as long as we could watch it. This is the object-level half of
             // continuity: the model can ask what happened to a thing it saw earlier.
             String from = ev.from() == null ? "?" : zoneWord(ev.from().zoneType());
             String to = ev.to() == null ? "?" : zoneWord(ev.to().zoneType());
-            t.trail.add("T" + safeTurn() + ": " + from + " -> " + to + (t.linkAllowed ? "" : " (via a hidden zone)"));
+            String line = "T" + safeTurn() + ": " + from + " -> " + to + (t.linkAllowed ? "" : " (via a hidden zone)");
+            // Out of a zone the seat cannot see, the seat learns WHICH card moved only if it can identify the card
+            // where it lands; the engine turns a foretold card face down after the event, so this is settled at the
+            // next read (settleHiddenExits), not here.
+            if (ev.from() != null && !zoneViewVisible(ev.from())) { hiddenExits.add(new HiddenExit(ev.card().getId(), t, ev.from(), ev.to(), line)); return; }
+            updateKnownHidden(t, ev.from(), ev.to());
+            t.trail.add(line);
         } catch (Exception ignore) { Swallow.note("SeatObservation.onZoneChange#1", ignore); }
+    }
+
+    /** A move out of a zone the seat cannot see, waiting for {@link #settleHiddenExits}. */
+    private static final class HiddenExit {
+        final int engineId; final Tracked t; final ZoneView from, to; final String line;
+        HiddenExit(int engineId, Tracked t, ZoneView from, ZoneView to, String line) {
+            this.engineId = engineId; this.t = t; this.from = from; this.to = to; this.line = line;
+        }
+    }
+    private final List<HiddenExit> hiddenExits = new ArrayList<>();
+    /** "Rival's hand" -> how many cards left it unseen while the seat knew cards in it (a foretell, a morph cast, a
+     *  Brainstorm put-back): any known card of that zone may be the one that left. */
+    private final Map<String, Integer> unseenExits = new HashMap<>();
+
+    /** Settles the pending moves out of hidden zones. A card the seat can identify where it went (cast face up,
+     *  discarded) left publicly: the known list drops its name and its trail gets the move. Otherwise the seat saw
+     *  only that A card left: no trail line on any handle, and the known cards of that zone become "may have left"
+     *  rather than one of them silently vanishing (audit 4, item 1). */
+    private void settleHiddenExits() {
+        if (hiddenExits.isEmpty()) return;
+        List<HiddenExit> todo = new ArrayList<>(hiddenExits);
+        hiddenExits.clear();
+        for (HiddenExit x : todo) {
+            try {
+                Card c = null;
+                try { c = game.findById(x.engineId); } catch (Exception e) { Swallow.note("SeatObservation.settleHiddenExits#1", e); }
+                boolean seen = x.to != null && zoneViewVisible(x.to) && c != null && faceKnown(c);
+                if (seen) {
+                    if (x.t != null) { updateKnownHidden(x.t, x.from, x.to); x.t.trail.add(x.line); }
+                    continue;
+                }
+                Player owner = playerFromView(x.from.player());
+                if (owner == null || owner == viewer) continue;
+                String group = owner.getName() + "'s " + zoneWord(x.from.zoneType());
+                boolean any = false;
+                for (KnownLoc k : knownHidden.values()) any |= k.owner == owner && k.zone == x.from.zoneType();
+                if (any) unseenExits.merge(group, 1, Integer::sum);
+            } catch (Exception e) { Swallow.note("SeatObservation.settleHiddenExits#2", e); }
+        }
     }
 
     /** Maintain {@link #knownHidden} from PUBLIC moves only. A move we can see OUT of a hidden zone
@@ -646,9 +691,11 @@ final class SeatObservation {
 
     /** The cards the seat knows are in each opponent's hand, by player name (KNOWN IN HIDDEN ZONES), for a preview. */
     Map<String, List<String>> knownInHands() {
+        settleHiddenExits();
+        pruneEmptyHands();
         Map<String, List<String>> out = new HashMap<>();
         for (KnownLoc k : knownHidden.values())
-            if (k.owner != viewer && k.zone == ZoneType.Hand)
+            if (k.owner != viewer && k.zone == ZoneType.Hand && !unseenExits.containsKey(k.owner.getName() + "'s hand"))
                 for (int i = 0; i < Math.max(1, k.count); i++) out.computeIfAbsent(k.owner.getName(), n -> new ArrayList<>()).add(k.name);
         return out;
     }
@@ -669,7 +716,15 @@ final class SeatObservation {
 
     /** The KNOWN IN HIDDEN ZONES block. Empty when nothing is known, so a seat that has learned
      *  nothing sees no extra line (and the section cannot be mistaken for engine truth). */
+    /** A hand with no cards holds none of the cards the seat knew in it. */
+    private void pruneEmptyHands() {
+        knownHidden.values().removeIf(k -> k.zone == ZoneType.Hand && k.owner.getCardsIn(ZoneType.Hand).isEmpty());
+        unseenExits.keySet().removeIf(g -> { for (KnownLoc k : knownHidden.values()) if ((k.owner.getName() + "'s " + zoneWord(k.zone)).equals(g)) return false; return true; });
+    }
+
     private String knownHiddenText() {
+        settleHiddenExits();
+        pruneEmptyHands();
         if (knownHidden.isEmpty()) return "";
         LinkedHashMap<String, List<KnownLoc>> groups = new LinkedHashMap<>();
         for (KnownLoc k : knownHidden.values()) {
@@ -687,6 +742,13 @@ final class SeatObservation {
                 b.append(k.name);
                 if (k.count > 1) b.append(" x").append(k.count);
                 b.append(" (T").append(k.turn).append(')');
+            }
+            Integer gone = unseenExits.get(e.getKey());
+            if (gone != null) {
+                List<KnownLoc> ks = e.getValue();
+                b.append(" -- since then ").append(gone).append(gone == 1 ? " card" : " cards").append(" left unseen (face down or")
+                 .append(" to a hidden zone), so any of these may be gone; it now holds ")
+                 .append(ks.get(0).owner.getCardsIn(ks.get(0).zone).size()).append(" cards");
             }
             b.append('\n');
         }
@@ -1388,6 +1450,7 @@ final class SeatObservation {
 
     private String renderState(String seatLabel, ContextProfile ctx, String history, String turnPlan, int planTurn,
                                boolean cacheOrdered) {
+        settleHiddenExits();
         try {
             StringBuilder s = new StringBuilder();
             PhaseHandler ph = game.getPhaseHandler();
@@ -1869,6 +1932,7 @@ final class SeatObservation {
     }
 
     String inspect(String arg) {
+        settleHiddenExits();
         if (arg == null) return "ERROR: INSPECT needs @<handle> or an exact card name.";
         String a = arg.trim();
         if (a.isEmpty()) return "ERROR: INSPECT needs @<handle> or an exact card name.";
