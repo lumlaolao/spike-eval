@@ -306,6 +306,35 @@ class TestMirrorPanel(unittest.TestCase):
         self.assertIn("EXPLORATORY", out.getvalue().splitlines()[-1])
         self.assertIn("burn", out.getvalue())
 
+    def test_the_headline_lines_carry_the_strict_score_and_every_arms_invalid_games(self):
+        """Audit 11 item 3 (the headline mode is the owner's decision): the decisive score drops capped games, so
+        A-A, A-B, B-cap, B-cap, cap-cap reads 50% decisive and 30% strict. The headline lines print the strict score
+        beside the decisive one and, per arm, the capped / crashed / other invalid games of those started."""
+        panel_run(self.root, "mirror", sanity=ZERO_ARMS)
+        sha = DOC["deck_pool"][1]["sha12"]
+        write_block(self.root / "burn", sha, {7800: ("A", "A"), 7801: ("A", "B"), 7802: ("B", "invalid"),
+                                              7803: ("B", "invalid")}, capped=False)
+        for seed in (7802, 7803):
+            f = self.root / "burn" / ("game-%d-1001.jsonl" % seed)
+            f.write_text(json.dumps(dict(json.loads(f.read_text()), capped=True)) + "\n")
+        write_block(self.root / "elves", DOC["deck_pool"][[d["name"] for d in DOC["deck_pool"]].index("elves")]
+                    ["sha12"], {7803: ("B", "crash")})
+        write_block(self.root / "doomsday", DOC["deck_pool"][[d["name"] for d in DOC["deck_pool"]].index("doomsday")]
+                    ["sha12"], {7803: ("B", "invalid")})
+        r = self.score()
+        self.assertAlmostEqual(r["cells"]["burn"]["win_rate"], 3 / 6)
+        self.assertAlmostEqual(r["cells"]["burn"]["strict_score"], 3 / 8)
+        self.assertEqual(r["pooled"]["invalid_games"]["model"],
+                         {"capped": 2, "crashed": 1, "other_invalid": 1, "started": 128, "published": 1600})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ps.print_human(r)
+        lines = out.getvalue().splitlines()
+        i = [k for k, x in enumerate(lines) if x.startswith("pooled")][0]
+        self.assertIn("strict %s" % ps._pc(r["pooled"]["strict_pooled"]), lines[i])
+        self.assertIn("pilot: 2 capped, 1 crashed, 1 other invalid of 128 started (1600 published)", lines[i + 1])
+        self.assertIn("random arm: 0 capped, 0 crashed, 0 other invalid of 128 started", lines[i + 1])
+
     def test_a_seed_played_in_one_seat_order_is_incomplete_not_valid(self):
         panel_run(self.root, "mirror", sanity=ZERO_ARMS)
         (self.root / "burn" / "game-7803-1001.jsonl").unlink()   # 7803 swapped never played

@@ -207,6 +207,10 @@ def read_block(run_dir, expected_deck_sha=None, expected_b=None, expected_a=None
         "games": games,
         "wins": wins, "decisive": decisive, "draws": draws, "started": started,
         "crashed": len(charged),
+        # The games the decisive score leaves out, by reason (audit 11 item 3): a capped game (the wall-clock cap; its
+        # winner is "invalid") and any other game line with no winner. A crash is `crashed`.
+        "capped": sum(1 for g in games if g.get("capped")),
+        "other_invalid": sum(1 for g in games if not g.get("capped") and g.get("winner") not in ("A", "B", "draw")),
         # Every file with no game line, charged or not: the count sanity_arms.outcomes prints for an arm directory.
         "no_game_line_files": len(parsed["crashed"]),
         "win_rate": wins / decisive if decisive else None,
@@ -480,6 +484,16 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
     # reads a 0/n cell as certain; the normal interval alone can be narrower than the bootstrap).
     pooled["ci95"] = hull(pooled["ci95_bootstrap"], pooled["ci95_stratified_seeds"])
     pooled["ci95_method"] = "seed-clustered: hull of the seed bootstrap and the stratified interval with seeds as n"
+    published_games = len(panel_seeds) * (2 if pairs else 1) * len(panel["cells"]) if panel_seeds else None
+    pooled["invalid_games"] = {}
+    for role in ("model", "control", "random"):
+        bs = [roles.get(role) for roles in cells.values() if roles.get(role) is not None]
+        if bs:
+            pooled["invalid_games"][role] = {
+                "capped": sum(b["capped"] for b in bs), "crashed": sum(b["crashed"] for b in bs),
+                "other_invalid": sum(b["other_invalid"] for b in bs), "started": sum(b["started"] for b in bs),
+                "published": (published_games if role != "control" else
+                              len(control_seeds) * (2 if pairs else 1) * len(panel["cells"]))}
     pooled["strict_pooled"] = _mean([r.get("strict_score") for r in scored.values()])
     pooled["decisive_pooled"] = _mean([r.get("win_rate") for r in scored.values()])
 
@@ -662,10 +676,17 @@ def print_human(r):
             _pc(c["seat1_share"]), "-" if c.get("margin") is None else "%+.1f" % (100 * c["margin"]),
             "" if not c["sanity"] else "  sanity %s" % ("ok" if c["sanity"]["ok"] else "VIOLATED")))
     p = r["pooled"]
-    print("pooled (equal weight over %d cells): %s  seed-clustered 95%% CI %s  (seed bootstrap %s, stratified with "
-          "seeds as n %s)" % (p["n_cells"], _pc(p["score"]), _ci(p["ci95"]), _ci(p["ci95_bootstrap"]),
-                              _ci(p.get("ci95_stratified_seeds"))))
-    print("        decisive-only %s   strict %s" % (_pc(p["decisive_pooled"]), _pc(p["strict_pooled"])))
+    # The headline lines: the score, its interval, the decisive and the strict score side by side, and per arm the games
+    # the decisive score leaves out (audit 11 item 3: which mode heads the report is the owner's decision).
+    print("pooled (equal weight over %d cells): %s  seed-clustered 95%% CI %s  | decisive %s  strict %s  (seed "
+          "bootstrap %s, stratified with seeds as n %s)" % (
+              p["n_cells"], _pc(p["score"]), _ci(p["ci95"]), _pc(p["decisive_pooled"]), _pc(p["strict_pooled"]),
+              _ci(p["ci95_bootstrap"]), _ci(p.get("ci95_stratified_seeds"))))
+    names = {"model": "pilot", "control": "AI-vs-AI control", "random": "random arm"}
+    print("        not in the decisive score: " + ("; ".join(
+        "%s: %d capped, %d crashed, %d other invalid of %d started (%s published)"
+        % (names[k], v["capped"], v["crashed"], v["other_invalid"], v["started"], v["published"] or "?")
+        for k, v in (p.get("invalid_games") or {}).items()) or "no games"))
     if p.get("worst_cell"):
         print("spread: worst %s %s, best %s %s, %d cell(s) with both CIs wholly below 50%%" % (
             p["worst_cell"][0], _pc(p["worst_cell"][1]), p["best_cell"][0], _pc(p["best_cell"][1]),
