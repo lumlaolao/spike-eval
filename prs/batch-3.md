@@ -1,9 +1,9 @@
-perf(seat): requests repeat more of the last one, and the sheet shows what it used to miss
+perf(seat): requests repeat more, the sheet shows what it missed, and the window plays Commander
 
 ## What
 
-Audits 12 to 14 measured where a decision's tokens go, checked the request prefix against stored paid calls, and
-ran the review sheet on rows built the way the harness writes them. Every change has a test seen red first.
+Audits 12 to 15 measured where a decision's tokens go, checked the request prefix against stored paid calls, ran
+the review sheet on rows built the way the harness writes them, and read the launcher page's path to a game. Every change has a test seen red first.
 
 Request cost (nothing the model could read is removed: each cut is of text present elsewhere in the same request):
 - **The cache-ordered state runs from most to least stable** and opens with a fixed line, "THE GAME NOW:". After a
@@ -37,12 +37,23 @@ The review sheet and pooling (Python):
   REFUSED classes. Game fields nobody read are printed when non-zero.
 - Games of one matchup whose deck contents or deck-list setting differ are not pooled.
 
+The launcher page and the Forge-window route:
+- **A Commander pod opened in the Forge window is played under Commander rules.** The window route was hard-wired
+  to Constructed (no command zone, no commander damage) while the seat was told Commander; it now builds its rules
+  and variants in one function shared with the headless route. Not tried on a display: none is available here.
+- Seats are named after their chosen decks; seats sharing a deck get the seat letter (four copies of one precon
+  can play). A Commander pod with no person seated is refused more than one game in the window.
+- A model with no known price is refused unless the person ticks a separate box (never pre-ticked); the page
+  shows the price a run is budgeted at and what a Luna game costs; the person's own price ceiling is kept.
+- The page shows the commentary feed (`/api/feed`, launch logs only). The page is opened through a one-time code
+  that becomes an HttpOnly SameSite=Strict cookie: the token is in no address, and a second use is refused.
+
 Harness epoch 116; observation v55; answer tool v34; evidence-tools v9; lookahead-preview v23; cache-v4.
 
 ## Why
 
 The owner's goals: cheaper and faster paid games with nothing hidden and no heuristic deciding; and a sheet that
-shows every harness failure. Audits and reviews are on the notes branch (`reviews/audit-12-*` to `audit-14-*`).
+shows every harness failure. Audits and reviews are on the notes branch (`reviews/audit-12-*` to `audit-15-*`).
 
 ## Evidence
 
@@ -73,6 +84,9 @@ order without the mark, never landed alone). No JSONL field is renamed or remove
   the opponent-top knowledge is reverted and the rest is event-based; a second review found one more (the
   controlled-turn shuffle), fixed in 40cce964
 - the stamps commit 0a3460a2 was read by the author's session only
+- the launcher: review @ 72d0514e, HIGH (the token sat on the browser's command line, readable by any local
+  account) and three MEDIUM (list price shown, not the budgeted one; a Commander pod of model seats stops after
+  game one in the window; the rules test did not cover the call site); fixed in e26fcbf2..c9649fa7
 
 ## Not done
 
@@ -81,6 +95,8 @@ order without the mark, never landed alone). No JSONL field is renamed or remove
 - A looked-at top of an opponent's library is not kept in the simulate copy (knowledge lost, nothing leaked);
   London mulligan bottoms and a tutored top card are not recorded as known.
 - The paid effect of every cost change is unmeasured: no paid game was played.
+- The Forge window has never been run on a machine with a display; `play-vs-llm.sh` itself still drops a price
+  ceiling (the page says so); no page control for reasoning effort, lookahead, memory tools or best-of-three.
 
 ---
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
