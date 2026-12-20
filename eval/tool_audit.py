@@ -34,18 +34,33 @@ from jsonl_rows import read_rows
 # Refusals of a request's FORM, by the message the harness answers with (ContextMemory.execute,
 # ContextMemory.askNative, NativeTools.command).
 FORM_ERRORS = ("ERROR: use exactly one", "ERROR: tool arguments", "ERROR: unknown tool", "ERROR: tool call has no name",
-               "ERROR: malformed MEMORY command", "ERROR: a tool request must be a function call", "ERROR: `")
+               "ERROR: malformed MEMORY command", "ERROR: unknown MEMORY command", "ERROR: a tool request must be a function call", "ERROR: `")
 
 
-OUTCOMES = ("served", "REFUSED", "FAILED", "empty", "bad-args", "exhausted")
+# text-call: a lookup written as text on a tool ask (the text protocol's form), not run (audit 14 item 9).
+OUTCOMES = ("served", "REFUSED", "FAILED", "empty", "bad-args", "exhausted", "text-call")
 # The decision answered by a call and the seat's plan note (AnswerTool): audited, but not lookups.
 ANSWER_TOOLS = ("answer", "set_plan")
+
+
+def _known_tools():
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tooluse", "tools.json")) as f:
+        return frozenset(t["function"]["name"] for t in json.load(f)["tools"]) | frozenset(ANSWER_TOOLS)
+
+
+KNOWN_TOOLS = _known_tools()
 
 
 def classify(request, result):
     result = result or ""
     # Outcomes are read from how the result STARTS: a served READ may quote any of these phrases.
     first = result.split("\n", 1)[0]
+    # A native call naming no tool the seat has (eval/tooluse/tools.json, the answer tools): refused whatever the
+    # harness answered.
+    if (request or "").strip().startswith("TOOL CALL ") and tool_name(request) not in KNOWN_TOOLS:
+        return "REFUSED"
+    if result.startswith("ERROR: tool budget exhausted; a call written as text was not run"):
+        return "text-call"
     # Both wordings: "no lookups left" since evidence-tools-v8 (critique T10), "tool budget exhausted" before.
     if result.startswith(("ERROR: tool budget exhausted", "ERROR: no lookups left")):
         return "exhausted"
@@ -61,7 +76,9 @@ def classify(request, result):
         return "bad-args"
     if result.startswith(FORM_ERRORS) or (result.startswith("ERROR:") and " needs " in result.split("\n", 1)[0]):
         return "REFUSED"
-    if "(preview failed" in first or result.startswith("ERROR: preview"):
+    # The lookahead could not pay for or play the option on its copy (PlayerLookahead): the preview broke.
+    if "(preview failed" in first or result.startswith("ERROR: preview") \
+            or "(preview unavailable: the engine could not pay for or play" in first:
         return "FAILED"
     if "supports spell options only" in first or "a preview covers CAST and ACTIVATE" in first \
             or "(no preview)" in first or "(preview unavailable" in first:
