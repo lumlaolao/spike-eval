@@ -4297,6 +4297,31 @@ public class GoldenChecksTest {
         source(ts);
     }
 
+    /** Review of audit 12 change 4: the cards a reveal showed are used once, by the discard of the same resolution. A
+     *  later discard with no reveal of its own (Mind Spike: DiscardEffect mode YouChoose calls no reveal hook) that
+     *  presents some of the same cards writes what it shows, not nothing. */
+    @Test
+    public void aLaterDiscardWithNoRevealOfItsOwnStillWritesTheHandItShows() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card ts = card("Thoughtseize", me, ZoneType.Hand);
+        Card spike = card("Mind Spike", me, ZoneType.Hand);
+        Card a = card("Lightning Bolt", rival, ZoneType.Hand);
+        Card b = card("Counterspell", rival, ZoneType.Hand);
+        Card c = card("Ponder", rival, ZoneType.Hand);
+        Script model = new Script("PICKS: 1").on("Mind Spike", picks("Lightning Bolt")).on("must DISCARD", picks("Ponder"));
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM seat;
+        try { seat = seat(g, model, model); } finally { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+        CardCollection hand = new CardCollection(Arrays.asList(a, b, c));
+        seat.reveal(hand, ZoneType.Hand, rival, "Reveal ", true);   // Thoughtseize: RevealYouChoose
+        seat.chooseCardsToDiscardFrom(rival, spell(ts, me), hand, 1, 1, hand);
+        CardCollection rest = new CardCollection(Arrays.asList(a, b));   // Mind Spike: YouChoose, no reveal hook
+        Assert.assertEquals(seat.chooseCardsToDiscardFrom(rival, spell(spike, me), rest, 1, 1, rest).getFirst(), a);
+        String ev = SeatObservationTest.eventsText(seat.observer());
+        Assert.assertTrue(ev.contains("saw Rival hand [Lightning Bolt, Counterspell], stripped Lightning Bolt"), ev);
+    }
+
     /** The seat's own discard (it coached "a huge creature you can later reanimate" to every deck). */
     @Test
     public void whatTheSeatDiscardsIsTheModels() {

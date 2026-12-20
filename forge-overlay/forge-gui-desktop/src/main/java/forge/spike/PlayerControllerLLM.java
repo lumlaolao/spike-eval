@@ -1460,20 +1460,32 @@ class PlayerControllerLLM extends PlayerControllerAi {
         } catch (Exception ignore) { Swallow.note("LlmSpikeGui.reveal#1", ignore); }
     }
     /** The cards of the last reveal hook and its line, recorded once: the discard that follows a revealed hand
-     *  (Thoughtseize) does not write the hand again (audit 12, change 4). */
+     *  (Thoughtseize) does not write the hand again (audit 12, change 4). They serve one discard, of the same
+     *  resolution (the turn and the stack item on top when the hook fired): a later discard with no reveal of its own
+     *  (Mind Spike's YouChoose calls no reveal hook) writes the hand it shows. */
     private final java.util.Set<Integer> lastRevealIds = new java.util.HashSet<>();
-    private String lastRevealLine = "";
+    private String lastRevealLine = "", lastRevealWhen = "";
     private void noteRevealLine(Iterable<Card> cards, String line) {
         lastRevealIds.clear();
         for (Card c : cards) if (c != null) lastRevealIds.add(c.getId());
         lastRevealLine = line;
+        lastRevealWhen = resolutionKey();
         observer.recordReveal(line);
     }
-    /** Whether every card of {@code cards} was shown by the last reveal hook, whose line names each. */
+    /** The turn and the id of the stack item on top: the resolving one while a spell or ability resolves. */
+    private String resolutionKey() {
+        try {
+            Game g = getGame();
+            return g.getPhaseHandler().getTurn() + ":" + (g.getStack().isEmpty() ? "-" : g.getStack().peek().getId());
+        } catch (Exception e) { return "?" + System.nanoTime(); }
+    }
+    /** Whether every card of {@code cards} was shown by the last reveal hook of this resolution, whose line names
+     *  each; the reveal is used up either way. */
     private boolean shownByLastReveal(List<Card> cards) {
-        if (lastRevealIds.isEmpty()) return false;
-        for (Card c : cards) if (!lastRevealIds.contains(c.getId())) return false;
-        return true;
+        boolean same = !lastRevealIds.isEmpty() && lastRevealWhen.equals(resolutionKey());
+        if (same) for (Card c : cards) if (!lastRevealIds.contains(c.getId())) { same = false; break; }
+        lastRevealIds.clear();
+        return same;
     }
     /** The name a reveal shows for a card the game no longer finds (audit 5 item 5): the view's own name, as the
      *  engine shows it. A face-down card's view carries no name (it read as an empty item), so one the viewer may not
