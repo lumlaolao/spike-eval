@@ -101,9 +101,9 @@ stalls (a call of 60 s or more) and the ten slowest calls, each marked when its 
 
 | On the sheet | Means | It is a defect when |
 |---|---|---|
-| `TAKEN` | the harness decided without asking (a render failure, a no-budget play pass, named `pay_with` sources dropped) | always, unless the choice really was forced: say why in the log |
+| `TAKEN` | the harness decided without asking (a render failure, a no-budget play pass on a model seat, named `pay_with` sources dropped; a zero-model arm's own picks never are) | always, unless the choice really was forced: say why in the log |
 | `LOST` | the model was asked and its answer was not used (`refused twice`, `err:<Class>`, an illegal second block set that stood) | always: open the row, read `raw_reply` and the rounds before it |
-| `UNCLASSIFIED` | a fallback reason the sheet does not know, with its JSONL line | always: classify it in `match_review.py` (`LostSpellingTest` names the list) |
+| `UNCLASSIFIED` | a fallback reason the sheet does not know, or a model seat's automatic row with no reason, with its JSONL line | always: classify it in `match_review.py` (`LostSpellingTest` names the list) |
 | `SKIP` | a priority window the play loop passed without asking while the seat had something usable (`t:"window"` rows; `reason` names the shortcut), or a failed play hidden for its window (legacy profiles) | always, until the shortcut is replaced by a pass the model asked for |
 | `TOOL REFUSED` / `FAILED` | the model asked for a lookup and the harness refused or broke (an unknown tool name, a preview the copy could not play) | always |
 | `TOOL text-call` | a lookup written as text on a tool ask, not run | when it repeats: the model is not using its function calls |
