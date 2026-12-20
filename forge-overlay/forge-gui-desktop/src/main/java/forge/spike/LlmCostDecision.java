@@ -557,13 +557,14 @@ final class LlmCostDecision extends AiCostDecision {
 
     /** "Remove all counters of a kind from the card that granted this" (Hankyu): no choice. Forge's AI class counts
      *  "All" on the ability's host (the equipped creature), so it removed none; Forge's human path counts them on
-     *  the granting card, and with none there the cost is not paid. */
+     *  the granting card. With none there the engine still calls the cost payable ("all" of none) and offers the
+     *  ability, so the seat pays it with nothing removed: a refusal was an offered play that never paid. */
     private PaymentDecision allFromOriginalHost(CostRemoveCounter cost) {
         Card host = ability.getOriginalHost();
-        int n = host == null ? 0 : host.getCounters(cost.counter);
-        if (n <= 0) return null;
+        if (host == null) return null;
         GameEntityCounterTable table = new GameEntityCounterTable();
-        table.put(null, host, cost.counter, n);
+        int n = host.getCounters(cost.counter);
+        if (n > 0) table.put(null, host, cost.counter, n);
         return PaymentDecision.counters(table);
     }
 
@@ -910,10 +911,12 @@ final class LlmCostDecision extends AiCostDecision {
         String shape = cost.getType();
         // "Tap <the card that granted this>" (Fishing Pole's equipped creature): no choice, that card when it can tap,
         // as Forge's human path pays it. Forge's AI class has no such case and refused it, so the offered play failed
-        // to pay (390 times in one sweep game). Reserved, so this ability's mana payment cannot tap it too.
+        // to pay (390 times in one sweep game). Reserved for a later tap part; a granting card that this payment's
+        // mana plan taps is refused, since the mana is paid first and the tap part would then tap nothing.
         if ("OriginalHost".equals(shape)) {
             Card host = ability.getOriginalHost();
-            return host == null || !host.canTap() || tapped.contains(host) ? null : reserve(new CardCollection(host));
+            return host == null || !host.canTap() || tapped.contains(host) || manaSources().contains(host)
+                    ? null : reserve(new CardCollection(host));
         }
         if (shape.contains("+withTotalPowerGE") || shape.contains(".sharesCreatureTypeWith")) {
             PaymentDecision d = tapByPowerOrType(cost, shape);

@@ -307,6 +307,27 @@ public class SurfaceCostChoicesTest {
         Assert.assertEquals(d.counterTable.totalValues(), 2, "and nothing else");
     }
 
+    /** With no aim counter on Hankyu the engine still offers the ability ("all" of none is payable, and it deals 0):
+     *  the seat pays it with nothing removed. A refusal here was the offered-and-never-paid loop again. */
+    @Test
+    public void hankyuWithNoAimCountersIsPaidWithNothingRemoved() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card hankyu = equipped(me, "Hankyu", "Grizzly Bears");
+        seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        SpellAbility dmg = ((Card) hankyu.getAttachedTo()).getSpellAbilities().stream()
+                .filter(s -> s.getOriginalHost() == hankyu && s.getPayCosts().hasSpecificCostType(
+                        forge.game.cost.CostRemoveCounter.class)).findFirst().orElse(null);
+        Assert.assertNotNull(dmg, "Hankyu grants its damage ability");
+        dmg.setActivatingPlayer(me);
+        forge.game.cost.CostRemoveCounter part =
+                dmg.getPayCosts().getCostPartByType(forge.game.cost.CostRemoveCounter.class);
+        Assert.assertTrue(part.canPay(dmg, me, false), "the engine says the cost is payable with no counter");
+        forge.game.cost.PaymentDecision d = payPart(me, dmg, forge.game.cost.CostRemoveCounter.class);
+        Assert.assertNotNull(d, "so the seat pays it");
+        Assert.assertEquals(d.counterTable.totalValues(), 0, "with nothing removed");
+    }
+
     // ------------------------------------------------------------------ every cost type (review D1)
 
     /** Every cost part Forge's AI pays through a {@code visit} of {@link forge.ai.AiCostDecision} is either overridden
