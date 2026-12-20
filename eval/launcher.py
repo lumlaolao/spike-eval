@@ -157,6 +157,16 @@ def _ticked(choices, key):
     return choices.get(key) is True
 
 
+def _seat_name(s):
+    """A seat's name in the game (DECK_X_NAME) from its deck: the label the page shows (a precon's file name)."""
+    deck = s["deck"]
+    if deck.endswith(".dck"):
+        return os.path.basename(deck)[:-4]
+    if os.path.isabs(deck):
+        return os.path.splitext(os.path.basename(deck))[0]
+    return deck_label(deck)
+
+
 def plan(choices, repo, forge_home, env):
     """What a launch would run: {"route", "argv", "env", "unset", "cwd", "command", "problems", "notes"}.
 
@@ -311,6 +321,7 @@ def plan(choices, repo, forge_home, env):
             game["CONTROLLER_" + s["seat"]] = s["kind"]
             if s["path"]:
                 game["DECK_" + s["seat"]] = s["path"]
+                game["DECK_%s_NAME" % s["seat"]] = _seat_name(s)
             if s["kind"] == "llm" and s["model"]:
                 game["SMART_MODEL_" + s["seat"]] = game["FAST_MODEL_" + s["seat"]] = s["model"]
         game.update(MATCH_GAMES=str(games), TRANSCRIPTS="1", EVAL_OUT=os.path.join(repo, "runs", "launcher", stamp))

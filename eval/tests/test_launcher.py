@@ -84,6 +84,16 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(e["CONTEXT_PROFILE"], "v4-faithful")   # the panels' pilot condition
         self.assertIn("PLAN_A", p["unset"])                     # run_batch's run-defining keys are stripped
 
+    def test_the_forge_window_names_seats_a_and_b_after_their_decks(self):
+        # Unset, LlmSpikeGui falls back to two fixed deck names whatever was picked (audit 15, item 2).
+        p = self.plan(format="constructed", players=2, seats=[seat("ai", "ur-delver"), seat("random", "burn")])
+        self.assertEqual(p["problems"], [])
+        self.assertEqual((p["env"]["DECK_A_NAME"], p["env"]["DECK_B_NAME"]), ("UR Delver", "Burn"))
+        a, b = "Abzan Armor [TDC] [2025].dck", "Breed Lethality [C16] [2016].dck"
+        p = self.plan(format="commander", players=3, seats=[seat("ai", a), seat("ai", b), seat("random", a)])
+        self.assertEqual(p["env"]["DECK_B_NAME"], "Breed Lethality [C16] [2016]")
+        self.assertNotIn("DECK_A_NAME", p["unset"])
+
     def test_a_model_seat_without_a_model_is_a_problem(self):
         p = self.plan(format="constructed", players=2, seats=[seat("human"), seat("llm", model="  ")])
         self.assertTrue(any("Seat B plays a model but names none" in x for x in p["problems"]), p["problems"])
