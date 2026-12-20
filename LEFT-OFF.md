@@ -90,6 +90,18 @@ PR text: prs/batch-3.md (fill HEAD_SHA, JAVA_N, PY_N, KW_LINE, SWEEP_LINE, REPLA
 fix/launcher-commander. The launcher also gained settings (57d15fbe: reasoning effort, simulate and memory tools
 on/off, a cost estimate); best-of-three is not built (only the headless route sideboards).
 
+## Batch 5: fix/leftovers (worktree /home/user/wt-b5; on top of fix/launcher-commander 42d9386b)
+Audit 16 (reviews/audit-16-*, the earlier audits' "not checked" lists). All eight were real, each test red first
+(3bf032a8..37dab093): the demo page goes through the scorer's checks and withholds PUZ margins over stale floors
+(docs cite raw rates); paired mode applies the stale-floor rule; twin runs verify lines; the fallback gate fails
+when no decision matched an LLM arm; a crashed file with no seed is unplaced; game 1 of a best-of-three is
+announced (faithful only); a divided spell with TargetMin 0 offers zero targets; "mana in any combination" is one
+ask of N picks. Unit-tested only; a read-only review started 16:12 UTC. Needs at landing: the review's fixes,
+epoch 117 (the worker bumped nothing), main merged in after batch 3+4 lands, the closing chain (items 7 and 8
+change what the random arm sees: a pin or a stored tape may move).
+The launcher's cost and effort notes were corrected in 42d9386b (reviewed: MEDIUM wording only), committed before
+the batch 3+4 chain's final acceptance.
+
 ## Batch 4: fix/launcher-commander (worktree /home/user/wt-l15; on top of perf/request-cost 6cdcb966)
 Audit 15 (reviews/audit-15-*): the Forge-window route played Commander under Constructed rules (the owner's main
 launcher request); seats A/B misnamed; colliding seat names crashed after "Started"; no price check; commentary
