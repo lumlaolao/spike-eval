@@ -10952,14 +10952,17 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return null;
     }
 
-    /** For the mana bound only: when a cost-reduction static reads the spell's targets ("ReduceCost" with
-     *  ValidTarget, not UnlessValidTarget) and a legal target of {@code sa} satisfies it, that target is set on the
-     *  untargeted part it belongs to, so the engine prices the cast with the reduction the seat can get by choosing
-     *  it (early-read audit item 3). Returns the parts given a target; the caller resets them. */
-    static List<SpellAbility> aimAtReducingTarget(SpellAbility sa) {
-        List<SpellAbility> aimed = new ArrayList<>();
+    /** For the mana bound only: {@code price} at the cheapest legal target when a cost-reduction static reads the
+     *  spell's targets ("ReduceCost" with ValidTarget, not UnlessValidTarget): the menu has no target to read, so
+     *  each candidate a reducer's ValidTarget names is set on its untargeted part in turn, priced, and taken off
+     *  again (early-read audit item 3). Every candidate is priced, not the first that matches: a reducer that does
+     *  not apply to this spell (another card's equip discount at Fervent Champion) aimed the price at a target
+     *  that gives nothing and hid the one that does (review of f750ab4c). */
+    static forge.game.mana.ManaCostBeingPaid cheapestAtAReducingTarget(SpellAbility sa,
+            java.util.function.Supplier<forge.game.mana.ManaCostBeingPaid> price) {
+        forge.game.mana.ManaCostBeingPaid best = price.get();
         Card host = sa.getHostCard();
-        if (host == null || host.getGame() == null || !sa.isSpell()) return aimed;
+        if (host == null || host.getGame() == null || !sa.isSpell()) return best;
         List<forge.game.staticability.StaticAbility> reducers = new ArrayList<>();
         CardCollection where = new CardCollection(host.getGame().getCardsIn(
                 java.util.Arrays.asList(ZoneType.Battlefield, ZoneType.Stack, ZoneType.Command)));
@@ -10968,22 +10971,27 @@ class PlayerControllerLLM extends PlayerControllerAi {
             for (forge.game.staticability.StaticAbility st : c.getStaticAbilities())
                 if ("ReduceCost".equals(st.getParam("Mode")) && st.hasParam("ValidTarget") && !st.hasParam("UnlessValidTarget"))
                     reducers.add(st);
-        if (reducers.isEmpty()) return aimed;
+        if (reducers.isEmpty()) return best;
         for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
             if (!s.usesTargeting() || !s.getTargets().isEmpty()) continue;
             for (forge.game.GameObject o : targetCandidates(s, s.getTargetRestrictions())) {
                 if (!s.canTarget(o)) continue;
+                boolean named = false;
                 for (forge.game.staticability.StaticAbility st : reducers) {
                     Card src = st.getHostCard();
-                    if (o.isValid(st.getParam("ValidTarget").split(","), src.getController(), src, s)) {
-                        s.getTargets().add(o);
-                        aimed.add(s);
-                        return aimed;
-                    }
+                    named |= o.isValid(st.getParam("ValidTarget").split(","), src.getController(), src, s);
+                }
+                if (!named) continue;
+                s.getTargets().add(o);
+                try {
+                    forge.game.mana.ManaCostBeingPaid at = price.get();
+                    if (manaNeeded(at) < manaNeeded(best)) best = at;
+                } finally {
+                    s.resetTargets();
                 }
             }
         }
-        return aimed;
+        return best;
     }
 
     static boolean withinManaBound(SpellAbility sa, Player me) {
@@ -11026,14 +11034,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
                     && (cost.hasTapCost() || cost.hasSpecificCostType(forge.game.cost.CostUntap.class)) ? host : null;
             if (own != null) bound -= bestManaOf(own, me);
             // A reduction that reads the spell's target (Ajani's Response, {3} less at a tapped creature) has no
-            // target to read on the menu: priced at a legal target that gets it, then the target is taken off.
-            List<SpellAbility> aimed = aimAtReducingTarget(sa);
-            forge.game.mana.ManaCostBeingPaid need;
-            try {
-                need = keepingSacrificeMarks(sa, () -> ComputerUtilMana.calculateManaCost(cost, sa, me, true, 0, false));
-            } finally {
-                for (SpellAbility s : aimed) s.resetTargets();
-            }
+            // target to read on the menu: priced at the legal target that costs least, then the target is taken off.
+            forge.game.mana.ManaCostBeingPaid need = cheapestAtAReducingTarget(sa, () ->
+                    keepingSacrificeMarks(sa, () -> ComputerUtilMana.calculateManaCost(cost, sa, me, true, 0, false)));
             if (harmonize) {
                 int most = 0;
                 for (Card c : me.getCreaturesInPlay()) if (c.getNetPower() > 0 && c.canTap()) most = Math.max(most, c.getNetPower());

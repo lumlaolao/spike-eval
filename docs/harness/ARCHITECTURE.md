@@ -140,10 +140,13 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   targets and a target the gift makes required has no "No target" row; a part that can take no target and has no
   X still to come is not asked (`noTargetAtX`: gifted Into the Flood Maw's creature part). Early-read audit 2, 4.
   Pricing an emerge or offering (the engine picks and marks the creature to sacrifice) puts the record and the
-  used-to-pay mark back as they were (`keepingSacrificeMarks`, every battlefield mark restored exactly): the mana bound left the creature marked and its own
-  abilities off later menus (`pricingAnUnpayableEmergeLeavesTheCreatureUsable`). A reduction that reads the spell's
-  target (`ReduceCost` with `ValidTarget`: Ajani's Response) is priced in the bound at a legal target that gets it
-  (`aimAtReducingTarget`), so the cast is an untested offer; aimed elsewhere it is dropped unpaid. Audit 1, 3.
+  used-to-pay mark back as they were (`keepingSacrificeMarks`, every battlefield mark restored exactly): the mana
+  bound left the creature marked and its own abilities off later menus
+  (`pricingAnUnpayableEmergeLeavesTheCreatureUsable`). A reduction that reads the spell's target (`ReduceCost` with
+  `ValidTarget`: Ajani's Response) is priced in the bound at the legal target that costs least, every candidate a
+  reducer names priced in turn (`cheapestAtAReducingTarget`; a reducer that does not apply, such as an equip
+  discount, cannot aim it wrong), so the cast is an untested offer; aimed elsewhere it is dropped unpaid. Audit 1,
+  3.
 - **The one exception is a measurement arm:** under `PROPOSE_ACTIONS=1` the play menu is built as always but not
   shown; the seat proposes its play, its attack and its blocks, and the engine checks them (section 6, "The propose
   condition"). Nothing legal is refused there either: a proposal is accepted exactly when the menu's own checks allow it.

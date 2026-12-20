@@ -729,6 +729,24 @@ public class MenuTruthTest {
         sorcerer.setUsedToPay(false);
     }
 
+    /** Review of item 3: a reducer on another card that reads the target but does not apply to this spell (the
+     *  opponent's Fervent Champion: equip abilities that target it) must not aim the price at it. Champion listed
+     *  before the tapped Angel: Ajani's Response is still within the bound and offered. */
+    @Test
+    public void aReducerThatDoesNotApplyDoesNotAimThePrice() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Fervent Champion", rival, ZoneType.Battlefield);
+        card("Serra Angel", rival, ZoneType.Battlefield).setTapped(true);
+        card("Ajani's Response", me, ZoneType.Hand);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        Assert.assertTrue(named(po.mightPay, "Ajani's Response"), "not within the mana bound at the tapped target");
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Ajani's Response"), "hidden: {1}{W} with a tapped target");
+    }
+
     /** Early-read audit item 3: Ajani's Response ({4}{W}) costs {3} less if it targets a tapped creature. With two
      *  Plains and a tapped opposing creature it is offered, and cast at that creature it is paid and destroys it. */
     @Test
