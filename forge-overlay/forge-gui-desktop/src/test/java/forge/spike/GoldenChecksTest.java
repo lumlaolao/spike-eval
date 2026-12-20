@@ -1614,6 +1614,30 @@ public class GoldenChecksTest {
         Assert.assertFalse(model.prompts.get(model.prompts.size() - 1).contains("Refused"), "no refusal shown");
     }
 
+    /** Sweep fz10, g-fz02: Brokers Confluence ("choose three, you may choose the same mode more than once") with two
+     *  of its three modes possible. [1,1,2] is those modes in that order, and the answer line says a number may
+     *  repeat: it said only "exactly 3", the first-option fake model sent [1,2] twice and the decision was lost. */
+    @Test
+    public void brokersConfluenceTakesARepeatedModeAndTheAnswerLineSaysSo() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Grizzly Bears", g.getPlayers().get(1), ZoneType.Battlefield);   // the phase-out mode's target
+        SpellAbility sa = card("Brokers Confluence", me, ZoneType.Hand).getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        List<AbilitySub> possible = forge.game.ability.effects.CharmEffect.makePossibleOptions(sa);
+        Assert.assertEquals(possible.size(), 2, "proliferate and phase out; no ability to counter");
+        RepeatTest.Script model = new RepeatTest.Script(x -> "{\"options\":[1,1,2]}");   // a tool-lane model
+        PlayerControllerLLM ctrl = RepeatTest.seatOn(g, model);
+        List<AbilitySub>[] got = new List[1];
+        String log = LineFindingProbeTest.logOf(() -> got[0] = ctrl.chooseModeForAbility(sa, possible, 3, 3, true));
+        Assert.assertEquals(got[0], List.of(possible.get(0), possible.get(0), possible.get(1)), log);
+        Assert.assertEquals(model.prompts.size(), 1, "asked once, no refusal: " + log);
+        String q = model.prompts.stream().filter(p -> p.contains("MODAL SPELL")).findFirst().orElse("");
+        Assert.assertTrue(q.contains("ANSWER: call `answer` with `options`: the numbers you pick, exactly 3; the same number"
+                + " may repeat.\n"), "the answer line says a number may repeat:\n" + q);
+        Assert.assertFalse(log.contains("[AUTO-LEGAL] modes"), log);
+    }
+
     /** Two over-budget answers are logged as over the budget, not as an unparsed reply (#417). */
     @Test
     public void twoOverBudgetAnswersAreLoggedAsOverBudget() {

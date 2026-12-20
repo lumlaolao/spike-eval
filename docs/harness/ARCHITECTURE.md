@@ -872,7 +872,9 @@ lints them); the attack ask states what wins ("To win by damage: 20 (or 10 poiso
 FACTS gives what attackers would deal "if none is blocked" beside the life; PASS says what it does in its window; an
 ordered move says the last card listed ends on top; an optional trigger says its targets and costs come next; a
 once-only keyword cost is "Pay" / "Do not pay"; a card-name ask says its source, constraint and target once; a cost
-names the ability, not the card; a deck's `.plan` sidecar (strategy text) loads only with `PLAN_SIDECAR=1`. The
+names the ability, not the card; a pick that may repeat a number ("choose three, the same mode more than once")
+says so on its ANSWER line, "exactly 3; the same number may repeat" (answer-tool-v35; g-fz02 lost Brokers
+Confluence to [1,2] twice); a deck's `.plan` sidecar (strategy text) loads only with `PLAN_SIDECAR=1`. The
 frozen legacy profiles keep their old wording.
 
 **Said once, not in every message (harness-epoch-106, critique batch 3).** The faithful profile asks for a plan only

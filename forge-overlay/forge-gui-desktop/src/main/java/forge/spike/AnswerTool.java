@@ -110,7 +110,8 @@ final class AnswerTool {
      *  without what the schema's own description says (216 characters fewer); the legacy framing keeps
      *  instructions() byte for byte. The schema and the mirror (answer_tools.json) are unchanged.
      *  v35 (2026-12-20, free sweep fz10): a blockers ask whose empty declaration the engine refuses states the reason
-     *  on a REQUIRED line and offers no empty list (faithful profiles; g-fz07). */
+     *  on a REQUIRED line and offers no empty list (faithful profiles; g-fz07); the answer line of a pick that may
+     *  repeat a number says so ("exactly 3; the same number may repeat"; g-fz02, Brokers Confluence). */
     static final String VERSION = "answer-tool-v35";
     static final String NAME = "answer";
     static final String SET_PLAN = "set_plan";
@@ -1401,7 +1402,10 @@ final class AnswerTool {
         String how;
         switch (s.kind) {
             case ONE: how = "`option`: one number from the list"; break;
-            case MANY: case MANY_REPEAT: how = "`options`: the numbers you pick, " + bounds(s) + (s.min == 0 ? " (an empty list for none)" : "")
+            // A repeatable pick says so here, not only in its question: g-fz02 (Brokers Confluence, "exactly 3" of two
+            // modes) was answered [1,2] twice and lost.
+            case MANY: case MANY_REPEAT: how = "`options`: the numbers you pick, " + bounds(s)
+                    + (s.kind == Kind.MANY_REPEAT ? "; the same number may repeat" : "") + (s.min == 0 ? " (an empty list for none)" : "")
                     // The cancel row is not one of the N: it goes alone (validate), which "exactly N" alone did not say.
                     + (s.cancel > 0 ? ", none of them " + s.cancel + "; or " + s.cancel + " alone, to cancel the play" : ""); break;
             case ALLOC: how = "`amounts`: " + s.n + " numbers in the order listed, summing to " + s.max; break;
