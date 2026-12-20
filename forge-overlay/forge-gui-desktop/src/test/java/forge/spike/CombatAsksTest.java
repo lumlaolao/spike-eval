@@ -291,6 +291,61 @@ public class CombatAsksTest {
             Assert.assertEquals(model.prompts.size(), asked + 1, "after " + what[i] + " the window is asked");
         }
     }
+    /** Review of audit 9, item 5: the key still missed a keyword gained until end of turn (Jump resolved on a Grizzly
+     *  Bears, nothing left on the stack), a player's energy, the monarch, the seat's hand contents at the same size
+     *  and a graveyard's contents at the same size: each is a new spot, asked; the unchanged spot is still passed. */
+    @Test
+    public void aGainedKeywordAndOtherHiddenChangesAreANewSpot() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, rival);
+        card("Mountain", me, ZoneType.Battlefield);
+        card("Lightning Bolt", me, ZoneType.Hand);
+        Card shock = card("Shock", me, ZoneType.Library);
+        Card bolt2 = card("Lightning Bolt", me, ZoneType.Library);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card jump = card("Jump", rival, ZoneType.Hand);
+        Card giant = card("Hill Giant", rival, ZoneType.Graveyard);
+        Card ogre = card("Gray Ogre", rival, ZoneType.Library);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("PASS"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "the seat passed");
+        int asked = model.prompts.size();
+        ctrl.chooseSpellAbilityToPlay();
+        Assert.assertEquals(model.prompts.size(), asked, "the identical spot is passed unasked (pin)");
+        String[] what = {"flying gained until end of turn", "an energy counter", "the monarch",
+            "the seat's hand at the same size", "a graveyard at the same size"};
+        Runnable[] change = {
+            () -> {
+                forge.game.spellability.SpellAbility sa = jump.getFirstSpellAbility();
+                sa.setActivatingPlayer(rival);
+                sa.getTargets().add(bears);
+                forge.game.ability.AbilityUtils.resolve(sa);
+                Assert.assertTrue(bears.hasKeyword(forge.game.keyword.Keyword.FLYING), "Jump resolved");
+                Assert.assertTrue(g.getStack().isEmpty(), "nothing left on the stack");
+            },
+            () -> rival.addCounterInternal(forge.game.card.CounterEnumType.ENERGY, 1, rival, false, null, null),
+            () -> g.setMonarch(rival),
+            () -> {
+                Card inHand = me.getCardsIn(ZoneType.Hand).get(0);
+                g.getAction().moveTo(ZoneType.Library, inHand, null, null);
+                g.getAction().moveTo(ZoneType.Hand, inHand == shock ? bolt2 : shock, null, null);
+            },
+            () -> {
+                g.getAction().moveTo(ZoneType.Library, giant, null, null);
+                g.getAction().moveTo(ZoneType.Graveyard, ogre, null, null);
+            },
+        };
+        for (int i = 0; i < change.length; i++) {
+            ctrl.chooseSpellAbilityToPlay();
+            asked = model.prompts.size();
+            change[i].run();
+            ctrl.chooseSpellAbilityToPlay();
+            Assert.assertEquals(model.prompts.size(), asked + 1, "after " + what[i] + " the window is asked");
+        }
+    }
+
     private static String decision(GoldenChecksTest.Script model, String needle) {
         for (int i = model.prompts.size() - 1; i >= 0; i--) {
             String q = model.prompts.get(i);

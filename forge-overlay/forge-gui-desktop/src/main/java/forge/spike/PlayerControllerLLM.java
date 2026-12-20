@@ -4138,7 +4138,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // The stack is part of the spot: without it, passing on the opponent's Ponder also passed
             // on their Show and Tell in the same phase (same menu), and Force of Will was never
             // offered. The random arm is a uniform baseline over every window, so it is never deduped.
-            String sig = turn + "|" + phh.getPhase() + "|" + safeStackTop(me.getGame()) + "|" + boardDigest(me.getGame()) + "|" + menuStr;
+            // Neither zero-model arm reads the key: the floor arm never reaches this menu and the random arm skips
+            // the key entirely (not even built, so the canaries cannot move with it).
+            String sig = rnd != null ? "" : turn + "|" + phh.getPhase() + "|" + safeStackTop(me.getGame()) + "|" + boardDigest(me.getGame(), me) + "|" + menuStr;
             if (rnd == null && sig.equals(lastAskSig) && lastWasPass) return skipWindow("last-sig", options.size()); // identical spot we already passed on
             lastAskSig = sig;
 
@@ -9668,16 +9670,37 @@ class PlayerControllerLLM extends PlayerControllerAi {
     /** What makes a new spot even when the stack top and the menu look the same again: every player's
      *  life, poison, zone sizes and mana pool, the stack's size, and each permanent by id with its tapped
      *  state, counters and power/toughness. Sizes alone (until 2026-10-16, review LOW) missed an untap,
-     *  a counter or a pump between two windows, and the second window was passed for the seat. */
-    static String boardDigest(Game g) {
+     *  a counter or a pump between two windows, and the second window was passed for the seat. The review of audit 9
+     *  added each permanent's keywords and abilities (flying until end of turn at the same P/T), every player counter
+     *  (energy, experience, rad), the monarch, the initiative and the city's blessing, each stack item's source and
+     *  targets, the seat's hand by id and each graveyard by id. Every set and map is read in a sorted order; a zone
+     *  the seat cannot see (an opponent's hand, a library) only by its size. {@code seat} null: no hand contents. */
+    static String boardDigest(Game g) { return boardDigest(g, null); }
+
+    static String boardDigest(Game g, Player seat) {
         StringBuilder b = new StringBuilder();
         try {
             b.append(g.getStack().size()).append(';');
+            for (forge.game.spellability.SpellAbilityStackInstance si : g.getStack()) {
+                SpellAbility sa = si.getSpellAbility();
+                b.append(sa.getHostCard() == null ? "-" : sa.getHostCard().getId()).append(':').append(sa.getId()).append('>');
+                List<String> tg = new ArrayList<>();
+                for (SpellAbility s = sa; s != null; s = s.getSubAbility())
+                    if (s.getTargets() != null) for (Object o : s.getTargets())
+                        tg.add(o instanceof Card ? "c" + ((Card) o).getId() : o instanceof Player ? "p" + ((Player) o).getId()
+                                : o instanceof SpellAbility ? "s" + ((SpellAbility) o).getId() : String.valueOf(o));
+                b.append(tg).append(' ');
+            }
+            b.append(';').append(g.getMonarch() == null ? "-" : g.getMonarch().getId()).append(',')
+             .append(g.getHasInitiative() == null ? "-" : g.getHasInitiative().getId()).append(';');
             for (Player pl : g.getPlayers()) {
                 b.append(pl.getLife()).append(',').append(pl.getPoisonCounters()).append(',')
+                 .append(sortedCounters(pl.getCounters())).append(pl.hasBlessing() ? "B," : ",")
                  .append(pl.getCardsIn(ZoneType.Hand).size()).append(',')
                  .append(pl.getCardsIn(ZoneType.Graveyard).size()).append(',')
                  .append(pl.getCardsIn(ZoneType.Exile).size()).append(',')
+                 .append(pl == seat ? sortedIds(pl.getCardsIn(ZoneType.Hand)) : "").append(',')
+                 .append(idsInOrder(pl.getCardsIn(ZoneType.Graveyard))).append(',')
                  .append(pl.getCardsIn(ZoneType.Library).size()).append(',')
                  .append(pl.getManaPool().totalMana());
                 // The pool's colours, not only its total (audit 9, item 5).
@@ -9688,7 +9711,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 for (Card c : pl.getCardsIn(ZoneType.Battlefield)) {
                     GameEntity at = c.getEntityAttachedTo();
                     b.append(c.getId()).append(c.isTapped() ? "t" : "u").append(c.isFaceDown() ? "d" : "f")
-                     .append(c.getName()).append(c.getCounters())
+                     .append(c.getName()).append(sortedCounters(c.getCounters())).append(abilityKey(c))
                      .append(c.isCreature() ? c.getNetPower() + "/" + c.getNetToughness() + "d" + c.getDamage() : "")
                      .append(at == null ? "" : "@" + at.getId()).append(' ');
                 }
@@ -9696,6 +9719,38 @@ class PlayerControllerLLM extends PlayerControllerAi {
             }
         } catch (Exception ignore) { Swallow.note("LlmSpikeGui.boardDigest#1", ignore); }
         return b.toString();
+    }
+
+    private static String sortedCounters(com.google.common.collect.Multiset<forge.game.card.CounterType> m) {
+        java.util.TreeMap<String, Integer> t = new java.util.TreeMap<>();
+        for (com.google.common.collect.Multiset.Entry<forge.game.card.CounterType> e : m.entrySet())
+            t.put(e.getElement().getName(), e.getCount());
+        return t.toString();
+    }
+
+    private static String sortedIds(Iterable<Card> cs) {
+        List<Integer> ids = new ArrayList<>();
+        for (Card c : cs) ids.add(c.getId());
+        java.util.Collections.sort(ids);
+        return ids.toString();
+    }
+
+    /** A graveyard's order is the game's own (and public): kept as is. */
+    private static String idsInOrder(Iterable<Card> cs) {
+        StringBuilder b = new StringBuilder();
+        for (Card c : cs) b.append(c.getId()).append(' ');
+        return b.toString();
+    }
+
+    /** A permanent's keywords, abilities, statics and triggers as it has them now, sorted. */
+    private static String abilityKey(Card c) {
+        List<String> k = new ArrayList<>();
+        for (forge.game.keyword.KeywordInterface kw : c.getKeywords()) k.add("k" + kw.getOriginal());
+        for (SpellAbility sa : c.getSpellAbilities()) k.add("a" + sa.getDescription());
+        for (forge.game.staticability.StaticAbility st : c.getStaticAbilities()) k.add("s" + st);
+        for (forge.game.trigger.Trigger tr : c.getTriggers()) k.add("t" + tr);
+        java.util.Collections.sort(k);
+        return k.toString();
     }
 
     /** The model's reply without its answer and tag lines: what it said about why. */

@@ -309,8 +309,12 @@ issue, not harness").** Whether something is offered is the engine's legality, n
 - the priority menu is PASS only (nothing castable, activatable or playable), or this exact spot (turn,
   phase, stack, board, menu) was already passed; the board part (`boardDigest`) holds each permanent's id, name, face
   (down or up), tapped state, counters, P/T, damage marked and what it is attached to, and each pool's colours, so an
-  unmorph into an equal 2/2 or an aura moved is a new spot (audit 9, item 5). The zero-model arms never read it: the
-  floor exits before it (no budget) and the skip is gated on the random arm being off;
+  unmorph into an equal 2/2 or an aura moved is a new spot (audit 9, item 5). Since the review of audit 9 it also
+  holds each permanent's keywords, abilities, statics and triggers (flying gained until end of turn), every player
+  counter (energy, experience, rad), the monarch, the initiative and the city's blessing, each stack item's source
+  and targets by id, the seat's own hand by id and each graveyard by id; every map and set is read sorted, and a
+  zone the seat cannot see (an opponent's hand, a library) only by its size. The zero-model arms never read it: the
+  floor exits before it (no budget) and the random arm does not even build the key;
 - a play that failed to pay, was forbidden by a static or was refused by the stack for want of a target is not
   offered again in the same window (turn, phase, top of the stack), as Forge's AI skips a failed ability: the
   seat was offered the same unpayable play 999 times. A spliced cast's failure is keyed on its splice set, so the
