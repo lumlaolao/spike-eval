@@ -458,6 +458,32 @@ public class AnswerToolTest {
         Assert.assertTrue(second.contains("was not recorded"), second);
     }
 
+    /** Second review of 2026-12-20, item 3: a reply with two set_plan calls, the first refused and the second accepted,
+     *  was told the plan was not recorded, because ANY refused result counted. The plan is recorded, and the
+     *  reminder says so. */
+    @Test
+    public void aRefusedThenAcceptedSetPlanIsRemindedAsRecorded() {
+        StringBuilder goal = new StringBuilder();
+        while (goal.length() <= AnswerTool.PLAN_GOAL_CHARS) goal.append("Race in the air. ");
+        String tooLong = "{\"goal\":\"" + goal + "\",\"next\":\"Cast the flyer.\"}";
+        String fine = "{\"goal\":\"Race in the air.\",\"next\":\"Cast the flyer.\"}";
+        AnswerTool.Ask ask = new AnswerTool.Ask(AnswerTool.Spec.one(3), false);
+        ask.spec.plan = true;
+        List<String> plans = new ArrayList<>();
+        ask.planSink = plans::add;
+        List<String> seen = new ArrayList<>();
+        AnswerTool.converse("DECISION", ask, (user, messages, tools, allow, r) -> {
+            seen.add(messages);
+            return seen.size() == 1 ? calls(new NativeTools.Call("p1", "set_plan", tooLong), new NativeTools.Call("p2", "set_plan", fine))
+                    : calls(new NativeTools.Call("a1", "answer", "{\"option\":2}"));
+        }, null, (req, res) -> { });
+        Assert.assertEquals(plans.size(), 1, "the second plan was recorded");
+        String second = seen.get(1).replace("\\u0060", "`");
+        String reminder = second.substring(second.lastIndexOf("\"role\":\"user\""));   // the first call's own ERROR stays
+        Assert.assertFalse(reminder.contains("was not recorded"), reminder);
+        Assert.assertTrue(reminder.contains(AnswerTool.PLAN_THEN_ANSWER), reminder);
+    }
+
     /** Audit 7, item 9: a reply that called only `set_plan` got no reminder, so it burned rounds until MAX_ROUNDS and
      *  the decision was lost with reason "rounds". It is reminded as a reply that calls nothing is, counted against
      *  MAX_NUDGES, and the reminder says the plan was recorded. */

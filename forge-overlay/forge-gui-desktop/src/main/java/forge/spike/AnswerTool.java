@@ -1700,8 +1700,10 @@ final class AnswerTool {
                 if (ask.nudges < MAX_NUDGES) {
                     ask.nudges++;
                     ask.nudged = true;
-                    boolean planRefused = false;
-                    for (String res : results) planRefused |= res != null && res.startsWith("ERROR");
+                    // Refused only when no set_plan of the reply was accepted: a refused call then an accepted one
+                    // recorded the plan (second review of 2026-12-20, item 3).
+                    boolean planRefused = true;
+                    for (String res : results) planRefused &= res != null && res.startsWith("ERROR");
                     messages.add(NativeTools.message("user", planRefused ? PLAN_REFUSED_THEN_ANSWER : PLAN_THEN_ANSWER));
                     audit.accept(turn.content, "NUDGE: only `set_plan` called; asked for `answer` in the same conversation.");
                     continue;
