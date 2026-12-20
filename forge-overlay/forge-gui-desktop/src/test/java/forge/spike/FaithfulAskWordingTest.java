@@ -118,7 +118,12 @@ public class FaithfulAskWordingTest {
         String first = upkeep.asks.get(0);
         Assert.assertTrue(first.contains(PlayerControllerLLM.YIELD_LINE.replace("`", "\\u0060").trim())
                 || first.contains(PlayerControllerLLM.YIELD_LINE.trim()), first);
-        Assert.assertTrue(PlayerControllerLLM.YIELD_LINE.length() <= 90, PlayerControllerLLM.YIELD_LINE);
+        // True to YIELD_RULE (review of change 8): a yield skips quiet windows only; the seat is still asked when
+        // something happens (the stack, attackers, a new permanent), so the line does not say asks stop.
+        Assert.assertTrue(PlayerControllerLLM.YIELD_LINE.length() <= 110, PlayerControllerLLM.YIELD_LINE);
+        Assert.assertFalse(PlayerControllerLLM.YIELD_LINE.contains("stop being asked"), PlayerControllerLLM.YIELD_LINE);
+        Assert.assertTrue(PlayerControllerLLM.YIELD_LINE.contains("quiet windows")
+                && PlayerControllerLLM.YIELD_LINE.contains("events still ask you"), PlayerControllerLLM.YIELD_LINE);
         Passer main = playAsk(PhaseType.MAIN1);
         Assert.assertFalse(main.asks.isEmpty());
         Assert.assertFalse(main.asks.get(0).contains("add `yield`") || main.asks.get(0).contains("add \\u0060yield"), main.asks.get(0));

@@ -551,8 +551,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
     static final String YIELD_HINT = "If you PASS, you may also add a line `YIELD: end-of-turn` or `YIELD: my-next-turn`: "
             + "until then " + AnswerTool.YIELD_RULE + " ";
     /** The play ask's line, on the answer tool, outside the seat's own main phases (audit 12, change 8): the `yield`
-     *  field's description says the rest; the fake model and Luna's asks never mentioned it there. */
-    static final String YIELD_LINE = "To stop being asked until end of turn or your next turn, add `yield` to a PASS.\n";
+     *  field's description says the rest; the fake model and Luna's asks never mentioned it there. It said
+     *  asks stop until then, which YIELD_RULE does not: anything on the stack, attackers and new permanents ask. */
+    static final String YIELD_LINE = "Optional: `yield` on a PASS skips quiet windows until end of turn or your next turn; "
+            + "events still ask you.\n";
     /** {@link #YIELD_HINT} for the answer tool: a field of the answer, not a line. */
     static final String YIELD_TOOL_HINT = "If you PASS, you may also give `yield` in your `answer` (end-of-turn or my-next-turn): "
             + "until then " + AnswerTool.YIELD_RULE + " ";
