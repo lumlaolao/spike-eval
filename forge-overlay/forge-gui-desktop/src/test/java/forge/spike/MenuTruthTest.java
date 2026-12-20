@@ -1332,4 +1332,28 @@ public class MenuTruthTest {
         PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
         Assert.assertFalse(named(modelMenu(ctrl, me), "Water Whip"), "offered: a creature paid {U}");
     }
+
+    /** Early-read audit 2, item 1: the menu's test of a convoke spell tapped the first creatures in battlefield
+     *  order. Stoke the Flames ({2}{R}{R}) with no land, four white creatures that entered first and two red ones:
+     *  two white pay {2}, the red pay {R}{R}. It is offered, and the seat's picks cast it at the Hill Giant. */
+    @Test
+    public void aConvokeSpellIsOfferedWhenTheFirstCreaturesAreTheWrongColour() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (String w : new String[] {"Savannah Lions", "Elite Vanguard", "White Knight", "Serra Angel"})
+            card(w, me, ZoneType.Battlefield);
+        Card goblin = card("Raging Goblin", me, ZoneType.Battlefield), piker = card("Goblin Piker", me, ZoneType.Battlefield);
+        Card giant = card("Hill Giant", rival, ZoneType.Battlefield);
+        card("Stoke the Flames", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Stoke the Flames"))
+                .on("CONVOKE", GoldenChecksTest.picks("Savannah Lions", "Elite Vanguard", "Raging Goblin", "Goblin Piker"))
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Hill Giant"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Stoke the Flames"), "hidden: two white and two red pay it");
+        GoldenChecksTest.playAndResolve(ctrl, g, "Stoke the Flames convoked");
+        Assert.assertTrue(giant.isInZone(ZoneType.Graveyard), "not dealt 4: " + giant.getZone());
+        Assert.assertTrue(goblin.isTapped() && piker.isTapped(), "the red creatures did not pay");
+        Assert.assertEquals(me.getCardsIn(ZoneType.Battlefield).stream().filter(Card::isTapped).count(), 4L);
+    }
 }

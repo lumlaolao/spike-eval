@@ -7866,8 +7866,15 @@ class PlayerControllerLLM extends PlayerControllerAi {
         List<Integer> picks;
         // A nested call (the ask's own snapshot tests affordability, which calls this again) is a probe too.
         if (PRICING_FOR_SNAPSHOT || !payingForReal || askingConvoke) {
+            // A matching over every helper, not the first `max` in battlefield order: four white creatures ahead of
+            // two red ones paid {2} and nothing of {R}{R}, so Stoke the Flames was hidden (early-read audit 2, item
+            // 1). Capped at `max` (waterbend's limit), coloured symbols kept first.
+            List<Integer> all = new ArrayList<>();
+            for (int i = 0; i < opts.size(); i++) all.add(i);
+            List<Map.Entry<Card, forge.card.mana.ManaCostShard>> paid = new ArrayList<>(assignConvoke(opts, all, shards, colour).entrySet());
+            paid.sort(java.util.Comparator.comparing(e -> e.getValue().isGeneric()));
             picks = new ArrayList<>();
-            for (int i = 0; i < max; i++) picks.add(i);
+            for (Map.Entry<Card, forge.card.mana.ManaCostShard> e : paid) if (picks.size() < max) picks.add(opts.indexOf(e.getKey()));
         } else {
         String how = creatures && artifacts ? "creatures or artifacts" : creatures ? "creatures (convoke)" : "artifacts (improvise)";
             askingConvoke = true;

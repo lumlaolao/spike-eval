@@ -441,7 +441,9 @@ fails, and CANCEL stays offered (harness-epoch-107, item 7: it left after a seco
 cancels); a loop guard of 30 failed or cancelled plays in one window ends it as a logged `loop-guard` window
 (`WINDOW_LOOP_GUARD`), and the seat is told why each kind failed; a pile split's single card is asked
 (`chooseCardsForEffect` forced only when every card must be taken); X is searched by doubling and halving with no cap
-at 99; convoke symbols are matched to the most picks.
+at 99; convoke symbols are matched to the most picks. The menu's affordability test matches over every untapped
+creature, not the first ones in battlefield order (wrong-coloured creatures first hid Stoke the Flames); only convoke
+pays a coloured symbol: a creature or artifact tapped for waterbend pays {1}, as in the engine (early-read audit 2).
 
 **When the model gives no usable answer:** one rule for every cause (no budget left, the turn's loop guard, a dead
 bridge, a lost or unreadable answer, a hook that threw): the do-nothing option where one exists (PASS, no attack, no
