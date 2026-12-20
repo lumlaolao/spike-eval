@@ -338,4 +338,38 @@ public class MultiSeatTest {
         Assert.assertTrue(f.matches(".*\"seat\":\"C\"[^}]*\"plan\":\"go \\\\\"wide\\\\\"\"[^}]*}.*"), f);
         Assert.assertTrue(f.matches(".*\"seat\":\"D\"[^}]*\"plan\":\"\"[^}]*}.*"), f);
     }
+
+    /** The served model is kept as its last value (served_*), and every distinct id a label was served is recorded in
+     *  order of first appearance: a label served two ids names both (served_seen_*), one id names none, and the
+     *  per-game reset clears the record with servedModels. */
+    @Test
+    public void aLabelServedTwoModelsInOneGameNamesBoth() {
+        MatchMemory.resetForNextGame();
+        try {
+            LlmSpikeGui.noteServed("Third/smart", "acme/smart");
+            LlmSpikeGui.noteServed("Third/smart", "acme/smart-2026");
+            LlmSpikeGui.noteServed("Third/smart", "acme/smart");
+            LlmSpikeGui.noteServed("Third/fast", "acme/fast");
+            LlmSpikeGui.noteServed("Third/fast", "acme/fast");
+            Assert.assertEquals(LlmSpikeGui.servedModels.get("Third/smart"), "acme/smart", "served_* keeps the last");
+            Assert.assertEquals(LlmSpikeGui.servedSeenField("served_seen_smart_a", "Third/smart"),
+                    ",\"served_seen_smart_a\":[\"acme/smart\",\"acme/smart-2026\"]");
+            Assert.assertEquals(LlmSpikeGui.servedSeenField("served_seen_fast_a", "Third/fast"), "", "one id: no field");
+            Assert.assertEquals(LlmSpikeGui.servedSeenField("served_seen_fast_b", "Nobody/fast"), "", "none: no field");
+            Map<String, String> env = new HashMap<>();
+            env.put("PLAYERS", "3");
+            env.put("DECK_C_NAME", "Third");
+            env.put("CONTROLLER_C", "llm");
+            env.put("SMART_MODEL_C", "openrouter:acme/smart");
+            env.put("FAST_MODEL_C", "openrouter:acme/fast");
+            String f = MultiSeat.gameLineFields(null, env, null, false, "x");
+            Assert.assertTrue(f.matches(".*\"seat\":\"C\"[^}]*\"served_smart\":\"acme/smart\"[^}]*"
+                    + ",\"served_seen_smart\":\\[\"acme/smart\",\"acme/smart-2026\"\\][^}]*}.*"), f);
+            Assert.assertFalse(f.contains("served_seen_fast"), f);
+            MatchMemory.resetForNextGame();
+            Assert.assertEquals(LlmSpikeGui.servedSeenField("served_seen_smart_a", "Third/smart"), "", "the reset clears it");
+        } finally {
+            MatchMemory.resetForNextGame();
+        }
+    }
 }

@@ -314,6 +314,8 @@ final class MultiSeat {
                     .append(field("fast", fast))
                     .append(field("served_smart", LlmSpikeGui.servedModels.getOrDefault(name + "/smart", "unknown")))
                     .append(field("served_fast", LlmSpikeGui.servedModels.getOrDefault(name + "/fast", "unknown")))
+                    .append(LlmSpikeGui.servedSeenField("served_seen_smart", name + "/smart"))
+                    .append(LlmSpikeGui.servedSeenField("served_seen_fast", name + "/fast"))
                     .append(field("reasoning_effort", LlmSpikeGui.resolvedReasoningEffort(model ? smart : null)))
                     .append(field("temperature", LlmSpikeGui.resolvedTemperature(model ? smart : null)))
                     // As the flat _a/_b fields: the plan, the AI profile, and only on its lane the Decisions

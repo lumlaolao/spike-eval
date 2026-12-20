@@ -744,6 +744,38 @@ def test_a_served_model_other_than_the_one_asked_is_noted_not_failed():
               "asked openrouter:vendor/alias, served other/name (2 game(s))" in out, out)
 
 
+def test_a_seat_served_more_than_one_model_in_a_game_is_noted_not_failed():
+    """served_* keeps a seat's last served model, so a provider switching models partway through a game left no trace.
+    The game line now names every id a seat and tier saw when there were more than one (served_seen_smart_a, a pod
+    entry's served_seen_smart); the identity summary lists each case with its games and prints a note, never a gate
+    failure (a provider may alternate between an alias and its dated snapshot name)."""
+    ident = lambda games: aggregate.summarize_model_identity(games, aggregate.summarize_provenance(games))
+    plain = [identity_line(1, False, "A"), pod_identity_line(2, False)]
+    check("no key when no game saw two served ids", "served_changed_within_game" not in ident(plain),
+          str(ident(plain).get("served_changed_within_game")))
+    two = [dict(identity_line(s, False, "A"), served_seen_smart_a=["m/one", "m/one-2026"]) for s in (1, 2)]
+    pod = pod_identity_line(3, False)
+    pod["players"][2] = dict(pod["players"][2], served_seen_fast=["c/x", "c/y", "c/z"])
+    m = ident(two + [pod])
+    check("each seat, tier and id list is listed with its games",
+          m.get("served_changed_within_game") == [
+              {"seat": "a", "tier": "smart", "ids": ["m/one", "m/one-2026"], "games": 2},
+              {"seat": "c", "tier": "fast", "ids": ["c/x", "c/y", "c/z"], "games": 1}],
+          str(m.get("served_changed_within_game")))
+    check("and the gate does not fail on it", m["failed"] is False, str(m))
+    with tempfile.TemporaryDirectory() as d:
+        for i, g in enumerate(two):
+            write_jsonl(d, "game-%d-%d.jsonl" % (g["seed"], 1000 + i), [g])
+        s = aggregate.build_summary(Path(d), 200, 1)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            aggregate.print_model_identity(s)
+        out = buf.getvalue()
+        check("the report prints one note line per case",
+              out.count("note: served model changed") == 1 and "note: served model changed within a game: identity A "
+              "smart was served m/one, m/one-2026 (2 game(s))" in out, out)
+
+
 def test_a_pods_seats_c_and_d_have_their_identity_in_the_tool_accounting():
     """_seat_identity mapped seat names from deck_a/deck_b only, so a pod's seat C or D read as identity None and
     controller "unknown": a Forge AI seat D was costed as a possible model seat."""
@@ -1640,6 +1672,7 @@ def main():
     test_every_rate_says_which_games_and_pairs_it_left_out_and_why()
     test_a_pods_games_are_left_out_of_the_two_player_win_rates()
     test_a_served_model_other_than_the_one_asked_is_noted_not_failed()
+    test_a_seat_served_more_than_one_model_in_a_game_is_noted_not_failed()
     print()
     if FAILURES:
         print("FAILED: %d check(s): %s" % (len(FAILURES), ", ".join(FAILURES)))

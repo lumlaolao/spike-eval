@@ -2152,7 +2152,13 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   directory of one condition; in a mixed one it is counted and charged to none (`docs/eval/SCORING.md`, "Started
   games"). Its model-identity block notes, never gates, a model seat whose resolved served id neither equals the
   asked id (lane prefix removed) nor starts with it (`served_differs_from_asked`: seat, tier, asked, served, games);
-  `claude-cli:`, `replay:` and `script:` specs name no provider id and are not compared. **`defect_analyzer.py`** is the run oracle: its four hard invariants (`docs/STANDARDS.md` section 4) hold, or the
+  `claude-cli:`, `replay:` and `script:` specs name no provider id and are not compared. `served_smart_a` and the
+  like keep a seat's LAST served model; every bridge records it through `LlmSpikeGui.noteServed`, which also keeps
+  each label's distinct ids in order (reset per game with `servedModels`), and a seat and tier served more than one
+  id in a game adds `served_seen_smart_a` (and the like; `served_seen_smart` / `served_seen_fast` in a pod's
+  `players` entry), a list absent otherwise. The identity summary notes each case (`served_changed_within_game`:
+  seat, tier, ids, games), never a gate failure: a provider may alternate between an alias and its snapshot name.
+  **`defect_analyzer.py`** is the run oracle: its four hard invariants (`docs/STANDARDS.md` section 4) hold, or the
   run fails. Its crash check gives every log of the
   directory exactly one owner: the game file its `[EVAL] jsonl` line names when that file is in the directory, else
   the file `pair_dir` paired it with (seat order, one claim per log), else none; a file's crash is the crash its owned

@@ -889,7 +889,7 @@ final class DecisionsBridge implements LLMBridge {
      *  whether or not its answers are usable. */
     private void bill(JsonObject o) {
         if (o.has("provider") && o.get("provider").isJsonPrimitive()) lastProvider = o.get("provider").getAsString();
-        if (o.has("model") && o.get("model").isJsonPrimitive()) LlmSpikeGui.servedModels.put(label, o.get("model").getAsString());
+        if (o.has("model") && o.get("model").isJsonPrimitive()) LlmSpikeGui.noteServed(label, o.get("model").getAsString());
         JsonElement u = o.get("usage");
         if (u == null || !u.isJsonObject()) return;
         JsonObject us = u.getAsJsonObject();

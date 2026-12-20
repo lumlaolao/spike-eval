@@ -1309,6 +1309,25 @@ def summarize_model_identity(games, prov):
         {"seat": i, "tier": t, "asked": a, "served": v, "games": n}
         for (i, t, a, v), n in sorted(differs.items())]} if differs else {}
 
+    # A NOTE, never a failure: served_* is a seat's LAST served model, so the game line adds every id a seat and tier
+    # was served when it saw more than one in that game (served_seen_smart_a; served_seen_smart in a pod's C or D
+    # entry). A provider may alternate between an alias and its dated snapshot name, which is no model change.
+    changed = Counter()
+    for g in real:
+        for ident in ("a", "b", "c", "d"):
+            for tier in ("smart", "fast"):
+                if ident in ("a", "b"):
+                    ids = g.get("served_seen_%s_%s" % (tier, ident))
+                else:
+                    seat = [p for p in g.get("players") or [] if isinstance(p, dict)
+                            and str(p.get("seat")).lower() == ident]
+                    ids = seat[0].get("served_seen_" + tier) if seat else None
+                if isinstance(ids, list) and len(ids) > 1:
+                    changed[(ident, tier, tuple(str(x) for x in ids))] += 1
+    changed_key = {"served_changed_within_game": [
+        {"seat": i, "tier": t, "ids": list(ids), "games": n}
+        for (i, t, ids), n in sorted(changed.items())]} if changed else {}
+
     unresolved_cited = []
     for g in real:
         if g.get("discipline") != "cited":
@@ -1340,7 +1359,7 @@ def summarize_model_identity(games, prov):
         # Cited numbers must be attributable; exploratory ones only warn. A game
         # that predates the fields is excused either way -- see MISSING.
         "failed": bool(unresolved_cited),
-    }, **differs_key)
+    }, **differs_key, **changed_key)
 
 
 def _llm_seat_names(g):
@@ -2098,6 +2117,10 @@ def print_model_identity(s):
         print("note: served model differs from the one asked: identity %s %s asked %s, served %s (%d game(s)); "
               "not gated (a provider may name an alias or a snapshot)"
               % (x["seat"].upper(), x["tier"], x["asked"], x["served"], x["games"]))
+    for x in m.get("served_changed_within_game") or []:
+        print("note: served model changed within a game: identity %s %s was served %s (%d game(s)); not gated (a "
+              "provider may alternate between an alias and its snapshot)"
+              % (x["seat"].upper(), x["tier"], ", ".join(x["ids"]), x["games"]))
 
 
 def print_fallback_gate(s):
