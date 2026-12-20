@@ -66,6 +66,10 @@
     <div class="tick"><input type="checkbox" id="consent_claude_cli">
       <label for="consent_claude_cli"><strong id="tick-cc">Run Claude Code on my subscription for this launch</strong><br>
       <span class="muted">Needed only for a claude-cli: model (local development). Sets CLAUDE_CLI_SEAT=1 for this launch.</span></label></div>
+    <div class="tick"><input type="checkbox" id="consent_unpriced">
+      <label for="consent_unpriced"><strong id="tick-up">This model has no known price; play anyway</strong><br>
+      <span class="muted">Needed only for a model with no row in eval/pricing/prices.json: what its game costs
+        cannot be told. A separate consent from the openrouter.ai tick; it starts unticked every time.</span></label></div>
     <div class="tick"><input type="checkbox" id="commentary">
       <label for="commentary">Print each model decision as it happens <span class="muted">(only for a person against one
         model; it shows the model's hand)</span></label></div>
@@ -181,7 +185,7 @@ function choices() {
   }
   return {format: $("format").value, players: n, games: $("games").value, seats,
     consent_openrouter: $("consent_openrouter").checked, consent_claude_cli: $("consent_claude_cli").checked,
-    commentary: $("commentary").checked, why: $("why").checked};
+    consent_unpriced: $("consent_unpriced").checked, commentary: $("commentary").checked, why: $("why").checked};
 }
 
 function show(plan) {
@@ -230,13 +234,14 @@ async function init() {
   fillList("models-list", suggested);
   $("tick-or").textContent = OPT.ticks.openrouter;
   $("tick-cc").textContent = OPT.ticks.claude_cli;
+  $("tick-up").textContent = OPT.ticks.unpriced;
   $("forge").textContent = "Forge checkout: " + OPT.forge_home + " (from " + OPT.forge_from + ").";
   $("format").addEventListener("change", () => {
     if ($("format").value === "constructed") $("players").value = "2";
     renderSeats(); replan();
   });
   $("players").addEventListener("change", () => { renderSeats(); replan(); });
-  for (const id of ["games", "consent_openrouter", "consent_claude_cli", "commentary", "why"]) {
+  for (const id of ["games", "consent_openrouter", "consent_claude_cli", "consent_unpriced", "commentary", "why"]) {
     $(id).addEventListener("input", replan);
     $(id).addEventListener("change", replan);
   }
@@ -248,6 +253,7 @@ async function init() {
       : "Not started: see the list above.";
     $("consent_openrouter").checked = false;   // a consent is for one launch
     $("consent_claude_cli").checked = false;
+    $("consent_unpriced").checked = false;
     replan();
   });
   renderSeats();

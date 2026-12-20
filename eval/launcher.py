@@ -59,6 +59,13 @@ COLORS = set("wubrg")
 TICK_OPENROUTER = "Send this game's state to openrouter.ai for this launch"
 TICK_CLAUDE = "Run Claude Code on my subscription for this launch"
 STRIP_PREFIXES = (run_batch.CTX_OVERRIDE_PREFIX, "PZL_", "FORK_")
+TICK_UNPRICED = "This model has no known price; play anyway"
+# CLAUDE.md's cost section: what a model game costs, for scale beside a picked model's price.
+LUNA_GAME_COST = ("For scale: a one-tier GPT-6 Luna game against Forge's AI cost $0.094 on average (median $0.067, "
+                  "range $0.02 to $0.38) and took 18 minutes on average, measured on 32 games.")
+# Kept from the person's shell on the forge-window route although run_batch strips it: run_batch strips a price
+# ceiling to keep a scored run's condition pinned, and a launcher game is never scored; the ceiling is a cost safety.
+PASSED_THROUGH = ("OPENROUTER_MAX_PRICE",)
 
 
 def default_model(repo):
@@ -167,6 +174,19 @@ def _seat_name(s):
     return deck_label(deck)
 
 
+def model_prices(repo):
+    """eval/pricing/prices.json's rows by OpenRouter slug ({} when the table cannot be read)."""
+    try:
+        return json.loads(Path(repo, "eval", "pricing", "prices.json").read_text(encoding="utf-8"))["models"]
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
+def _usd_per_m(per_token):
+    v = float(per_token) * 1e6
+    return "$%.2f" % v if v >= 0.01 else "$%.4g" % v
+
+
 def plan(choices, repo, forge_home, env):
     """What a launch would run: {"route", "argv", "env", "unset", "cwd", "command", "problems", "notes"}.
 
@@ -266,6 +286,27 @@ def plan(choices, repo, forge_home, env):
                             "OPENROUTER_ALLOW_EGRESS=1 in secrets.env yourself."
                             % ("s" if len(remote) > 1 else "", " and ".join(remote),
                                "" if len(remote) > 1 else "s", TICK_OPENROUTER))
+        table = model_prices(repo)
+        unpriced = []
+        for s in models:
+            if not s["model"].startswith(OPENROUTER_PREFIXES):
+                continue
+            row = table.get(s["model"].split(":", 1)[1])
+            try:
+                notes.append("Seat %s's model costs %s per million input tokens and %s per million output tokens "
+                             "(eval/pricing/prices.json, checked %s)." % (s["seat"], _usd_per_m(row["prompt"]),
+                                                                          _usd_per_m(row["completion"]),
+                                                                          row.get("checked", "on an unknown date")))
+            except (TypeError, KeyError, ValueError):
+                unpriced.append(s["seat"])
+        if unpriced and _ticked(choices, "consent_unpriced"):
+            notes.append("Seat %s: the model has no known price; you ticked \"%s\" for this launch."
+                         % (" and ".join(unpriced), TICK_UNPRICED))
+        elif unpriced:
+            problems.append("Seat %s: the model has no known price (no row in eval/pricing/prices.json), so what "
+                            "this game costs cannot be told. Tick \"%s\" to play it anyway, or pick a priced model."
+                            % (" and ".join(unpriced), TICK_UNPRICED))
+        notes.append(LUNA_GAME_COST)
         if not env.get("OPENROUTER_API_KEY") and not secret.get("OPENROUTER_API_KEY"):
             problems.append("No OpenRouter key found: put OPENROUTER_API_KEY=... in secrets.env (secrets.env.example "
                             "shows the line); the launch reads it there and the page never shows it.")
@@ -304,6 +345,8 @@ def plan(choices, repo, forge_home, env):
         if not _ticked(choices, "consent_openrouter"):
             out_env.pop("OPENROUTER_ALLOW_EGRESS", None)   # the script reads secrets.env's consent itself
         result = {"route": "play-vs-llm", "argv": argv, "env": out_env, "unset": [], "cwd": repo}
+        if any(env.get(k) for k in PASSED_THROUGH):
+            notes.append("play-vs-llm.sh plays the panels' pilot condition and drops your OPENROUTER_MAX_PRICE.")
         notes.append("You play on Forge's match screen; the model plays under the benchmark's pilot condition. "
                      "Its decisions are kept under runs/human/.")
     else:
@@ -313,6 +356,7 @@ def plan(choices, repo, forge_home, env):
         cond = _condition()
         strip = list(dict.fromkeys(run_batch.RUN_DEFINING_KEYS + run_batch.CITED_FORCED_KEYS))
         strip += sorted(k for k in env if k.startswith(STRIP_PREFIXES))
+        strip = [k for k in strip if not (k in PASSED_THROUGH and env.get(k))]
         game = {k: cond[k] for k in strip if cond.get(k)}
         if fmt == "commander":
             game["GAME_FORMAT"] = "commander"
@@ -410,7 +454,8 @@ class Launcher:
                 "kinds": [{"value": k, "label": v} for k, v in KINDS.items()],
                 "default_model": default_model(self.repo), "suggested_models": suggested_models(self.repo),
                 "forge_home": self.forge_home, "forge_from": self.forge_from,
-                "ticks": {"openrouter": TICK_OPENROUTER, "claude_cli": TICK_CLAUDE}}
+                "ticks": {"openrouter": TICK_OPENROUTER, "claude_cli": TICK_CLAUDE,
+                          "unpriced": TICK_UNPRICED}}
 
     def models(self, q):
         with self._lock:

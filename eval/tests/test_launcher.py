@@ -39,6 +39,10 @@ def scratch(tmp, built=True):
         write(os.path.join(pre, f), "[metadata]\n")
     if built:
         write(os.path.join(forge, "run-llm-spike.sh"), "#!/bin/sh\n")
+    os.makedirs(os.path.join(repo, "eval", "pricing"))
+    write(os.path.join(repo, "eval", "pricing", "prices.json"), json.dumps({"models": {
+        "acme/m1": {"prompt": 2e-07, "completion": 1.5e-06, "checked": "2026-12-01"},
+        "acme/house-model": {"prompt": 1e-06, "completion": 4e-06, "checked": "2026-12-01"}}}))
     cp = os.path.join(tmp, "forge_cp.txt")
     write(cp, "/x.jar")
     return repo, forge, {"HOME": tmp, "FORGE_CP_FILE": cp, "OPENROUTER_API_KEY": FAKE_KEY}
@@ -106,6 +110,44 @@ class PlanTest(unittest.TestCase):
         p = self.plan(format="constructed", players=2, seats=[seat("ai", "burn"), seat("random", "burn")])
         self.assertEqual((p["env"]["DECK_A_NAME"], p["env"]["DECK_B_NAME"]), ("Burn (A)", "Burn (B)"))
 
+    def test_a_model_with_no_known_price_needs_its_own_tick_and_a_priced_one_shows_its_price(self):
+        for fmt, players, decks in (("constructed", 2, ("burn", "ur-delver")),
+                                    ("commander", 2, ("Abzan Armor [TDC] [2025].dck",) * 2)):
+            unpriced = [seat("human", decks[0]), seat("llm", decks[1], "openrouter:acme/new-model")]
+            p = self.plan(format=fmt, players=players, consent_openrouter=True, seats=unpriced)
+            self.assertTrue(any("Seat B" in x and "no known price" in x and launcher.TICK_UNPRICED in x
+                                for x in p["problems"]), p["problems"])
+            for not_a_tick in ("true", 1, None):
+                p = self.plan(format=fmt, players=players, consent_openrouter=True, consent_unpriced=not_a_tick,
+                              seats=unpriced)
+                self.assertTrue(any("no known price" in x for x in p["problems"]), not_a_tick)
+            p = self.plan(format=fmt, players=players, consent_openrouter=True, consent_unpriced=True, seats=unpriced)
+            self.assertEqual(p["problems"], [])
+            self.assertTrue(any("Seat B" in x and "no known price" in x for x in p["notes"]), p["notes"])
+            priced = [seat("human", decks[0]), seat("llm", decks[1], "openrouter:acme/m1")]
+            p = self.plan(format=fmt, players=players, consent_openrouter=True, seats=priced)
+            self.assertEqual(p["problems"], [])
+            self.assertTrue(any("Seat B" in x and "$0.20" in x and "$1.50" in x and "per million" in x
+                                for x in p["notes"]), p["notes"])
+            self.assertTrue(any("$0.094" in x for x in p["notes"]), "the cost of a Luna game, for scale")
+        p = self.plan(format="constructed", players=2, seats=[seat("ai"), seat("random")])
+        self.assertFalse(any("price" in x for x in p["notes"] + p["problems"]), "no model, no price talk")
+
+    def test_the_persons_own_price_ceiling_reaches_a_forge_window_game(self):
+        # run_batch strips OPENROUTER_MAX_PRICE to keep a scored run's condition pinned; a launcher game is never
+        # scored, and a person's own ceiling is a cost safety.
+        self.env["OPENROUTER_MAX_PRICE"] = '{"prompt": 1, "completion": 2}'
+        p = self.plan(format="commander", players=2, consent_openrouter=True,
+                      seats=[seat("ai", "Abzan Armor [TDC] [2025].dck"), seat("llm", "Abzan Armor [TDC] [2025].dck",
+                                                                             "openrouter:acme/m1")])
+        self.assertEqual(p["problems"], [])
+        self.assertNotIn("OPENROUTER_MAX_PRICE", p["unset"])
+        self.assertEqual(launcher.child_env(p, self.repo, self.env)["OPENROUTER_MAX_PRICE"],
+                         '{"prompt": 1, "completion": 2}')
+        del self.env["OPENROUTER_MAX_PRICE"]
+        self.assertIn("OPENROUTER_QUANTIZATIONS", self.plan(format="constructed", players=2, seats=[
+            seat("ai"), seat("random")])["unset"])
+
     def test_a_model_seat_without_a_model_is_a_problem(self):
         p = self.plan(format="constructed", players=2, seats=[seat("human"), seat("llm", model="  ")])
         self.assertTrue(any("Seat B plays a model but names none" in x for x in p["problems"]), p["problems"])
@@ -160,7 +202,7 @@ class PlanTest(unittest.TestCase):
                             (bad, p["problems"]))
         # OpenRouter alias ids begin with "~", and "@" and "+" occur inside ids (final review, 2026-12-19).
         for good in ("openrouter:~acme/m1", "~acme/m1", "openrouter:acme/m1@2026-01", "openrouter:acme/m+1"):
-            p = self.plan(format="constructed", players=2, consent_openrouter=True,
+            p = self.plan(format="constructed", players=2, consent_openrouter=True, consent_unpriced=True,
                           seats=[seat("ai"), seat("llm", model=good)])
             self.assertEqual(p["problems"], [], good)
         with open(str(evalpath.EVAL / "pricing" / "prices.json")) as f:
@@ -168,7 +210,7 @@ class PlanTest(unittest.TestCase):
         self.assertTrue(ids)
         for mid in ids:
             for spec in (mid, "openrouter:" + mid, "openrouter:" + mid + ":free"):
-                p = self.plan(format="constructed", players=2, consent_openrouter=True,
+                p = self.plan(format="constructed", players=2, consent_openrouter=True, consent_unpriced=True,
                               seats=[seat("ai"), seat("llm", model=spec)])
                 self.assertEqual(p["problems"], [], spec)
 
@@ -312,6 +354,14 @@ class ServerTest(unittest.TestCase):
         out = json.loads(self.call("GET", "/api/models?q=")[1])
         self.assertEqual(len(out["models"]), 2)
         self.assertEqual(len(calls), 1)
+
+
+class PageTest(unittest.TestCase):
+    def test_the_unpriced_tick_is_never_pre_ticked_is_sent_and_resets_after_a_launch(self):
+        page = launcher.PAGE.read_text(encoding="utf-8")
+        self.assertIn('<input type="checkbox" id="consent_unpriced">', page)
+        self.assertIn('consent_unpriced: $("consent_unpriced").checked', page)
+        self.assertIn('$("consent_unpriced").checked = false;', page)
 
 
 class LaunchEnvTest(unittest.TestCase):
