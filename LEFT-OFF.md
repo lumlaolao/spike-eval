@@ -152,9 +152,10 @@ Audit 11 (reviews/audit-11-*). Each with a test seen red: the pooled and margin 
 margins are withheld when a floor's harness epoch is missing or differs (--allow-stale-floors); panel seeds must be
 a prefix; conflicting duplicates make a panel NOT VALID; EXPLORATORY status; strict score and capped counts on the
 headline (headline mode unchanged: owner decision); aggregate says what it left out; cost rows with no usage
-flagged. Docs numbers given their run or marked not quotable. A read-only review started 11:40 UTC (its main
-questions: is any number in the docs invented; do free runs now "cost" $0.094 a game; does acceptance's own
-scoring stage still pass).
+flagged. Docs numbers given their run or marked not quotable. Reviewed (HIGH: the missing-usage flag missed the
+harness's -1; fixed with the free lanes kept free; MEDIUM and four LOW fixed: only game files count as unfinished,
+UNSTAMPED status, the baseline line always listed). Head 3b8e0df3. Docs numbers were traced and recompute.
+Audit 12 (read-only: where tokens and requests go per decision, from the free game's request log) started 11:45.
 Plan: answer-routing, seat-reads, combat-asks, game-start-end and scoring-truth land together (one closing chain on
 fix/scoring-truth, epoch 115) after fix/completeness is merged.
 
