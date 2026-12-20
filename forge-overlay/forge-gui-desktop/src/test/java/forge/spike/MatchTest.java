@@ -298,7 +298,9 @@ public class MatchTest {
         MatchMemory.gameNo = 1;
         Assert.assertEquals(MatchMemory.withMemory("P", A), MatchMemory.GAME_ONE + "\n\nP", "as MATCH SO FAR: a blank line");
         Assert.assertTrue(MatchMemory.GAME_ONE.startsWith("MATCH: this is game 1 of a best-of-three")
-                && MatchMemory.GAME_ONE.contains("sideboard"), MatchMemory.GAME_ONE);
+                && MatchMemory.GAME_ONE.contains("you may sideboard"), MatchMemory.GAME_ONE);
+        // Forge's AI never sideboards (LlmSpikeHeadless.matchRules): the sentence speaks only of the seat itself.
+        Assert.assertFalse(MatchMemory.GAME_ONE.contains("each player"), MatchMemory.GAME_ONE);
         for (ContextProfile legacy : List.of(ContextProfile.V1_COMPAT, ContextProfile.V2_MEMORY, ContextProfile.V3_COMPACT)) {
             PlayerControllerLLM.TEST_PROFILE_OVERRIDE = legacy;
             Assert.assertEquals(MatchMemory.withMemory("P", A), "P", legacy + " is frozen");

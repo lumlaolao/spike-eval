@@ -130,7 +130,7 @@ final class MatchMemory {
     /** Game 1's opening sentence (faithful profiles only): the model learns it plays a best-of-three, with
      *  sideboarding between games, before the first game is decided (audit 16 item 6). */
     static final String GAME_ONE = "MATCH: this is game 1 of a best-of-three (the first player to win two games wins "
-            + "the match); after each game, each player may sideboard before the next.";
+            + "the match); after each game, you may sideboard before the next.";
     /** A seat's deck framing for the current game: the match so far first, from game 2 on; game 1 of a match opens
      *  with {@link #GAME_ONE} under a faithful profile (a single game and the legacy profiles keep their bytes). */
     static String withMemory(String deckPlan, String seat) {
