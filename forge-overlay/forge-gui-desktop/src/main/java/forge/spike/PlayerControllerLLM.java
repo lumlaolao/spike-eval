@@ -10733,18 +10733,57 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // target"): Animate Dead with an empty graveyard, Govern the Guildless's forecast with no creature in play
         // (gauntlet kw28), Animist's Might's "target creature you don't control" with none (sweep fz2). A modal spell
         // needs as many modes as it must choose that can be chosen (CR 700.2a: Plow Through, sweep fz2 g-fz00).
-        if (!requiredTargetsAvailable(sa, me)) return NOT_PLAYABLE;
+        // A target that depends on X (Entrancing Melody's "creature with mana value X", Confront the Past's
+        // "planeswalker card with mana value X or less") is counted at each X the rest of the cost pays, not at
+        // the unannounced X read as 0 (review of d70ba909); the least such X must be one the mana pays.
+        Integer xAt = targetedX(sa, me);
+        if (xAt == null) return NOT_PLAYABLE;
+        forge.game.cost.CostPartMana xMana = sa.getPayCosts() == null ? null : sa.getPayCosts().getCostMana();
+        if (payable && xAt >= 0 && !alt && xMana != null && xMana.getAmountOfX() > 0 && xAt > xMinOf(sa)) {
+            boolean was = PRICING_FOR_SNAPSHOT;
+            PRICING_FOR_SNAPSHOT = true;
+            Integer held = sa.getXManaCostPaid();
+            try { sa.setXManaCostPaid(xAt); payable = seatCanPay(sa, me, xAt, false); }
+            finally { sa.setXManaCostPaid(held); PRICING_FOR_SNAPSHOT = was; }
+        }
+        return payable ? OFFER : UNPAYABLE_BY_TEST;
+    }
+
+    /** Null when some part of {@code sa} that must have a target has none (or too few of a modal spell's modes can be
+     *  chosen: {@link #targetsAvailable}); else -1 when that holds as {@code sa} stands, or the least X at which it
+     *  holds when it does not but X is not announced yet: the X scan covers the values the rest of the cost pays
+     *  ({@link #payableXs}), so a target that depends on X does not hide the cast (review of d70ba909). */
+    static Integer targetedX(SpellAbility sa, Player me) {
+        if (targetsAvailable(sa, me)) return -1;
+        if (sa.getXManaCostPaid() != null || sa.getPayCosts() == null || !(sa.getPayCosts().hasXInAnyCostPart()
+                || seatAnnouncesNonManaX(sa))) return null;
+        int max = forge.game.ability.AbilityUtils.getAnnouncementBounds(sa, "X").getMaximum();
+        try {
+            for (int k : payableXs(sa, xMinOf(sa), max)) {
+                try {
+                    sa.setXManaCostPaid(k);
+                    if (targetsAvailable(sa, me)) return k;
+                } finally { sa.setXManaCostPaid(null); }
+            }
+        } catch (Exception ignore) { Swallow.note("LlmSpikeGui.targetedX", ignore); return -1; /* offer it */ }
+        return null;
+    }
+
+    /** Whether every part of {@code sa} that must have a target has a legal one now ({@link #requiredTargetsAvailable})
+     *  and a modal spell has as many modes as it must choose that can be chosen (CR 700.2a), at {@code sa}'s X. */
+    static boolean targetsAvailable(SpellAbility sa, Player me) {
+        if (!requiredTargetsAvailable(sa, me)) return false;
         if (sa.getApi() == ApiType.Charm) {
             try {
                 String num = sa.getParamOrDefault("MinCharmNum", sa.getParamOrDefault("CharmNum", "1"));
                 int need = Math.max(1, forge.game.ability.AbilityUtils.calculateAmount(sa.getHostCard(), num, sa));
                 long can = forge.game.ability.effects.CharmEffect.makePossibleOptions(sa).stream()
                         .filter(m -> requiredTargetsAvailable(m, me)).count();
-                if (can < need && !sa.hasParam("CanRepeatModes")) return NOT_PLAYABLE;
-                if (can == 0) return NOT_PLAYABLE;
+                if (can < need && !sa.hasParam("CanRepeatModes")) return false;
+                if (can == 0) return false;
             } catch (Exception ignore) { Swallow.note("LlmSpikeGui.offerable#3", ignore); /* can't evaluate -> offer it */ }
         }
-        return payable ? OFFER : UNPAYABLE_BY_TEST;
+        return true;
     }
 
     /** Whether every part of {@code first}'s chain that must have a target has a legal one now, the check the

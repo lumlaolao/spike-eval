@@ -119,8 +119,14 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   Searing Blaze's "creature that player controls", Goblin Welder), unknown before the cast, so it is left to the cast
   (`aSubAbilityTargetThatDependsOnTheFirstTargetDoesNotHideThePlay`). A modal spell needs as many modes as it must
   choose whose required targets all exist, and the mode ask leaves out the others (CR 700.2a; the engine's
-  `makePossibleOptions` counts only a mode's first target: Plow Through). After the targets are set and before any
-  cost is paid, `carryOut` checks every part's target count (`unmetTargetPart`, the stack's own test) and drops the
+  `makePossibleOptions` counts only a mode's first target: Plow Through). Before X is announced these counts are
+  made at each X the rest of the cost pays (`targetedX`), not at X read as 0, and the least X that gives the targets
+  must be one the mana pays: Entrancing Melody's "creature with mana value X" and Confront the Past's "planeswalker
+  card with mana value X or less" were hidden (review of d70ba909;
+  `aTargetThatDependsOnXDoesNotHideTheCastBeforeXIsChosen`, `aModeWhoseTargetDependsOnXIsCountedAtSomeX`).
+  The mode ask runs after X is announced, so it counts at that X (a mode is a child of the Charm, whose X
+  `Count$xPaid` reads). After the targets are set and before any cost is paid, `carryOut` checks every part's
+  target count (`unmetTargetPart`, the stack's own test) and drops the
   play unpaid (`aSpellWhoseSecondTargetHasNoLegalChoiceIsNotOffered`, `aModeWhoseSecondTargetHasNoLegalChoiceIsNotOffered`);
   the faithful seat is told which part had no legal target and that nothing was paid, and the window is asked again
   (as after a cancel, under the same loop guard); the other arms pass.

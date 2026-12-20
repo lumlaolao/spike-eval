@@ -382,6 +382,41 @@ public class MenuTruthTest {
                 "" + g.getStack().peekAbility().getSubAbility());
     }
 
+    /** Review of d70ba909: the menu's target check ran before X is announced, so a target that depends on X was read
+     *  at X = 0 and the cast was hidden. Entrancing Melody ("gain control of target creature with mana value X") with
+     *  one opposing creature of mana value 3 was never offered; it is, and cast at X=3 it takes the creature. */
+    @Test
+    public void aTargetThatDependsOnXDoesNotHideTheCastBeforeXIsChosen() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 5; i++) card("Island", me, ZoneType.Battlefield);
+        card("Entrancing Melody", me, ZoneType.Hand);
+        Card giant = card("Gray Ogre", rival, ZoneType.Battlefield);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Entrancing Melody"))
+                .on("Choose X", p -> p.contains("Every integer") ? "NUMBER: 3" : "CHOICE: " + GoldenChecksTest.opt(p, "3"))
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Gray Ogre"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Entrancing Melody"), "hidden with a creature of mana value 3");
+        GoldenChecksTest.playAndResolve(ctrl, g, "Entrancing Melody, X=3");
+        Assert.assertEquals(giant.getController(), me, "control not gained");
+    }
+
+    /** The same for a mode: Confront the Past's "return target planeswalker card with mana value X or less from your
+     *  graveyard" with six lands and a five-mana planeswalker card there (no opposing planeswalker for the other
+     *  mode) was hidden; with no planeswalker anywhere it is not offered at any X. */
+    @Test
+    public void aModeWhoseTargetDependsOnXIsCountedAtSomeX() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 6; i++) card("Swamp", me, ZoneType.Battlefield);
+        card("Confront the Past", me, ZoneType.Hand);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        Assert.assertFalse(named(modelMenu(ctrl, me), "Confront the Past"), "offered with no planeswalker anywhere");
+        card("Gideon Jura", me, ZoneType.Graveyard);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Confront the Past"), "hidden with a planeswalker card to return");
+    }
+
     private static boolean named(java.util.Collection<forge.game.spellability.SpellAbility> l, String name) {
         return l.stream().anyMatch(sa -> sa.getHostCard().getName().equals(name));
     }
