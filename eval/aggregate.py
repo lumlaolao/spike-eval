@@ -295,8 +295,9 @@ def bridge_down_decisions(game, log_dir=None):
     """Decisions this game lost to a dead model bridge: the game line's count when it carries one, else the transport
     failures its paired log in `log_dir` shows (paired_log, log_bridge_down; parse_dir_full keeps the result as
     `_bridge_down_log`). The one reader aggregate.py, defect_analyzer.py and run_batch.py share."""
-    if any(f in game for f in BRIDGE_DOWN_FIELDS):
-        return sum(v for v in (game.get(f) for f in BRIDGE_DOWN_FIELDS)
+    pod = _pod_seat_counts(game, "bridge_down_decisions")
+    if any(f in game for f in BRIDGE_DOWN_FIELDS) or any(v is not None for v in pod):
+        return sum(v for v in [game.get(f) for f in BRIDGE_DOWN_FIELDS] + pod
                    if isinstance(v, int) and not isinstance(v, bool) and v > 0)
     if "_bridge_down_log" in game:
         return game["_bridge_down_log"]
@@ -311,8 +312,8 @@ def bridge_down_decisions(game, log_dir=None):
 
 def context_limit_decisions(game):
     """Decisions this game line or puzzle row lost to a context-length refusal (CONTEXT_LIMIT_FIELDS), 0 without them."""
-    return sum(v for v in (game.get(f) for f in CONTEXT_LIMIT_FIELDS)
-               if isinstance(v, int) and not isinstance(v, bool) and v > 0)
+    counts = [game.get(f) for f in CONTEXT_LIMIT_FIELDS] + _pod_seat_counts(game, "context_limit_decisions")
+    return sum(v for v in counts if isinstance(v, int) and not isinstance(v, bool) and v > 0)
 
 
 def log_write_failed(game):
@@ -341,9 +342,17 @@ def is_pod(game):
     than two seats. Its winner may be seat C or D, so it is a placement, never an A-versus-B result: the two-player
     rates (summarize_arms, summarize_paired, summarize_games' decisive and seat-bias counts) leave it out and say how
     many they left out. Placement scoring is not built. The gates (identity, fallback, tool accounting) judge it."""
-    players = game.get("players")
-    return ((game.get("n_players") or 2) > 2
+    n, players = game.get("n_players"), game.get("players")
+    return ((isinstance(n, int) and not isinstance(n, bool) and n > 2)
             or (isinstance(players, list) and len(players) > 2))
+
+
+def _pod_seat_counts(game, field):
+    """The counts a pod's seats C and D carry in their `players` entries (MultiSeat.gameLineFields); seats A and B
+    are the line's flat `_a`/`_b` fields and are not read here a second time."""
+    players = game.get("players")
+    return [e.get(field) for e in players if isinstance(e, dict) and e.get("seat") in ("C", "D")] \
+        if isinstance(players, list) else []
 
 
 def scored_winner(game):
@@ -863,16 +872,16 @@ def p90(values):
 def summarize_games(games):
     counts = Counter()
     for g in games:
-        if is_pod(g):
-            counts["pod"] += 1      # a placement: neither decisive nor invalid as A versus B (is_pod)
-            continue
-        w = scored_winner(g)
         if bridge_down_decisions(g):
             counts["bridge_down"] += 1  # invalid: a decision was the bridge's fallback, not the model's
         if context_limit_decisions(g):
             counts["context_limit"] += 1  # invalid the same way, under its own reason: the model's context window
         if log_write_failed(g):
             counts["log_write_failed"] += 1  # invalid: its log may be cut (issue #427)
+        if is_pod(g):
+            counts["pod"] += 1      # a placement: neither decisive nor invalid as A versus B (is_pod); the three
+            continue                # counts above still name its dead bridge, context limit or cut log
+        w = scored_winner(g)
         if w in ("A", "B"):
             counts["decisive"] += 1
             # Seat-bias diagnostic. winner is identity-keyed, so seat 1
@@ -1192,15 +1201,20 @@ SERVED_COMPARE_EXEMPT_LANES = ("claude-cli:", "replay:", "script:")
 
 def served_differs(asked, served):
     """True when a resolved served id neither equals the asked id (its lane prefix, the text up to the first colon,
-    removed, and an OpenRouter variant suffix such as ":free" after the vendor/name) nor starts with it (a dated
-    snapshot name). False for an exempt lane, an unresolved served id or a spec that is not text."""
+    removed, and an OpenRouter variant suffix such as ":free" after the vendor/name) nor is that id followed by a
+    dated snapshot's "-<digit>..." (so asking a shorter id never hides a longer model's name). Letter case is not a
+    difference. False for an exempt lane, an unresolved served id, an empty asked id or a spec that is not text."""
     if not isinstance(asked, str) or not isinstance(served, str) or not _is_resolved(served) \
             or asked.startswith(SERVED_COMPARE_EXEMPT_LANES):
         return False
     ident = asked.split(":", 1)[1] if ":" in asked else asked
     if "/" in ident and ":" in ident.rsplit("/", 1)[1]:
         ident = ident.rsplit(":", 1)[0]
-    return not (served == ident or served.startswith(ident))
+    ident, got = ident.strip().casefold(), served.strip().casefold()
+    if not ident or got == ident:
+        return False
+    rest = got[len(ident):] if got.startswith(ident) else ""
+    return not (len(rest) > 1 and rest[0] == "-" and rest[1].isdigit())
 
 
 def summarize_model_identity(games, prov):

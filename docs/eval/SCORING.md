@@ -158,6 +158,12 @@ warning; `--experiment` does not change that. A panel cell whose every file has 
 counts as missing. A cell holding a game whose pilot lost a decision to a dead model bridge is refused, and a resume
 plays its seed again (`docs/harness/ARCHITECTURE.md`, "A game the model's bridge did not play is not scored").
 
+A game of three or four players (a pod: `run_batch.py --players 3|4`) has no result between A and B: seat C or D may
+have won, and placement scoring is not built. `panel_score.py` and `rating.py` refuse a directory holding one
+(`rating.pod_problems`, on `aggregate.is_pod`); `aggregate.py` leaves pods out of every A-versus-B rate and prints how
+many, and still judges them in the identity gate, the fallback gate and the dead-bridge and context-limit counts,
+which read seats C and D from the line's `players` entries.
+
 **The pilot condition** (review E2, E9): the panels file's `pilot_condition` pins how an llm pilot plays:
 the faithful profile, one tier, answers by the `answer` call, the native lookup tools and the lookahead
 preview, no rules tool, no turn or one-chat window, no compound plans. `run_batch.py --panel` refuses flags

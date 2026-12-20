@@ -128,7 +128,7 @@ def _n_players(g):
 
 def pod_problems(games):
     """[the refusal] when any game has more than two players (`n_players`, or its `players` list), else []."""
-    pods = [_n_players(g) for g in games if _n_players(g) > 2]
+    pods = [max(_n_players(g), len(g.get("players") or [])) for g in games if aggregate.is_pod(g)]
     return [POD_REFUSAL % (len(pods), " or ".join(str(n) for n in sorted(set(pods))))] if pods else []
 
 

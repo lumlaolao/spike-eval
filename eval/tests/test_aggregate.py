@@ -881,6 +881,29 @@ def test_a_pods_games_are_left_out_of_the_two_player_win_rates():
     check("a two-seat run's results carry no pod key",
           "pod_games_left_out" not in aggregate.summarize_paired(two, 200, 1)
           and "pod" not in aggregate.summarize_games(two))
+    # Review of 546b757d: a pod's dead bridge must stay in the games block, and a seat C or D count (kept only in its
+    # `players` entry) must reach the one reader the analyzer and the launcher share.
+    dead = dict(pods[0], bridge_down_decisions_a=3)
+    g = aggregate.summarize_games([dead])
+    check("a pod's dead bridge is still counted", (g.get("pod"), g.get("bridge_down")) == (1, 1), str(g))
+    seat_c = dict(pods[0], players=[dict(e, bridge_down_decisions=2, context_limit_decisions=1) if e["seat"] == "C"
+                                    else e for e in pods[0]["players"]])
+    check("seat C's lost decisions are the game's",
+          (aggregate.bridge_down_decisions(seat_c), aggregate.context_limit_decisions(seat_c)) == (2, 1),
+          str((aggregate.bridge_down_decisions(seat_c), aggregate.context_limit_decisions(seat_c))))
+    seat_a = dict(pods[0], bridge_down_decisions_a=1, bridge_down_decisions_b=0,
+                  players=[dict(e, bridge_down_decisions=1) if e["seat"] == "A" else e for e in pods[0]["players"]])
+    check("a seat A count is not read twice", aggregate.bridge_down_decisions(seat_a) == 1,
+          str(aggregate.bridge_down_decisions(seat_a)))
+    check("a pod is a pod whatever type n_players has",
+          aggregate.is_pod({"n_players": "4", "players": pods[0]["players"]})
+          and not aggregate.is_pod({"n_players": "4"}) and not aggregate.is_pod({"n_players": 2}))
+    sd = aggregate.served_differs
+    check("a shorter asked id does not hide another model", sd("openrouter:vendor/name-6", "vendor/name-6-other"))
+    check("a dated snapshot and a change of case are the model asked",
+          not sd("openrouter:vendor/name-6", "vendor/name-6-2026-11-01")
+          and not sd("openrouter:vendor/name-6", "vendor/name-6-20261101")
+          and not sd("openrouter:Vendor/Name-6", "vendor/name-6") and not sd("openrouter:", "vendor/name-6"))
     with tempfile.TemporaryDirectory() as d:
         for i, x in enumerate(pods):
             write_jsonl(d, "game-%d-%d.jsonl" % (x["seed"], 1000 + i), [x])

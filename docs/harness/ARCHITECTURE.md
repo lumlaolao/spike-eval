@@ -2169,7 +2169,8 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
     in a row), 0 when nothing was lost. A tripped breaker makes one attempt per decision, no retries, until a reply
     comes back (harness-epoch-102, critique A8): each retry would wait out its own deadline.
   - `aggregate.bridge_down_decisions` is the one reader (`aggregate.py`, `defect_analyzer.py`, `run_batch.py`): the
-    game line's count, or on a line from before the fields the transport failures in its log (`aggregate.paired_log`:
+    game line's count (with a pod's seats C and D, whose counts are in their `players` entries; the same for
+    `context_limit_decisions`), or on a line from before the fields the transport failures in its log (`aggregate.paired_log`:
     the log whose `[EVAL] jsonl` names the game file, else `game-<seed>-<0|1>.log` unless that names another game
     file; every caller passes the game's own file, so they all pair alike). `aggregate.log_bridge_down` counts an ask
     whose last attempt, the outcome line after `[BRIDGE <label>] no reply (attempt N/N)` and before that seat's next
