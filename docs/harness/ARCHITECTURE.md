@@ -813,7 +813,9 @@ while the seat has none and for the opponent profile only while it is empty (the
 the ANSWER line is one sentence (no `set_plan` and lookup reminders); the yield is explained by its field's
 description, not a hint on every play ask; the mana caveat, NOT VISIBLE's fixed sentences and what a plan is are in the
 guide, and the plan line says how many turns ago it was stated; what is left of the lookup budget comes with each
-lookup's result, and the archive lines show each reveal once and every note (`NOTES_SHOWN`); the `<reference>`
+lookup's result, and the archive lines show each reveal once, none whose words the same request already holds in
+its record or events (audit 12 change 3, `ContextMemory.revealsInState`; a record cut in a long game keeps the line),
+and every note (`NOTES_SHOWN`); the `<reference>`
 glossary is not sent in the faithful profiles; a zone-change pick says where the card goes and which pick it is, a
 type list longer than `TYPE_MENU_MAX` is named (the types on the seat's own cards listed first) and checked against the
 legal list, and the mana-pool ask says what it pays and tells restricted or uncounterable mana apart. A model seat

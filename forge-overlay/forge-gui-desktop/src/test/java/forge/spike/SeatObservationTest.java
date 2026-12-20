@@ -1460,6 +1460,39 @@ public class SeatObservationTest {
         Assert.assertEquals(sha12(String.join("\n", lines)), "98c28d98eebe", now);
     }
 
+    /** Audit 12, change 3: the archive's "Earlier reveal" line is dropped only when the same request already holds the
+     *  reveal in its record (THE GAME SO FAR under v5-cache, GAME HISTORY under v4-faithful); a request whose record
+     *  no longer holds it (elided in a long game) keeps the line, and so does a legacy profile's request. */
+    @Test
+    public void anEarlierRevealLineIsDroppedOnlyWhenTheRecordOfTheSameRequestHoldsIt() {
+        String fact = "saw their hand [Force of Will]", line = "Earlier reveal [M1]: T1: " + fact;
+        SeatObservation o = pinnedState();
+        GameHistory.Rendered first = o.renderCacheOrdered("seat", ContextProfile.V5_CACHE, -1, null, 0);
+        String v5 = o.renderCacheOrdered("seat", ContextProfile.V5_CACHE, first.watermark, null, 0).text;
+        String v4 = pinnedState().render("seat", ContextProfile.V4_FAITHFUL,
+                GameHistory.renderEvents(pinnedState().events(), ContextProfile.V4_FAITHFUL, -1).text, null, 0);
+        for (String state : new String[] {v5, v4}) {
+            ContextMemory m = new ContextMemory();
+            m.reveal("T1: " + fact);
+            m.revealsInState(true);
+            if (state == v5) m.setArchiveAfter(o::renderedState);
+            String request = m.beginNative(state + "\nDECISION: pass?\n");
+            // The request without its archive lines: the record and the state (v5: the archive follows the state).
+            String record = request.substring(0, request.indexOf("<archive>"))
+                    + request.substring(request.indexOf("</archive>"));
+            Assert.assertTrue(record.contains("[private reveal to you] " + fact), "the record lost the reveal:\n" + record);
+            Assert.assertFalse(request.contains("Earlier reveal"), "the reveal is in this request's record:\n" + request);
+        }
+        ContextMemory elided = new ContextMemory();
+        elided.reveal("T1: " + fact);
+        elided.revealsInState(true);
+        Assert.assertTrue(elided.beginNative("THE GAME SO FAR (...):\n  - [E9] x\nDECISION: pass?\n").contains(line),
+                "a record that no longer holds the reveal keeps the archive line");
+        ContextMemory legacy = new ContextMemory();
+        legacy.reveal("T1: " + fact);
+        Assert.assertTrue(legacy.beginNative(v4 + "\nDECISION: pass?\n").contains(line), "a legacy request keeps its bytes");
+    }
+
     @Test
     public void theCacheOrdersGuideDescribesItsOrderAndItsVersionIsItsOwn() {
         String guide = SeatObservation.guide(ContextProfile.V5_CACHE);

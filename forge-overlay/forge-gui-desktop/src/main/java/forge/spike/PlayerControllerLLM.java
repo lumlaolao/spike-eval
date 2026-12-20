@@ -892,6 +892,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (observer != null) p("[OBSERVATION] " + SeatObservation.version(ctx) + " (profile " + ctx + ")");
         // The archive lines change at every decision: under the cache order they follow the state.
         if (observer != null && ctx.cacheOrdered) contextMemory.setArchiveAfter(observer::renderedState);
+        // A faithful state holds each reveal as a history line: the archive does not repeat one the request holds.
+        if (observer != null) contextMemory.revealsInState(true);
     }
 
     /** Set on a controller made for a player the seat controls (Mindslaver, Emrakul the Promised End, Worst Fears):
