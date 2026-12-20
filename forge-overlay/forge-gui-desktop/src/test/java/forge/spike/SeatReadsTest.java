@@ -225,4 +225,22 @@ public class SeatReadsTest {
         Assert.assertEquals(line(render(g), "TURN ORDER"), "TURN ORDER (active player first): Third, Rival, you, Fourth");
         Assert.assertFalse(render(bareGame(PhaseType.MAIN1)).contains("TURN ORDER"));
     }
+
+    /** A queued extra turn and the cards a player drew this turn are on the player's line, only when not zero. */
+    @Test
+    public void extraTurnsAndDrawsAreShownWhenNotZero() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        String quiet = render(g);
+        Assert.assertFalse(quiet.contains("extra turn") || quiet.contains("drawn this turn"), quiet);
+        card("Island", rival, ZoneType.Library);
+        card("Island", rival, ZoneType.Library);
+        rival.drawCards(2);
+        g.getPhaseHandler().addExtraTurn(rival);
+        String r = render(g);
+        String opp = line(r, "OPP [Rival]");
+        Assert.assertTrue(opp.contains(" | drew 2 this turn"), opp);
+        Assert.assertTrue(opp.contains(" | extra turns queued 1"), opp);
+        Assert.assertFalse(line(r, "YOU").contains("drew"), r);
+    }
 }

@@ -2032,6 +2032,9 @@ final class SeatObservation {
         } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#3", ignore); }
         b.append(" | mana pool ").append(manaPool(p));
         try { b.append(" | spells cast this turn ").append(p.getSpellsCastThisTurn()); } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#4", ignore); }
+        // Audit 8, suspect 8: public, and absent; shown only when not zero (every line is paid for at every ask).
+        try { int d = p.getNumDrawnThisTurn(); if (d > 0) b.append(" | drew ").append(d).append(" this turn"); } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#8", ignore); }
+        try { int x = p.getExtraTurnCount(); if (x > 0) b.append(" | extra turns queued ").append(x); } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#9", ignore); }
         try { if (p.isMonarch()) b.append(" | monarch"); } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#5", ignore); }
         b.append(commanderFacts(p));
         // The initiative and the city's blessing were not shown, though the monarch was (surface check).
