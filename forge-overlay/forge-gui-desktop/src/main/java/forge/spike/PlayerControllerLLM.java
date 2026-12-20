@@ -7852,6 +7852,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
         List<Card> opts = new ArrayList<>();
         for (Card c : untappedCards) if ((artifacts && c.isArtifact()) || (creatures && c.isCreature())) opts.add(c);
         if (opts.isEmpty()) return out;
+        // Only convoke pays a coloured symbol; a creature or artifact tapped for waterbend (both flags) pays {1}, as
+        // in the engine (ComputerUtilMana.getConvokeOrImproviseFromList; early-read audit 2, item 3).
+        boolean colour = creatures && !artifacts;
         // The symbols still to pay, coloured first: each chosen card takes the first one it can pay.
         List<forge.card.mana.ManaCostShard> shards = new ArrayList<>();
         for (forge.card.mana.ManaCostShard sh : manaCost) if (!sh.isGeneric()) shards.add(sh);
@@ -7876,13 +7879,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 // The rest must stay payable with the sources left (what this payment holds untapped is not
                 // among them): the keyword gauntlet's Angel of Salvation kept a land on the strength of its
                 // convokers, then convoked fewer, and the payment failed. Asked again once, then all convoke.
-                for (int attempt = 0; !restPayable(sa, assignConvoke(opts, picks, shards, creatures), shards); attempt++) {
+                for (int attempt = 0; !restPayable(sa, assignConvoke(opts, picks, shards, colour), shards); attempt++) {
                     if (attempt == 1) {
                         // The seat's own picks, then others in order until the rest is payable (critique A22: it
                         // tapped the first `max` in engine order, the creatures the seat meant to attack with too).
                         List<Integer> filled = new ArrayList<>(zeroModelArm() ? List.<Integer>of() : picks);
                         for (int i = 0; i < max && filled.size() < max
-                                && (zeroModelArm() || !restPayable(sa, assignConvoke(opts, filled, shards, creatures), shards)); i++)
+                                && (zeroModelArm() || !restPayable(sa, assignConvoke(opts, filled, shards, colour), shards)); i++)
                             if (!filled.contains(i)) filled.add(i);   // the floor and random arms: all, as the canary pins
                         auto("convoke(rest unpayable)->yours plus " + (filled.size() - picks.size()) + ", " + filled.size() + " in all");
                         picks = filled;
@@ -7895,7 +7898,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 askingConvoke = false;
             }
         }
-        return assignConvoke(opts, picks, shards, creatures);
+        return assignConvoke(opts, picks, shards, colour);
     }
 
     /** Each picked card pays the first symbol it can (a creature: generic or its colour; an artifact: generic). */

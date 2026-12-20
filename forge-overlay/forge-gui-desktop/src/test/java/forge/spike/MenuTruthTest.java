@@ -1317,4 +1317,19 @@ public class MenuTruthTest {
         }
         return false;
     }
+
+    /** Item 3: a creature tapped for waterbend pays {1}, never a coloured symbol (the engine colours convoke only).
+     *  Water Whip ({U}{U}, waterbend {5}) with an Island, a Plains and six blue creatures cannot be cast: eight
+     *  sources for seven mana, but only one makes {U}. */
+    @Test
+    public void waterbendPaysNoColouredSymbol() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Island", me, ZoneType.Battlefield);
+        card("Plains", me, ZoneType.Battlefield);
+        for (int i = 0; i < 6; i++) card("Merfolk Looter", me, ZoneType.Battlefield);
+        card("Water Whip", me, ZoneType.Hand);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        Assert.assertFalse(named(modelMenu(ctrl, me), "Water Whip"), "offered: a creature paid {U}");
+    }
 }
