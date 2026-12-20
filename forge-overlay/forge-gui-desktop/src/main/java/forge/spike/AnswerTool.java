@@ -105,7 +105,8 @@ final class AnswerTool {
      *  v33 (2026-12-20, answer routing): a yield on a play keeps the play and drops the yield with a note; a
      *  keep_untapped on a play naming none of the seat's permanents is refused with the reason (on a pass it is
      *  ignored); a reply that only set the plan is reminded with PLAN_THEN_ANSWER, or PLAN_REFUSED_THEN_ANSWER
-     *  when no set_plan of it was accepted. */
+     *  when no set_plan of it was accepted. Within v33 on its unmerged line (audit 12, change 6): the faithful
+     *  framing's ANSWERS paragraph is faithfulInstructions(), without what the schema's own description says. */
     static final String VERSION = "answer-tool-v33";
     static final String NAME = "answer";
     static final String SET_PLAN = "set_plan";
@@ -283,6 +284,21 @@ final class AnswerTool {
                 + "asks for: `option` (one number from its list), `options` (several numbers), `blocks`, `amounts`, "
                 + "`keep`, `number` or `card`. Each decision ends by saying which field it takes and what is legal. Think "
                 + "first, then call it once; the call ends the decision. If the values are not legal you are told why and "
+                + "may call once more; a reply that calls nothing is reminded twice. A decision still unanswered after that "
+                + "takes its do-nothing option (pass, no attack, decline), or its first option where one is required. Set or "
+                + "replace your plan with `set_plan` (a goal and the next steps) at any decision, alongside the answer.\n"
+                + (proposeActions() ? proposeInstructions() : "");
+    }
+
+    /** {@link #instructions()} for the faithful framing (audit 12, change 6): without the sentences the `answer`
+     *  function's own description carries ({@link #fixedDefinition}: "give the field the decision asks for (one option
+     *  number, a list of option numbers, blocks, amounts, keep, a number or a card name)", "Every decision is answered
+     *  with this one call", "The call ends the decision", "Think before calling"). It keeps what the schema does not
+     *  say: every decision is a call, the decision names its field, what an illegal or missing call leads to, and the
+     *  plan. The legacy profiles keep {@link #instructions()} byte for byte. */
+    static String faithfulInstructions() {
+        return "ANSWERS: you answer every decision by calling the `answer` function. Each decision ends by saying which "
+                + "field it takes and what is legal. If the values are not legal you are told why and "
                 + "may call once more; a reply that calls nothing is reminded twice. A decision still unanswered after that "
                 + "takes its do-nothing option (pass, no attack, decline), or its first option where one is required. Set or "
                 + "replace your plan with `set_plan` (a goal and the next steps) at any decision, alongside the answer.\n"

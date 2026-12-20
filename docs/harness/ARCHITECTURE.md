@@ -797,7 +797,10 @@ Elves or Sol Ring says nothing, and the opponent's side never does (INSPECT has 
 - `<your_deck>`: the deck's plan and list;
 - `<how_this_works>`: the engine, the step order and what PASS does (`PRIORITY_RULES`: passing on an empty stack moves
   the game on, so to attack the seat passes in its first main phase; passing with something on the stack lets it
-  resolve; an attack does not use the stack), the tools, answering by call and what an answer never given becomes;
+  resolve; an attack does not use the stack), the tools, answering by call and what an answer never given becomes
+  (`AnswerTool.faithfulInstructions`: not the field list, "think first" or "the call ends the decision", which the
+  `answer` function's own description says; 216 characters fewer, audit 12 change 6; the legacy framing keeps
+  `instructions()` byte for byte);
 - `<reading_the_state>`: the guide;
 - `<reference>`: terms and keywords, the same in every format and in a puzzle. It named the Legacy eval pool's
   archetypes until harness-epoch-30, which told only a Legacy seat what it could face (review 2026-10-16).

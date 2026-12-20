@@ -1605,7 +1605,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
     static String seatFraming(String format, String seat, String plan, boolean nativeTools, boolean coaching, boolean answerTool) {
         String tools = MEMORY_TOOLS ? (nativeTools ? NativeTools.instructions() : ContextMemory.instructions())
                 : "You have no lookup tools: everything you need is in the message.\n";
-        String answers = answerTool ? AnswerTool.instructions() : TEXT_ANSWERS;
+        String answers = answerTool ? AnswerTool.faithfulInstructions() : TEXT_ANSWERS;
         String puzzle = puzzleBrief;
         String opening = puzzle != null
                 ? "You are solving a Magic: The Gathering puzzle as the player \"" + seat + "\" against one opponent. "
