@@ -130,13 +130,20 @@ fixed in 20ff1f4d..6679d37e (attack tax names the payers; the simulate note only
 choice, through the new PreviewChoiceCounter and `resolveCounting`; the repeat-window key also covers keywords,
 player counters, monarch, stack item ids, own hand and graveyard ids). Head 6679d37e; the last two fixes are read by
 the orchestrator only.
-Audit 10 (read-only: game start, game end and scoring of each ending, concession, between games, rare turn asks)
-started 10:38 UTC.
-fix/completeness chain at 10:35 UTC: replay as expected, records committed (d739a7b4), final acceptance PASS,
-kw-default clean; random/tools gauntlets and 16 sweeps to go.
-Plan: answer-routing, seat-reads and combat-asks land together (one closing chain on fix/combat-asks, epoch 115).
-Plan: fix/answer-routing and fix/seat-reads land together (one closing chain at epoch 115) after fix/completeness
-is merged.
+fix/completeness chain at 11:04 UTC: replay as expected, records committed (d739a7b4), final acceptance PASS, all
+three kw gauntlet arms clean, sweeps fz1 and fz2 (random) clean; the rest of 16 sweeps to go (about 12:50 UTC).
+
+## In progress: fix/game-start-end (worktree /home/user/wt-g10; on top of fix/combat-asks; head = origin's)
+Audit 10 (reviews/audit-10-*). Fixed, each with a test seen red: the mulligan ask says how many cards go to the
+bottom after a mulligan (it said "you play this hand"; multi-opponent-v4); the damage-prevention split shows each
+target's incoming damage; the concede text is true in pods and matches; tied pod eliminations share a place; a
+drawn game's memory names every loser; the opening-hand ask says its order is used; the legend-rule ask has no
+empty bracket; same-text triggers from different sources are asked. Not defects (pinned): declining a companion
+(an older engine patch handles null). Unit-tested only; a read-only review started 11:06 UTC (main question: do
+tied places make any scorer count a drawn pod game as a win; does any change move a zero-model arm's draws).
+Owner decision, not changed: strict scoring counts a capped or crashed game as the model's loss.
+Plan: answer-routing, seat-reads, combat-asks and game-start-end land together (one closing chain on
+fix/game-start-end, epoch 115) after fix/completeness is merged.
 
 Then: re-record forge-PS_GRND (three hours of free search), more sweep blocks (fz9...).
 Owner decisions waiting (audits 2-3): the seat reports itself to the engine as an AI; the 500-decision turn cap.
