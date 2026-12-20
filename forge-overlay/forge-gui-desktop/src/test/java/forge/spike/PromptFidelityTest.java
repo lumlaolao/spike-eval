@@ -601,6 +601,34 @@ public class PromptFidelityTest {
         return new PlayerControllerLLM[] {ctrl, (PlayerControllerLLM) rival.getController()};
     }
 
+    /** forge-MTGP_08's stored line no longer replayed (2026-12-20): the puzzle's solver controls the opponent, and
+     *  the controller made for that turn built a second arm. It drew a long from the engine's RNG mid-game (every
+     *  later shuffle and coin moved) and, on the script arm, read the tape from its first draw again. One seat
+     *  has one draw stream: the controlled turn's choices come from the seat's own arm, in order. */
+    @Test
+    public void aControlledTurnDrawsFromTheSeatsOwnArm() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Recorder model = new Recorder("CHOICE: 1");
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me, new LobbyPlayerLLM("Seat", "", null, null),
+                "Seat", "", model, model, "random");
+        me.dangerouslySetController(ctrl);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, rival);
+        java.util.Random before = forge.util.MyRandom.getRandom();
+        try {
+            forge.util.MyRandom.setRandom(new java.util.Random(7));
+            rival.addController(g.getNextTimestamp(), me);
+            PlayerControllerLLM controlled = (PlayerControllerLLM) rival.getController();
+            Assert.assertNotNull(ctrl.armRandom(), "the random arm has no draw source");
+            Assert.assertSame(controlled.armRandom(), ctrl.armRandom(),
+                    "the controlled turn draws from an arm of its own, not the seat's");
+            Assert.assertEquals(forge.util.MyRandom.getRandom().nextLong(), new java.util.Random(7).nextLong(),
+                    "taking control drew from the engine's RNG");
+        } finally {
+            forge.util.MyRandom.setRandom(before);
+        }
+    }
+
     /** A model on function calls: concedes at its first ask, answers option 1 after; records what it was sent. */
     static final class ToolConceder implements LLMBridge {
         final java.util.List<String> sent = new java.util.ArrayList<>();

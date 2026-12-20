@@ -841,7 +841,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
         this.mode = mode == null || mode.isEmpty() ? "llm" : mode;
         // The random arm and the other zero-model puzzle arms (PuzzleArms: script, pass, first) share
         // the random arm's decision paths; each draws the same one long from MyRandom here.
-        this.rnd = PuzzleArms.isArm(this.mode) ? PuzzleArms.forMode(this.mode, MyRandom.getRandom().nextLong(), seat) : null;
+        // A controlled turn's controller (forControlled) takes its seat's own arm after this: a second arm drew a
+        // long from the engine's RNG mid-game and read the script arm's tape from its start again.
+        this.rnd = BUILDING_CONTROLLED.get() != null || !PuzzleArms.isArm(this.mode) ? null
+                : PuzzleArms.forMode(this.mode, MyRandom.getRandom().nextLong(), seat);
         this.smart = smartBridge;
         this.fast  = fastBridge;
         ReplayBridge rb = replayBridge();
@@ -907,6 +910,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
         }
         c.controlled = who;
         c.parent = this;
+        c.rnd = rnd;                 // one draw stream for the seat: a tape replays the controlled turn too
+        c.handedOver = handedOver;
         controlledTurns.add(c);
         // Its observer sees what the controller may (the hand, never the sideboard) and leaves the event bus once
         // the engine has removed this controller (Player.removeController has no hook: checked on each event).
@@ -985,6 +990,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
     private void handOverToSearch() {
         rnd = new PuzzleArms.Search(0L, seat);
         handedOver = true;
+        for (PlayerControllerLLM k : controlledTurns) { k.rnd = rnd; k.handedOver = true; }
         yieldUntil = null;
         p("[REPLAY] handed over to the search arm");
     }
