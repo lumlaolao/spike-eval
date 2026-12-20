@@ -1352,7 +1352,12 @@ rest, and keeps in an opponent's hand the cards KNOWN IN HIDDEN ZONES puts there
 hand plus library; every other player's hand is hidden, a teammate's too. It keeps as well the cards the seat itself
 scried to the bottom of its library (`SeatObservation.learnOwnBottom`, fed by the scry router; checked against the
 library on each read, forgotten on a shuffle, never shown), so a simulated draw cannot draw one while a card is left
-above it; only the middle is shuffled (`PlayerLookahead.SeatKnowledge`, `knowledgeOf`).
+above it; only the middle is shuffled (`PlayerLookahead.SeatKnowledge`, `knowledgeOf`). The top cards of an
+opponent's library the seat looked at or was shown in an unbroken run from the top (Orcish Spy; the reveal hook feeds
+`SeatObservation.noteLibraryLook`) stay on top of that library in the copy as themselves, not blanks; forgotten when
+that player shuffles (`GameEventShuffle`) or puts a card from its hand back unseen, checked against the library on
+each read (a draw drops the top one). They stay in `hiddenFromSeat`, so a preview never names one: the observation
+does not say which card a rival drew from a seen top, and the copy keeps that knowledge as position only.
 A face-down card the seat may not look at (an opponent's morph, manifest or foretold card;
 `CardView.canFaceDownBeShownTo` asked of the live card) becomes an unknown vanilla 2/2 in the copy
 (`PlayerLookahead.neutralize`): same Card object, zone, controller, tapped state and counters, no

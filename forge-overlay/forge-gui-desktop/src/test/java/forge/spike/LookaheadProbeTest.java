@@ -1487,4 +1487,44 @@ public class LookaheadProbeTest {
             me.shuffle(null);
         }
     }
+
+    /** The seat's Orcish Spy looks at the top three cards of Rival's library: the copy keeps those three on top of
+     *  Rival's library as themselves, and only them; they stay hidden from the preview's text (a draw of one is not
+     *  named, as the observation does not name it). Rival's shuffle forgets it, and the copy has blanks again. */
+    @Test
+    public void theTopOfARivalsLibraryTheSeatLookedAtStaysInTheCopy() {
+        Game g = SeatObservationTest.bareGame();
+        g.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, g.getPlayers().get(0));
+        Player me = llmSeat(g, "PICKS: NONE"), rival = g.getPlayers().get(1);
+        for (String n : new String[] {"Lightning Bolt", "Counterspell", "Thragtusk", "Griselbrand", "Island", "Forest"})
+            SeatObservationTest.card(n, rival, forge.game.zone.ZoneType.Library);
+        SeatObservationTest.card("Brainstorm", rival, forge.game.zone.ZoneType.Hand);
+        java.util.List<String> top = new java.util.ArrayList<>();
+        for (int i = 0; i < 3; i++) top.add(rival.getCardsIn(forge.game.zone.ZoneType.Library).get(i).getName());
+        forge.game.card.Card spy = SeatObservationTest.card("Orcish Spy", me, forge.game.zone.ZoneType.Battlefield);
+        forge.game.spellability.SpellAbility sa = spy.getSpellAbilities().stream()
+                .filter(forge.game.spellability.SpellAbility::isActivatedAbility).findFirst().orElseThrow();
+        sa.setActivatingPlayer(me);
+        sa.getTargets().add(rival);
+        g.getStack().add(sa);
+        g.getStack().resolveStack();
+        for (int shuffled = 0; shuffled < 2; shuffled++) {
+            for (int i = 0; i < 20; i++) {
+                forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(g);
+                Game copy = copier.makeCopy();
+                Player cs = copy.getPlayers().get(0), cr = copy.getPlayers().get(1);
+                PlayerLookahead.SeatKnowledge known = PlayerLookahead.knowledgeOf(me);
+                Assert.assertTrue(PlayerLookahead.determinize(copy, cs, known, copier));
+                java.util.List<forge.game.card.Card> lib = new java.util.ArrayList<>(cr.getCardsIn(forge.game.zone.ZoneType.Library));
+                for (int k = 0; k < lib.size(); k++)
+                    Assert.assertEquals(lib.get(k).getName(), shuffled == 0 && k < 3 ? top.get(k) : PlayerLookahead.HIDDEN_CARD_NAME,
+                            "copy " + i + " position " + k + (shuffled == 0 ? "" : " after Rival's shuffle"));
+                for (forge.game.card.Card c : cr.getCardsIn(forge.game.zone.ZoneType.Hand))
+                    Assert.assertEquals(c.getName(), PlayerLookahead.HIDDEN_CARD_NAME, "Rival's unseen hand");
+                java.util.Set<Integer> hidden = PlayerLookahead.hiddenFromSeat(copy, cs, known.top, known.hands);
+                Assert.assertTrue(hidden.contains(lib.get(0).getId()), "a draw of the known top is not named in text");
+            }
+            rival.shuffle(null);
+        }
+    }
 }
