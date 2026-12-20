@@ -555,9 +555,6 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  asks stop until then, which YIELD_RULE does not: anything on the stack, attackers and new permanents ask. */
     static final String YIELD_LINE = "Optional: `yield` on a PASS skips quiet windows until end of turn or your next turn; "
             + "events still ask you.\n";
-    /** {@link #YIELD_HINT} for the answer tool: a field of the answer, not a line. */
-    static final String YIELD_TOOL_HINT = "If you PASS, you may also give `yield` in your `answer` (end-of-turn or my-next-turn): "
-            + "until then " + AnswerTool.YIELD_RULE + " ";
 
     /** The play ask's notes under the answer tool: the plan through `set_plan`, the cast list, the
      *  card-interactions note and the opponent read as fields of `answer`. No line is asked for. */

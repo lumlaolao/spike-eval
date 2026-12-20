@@ -68,7 +68,7 @@ public class AnswerToolTest {
         AnswerTool.Spec play = AnswerTool.Spec.one(3);
         play.yield = true;  // the play ask's own schema (playSpec.yield): the copy a per-decision seat is sent
         String perDecision = AnswerTool.definition(play).toString();
-        for (String text : new String[] {fixed, perDecision, PlayerControllerLLM.YIELD_TOOL_HINT}) {
+        for (String text : new String[] {fixed, perDecision}) {
             Assert.assertFalse(text.contains("your own main phases always ask too"), text);
             Assert.assertTrue(text.contains("your own main phase asks again once the stack is empty"), text);
             Assert.assertTrue(text.contains("end-of-turn lasts through this turn's end step"), text);
