@@ -1921,6 +1921,7 @@ final class SeatObservation {
             if (c.isClassCard()) b.append(" [class level ").append(c.getClassLevel()).append(']');
             if (c.isTransformed()) b.append(" [transformed]");
             if (c.isFlipped()) b.append(" [flipped]");
+            if (c.isRingBearer()) b.append(" [ring-bearer]");
         } catch (RuntimeException e) { Swallow.note("SeatObservation.statusMarks#1", e); }
         return b.toString();
     }

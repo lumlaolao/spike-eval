@@ -156,4 +156,15 @@ public class SeatReadsTest {
         String second = castLabel(cmd, me);
         Assert.assertEquals(second, first.replace(" — cost: {1}{G} [", " — cost: {3}{G} ["));
     }
+
+    /** The Ring's chosen creature is public: the board marks it. */
+    @Test
+    public void theRingBearerIsMarked() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Card bear = card("Grizzly Bears", g.getPlayers().get(1), ZoneType.Battlefield);
+        card("Grizzly Bears", g.getPlayers().get(1), ZoneType.Battlefield);
+        bear.setRingBearer(true);
+        String r = render(g);
+        Assert.assertEquals(r.split("\\[ring-bearer\\]", -1).length, 2, r);
+    }
 }
