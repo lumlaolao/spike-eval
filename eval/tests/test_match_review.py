@@ -501,27 +501,17 @@ class LostSpellingTest(unittest.TestCase):
     def test_a_row_with_a_lost_reason_is_lost_whatever_its_label(self):
         self.assertEqual(mr.classify_auto(dec("play", "auto", "play->PASS", lost_reason="nudges")), "LOST")
 
-    # A "(" + expr + ")" fallback site whose expr is a variable: the values it can hold, read from the call sites.
-    # A site whose expr holds string literals (a ternary) is read from the source; "err:" sites are "err:<Class>".
-    CAUSE = ("bridge-down", "unparsed")                         # PCL lostAnswerCause
-    NO_ANSWER = ("no-budget", "unparsed", "bridge-down")        # PCL noAnswerCause
-    DYNAMIC = {
-        'kind + "-cost(" + why': ("empty pick", "NullPointerException", "sacrifice pick of 0"),  # LCD firstLegal callers
-        '"ability-to-play(" + cause': ("bridge-down", "unparsed", "err"),                  # PCL abilityToPlayLost
-        # PCL attack(): "refused twice"/"bridge-down", "unparsed"; makeAttackLegal adds ", refused" to each why
-        '"attackers(" + why': ("refused twice", "bridge-down", "unparsed", "no-budget, refused", "no-model, refused",
-                               "refused twice, refused", "bridge-down, refused", "unparsed, refused"),
-        '"play(" + why': ("no-budget", "turn-cap"),                                         # PCL chooseSpellAbilityToPlay
-        '"targets(multi," + cause': tuple("multi," + c for c in CAUSE),
+    # A "(" + expr + ")" fallback site whose expr is a variable or a call: its values are read from the Java source
+    # (javadoc of reason_values). Only what a scan cannot derive is kept by hand.
+    OPAQUE = "<opaque>"
+    # An exception's class name (e.getClass().getSimpleName()): no literal in the source; reason_parts reads any bare
+    # class name as "err", so one stands for all.
+    EXCEPTION_CLASS = "NullPointerException"
+    # Sites whose reason holds a count or a name the scan cannot read: the values it writes, by hand, with the line
+    # (added to the literals the scan derives there).
+    EXPLICIT = {
+        'kind + "-cost(" + why': ("sacrifice pick of 0",),          # LCD: kind + " pick of " + pick.size()
         '"copy-division(short " + (total - given)': ("short 1",),
-        '"target(" + noAnswerCause(c)': NO_ANSWER,
-        '"phyrexian(" + noAnswerCause(c)': NO_ANSWER,
-        'type + "(" + noAnswerCause(c)': NO_ANSWER,
-        # PCL targetUnanswered and noAnswer callers: multi,<cause>, lostAnswerCause, noAnswerCause, literals, err:
-        'type + "(" + cause': tuple("multi," + c for c in CAUSE + ("no-budget",)) + NO_ANSWER + ("err:X",),
-        '"cards-for-effect(" + lostAnswerCause(picks)': CAUSE,
-        '"sacrifice(" + lostAnswerCause(picks)': CAUSE,
-        '"sacrifice(" + lostAnswerCause(pick)': tuple(c + ", " + k for c in CAUSE for k in ("emerge", "offering")),
         '"number(empty range " + min': ("empty range 0..-1",),
         '"pay_with(" + dropped': ("1 of 2 named sources dropped",),
         '"play(repeat " + at': ("repeat 2",),                     # PCL the seat's repeat (its own answer)
@@ -530,15 +520,139 @@ class LostSpellingTest(unittest.TestCase):
         '"delve(forced-all " + min': ("forced-all 2",),
         '"trigger-order(forced: " + n': ("forced: 2 identical, any order is the same",),
         '"order(forced: " + destinationZone': ("forced: Graveyard has no order to choose",),
-        # PCL namedCause: "(bridge-down)" renamed to render-failed, the stop (askStop) or context-limit
-        '"(" + (renderFailed ? "render-failed" : stoppedBy != null ? stoppedBy': ("game-over", "game-capped"),
     }
+
+    @staticmethod
+    def _split(expr, sep):
+        """expr split on a top-level `sep` (outside quotes and brackets)."""
+        out, depth, cur, q, i = [], 0, "", False, 0
+        while i < len(expr):
+            ch = expr[i]
+            if q:
+                cur += ch
+                if ch == "\\":
+                    cur += expr[i + 1]; i += 1
+                elif ch == '"':
+                    q = False
+            elif ch == '"':
+                q = True; cur += ch
+            elif ch in "([{":
+                depth += 1; cur += ch
+            elif ch in ")]}":
+                depth -= 1; cur += ch
+            elif depth == 0 and expr.startswith(sep, i):
+                out.append(cur); cur = ""; i += len(sep); continue
+            else:
+                cur += ch
+            i += 1
+        return out + [cur]
+
+    _methods = {}
+
+    @classmethod
+    def _method(cls, src, name):
+        """(params, body, header position) of the method `name` declared in src, or None."""
+        key = (hash(src), name)
+        if key not in cls._methods:
+            cls._methods[key] = cls._find_method(src, name)
+        return cls._methods[key]
+
+    @staticmethod
+    def _find_method(src, name):
+        m = re.search(r"\n[ \t]*(?:[\w<>\[\], ]+ )?\b%s\(([^)]*)\)[^;{]*\{" % re.escape(name), src)
+        if not m or re.match(r"\s*(?:return|new|if|else)\b", m.group(0)):
+            return None
+        depth, i = 0, m.end() - 1
+        while True:
+            depth += {"{": 1, "}": -1}.get(src[i], 0)
+            i += 1
+            if depth == 0:
+                return [p.split()[-1] for p in m.group(1).split(",") if p.strip()], src[m.end():i], m.start()
+
+    def reason_values(self, expr, src, pos, depth=0):
+        """The strings a Java expression at `pos` in src can hold: a literal; a ternary's branches; a concatenation's
+        pieces combined; a local variable's assignments in its enclosing method; a parameter's arguments at every call
+        of that method; a method's return statements. An exception's class name is EXCEPTION_CLASS, "err:" + anything
+        is "err:X"; anything else (a count, a card's name) is OPAQUE."""
+        expr = expr.strip()
+        if depth > 6:
+            return {self.OPAQUE}
+        while expr.startswith("(") and expr.endswith(")") and len(self._split(expr[1:-1], ")")) == 1:
+            expr = expr[1:-1].strip()
+        if expr == "null":      # no reason written (askStop: no stop)
+            return set()
+        if "getClass().getSimpleName()" in expr and expr.count("+") == 0:
+            return {self.EXCEPTION_CLASS}
+        alts = self._split(expr, "?")
+        if len(alts) > 1:
+            branches = self._split("?".join(alts[1:]), ":")
+            if len(branches) < 2:
+                return {self.OPAQUE}
+            return (self.reason_values(branches[0], src, pos, depth + 1)
+                    | self.reason_values(":".join(branches[1:]), src, pos, depth + 1))
+        pieces = self._split(expr, "+")
+        if len(pieces) > 1:
+            if pieces[0].strip() == '"err:"':
+                return {"err:X"}
+            vals = {""}
+            for p in pieces:
+                pv = self.reason_values(p, src, pos, depth + 1)
+                if self.OPAQUE in pv:
+                    return {self.OPAQUE}
+                vals = {a + b for a in vals for b in pv}
+            return vals
+        if re.fullmatch(r'"(?:[^"\\\\]|\\\\.)*"', expr):
+            return {expr[1:-1]}
+        call = re.fullmatch(r"(\w+)\((.*)\)", expr, re.S)
+        if call:
+            found = self._method(src, call.group(1))
+            if not found:
+                return {self.OPAQUE}
+            rets = re.findall(r"\breturn ([^;]+);", found[1])
+            return set().union(*(self.reason_values(r, src, pos, depth + 1) for r in rets)) if rets else {self.OPAQUE}
+        if not re.fullmatch(r"[A-Za-z_]\w*", expr):
+            return {self.OPAQUE}
+        # A variable: the method enclosing pos (the last declaration before it whose body reaches past it).
+        best = None
+        for m in re.finditer(r"\n[ \t]*(?:(?:private|public|protected|static|final|synchronized|<[^>]+>) )*"
+                             r"[\w<>\[\], ]+ (\w+)\([^)]*\)[^;{]*\{", src[:pos]):
+            if not re.match(r"\s*(?:return|new|else|if|for|while|switch|catch)\b", m.group(0)):
+                best = m.group(1)
+        found = self._method(src, best) if best else None
+        if not found:
+            return {self.OPAQUE}
+        params, body, header = found
+        vals, nulls = set(), False     # nulls: an assignment or argument was read
+        for rhs in re.findall(r"(?<![\w.])%s\s*=(?!=)\s*([^;]+);" % re.escape(expr), body):
+            vals |= self.reason_values(rhs, src, pos, depth + 1)
+            nulls = True
+        if expr in params:
+            idx = params.index(expr)
+            for c in re.finditer(r"(?<![\w.])%s\(" % re.escape(best), src):
+                if c.start() <= header + 200 and c.start() >= header:
+                    continue
+                depth_, i = 1, c.end()
+                while depth_ and i < len(src):
+                    depth_ += {"(": 1, ")": -1}.get(src[i], 0)
+                    i += 1
+                args = self._split(src[c.end():i - 1], ",")
+                if len(args) == len(params):
+                    vals |= self.reason_values(args[idx], src, c.start(), depth + 1)
+                    nulls = True
+        if not vals:    # a field: its assignments anywhere in the file, each read where it stands
+            for a in re.finditer(r"(?<![\w.])%s\s*=(?!=)\s*([^;]+);" % re.escape(expr), src):
+                vals |= self.reason_values(a.group(1), src, a.start(1), depth + 1)
+                nulls = True
+        return vals if vals or nulls else {self.OPAQUE}
+
     # Sites that are no decision fallback: menu and observation labels, the [SEATS] banner, a [ROUTER] line, noteAi's
-    # tier-ai row (every tier-ai row is LOST whatever its reason) and auto()'s own "(err:<Class>)" rewrite.
+    # tier-ai row (every tier-ai row is LOST whatever its reason), auto()'s own "(err:<Class>)" rewrite and the
+    # lookahead's preview text.
     NOT_FALLBACKS = ('"(" + why', '"(" + ctlA', '"(" + ctlB', '"(" + ctl', '"(" + d', 'kind + "(" + why',
                      '"(err:" + hookError.getClass().getSimpleName()', '"(strip " + p.getName()',
                      '"(castable only with " + optionalName', '"(unnamed " + typeLine(c)', '"(a delayed " + t.getMode()',
-                     '"(preview failed: " + t.getClass().getSimpleName()')
+                     '"(preview failed: " + t.getClass().getSimpleName()',
+                     '"(preview unavailable: " + declinedNote(declined)')     # PlayerLookahead preview text
     SITE = re.compile(r'((?:\b(?:type|kind) \+ )?"[a-z_-]*\((?:[a-z][a-z ,:-]*)?") \+ ([^;]+?) \+ "', re.S)
 
     def spellings(self):
@@ -559,20 +673,17 @@ class LostSpellingTest(unittest.TestCase):
                 if key in self.NOT_FALLBACKS:
                     continue
                 prefix = lit.rsplit("(", 1)[1].rstrip('"')
-                if prefix == "err:":
-                    seen.add("err:X")
-                elif any(key.startswith(k) for k in self.DYNAMIC):
-                    k = next(k for k in self.DYNAMIC if key.startswith(k))
-                    sites.add(k)
-                    seen.update(self.DYNAMIC[k] + tuple(re.findall(r'"([^"]+)"', expr)))
-                else:
-                    literals = re.findall(r'"([^"]+)"', expr)
-                    if not literals:
-                        unlisted.append(key)
-                    seen.update(prefix + v for v in literals)
-                    sites.add(key)
-        self.assertEqual(unlisted, [], "%s: a fallback reason assembled at runtime the pin does not know: list its "
-                         "values in DYNAMIC with the lines they come from (or the site in NOT_FALLBACKS)" % unlisted)
+                explicit = self.EXPLICIT.get(key)
+                vals = self.reason_values(m.group(2), src, m.start(2))
+                if explicit is not None:    # what the scan derives (literals) and the hand values for the rest
+                    vals = (vals - {self.OPAQUE, ""}) | {v[len(prefix):] if v.startswith(prefix) else v
+                                                          for v in explicit}
+                if self.OPAQUE in vals:
+                    unlisted.append(key)
+                seen.update(prefix + v for v in vals - {self.OPAQUE})
+                sites.add(key)
+        self.assertEqual(unlisted, [], "%s: a fallback reason the source scan cannot derive (a count or a name): list its "
+                         "values in EXPLICIT with the line they come from (or the site in NOT_FALLBACKS)" % unlisted)
         return seen, sites, "\n".join(srcs.values())
 
     def test_the_sheet_knows_every_spelling_the_controller_writes(self):
@@ -585,11 +696,7 @@ class LostSpellingTest(unittest.TestCase):
                          "LOST_REASONS (asked, answer not used), TAKEN_REASONS or NOT_LOST_REASONS")
         written = {p for r in seen for p in mr.reason_parts("x(%s)->y" % r)}
         self.assertEqual(sorted(set(everything) - written), [], "a list entry no Java line writes (stale)")
-        self.assertEqual(sorted(set(self.DYNAMIC) - sites), [], "a DYNAMIC site no longer in the Java")
-        for vals in self.DYNAMIC.values():      # a variable's value is a string literal somewhere in the source
-            for v in vals:
-                if not re.search(r"\d|[A-Z]|[,:]", v):     # a whole literal, not an assembled one
-                    self.assertIn('"%s"' % v, src, v)
+        self.assertEqual(sorted(set(self.EXPLICIT) - sites), [], "an EXPLICIT site no longer in the Java")
         for reason in mr.LOST_REASONS:
             self.assertEqual(mr.classify_auto(dec("x", "auto", "x(%s)->y" % reason)), "LOST", reason)
 
