@@ -35,7 +35,7 @@ there.
 
 - acceptance @ HEAD_SHA: OUT=evidence/batch-7 TIER=full 23/23 stages PASS, JAVA_N Java, PY_N Python
 - every pin unchanged: seed 42 floor A/108/1828, random A/55/365; commander seed 5 B/51 and C/37
-- each check has a test seen red first: 12 new checks in test_aggregate (325 pass), 3 in test_rating, 1 in
+- each check has a test seen red first: the new checks in test_aggregate (319 pass), and new cases in test_rating and
   test_panel_score
 - no gauntlet or sweep: no Java and no launcher file changed
 
