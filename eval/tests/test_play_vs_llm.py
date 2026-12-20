@@ -105,7 +105,7 @@ class PlayVsLlmTest(unittest.TestCase):
                      AUTO_EXIT="1", SMART_MODEL="other", SWAP_SEATS="1", ANSWER_SCHEMA="per-decision",
                      ANSWER_TOOL_CHOICE="auto", OPENROUTER_MODEL_CFG="{}", PROMPT_CACHE="0", DECKLIST="0",
                      PUZZLE="x.pzl", FORK_MODE="check", PZL_SEEDS="3", SMART_BUDGET="50", FAST_BUDGET="50",
-                     OPENROUTER_MAX_PRICE="{}", OPENROUTER_QUANTIZATIONS="{}", ONE_CHAT_TURNS="3",
+                     OPENROUTER_QUANTIZATIONS="{}", ONE_CHAT_TURNS="3",
                      OPENROUTER_IDLE_MS="0")
         p, got = self.launch(GAME_SEED="42", CLAUDE_BRIDGE_EFFORT="high", **leaks)
         self.assertEqual(p.returncode, 0, p.stderr)
@@ -114,6 +114,14 @@ class PlayVsLlmTest(unittest.TestCase):
         self.assertEqual(got["CLAUDE_BRIDGE_EFFORT"], "high", "the operator's claude-cli settings stay")
         self.assertEqual((got["CONTROLLER_A"], got["LOOKAHEAD"], got["RULES_TOOL"]), ("human", "1", "0"))
         self.assertEqual(got["HOME"], self._tmp.name, "the launcher ran with this machine's HOME (STANDARDS section 5)")
+
+    def test_the_persons_own_price_ceiling_reaches_the_game(self):
+        # run_batch strips OPENROUTER_MAX_PRICE to keep a scored run's condition pinned; a person's game is never
+        # scored, and the ceiling is a cost safety: it reaches the game's JVM, as on the launcher's window route.
+        ceiling = '{"prompt": 1, "completion": 2}'
+        p, got = self.launch(OPENROUTER_MAX_PRICE=ceiling)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(got.get("OPENROUTER_MAX_PRICE"), ceiling, "the script dropped the person's price ceiling")
 
     def test_an_openrouter_model_without_consent_is_refused_and_consent_is_never_set(self):
         p = self.run_script()

@@ -94,8 +94,9 @@ LUNA_BUDGET_PRICE = {"prompt": 2e-07, "completion": 1e-06}
 # The page's model-seat condition controls: (choice key, the variable the JVM reads, what it is called on the page).
 # Both default on, as the panels' pilot condition has them; "off" sets the variable to 0.
 TOOL_SWITCHES = (("simulate", "LOOKAHEAD", "simulate tool"), ("memory_tools", "MEMORY_TOOLS", "memory tools"))
-# Kept from the person's shell on the forge-window route although run_batch strips it: run_batch strips a price
-# ceiling to keep a scored run's condition pinned, and a launcher game is never scored; the ceiling is a cost safety.
+# Kept from the person's shell on both routes (play-vs-llm.sh skips a set one in its scrub) although run_batch
+# strips it: run_batch strips a price ceiling to keep a scored run's condition pinned, and a launcher game is never
+# scored; the ceiling is a cost safety.
 PASSED_THROUGH = ("OPENROUTER_MAX_PRICE",)
 # Unset from the person's shell on the forge-window route, as play-vs-llm.sh unsets them: an exit switch, turn
 # budgets, the puzzle runner, the prompt cache and the per-model config would change the game the page asked for.
@@ -480,8 +481,6 @@ def plan(choices, repo, forge_home, env):
         if not _ticked(choices, "consent_openrouter"):
             out_env.pop("OPENROUTER_ALLOW_EGRESS", None)   # the script reads secrets.env's consent itself
         result = {"route": "play-vs-llm", "argv": argv, "env": out_env, "unset": [], "cwd": repo}
-        if any(env.get(k) for k in PASSED_THROUGH):
-            notes.append("play-vs-llm.sh plays the panels' pilot condition and drops your OPENROUTER_MAX_PRICE.")
         notes.append("You play on Forge's match screen; the model plays under the benchmark's pilot condition. "
                      "Its decisions are kept under runs/human/.")
     else:
