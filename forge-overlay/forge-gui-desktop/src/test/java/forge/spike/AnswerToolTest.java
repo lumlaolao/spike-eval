@@ -251,10 +251,19 @@ public class AnswerToolTest {
         Assert.assertEquals(AnswerTool.validate(play, String.format(filled, 3, "none")).answer.yieldUntil, null, "PASS with none");
         Assert.assertEquals(AnswerTool.validate(play, String.format(filled, 3, "end-of-turn")).answer.yieldUntil, "end-of-turn");
         // Audit 7, item 7: a play that also says yield had its play applied and the yield dropped, while the tool result
-        // echoed "YIELD: end-of-turn". The field says "with PASS only": a yield on another option is refused.
+        // echoed "YIELD: end-of-turn". Review of 2026-12-20, item 5: refusing it cost a model that fills the field by
+        // habit its play after two tries; the play is applied, the yield dropped, and the result says so truthfully.
         AnswerTool.Result both = AnswerTool.validate(play, String.format(filled, 1, "end-of-turn"));
-        Assert.assertNull(both.answer, "a yield on a play is refused, not dropped");
-        Assert.assertTrue(both.error.contains("`yield` goes with PASS only (option 3)"), both.error);
+        Assert.assertNotNull(both.answer, "a yield on a play does not refuse the play: " + both.error);
+        Assert.assertEquals(both.answer.option, Integer.valueOf(1));
+        Assert.assertNull(both.answer.yieldUntil, "the yield is dropped");
+        Assert.assertTrue(both.answer.note != null && both.answer.note.contains("`yield` was not recorded")
+                && both.answer.note.contains("PASS only (option 3)"), String.valueOf(both.answer.note));
+        AnswerTool.Ask yAsk = new AnswerTool.Ask(play, true);
+        NativeTools.Turn yTurn = calls(new NativeTools.Call("y1", "answer", "{\"option\":1,\"yield\":\"end-of-turn\"}"));
+        Assert.assertEquals(AnswerTool.converse("DECISION", yAsk, (u, m, tools, allow, r) -> yTurn, null, (x, y) -> { }), "CHOICE: 1");
+        String yRes = yAsk.transcript.get(yAsk.transcript.size() - 1).getAsJsonObject().get("content").getAsString();
+        Assert.assertTrue(yRes.contains("`yield` was not recorded") && !yRes.contains("YIELD:"), yRes);
         // The schema's first yield value is the neutral one a model that fills every field takes.
         com.google.gson.JsonArray e = new AnswerTool.Ask(play, false).definitions().get(0).getAsJsonObject()
                 .getAsJsonObject("function").getAsJsonObject("parameters").getAsJsonObject("properties")
@@ -500,6 +509,10 @@ public class AnswerToolTest {
         // Audit 7, item 8: keep_untapped handles were never checked against what was shown; a stale one was ignored.
         AnswerTool.Result stale = AnswerTool.validate(play, "{\"option\":1,\"keep_untapped\":[\"@12\",\"@99\"]}");
         Assert.assertTrue(stale.error != null && stale.error.contains("`keep_untapped` names @99"), String.valueOf(stale.error));
+        // Review of 2026-12-20, item 5: on a PASS the field has no effect, so a stale handle does not refuse the pass.
+        AnswerTool.Result pass = AnswerTool.validate(play, "{\"option\":3,\"keep_untapped\":[\"@99\"]}");
+        Assert.assertNotNull(pass.answer, "a pass is not refused for keep_untapped: " + pass.error);
+        Assert.assertNull(pass.answer.keepUntapped);
         Assert.assertEquals(AnswerTool.validate(play, "{\"option\":1,\"keep_untapped\":[\"@16\"]}").answer.keepUntapped, List.of(16));
         // Declared in the schema, items naming a source and its mana.
         Assert.assertTrue(AnswerTool.fixedDefinition().toString().contains("\"pay_with\""), "pay_with is not declared");

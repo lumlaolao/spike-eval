@@ -439,6 +439,9 @@ final class AnswerTool {
         String card;               // CARD
         Sideboard.Swaps swaps;     // SWAPS (never null on a SWAPS answer: empty is no change)
         String yieldUntil, profile, lines;
+        /** What the tool result adds after the recorded answer: a field that was sent and not used, said truthfully
+         *  (review of 2026-12-20, item 5). Never part of the rendered answer the seat reads. */
+        String note;
         /** `concede: true` on the play ask: the seat concedes the game ({@link #option} is then the pass). */
         boolean concede;
         /** The option sent with {@code concede: true}, which the concession drops (logged by the seat; review A3). */
@@ -932,6 +935,8 @@ final class AnswerTool {
     // ------------------------------------------------------------------ validation
 
     /** A validated answer, or the error to send back. */
+    private static void addNote(Answer out, String note) { out.note = out.note == null ? note : out.note + " " + note; }
+
     static final class Result {
         final Answer answer; final String error;
         private Result(Answer a, String e) { answer = a; error = e; }
@@ -1109,12 +1114,14 @@ final class AnswerTool {
             if (y != null && !"none".equals(y)) {
                 if (!"end-of-turn".equals(y) && !"my-next-turn".equals(y))
                     return Result.bad("the `yield` value is none, end-of-turn or my-next-turn.");
-                // The field says "with PASS only", PASS being the play menu's last option: a yield on a play was
-                // dropped while the result echoed it (audit 7, item 7), so it is refused, never half-applied.
+                // The field says "with PASS only", PASS being the play menu's last option. A yield on a play was
+                // dropped while the result echoed it (audit 7, item 7); refusing it cost a model that fills the field
+                // by habit its play. The play stands, the yield is dropped, and the result says so (review of
+                // 2026-12-20, item 5).
                 if (s.kind == Kind.ONE && out.option != null && out.option != s.n)
-                    return Result.bad("`yield` goes with PASS only (option " + s.n + "): answer again, with PASS to"
-                            + " yield, or without `yield` (or \"none\") to make your play.");
-                out.yieldUntil = y;
+                    addNote(out, "Your play is recorded; the `yield` was not recorded: it goes with PASS only (option "
+                            + s.n + ").");
+                else out.yieldUntil = y;
             }
         }
         if (s.repeat && !absent(a, "repeat")) {
@@ -1129,7 +1136,10 @@ final class AnswerTool {
         }
         if (s.profile) out.profile = str(a, "profile");
         if (s.lines) out.lines = str(a, "lines");
-        if (s.keep && !absent(a, "keep_untapped")) {
+        // On a PASS the field has no effect: a stale handle there does not refuse the pass (review of 2026-12-20,
+        // item 5); on a play it is refused, never silently ignored.
+        boolean pass = s.kind == Kind.ONE && out.option != null && out.option == s.n;
+        if (s.keep && !absent(a, "keep_untapped") && !pass) {
             if (!a.get("keep_untapped").isJsonArray()) return Result.bad("`keep_untapped` is a list of handles such as \"@12\".");
             List<Integer> hs = new ArrayList<>();
             for (JsonElement e : a.getAsJsonArray("keep_untapped")) {
@@ -1654,7 +1664,7 @@ final class AnswerTool {
                 // the history is a valid tool-call sequence with the model's reasoning in place.
                 // An illegal `answer` call before this one is not merged into it: its fields are not used.
                 for (int j = 0; j < results.length; j++) {
-                    String res = j == i ? "Answer recorded: " + ask.render()
+                    String res = j == i ? "Answer recorded: " + ask.render() + (r.answer.note == null ? "" : "\n" + r.answer.note)
                             : j < i && NAME.equals(turn.calls.get(j).name)
                                     ? "Not used: a later `answer` call in this reply answered the decision."
                             : results[j] != null ? results[j] : "Not run: the decision was answered in this reply.";
