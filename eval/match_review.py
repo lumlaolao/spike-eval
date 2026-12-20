@@ -128,9 +128,23 @@ def lost_as(row):
     return "lost to the model's context limit: " if "(context-limit)" in str(row.get("fallback") or "") else ""
 
 
-def classify_auto(row):
+def seat_has_model(row, game):
+    """Whether a model decides for the row's seat. The game line names each seat's controller (LlmSpikeGui writes
+    "controller_a"/"controller_b" from CONTROLLER_A/B, default llm, beside "deck_a"/"deck_b"; a row's "seat" is its
+    deck's name, and SWAP_SEATS reorders the seats without changing which controller plays which deck). Only "llm"
+    asks a model; floor, random, ai and ai-log decide by themselves. With no game line (an unfinished game), a seat
+    the line does not name (seats C and D) or two decks of one name under different controllers: a model seat, the
+    strict reading."""
+    if not game:
+        return True
+    ctls = [game.get("controller_" + s) for s in "ab" if game.get("deck_" + s) == row.get("seat")]
+    return not ctls or any(c in (None, "llm") for c in ctls)
+
+
+def classify_auto(row, model=True):
     """TAKEN / LOST / forced / other / UNCLASSIFIED for one decision row whose tier is auto. UNCLASSIFIED: a reason
-    spelling the sheet does not know (none of its parts is in a list above): shown on the sheet, never "other"."""
+    spelling the sheet does not know (none of its parts is in a list above): shown on the sheet, never "other".
+    `model`: a model decides for the row's seat (seat_has_model); a zero-model arm's own picks are not taken from it."""
     fb = str(row.get("fallback") or "")
     if is_lost(row):
         return "LOST"
@@ -141,8 +155,9 @@ def classify_auto(row):
         return "TAKEN"
     # A play window passed for want of calls while the seat had plays on its menu: it was not asked (PCL "play("
     # + why + ")->PASS"; no window row is written for it, audit 14 item 4).
+    # The floor arm passes every window this way by design (it has no calls to spend): its own pick, not taken.
     if row.get("type") == "play" and "no-budget" in parts and "->PASS" in fb:
-        return "TAKEN"
+        return "TAKEN" if model else "other"
     if HEURISTIC.search(fb):
         return "TAKEN"
     m = UNASKED_CHOICE.search(fb)
@@ -297,7 +312,7 @@ def review_rows(path, rows, unreadable, game, read_log=True):
                 # answered as the seat answered it in the previous iteration. Its answer, not one the harness took.
                 out["counts"]["decisions answered by the seat's repeat"] += 1
             elif tier == "auto":
-                kind = classify_auto(r)
+                kind = classify_auto(r, seat_has_model(r, game))
                 out["counts"]["forced picks" if kind == "forced" else "other automatic"] += kind in ("forced", "other")
                 if kind in ("TAKEN", "LOST"):
                     add(kind, r, "%s: %s%s" % (r.get("type"), lost_as(r), r.get("fallback")))

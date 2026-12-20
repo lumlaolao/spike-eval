@@ -631,6 +631,50 @@ class AuditFourteenSpellingTest(unittest.TestCase):
         self.assertEqual(mr.defects(r), 1)
 
 
+class ZeroModelSeatTest(unittest.TestCase):
+    """Review 14: a seat no model decides (CONTROLLER floor/random/ai: the game line's controller_a/b, keyed by deck
+    name like the rows' seat) makes its own picks. The floor arm passes every play window as play(no-budget)->PASS
+    and the random arm picks with no reason at all: neither is TAKEN or UNCLASSIFIED (canary-floor read TAKEN 1710,
+    canary-random UNCLASSIFIED 300). A model seat keeps both classes."""
+
+    GAME = {"t": "game", "seed": 42, "swap": False, "deck_a": "Grixis Reanimator", "deck_b": "Mardu Energy",
+            "controller_a": "floor", "controller_b": "floor", "smart_a": "none", "smart_b": "none",
+            "winner": "A", "turns": 108, "win_condition": "AllOpponentsLost"}
+
+    @staticmethod
+    def row(seat, fallback, dtype="play"):
+        return {"t": "decision", "seat": seat, "turn": 1, "phase": "MAIN1", "type": dtype, "n_options": -1,
+                "choice": -1, "tier": "auto", "latency_ms": 0, "fallback": fallback, "options": [], "prompt": None,
+                "raw_reply": None, "retry_ms": 0, "attempts": 0}
+
+    def sheet(self, rows, **ctl):
+        game = dict(self.GAME, **ctl)
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "game-42-0.jsonl")
+            with open(p, "w") as f:
+                for r in rows + [game]:
+                    f.write(json.dumps(r) + "\n")
+            return mr.review(p)
+
+    def test_a_floor_seats_budget_pass_is_its_own_pick(self):
+        rows = [self.row("Grixis Reanimator", "play(no-budget)->PASS"), self.row("Mardu Energy", "play(no-budget)->PASS")]
+        self.assertEqual(self.sheet(rows)["counts"]["TAKEN"], 0)
+        self.assertEqual(self.sheet(rows, controller_a="llm", controller_b="llm")["counts"]["TAKEN"], 2)
+        # Mixed: only the model seat's pass is taken from it.
+        self.assertEqual(self.sheet(rows, controller_a="llm")["counts"]["TAKEN"], 1)
+        self.assertEqual(mr.classify_auto(rows[0], model=False), "other")
+        self.assertEqual(mr.classify_auto(rows[0]), "TAKEN")
+
+    def test_a_seat_the_game_line_does_not_name_is_read_as_a_model_seat(self):
+        # No game line (an unfinished game), or a seat C/D the line has no controller for: the strict reading.
+        rows = [self.row("Abzan Armor", "play(no-budget)->PASS")]
+        self.assertEqual(self.sheet(rows)["counts"]["TAKEN"], 1)
+        game = dict(self.GAME, deck_a="Same", deck_b="Same", controller_a="floor", controller_b="llm")
+        self.assertTrue(mr.seat_has_model({"seat": "Same"}, game))
+        self.assertFalse(mr.seat_has_model({"seat": "Same"}, dict(game, controller_b="random")))
+        self.assertTrue(mr.seat_has_model({"seat": "Same"}, None))
+
+
 class EngineFilterLintTest(unittest.TestCase):
     """The filter-syntax lint is one regex in three places: the sheet, AskContract and the harness (which says the
     filter in words). They had drifted apart once; this keeps them equal and pins what they catch."""
