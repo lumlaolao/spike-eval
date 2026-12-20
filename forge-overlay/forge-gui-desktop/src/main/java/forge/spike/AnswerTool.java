@@ -1135,7 +1135,11 @@ final class AnswerTool {
             for (JsonElement e : a.getAsJsonArray("keep_untapped")) {
                 java.util.regex.Matcher m = e.isJsonPrimitive() ? java.util.regex.Pattern.compile("@?(\\d+)").matcher(e.getAsString()) : null;
                 if (m == null || !m.find()) return Result.bad("`keep_untapped` is a list of handles such as \"@12\".");
-                hs.add(Integer.parseInt(m.group(1)));
+                int h = Integer.parseInt(m.group(1));
+                // As `pay_with`: a handle the seat was not shown is refused, never silently ignored (audit 7, item 8).
+                if (s.shown != null && !s.shown.test(h))
+                    return Result.bad("`keep_untapped` names @" + h + ", which is not one of your permanents on the battlefield.");
+                hs.add(h);
             }
             // An empty list is what a model that fills every field sends: not said, so the seat is asked when it matters.
             out.keepUntapped = hs.isEmpty() ? null : hs;

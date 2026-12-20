@@ -497,6 +497,10 @@ public class AnswerToolTest {
         Assert.assertTrue(bad.error != null && bad.error.contains("@99"), String.valueOf(bad.error));
         // Not a play: the field is ignored, as keep_untapped is.
         Assert.assertNull(AnswerTool.validate(AnswerTool.Spec.one(3), "{\"option\":1,\"pay_with\":[{\"source\":\"@99\"}]}").answer.payWith);
+        // Audit 7, item 8: keep_untapped handles were never checked against what was shown; a stale one was ignored.
+        AnswerTool.Result stale = AnswerTool.validate(play, "{\"option\":1,\"keep_untapped\":[\"@12\",\"@99\"]}");
+        Assert.assertTrue(stale.error != null && stale.error.contains("`keep_untapped` names @99"), String.valueOf(stale.error));
+        Assert.assertEquals(AnswerTool.validate(play, "{\"option\":1,\"keep_untapped\":[\"@16\"]}").answer.keepUntapped, List.of(16));
         // Declared in the schema, items naming a source and its mana.
         Assert.assertTrue(AnswerTool.fixedDefinition().toString().contains("\"pay_with\""), "pay_with is not declared");
     }
