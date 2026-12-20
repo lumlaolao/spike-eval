@@ -1,4 +1,4 @@
-fix(seat): the last unchecked items: zero targets, colours in one ask, and scorer side modes
+fix(seat): the last unchecked items: zero targets, colours in one ask, pod seats in the gate
 
 ## What
 
@@ -25,6 +25,19 @@ Scoring:
 - **The fallback gate fails when a model game has no matched decision** (it passed with no evidence); the check is
   per game; a game that ended before its first ask is excused, a capped one is listed.
 - A crashed file with no seed is returned as unplaced.
+- **The fallback gate judges a pod's model seats C and D** (it read seats A and B only); a two-seat run's output
+  is unchanged.
+
+Cost:
+- **`play-vs-llm.sh` keeps the person's own `OPENROUTER_MAX_PRICE`** (its scrub dropped it; the launcher's note
+  saying so is gone).
+- **A call past a price entry's long-context threshold makes the cost "at least"**: eight entries carry the
+  threshold the table's comment already recorded (`long_context_over`), the report prints one line per model, and
+  the budget guard says the same on stderr. No rate was invented; a report with no such call is unchanged.
+
+Tests only: a triggered "up to two targets" ability answered with none goes on the stack and resolves with no
+target, no lost-decision row and no fallback (Intrusive Packbeast); the duplicate-result fixture of the panel
+scorer keeps each copy's decision rows, which the gate above now requires.
 
 Harness epoch 117.
 
@@ -60,12 +73,17 @@ ask, the game-1 sentence). No other stamp: the answer tool's schema and validati
   report's margins), fixed in 28ceba15..b40d80fa
 - review of 28ceba15, 4ce06a02, 37dab093: MEDIUM (the fake model could not repeat a pick), two LOW; fixed in
   ad7c4c92..6e427a78
-- the last three commits were read by the author's session only
+- the last three commits of that line were read by the author's session only
+- review of a69cc068..58513b9c (the pod seats, the price ceiling, the long-context bound, the two tests): LOW, two
+  wording notes, applied in c1feb973 (`reviews/review-batch-6-*`)
 
 ## Not done
 
-- An "up to N" triggered ability answered with zero targets has no test of its own.
-- Long-context price tiers are in no price row (the largest prompt on record is 69K tokens; latent).
+- No long-context rate is recorded, only the threshold: such a call is flagged, not priced (the largest prompt
+  on record is 69K tokens; latent). For Haiku 5.5, whose `max` already is that rate, the budget note is wrong on
+  the safe side.
+- Other pod checks still read seats A and B only (served-model attribution, model identity, the panel scorer's
+  dev-lane and controller checks, the rating's per-player condition); no panel launcher makes a pod. Next batch.
 - The random baselines stored with the suites still predate these changes; margins stay withheld until measured.
 
 ---
