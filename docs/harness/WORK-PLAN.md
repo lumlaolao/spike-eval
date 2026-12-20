@@ -56,7 +56,8 @@ the new answer fields. The last paid games are the 41 Jev games of December (bra
    line.
 7. **Benchmark design:** the held-out split is public with its solutions (make the mined split private); no anchor
    set of models; the hard suites saturate at the bottom (the game model solved 0 of the 5 hardest gen2 boards, one
-   kept game each, Wilson [0, 43.4%], floor 0: every zero-model arm fails them; exploratory, not a PUZ score;
+   kept game each, Wilson [0, 43.4%]; floor 0 is stale (every zero-model arm failed them at an earlier harness:
+   those floors carry no epoch, so no margin is quoted); exploratory, not a PUZ score;
    `runs/puzzles/frontier5`, on the machine that ran it, results on branch `results/frontier5-2026-10-26`,
    [PUZZLE-COMPARISON.md](PUZZLE-COMPARISON.md)); the
    generated suites have 6, 7 and 4 template families, too few for a tight family interval.
