@@ -111,7 +111,8 @@ final class AnswerTool {
      *  instructions() byte for byte. The schema and the mirror (answer_tools.json) are unchanged.
      *  v35 (2026-12-20, free sweep fz10): a blockers ask whose empty declaration the engine refuses states the reason
      *  on a REQUIRED line and offers no empty list (faithful profiles; g-fz07); the answer line of a pick that may
-     *  repeat a number says so ("exactly 3; the same number may repeat"; g-fz02, Brokers Confluence). */
+     *  repeat a number says so ("exactly 3; the same number may repeat"; g-fz02, Brokers Confluence; faithful
+     *  profiles only: a legacy profile's answer line keeps its bytes). */
     static final String VERSION = "answer-tool-v35";
     static final String NAME = "answer";
     static final String SET_PLAN = "set_plan";
@@ -396,6 +397,10 @@ final class AnswerTool {
         /** BLOCKS: the engine's reason an empty declaration is illegal (a lure, "must be blocked if able"), stated on
          *  a REQUIRED line before the answer line, which then offers no empty list; null when none is legal. */
         String noneRefused;
+        /** MANY_REPEAT: the ask is seated on the faithful path, whose answer line says a number may repeat; a legacy
+         *  profile's line keeps its bytes (false, the default). */
+        boolean faithful;
+        Spec faithful(boolean f) { faithful = f; return this; }
         int blockLimit(int oneBased) { return blockLimits == null ? 1 : Math.max(1, blockLimits.get(oneBased - 1)); }
         int blockSlots() { int t = 0; for (int b = 1; b <= n; b++) t += Math.min(blockLimit(b), Math.max(1, m)); return t; }
         static Spec number(int min, int max) { return new Spec(Kind.NUMBER, 0, min, max, 0); }
@@ -1405,7 +1410,7 @@ final class AnswerTool {
             // A repeatable pick says so here, not only in its question: g-fz02 (Brokers Confluence, "exactly 3" of two
             // modes) was answered [1,2] twice and lost.
             case MANY: case MANY_REPEAT: how = "`options`: the numbers you pick, " + bounds(s)
-                    + (s.kind == Kind.MANY_REPEAT ? "; the same number may repeat" : "") + (s.min == 0 ? " (an empty list for none)" : "")
+                    + (s.kind == Kind.MANY_REPEAT && s.faithful ? "; the same number may repeat" : "") + (s.min == 0 ? " (an empty list for none)" : "")
                     // The cancel row is not one of the N: it goes alone (validate), which "exactly N" alone did not say.
                     + (s.cancel > 0 ? ", none of them " + s.cancel + "; or " + s.cancel + " alone, to cancel the play" : ""); break;
             case ALLOC: how = "`amounts`: " + s.n + " numbers in the order listed, summing to " + s.max; break;

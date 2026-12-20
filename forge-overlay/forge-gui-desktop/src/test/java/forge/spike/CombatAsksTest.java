@@ -360,6 +360,35 @@ public class CombatAsksTest {
         noEngineId(q);
     }
 
+    /** The same must-be-blocked ask under a legacy profile keeps its bytes: no REQUIRED line, and the answer line
+     *  still offers an empty list (legacy profiles are frozen; the REQUIRED line is the faithful framing's). */
+    @Test
+    public void aLegacyBlockersAskKeepsItsBytesUnderARequirement() {
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V3_COMPACT;
+        String q = firstBlockAsk("Prized Unicorn", "{\"blocks\":[[1,1]]}");
+        Assert.assertTrue(q.contains("declare blockers"), "the blockers ask was seen:\n" + q);
+        Assert.assertFalse(q.contains("REQUIRED"), "no REQUIRED line on a legacy ask:\n" + q);
+        Assert.assertTrue(q.contains("ANSWER: call `answer` with `blocks`: pairs of a blocker number and an attacker number"
+                + " (an empty list for no blocks).\n"), "the legacy answer line keeps its offer of none:\n" + q);
+        asked.clear();   // AskContract is the faithful framing's (a DECISION: line); a legacy ask has none
+    }
+
+    /** A faithful seat that still answers no blocks under a requirement is refused in the ask's own names: the
+     *  engine's "Grizzly Bears (31) must block ..." named an id the faithful profile never shows, and "these blocks
+     *  are not legal together" was said of an empty list. */
+    @Test
+    public void anEmptyDeclarationIsRefusedInTheAsksNames() {
+        firstBlockAsk("Prized Unicorn", "{\"blocks\":[]}");
+        Assert.assertTrue(lastModel.chats.size() > 1, "the empty list was refused");
+        com.google.gson.JsonArray msgs = com.google.gson.JsonParser.parseString(lastModel.chats.get(1)).getAsJsonArray();
+        String refusal = msgs.get(msgs.size() - 1).getAsJsonObject().get("content").getAsString();   // the tool result
+        Assert.assertTrue(refusal.contains("no blocks is not legal here: Grizzly Bears 2/2 @"),
+                "the refusal names the blocker by its handle:\n" + refusal);
+        Assert.assertFalse(refusal.contains("not legal together"), "an empty list is not blocks together:\n" + refusal);
+        Assert.assertFalse(java.util.regex.Pattern.compile("Grizzly Bears \\(\\d+\\)").matcher(refusal).find(),
+                "no engine id in the refusal:\n" + refusal);
+    }
+
     /** The same ask without a requirement keeps its answer line, with the offer of none, and no REQUIRED line. */
     @Test
     public void aFreeBlockersAskStillOffersNone() {
@@ -372,13 +401,18 @@ public class CombatAsksTest {
         Assert.assertFalse(q.contains("REQUIRED"), q);
     }
 
-    private String firstBlockAsk(String attacker) {
+    private RepeatTest.Script lastModel;
+
+    private String firstBlockAsk(String attacker) { return firstBlockAsk(attacker, "{\"blocks\":[[1,1]]}"); }
+
+    private String firstBlockAsk(String attacker, String answer) {
         Game g = bareGame(PhaseType.COMBAT_DECLARE_BLOCKERS);
         Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
         g.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_BLOCKERS, rival);
         card("Grizzly Bears", me, ZoneType.Battlefield);
         Card a = card(attacker, rival, ZoneType.Battlefield);
-        RepeatTest.Script model = new RepeatTest.Script(x -> "{\"blocks\":[[1,1]]}");   // a tool-lane model
+        RepeatTest.Script model = new RepeatTest.Script(x -> answer);   // a tool-lane model
+        lastModel = model;
         forge.game.combat.Combat combat = new forge.game.combat.Combat(rival);
         combat.addAttacker(a, me);
         RepeatTest.seatOn(g, model).declareBlockers(me, combat);

@@ -243,8 +243,11 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   when `blocksError` (CombatUtil.validateBlocks) refuses no blocks, a `REQUIRED: no blocks is not legal here: <the
   engine's reason, cards by handle>` line precedes the ANSWER line, which then drops "(an empty list for no blocks)"
   (`noBlocksRefusal`, `Spec.noneRefused`). Only the engine's words: which block to make is not suggested. Before,
-  g-fz07 (Predatory Impetus) was offered none, refused twice, and the decision was lost. Legacy profiles keep their
-  bytes (answer-tool-v35, `CombatAsksTest`).
+  g-fz07 (Predatory Impetus) was offered none, refused twice, and the decision was lost. A model that still sends an
+  illegal declaration is refused in the same handles, and an empty one as "no blocks is not legal here" (`askNamed`).
+  Legacy profiles keep their bytes (answer-tool-v35,
+  `CombatAsksTest.aLegacyBlockersAskKeepsItsBytesUnderARequirement`). The exploratory `PROPOSE_ACTIONS` block
+  proposal does not carry the REQUIRED line.
 - Asks that said too little (audit 9, item 6): the commander's zone-change replacement names the destination and asks
   "command zone instead?" (`replacementQuestion`; any other replacement question is rendered by `seatText`, no engine
   id); two piles say whether the chosen player separates the cards or picks a pile (`pilesTitle`); a counters division
@@ -873,9 +876,10 @@ FACTS gives what attackers would deal "if none is blocked" beside the life; PASS
 ordered move says the last card listed ends on top; an optional trigger says its targets and costs come next; a
 once-only keyword cost is "Pay" / "Do not pay"; a card-name ask says its source, constraint and target once; a cost
 names the ability, not the card; a pick that may repeat a number ("choose three, the same mode more than once")
-says so on its ANSWER line, "exactly 3; the same number may repeat" (answer-tool-v35; g-fz02 lost Brokers
-Confluence to [1,2] twice); a deck's `.plan` sidecar (strategy text) loads only with `PLAN_SIDECAR=1`. The
-frozen legacy profiles keep their old wording.
+says so on its ANSWER line, "exactly 3; the same number may repeat" (answer-tool-v35, faithful profiles only;
+g-fz02 lost Brokers Confluence to [1,2] twice); a deck's `.plan` sidecar (strategy text) loads only with
+`PLAN_SIDECAR=1`. The frozen legacy profiles keep their old wording, the repeat sentence included
+(`GoldenChecksTest.aLegacyProfileKeepsTheOldRepeatAnswerLine`).
 
 **Said once, not in every message (harness-epoch-106, critique batch 3).** The faithful profile asks for a plan only
 while the seat has none and for the opponent profile only while it is empty (the seat replaces either when it wants);

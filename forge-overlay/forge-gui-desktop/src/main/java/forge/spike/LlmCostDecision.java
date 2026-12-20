@@ -900,7 +900,8 @@ final class LlmCostDecision extends AiCostDecision {
 
     /** Which permanents a tap-type cost taps (Glare of Subdual and Opposition tap a creature to tap
      *  something). Forge's AI taps the lowest-power ones, so it decides which creatures stay up to
-     *  attack or block. Candidates are {@code ComputerUtil.chooseTapType}'s; crewing (total power) and
+     *  attack or block. Candidates are {@code ComputerUtil.chooseTapType}'s, less its Station power
+     *  filter (a heuristic: tapping a 0-power creature is legal); crewing (total power) and
      *  creature-type sharing stay the engine's, as does a pick with no choice. A MANA ability's tap
      *  cost (Heritage Druid) reaches this class only through the seat's
      *  {@code PlayerControllerLLM.payManaCost}, which activates it before the engine's payment does.
@@ -944,9 +945,7 @@ final class LlmCostDecision extends AiCostDecision {
                 return reserve(new CardCollection(candidates.subList(0, need)));
             // Not paid, with the fixed-fallback log: Forge's AI chose nothing here, so no ai= count. Before, the
             // engine's pick ran again outside the catch and threw out of the payment (g-fz12).
-            PlayerControllerLLM seat = seat();
-            if (seat != null) seat.costDecisionDefault("tap-cost(" + e.getClass().getSimpleName() + ")->not paid");
-            return null;
+            return notPaid("visitTapType", e);
         }
         return engineTap(cost);
     }
@@ -1074,16 +1073,27 @@ final class LlmCostDecision extends AiCostDecision {
     /** The engine's own pick, kept in {@code tapped}: the parent's exclusion set is private, so without
      *  this a later tap part could name a card an earlier one already took. */
     private PaymentDecision engineTap(CostTapType cost) {
-        PaymentDecision d;
-        try {
-            d = super.visit(cost);
-        } catch (RuntimeException e) {   // Forge's AI indexing an empty list: the payment fails, the game goes on
-            PlayerControllerLLM seat = seat();
-            if (seat != null) seat.costDecisionDefault("tap-cost(" + e.getClass().getSimpleName() + ")->not paid");
-            return null;
-        }
+        // Forge's AI indexing an empty list (g-fz12): the payment fails, the game goes on
+        PaymentDecision d = orNotPaid("engineTap", () -> super.visit(cost));
         if (d != null && d.cards != null) tapped.addAll(d.cards);
         return d;
+    }
+
+    /** {@code pick}'s decision, or null (not paid) when it throws: the throw is recorded as a swallow, which the
+     *  scanners count as a defect line, and as the fixed fallback's auto count (Forge's AI chose nothing: no ai=). */
+    PaymentDecision orNotPaid(String site, java.util.function.Supplier<PaymentDecision> pick) {
+        try {
+            return pick.get();
+        } catch (RuntimeException e) {
+            return notPaid(site, e);
+        }
+    }
+
+    private PaymentDecision notPaid(String site, Exception e) {
+        Swallow.note("LlmCostDecision." + site + "#r1", e);
+        PlayerControllerLLM seat = seat();
+        if (seat != null) seat.costDecisionDefault("tap-cost(" + e.getClass().getSimpleName() + ")->not paid");
+        return null;
     }
 
     /** Asks the seat for exactly {@code amount} of {@code typeList}. A short pick takes the first legal

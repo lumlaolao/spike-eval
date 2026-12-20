@@ -2075,7 +2075,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                     : overBudget != null ? base + "\n\n(" + overBudget + ")"
                     : base + "\n\n(Answer with ONE line only: PICKS: <" + min + " to " + num
                       + " numbers from the list; the same number may repeat>.)";
-            offerAnswer(b, modesSpec(options, min, num, pawCost, paw, () -> modesOverBudget = true));
+            offerAnswer(b, modesSpec(options, min, num, pawCost, paw, () -> modesOverBudget = true).faithful(observer != null));
             String reply = ask(b, prompt);
             noteAnswerVia(attempt);
             if (reply == null) {
@@ -3718,7 +3718,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
     /** Why the engine refuses an empty block declaration, its cards named as the ask names them; null when no blocks
      *  is legal. The engine's words only (blocksError): which block to make is not suggested. */
     private String noBlocksRefusal(Combat combat, Player defender, List<Card> blockers, List<Card> attackers) {
-        String err = blocksError(combat, defender, new ArrayList<>());
+        return askNamed(blocksError(combat, defender, new ArrayList<>()), defender, blockers, attackers);
+    }
+
+    /** The engine's combat text with each card's "Name (id)" replaced by the handle the faithful ask shows; as is
+     *  on a legacy seat (no observer) or for null. */
+    private String askNamed(String err, Player defender, List<Card> blockers, List<Card> attackers) {
         if (err == null || observer == null) return err;
         List<Card> named = new ArrayList<>(defender.getCreaturesInPlay());
         named.addAll(blockers);
@@ -3979,7 +3984,11 @@ class PlayerControllerLLM extends PlayerControllerAi {
                             + pr[1] + " (" + atkLabels.get(pr[1] - 1) + ").";
                 }
                 String err = blocksError(combat, defender, pairs);
-                return err == null ? null : "these blocks are not legal together: " + err;
+                if (err == null) return null;
+                if (observer == null) return "these blocks are not legal together: " + err;   // legacy bytes
+                // Faithful: the ask's handles, not engine ids; an empty list is not blocks "together".
+                return (pairs.isEmpty() ? "no blocks is not legal here: " : "these blocks are not legal together: ")
+                        + askNamed(err, defender, blkList, atkList);
             });
             // The engine's verdict on no blocks, said before the first answer (faithful asks): g-fz07 offered "an empty
             // list for no blocks" under Predatory Impetus, the engine refused it twice and the decision was lost.

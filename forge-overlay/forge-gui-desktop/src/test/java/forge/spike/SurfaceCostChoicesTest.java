@@ -263,6 +263,29 @@ public class SurfaceCostChoicesTest {
         Assert.assertTrue(asked.stream().noneMatch(p -> p.contains("you must TAP")), "no tap ask: nothing to choose");
     }
 
+    /** Forge's AI tap pick throwing (g-fz12: it indexed an empty list) is not paid, nothing escapes, and the swallow
+     *  is recorded where gauntlet_scan and acceptance count it: an auto count alone hid it from the scanners. */
+    @Test
+    public void aThrowingTapPickIsNotPaidAndIsRecordedAsASwallow() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card ship = card("Warmaker Gunship", me, ZoneType.Battlefield);
+        Script model = new Script("CHOICE: 1");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        SpellAbility sa = ship.getSpellAbilities().get(0);
+        sa.setActivatingPlayer(me);
+        int ai = ctrl.aiDelegationsCount(), auto = ctrl.autoPicksCount();
+        Integer before = Swallow.bySite().getOrDefault("LlmCostDecision.engineTap#r1", 0);
+        forge.game.cost.PaymentDecision d = new LlmCostDecision(me, sa, false).orNotPaid("engineTap", () -> {
+            throw new IndexOutOfBoundsException("Index 0 out of bounds for length 0");
+        });
+        Assert.assertNull(d, "not paid");
+        Assert.assertEquals((int) Swallow.bySite().getOrDefault("LlmCostDecision.engineTap#r1", 0), before + 1,
+                "the swallow is recorded: " + Swallow.bySite());
+        Assert.assertEquals(ctrl.aiDelegationsCount(), ai, "Forge's AI chose nothing");
+        Assert.assertEquals(ctrl.autoPicksCount(), auto + 1, "the fixed fallback is counted");
+    }
+
     /** A 0-power and a 3-power creature: both are legal Station taps, so the seat is asked and sees both. */
     @Test
     public void stationOffersTheZeroPowerCreatureToo() {

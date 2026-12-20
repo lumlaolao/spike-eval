@@ -1638,6 +1638,29 @@ public class GoldenChecksTest {
         Assert.assertFalse(log.contains("[AUTO-LEGAL] modes"), log);
     }
 
+    /** The same Brokers Confluence ask seated under a legacy profile keeps its answer line byte for byte: the repeat
+     *  sentence is the faithful framing's (legacy profiles are frozen; review of c7f55d36). */
+    @Test
+    public void aLegacyProfileKeepsTheOldRepeatAnswerLine() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Grizzly Bears", g.getPlayers().get(1), ZoneType.Battlefield);
+        SpellAbility sa = card("Brokers Confluence", me, ZoneType.Hand).getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        List<AbilitySub> possible = forge.game.ability.effects.CharmEffect.makePossibleOptions(sa);
+        RepeatTest.Script model = new RepeatTest.Script(x -> "{\"options\":[1,1,2]}");
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V3_COMPACT;
+        PlayerControllerLLM ctrl;
+        try { ctrl = RepeatTest.seatOn(g, model); } finally { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL; }
+        Assert.assertNull(ctrl.observer(), "a legacy seat");
+        String log = LineFindingProbeTest.logOf(() -> ctrl.chooseModeForAbility(sa, possible, 3, 3, true));
+        String q = model.prompts.stream().filter(p -> p.contains("MODAL SPELL")).findFirst().orElse("");
+        Assert.assertTrue(q.contains("ANSWER: call `answer` with `options`: the numbers you pick, exactly 3.\n"),
+                "the legacy answer line, unchanged:\n" + q + "\n" + log);
+        Assert.assertFalse(q.contains("may repeat."), "no repeat sentence on the legacy answer line:\n" + q);
+        asked.clear();   // AskContract is the faithful framing's (an observation); a legacy ask has none
+    }
+
     /** Two over-budget answers are logged as over the budget, not as an unparsed reply (#417). */
     @Test
     public void twoOverBudgetAnswersAreLoggedAsOverBudget() {
