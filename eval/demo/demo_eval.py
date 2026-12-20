@@ -54,12 +54,30 @@ def acceptance(out_dir):
             "total": len(stages)}
 
 
-def run_entry(rep, label, path, **extra):
-    """One plotted PUZ run, as eval.js's forest() reads it."""
+def gate(rep, manifest, suite_path, split, verify_lines=True):
+    """puzzle_score's command-line gate on one scored run (audit 16): the line verification its scored() requires
+    (skipped for a pilot, as there) and the stale-floor rule (`withhold_floors`). Where the scorer would refuse or
+    withhold the margin, the margin and floors are withheld here too and the reason returned; None when it passes."""
+    reasons = []
+    if verify_lines:
+        try:
+            rep["line_verification"] = ps.require_verified_lines(suite_path, manifest, rep.get("harness_epoch"), split)
+        except ps.Refused as e:
+            reasons.append("puzzle_score refuses this run (%s)" % e)
+    if rep.get("stale_floors"):
+        reasons.append(ps.stale_floors_text(rep, os.path.relpath(suite_path, REPO)))
+    if not reasons:
+        return None
+    ps.withhold_floors(rep)
+    return "margin withheld: " + "; ".join(reasons) + ". The raw solve rate (pass@1) shows, with no floor."
+
+
+def run_entry(rep, label, path, withheld=None, **extra):
+    """One plotted PUZ run, as eval.js's forest() reads it; `withheld` says why the margin is not shown."""
     agg = rep["aggregate"]
     return dict({"label": label, "path": path, "solver": rep["solver"], "puzzles": agg["n_puzzles"], "k": agg["k"],
                  "headline": agg["headline"], "pass@1": {k: agg["pass@1"][k] for k in ("value", "ci95", "floors")},
-                 "attempts": rep["integrity"]["attempts"]}, **extra)
+                 "attempts": rep["integrity"]["attempts"], "withheld": withheld}, **extra)
 
 
 def puz():
@@ -70,7 +88,7 @@ def puz():
         if not os.path.isdir(path):
             continue
         rep = ps.score(manifest, ps.load_rows([path]), "open", 5)
-        runs.append(run_entry(rep, label, os.path.relpath(path, REPO)))
+        runs.append(run_entry(rep, label, os.path.relpath(path, REPO), gate(rep, manifest, PUZ_SUITE, "open")))
     return {"suite": os.path.relpath(PUZ_SUITE, REPO), "report": os.path.relpath(os.path.join(PUZ_DIR, "REPORT.md"), REPO),
             "runs": runs}
 
@@ -84,12 +102,14 @@ def puz_check(check_dir):
         return None
     if not os.path.isdir(check_dir):
         return {"error": "%s: no such directory" % check_dir}
-    manifest = pf.load_suite(os.path.join(check_dir, "check-suite.json"))
+    suite_path = os.path.join(check_dir, "check-suite.json")
+    manifest = pf.load_suite(suite_path)
     with open(os.path.join(check_dir, "ids.txt")) as f:
         ids = set(f.read().replace(",", " ").split())  # puzzle_score's --ids form: comma-separated
     rep = ps.score(manifest, ps.load_rows([os.path.join(check_dir, "results")]), "open", 1, ids=ids)
     return run_entry(rep, "%s, %d boards, one attempt each" % (rep["solver"].split("/", 1)[-1], rep["aggregate"]["n_puzzles"]),
-                     check_dir, suite=rep["suite"], pilot=True)
+                     check_dir, gate(rep, manifest, suite_path, "open", verify_lines=False), suite=rep["suite"],
+                     pilot=True)
 
 
 def panel_plan(panel):

@@ -1,5 +1,6 @@
 """demo_eval: the eval page shows the acceptance stages as the summary wrote them, PUZ as puzzle_score computes it from
 the recorded results (the numbers REPORT.md quotes), and STR-AI as not yet run with its panel's size and cost."""
+import json
 import os
 import shutil
 import tempfile
@@ -33,14 +34,22 @@ class EvalTest(unittest.TestCase):
         self.assertNotIn("proxyHost", acc["stages"][0]["detail"])
         self.assertIn("decks + ledger", acc["stages"][0]["detail"])
 
-    def test_puz_is_computed_from_the_recorded_runs_with_its_floors(self):
+    def test_puz_goes_through_the_scorers_gate_and_withholds_what_it_withholds(self):
+        # The rules-sample suite as stored: its floors carry no epoch and its results no harness epoch, so
+        # puzzle_score's command line refuses the margin (no line verification, stale floors). The page must not
+        # show it either (audit 16): the raw solve rate, and a plain line saying why the margin is withheld.
         runs = {r["label"]: r for r in demo_eval.puz()["runs"]}
         self.assertEqual(len(runs), 4)
         on67 = runs["lookups on, epoch 67"]
         self.assertEqual((on67["puzzles"], on67["k"], on67["attempts"]), (29, 5, 145))
-        self.assertAlmostEqual(on67["headline"]["value"], 0.788, places=3)       # REPORT.md, epoch 67 table
-        self.assertAlmostEqual(runs["lookups off, epoch 66"]["headline"]["value"], 0.809, places=3)
-        self.assertEqual(on67["headline"]["floors"]["random"], 0.0)
+        for r in runs.values():
+            self.assertIsNone(r["headline"]["value"], r["label"])
+            self.assertIsNone(r["pass@1"]["floors"], r["label"])
+            self.assertIn("margin withheld", r["withheld"])
+            self.assertIn("no harness epoch", r["withheld"])   # the line-verification refusal, as the CLI says it
+            self.assertIn("STALE FLOORS", r["withheld"])
+            self.assertIsNotNone(r["pass@1"]["value"])          # the raw solve rate still shows
+        self.assertNotIn("0.81", json.dumps(demo_eval.report()["headlines"][2]["result"]["runs"][0]["headline"]))
 
     def test_a_check_dir_is_scored_as_a_labelled_pilot_on_its_own_suite_and_ids(self):
         self.assertIsNone(demo_eval.puz_check(None))
