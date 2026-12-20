@@ -43,10 +43,16 @@ def scratch(tmp, built=True):
     os.makedirs(os.path.join(repo, "eval", "pricing"))
     write(os.path.join(repo, "eval", "pricing", "prices.json"), json.dumps({"models": {
         "acme/m1": {"prompt": 2e-07, "completion": 1.5e-06, "checked": "2026-12-01"},
-        "acme/house-model": {"prompt": 1e-06, "completion": 4e-06, "checked": "2026-12-01"}}}))
+        "acme/house-model": {"prompt": 1e-06, "completion": 4e-06, "checked": "2026-12-01"},
+        "deepseek/deepseek-v4.1-flash": dict(DEEPSEEK_ROW)}}))
     cp = os.path.join(tmp, "forge_cp.txt")
     write(cp, "/x.jar")
     return repo, forge, {"HOME": tmp, "FORGE_CP_FILE": cp, "OPENROUTER_API_KEY": FAKE_KEY}
+
+
+# eval/pricing/prices.json's row for this model: a list price and the dearest endpoint ("max") a budget uses.
+with open(str(evalpath.EVAL / "pricing" / "prices.json")) as _f:
+    DEEPSEEK_ROW = json.load(_f)["models"]["deepseek/deepseek-v4.1-flash"]
 
 
 def seat(kind, deck="burn", model=""):
@@ -133,6 +139,18 @@ class PlanTest(unittest.TestCase):
             self.assertTrue(any("$0.094" in x for x in p["notes"]), "the cost of a Luna game, for scale")
         p = self.plan(format="constructed", players=2, seats=[seat("ai"), seat("random")])
         self.assertFalse(any("price" in x for x in p["notes"] + p["problems"]), "no model, no price talk")
+
+    def test_the_page_shows_the_price_a_run_is_budgeted_at_not_the_list_price(self):
+        # The page showed the list price ($0.02/M input) beside its own copy of the price lookup; run_batch
+        # budgets at the dearest endpoint (cost_report.budget_prices), $0.60/M input and $2.40/M output.
+        self.assertEqual(DEEPSEEK_ROW["max"]["prompt"], 6e-07)
+        p = self.plan(format="constructed", players=2, consent_openrouter=True,
+                      seats=[seat("human"), seat("llm", "burn", "openrouter:deepseek/deepseek-v4.1-flash")])
+        self.assertEqual(p["problems"], [])
+        price = [x for x in p["notes"] if "per million" in x]
+        self.assertTrue(price and "$0.60" in price[0] and "$2.40" in price[0], price)
+        self.assertFalse(any("$0.02 " in x for x in price), price)
+        self.assertFalse(hasattr(launcher, "model_prices"), "one price lookup: cost_report's")
 
     def test_the_persons_own_price_ceiling_reaches_a_forge_window_game(self):
         # run_batch strips OPENROUTER_MAX_PRICE to keep a scored run's condition pinned; a launcher game is never

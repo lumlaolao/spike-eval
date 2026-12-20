@@ -38,6 +38,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # eval/
 import evalpath  # noqa: E402,F401  (every eval script folder on sys.path)
+import cost_report  # noqa: E402
 import run_batch  # noqa: E402
 
 PAGE = Path(__file__).resolve().parent / "launcher" / "index.html"
@@ -180,10 +181,11 @@ def _seat_name(s):
     return deck_label(deck)
 
 
-def model_prices(repo):
-    """eval/pricing/prices.json's rows by OpenRouter slug ({} when the table cannot be read)."""
+def budget_table(repo):
+    """The prices run_batch budgets a run at (cost_report.budget_prices: each model's dearest endpoint where
+    eval/pricing/prices.json states one); {} when the table cannot be read."""
     try:
-        return json.loads(Path(repo, "eval", "pricing", "prices.json").read_text(encoding="utf-8"))["models"]
+        return cost_report.budget_prices(cost_report.load_prices(Path(repo, "eval", "pricing", "prices.json")))
     except (OSError, ValueError, KeyError):
         return {}
 
@@ -292,17 +294,17 @@ def plan(choices, repo, forge_home, env):
                             "OPENROUTER_ALLOW_EGRESS=1 in secrets.env yourself."
                             % ("s" if len(remote) > 1 else "", " and ".join(remote),
                                "" if len(remote) > 1 else "s", TICK_OPENROUTER))
-        table = model_prices(repo)
+        table = budget_table(repo)
         unpriced = []
         for s in models:
             if not s["model"].startswith(OPENROUTER_PREFIXES):
                 continue
-            row = table.get(s["model"].split(":", 1)[1])
+            row = cost_report.price_of(table, s["model"])
             try:
-                notes.append("Seat %s's model costs %s per million input tokens and %s per million output tokens "
-                             "(eval/pricing/prices.json, checked %s)." % (s["seat"], _usd_per_m(row["prompt"]),
-                                                                          _usd_per_m(row["completion"]),
-                                                                          row.get("checked", "on an unknown date")))
+                notes.append("Seat %s's model is budgeted at %s per million input tokens and %s per million output "
+                             "tokens (its dearest endpoint, as run_batch budgets; eval/pricing/prices.json, "
+                             "checked %s)." % (s["seat"], _usd_per_m(row["prompt"]), _usd_per_m(row["completion"]),
+                                               row.get("checked", "on an unknown date")))
             except (TypeError, KeyError, ValueError):
                 unpriced.append(s["seat"])
         if unpriced and _ticked(choices, "consent_unpriced"):
