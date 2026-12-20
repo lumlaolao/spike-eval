@@ -104,7 +104,6 @@
 
 <script>
 "use strict";
-const TOKEN = "__LAUNCHER_TOKEN__";
 const LETTERS = "ABCD";
 let OPT = null;
 let suggested = [];
@@ -120,8 +119,9 @@ function el(tag, attrs, ...kids) {
 }
 
 async function api(path, body) {
-  const init = body === undefined ? {headers: {"X-Launcher-Token": TOKEN}} : {method: "POST",
-    body: JSON.stringify(body), headers: {"Content-Type": "application/json", "X-Launcher-Token": TOKEN}};
+  // The session is the HttpOnly cookie the one-time URL set; this header marks the request as the page's own.
+  const init = body === undefined ? {headers: {"X-Launcher-Request": "1"}} : {method: "POST",
+    body: JSON.stringify(body), headers: {"Content-Type": "application/json", "X-Launcher-Request": "1"}};
   const r = await fetch(path, init);
   let data = {};
   try { data = await r.json(); } catch (e) { data = {error: "the launcher sent no JSON (" + r.status + ")"}; }

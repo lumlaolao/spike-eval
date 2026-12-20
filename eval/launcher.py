@@ -16,10 +16,21 @@ Two routes, both play and never a benchmark score:
 Consent is never defaulted, written or remembered: OPENROUTER_ALLOW_EGRESS=1 and CLAUDE_CLI_SEAT=1 enter one launch's
 environment only when the person ticks the page's box for that launch (or already set them in their own shell or
 secrets.env). No key ever appears in a plan or the page; a forge-window launch reads OPENROUTER_API_KEY from the
-environment or secrets.env when it starts the process. The server answers loopback clients only, checks the Host
-header on every request and the Origin and a per-run token on every POST and on the game feed. The page itself, which
-holds the token, is served only to the one-time URL the launcher prints on its own terminal (it carries the token);
-GET / without it says to use that URL, so another account on this computer cannot fetch the token.
+environment or secrets.env when it starts the process.
+
+Who can use the page. The server answers loopback clients only and checks the Host header on every request (no DNS
+rebinding). The URL it prints (and opens, unless --no-browser) carries a one-time nonce, never the session token: the
+first GET with it, within NONCE_TTL_S, is answered with the session in a cookie (HttpOnly, SameSite=Strict, Path=/;
+not Secure, as this is http on loopback) and a redirect to /, so no URL the server emits, and no address bar,
+history entry or Referer, holds the token. A second use of the nonce gets a page saying it was already used and how to
+restart; an unused one expires. Every POST and the game feed need that cookie, the page's own X-Launcher-Request header
+and, when the browser sends one, an Origin of this launcher. A cross-site page cannot ride the cookie: a browser
+withholds a SameSite=Strict cookie from a request another site starts, and a cross-origin request with a custom header
+needs a CORS preflight this server never grants (a form cannot set a header at all).
+What this does not cover: webbrowser.open puts the URL on the browser's command line, which another account on this
+computer can read; it can spend the nonce first only in the moment before the browser does, and then the person's own
+browser shows the already-used page (restarting the launcher ends that session). --no-browser and pasting the URL
+avoids the command line. Anyone who can read the launcher's own terminal or the person's cookie store is out of scope.
 """
 import argparse
 import datetime
@@ -32,6 +43,7 @@ import shlex
 import subprocess
 import sys
 import threading
+import time
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -63,6 +75,11 @@ COLORS = set("wubrg")
 TICK_OPENROUTER = "Send this game's state to openrouter.ai for this launch"
 TICK_CLAUDE = "Run Claude Code on my subscription for this launch"
 STRIP_PREFIXES = (run_batch.CTX_OVERRIDE_PREFIX, "PZL_", "FORK_")
+# The printed URL's nonce works once, and only this long after the launcher starts.
+NONCE_TTL_S = 120
+# The header the page sets on every API request. A cross-origin page cannot add a custom header without a CORS
+# preflight, which this server never answers, and an HTML form cannot set one at all.
+REQUEST_HEADER = "X-Launcher-Request"
 TICK_UNPRICED = "This model has no known price; play anyway"
 # CLAUDE.md's cost section: what a model game costs, for scale beside a picked model's price.
 LUNA_GAME_COST = ("For scale: a one-tier GPT-6 Luna game against Forge's AI cost $0.094 on average (median $0.067, "
@@ -477,7 +494,11 @@ class Launcher:
 
     def __init__(self, repo, forge_home, env, starter=None, fetch_models=None, forge_from=""):
         self.repo, self.forge_home, self.env, self.forge_from = str(repo), forge_home, dict(env), forge_from
-        self.token = secrets.token_urlsafe(24)
+        self.token = secrets.token_urlsafe(24)          # the session: only ever in the HttpOnly cookie
+        self.nonce = secrets.token_urlsafe(24)          # the one-time key the printed URL carries
+        self.clock = time.monotonic
+        self.nonce_deadline = self.clock() + NONCE_TTL_S
+        self.nonce_used = False
         self.starter = starter or start_process
         self.fetch_models = fetch_models or fetch_openrouter_models
         self._models = None
@@ -519,8 +540,22 @@ class Launcher:
             return {"models": hits[:80], "reason": "" if hits else "No OpenRouter model matches '%s'." % q}
 
     def url(self, port):
-        """The one URL that opens the page with its token, printed on the launcher's own terminal only."""
-        return "http://127.0.0.1:%d/?token=%s" % (port, self.token)
+        """The URL printed on the launcher's terminal (and opened in the browser): a one-time nonce, never the
+        session token."""
+        return "http://127.0.0.1:%d/?once=%s" % (port, self.nonce)
+
+    def redeem(self, given):
+        """Spend the one-time nonce: "ok" the first time a matching nonce arrives in time, then "used"; "expired"
+        once NONCE_TTL_S has passed unused; "wrong" for anything else (which spends nothing)."""
+        with self._lock:
+            if not given or not _same(given, self.nonce):
+                return "wrong"
+            if self.nonce_used:
+                return "used"
+            if self.clock() > self.nonce_deadline:
+                return "expired"
+            self.nonce_used = True
+            return "ok"
 
     def plan(self, choices):
         return plan(choices, self.repo, self.forge_home, self.env)
@@ -549,18 +584,30 @@ class Launcher:
         return 200, dict(p, started=True, **started)
 
 
-def page_html(token):
+def page_html():
     try:
-        text = PAGE.read_text(encoding="utf-8")
+        return PAGE.read_text(encoding="utf-8")
     except OSError:
-        text = "<!doctype html><title>launcher</title><p>The page file %s is missing.</p>" \
-               "<script>const TOKEN='__LAUNCHER_TOKEN__'</script>" % PAGE
-    return text.replace("__LAUNCHER_TOKEN__", token)
+        return "<!doctype html><title>launcher</title><p>The page file %s is missing.</p>" % PAGE
 
 
-NO_TOKEN_PAGE = ("<!doctype html><meta charset=\"utf-8\"><title>launcher</title><p>Open the launcher with the URL "
-                 "it printed in its terminal (it carries this run's token, so no other account on this computer can "
-                 "start a game).</p>")
+def _refusal(text):
+    return "<!doctype html><meta charset=\"utf-8\"><title>launcher</title><p>%s</p>" % text
+
+
+RESTART = ("Stop the launcher (Ctrl-C in its terminal) and start it again: that ends every session it handed out and "
+           "prints a new one-time URL.")
+NO_SESSION_PAGE = _refusal("Open the launcher with the one-time URL it printed in its terminal; this browser has no "
+                           "session with it.")
+USED_PAGE = _refusal("This one-time link was already used. If that was not you in another tab or browser, another "
+                     "program on this computer opened it first and holds the session. " + RESTART)
+EXPIRED_PAGE = _refusal("This one-time link expired: it works only within %d minutes of the launcher's start. %s"
+                        % (NONCE_TTL_S // 60, RESTART))
+
+
+def cookie_name(port):
+    """The session cookie's name, per port: a browser's cookies ignore the port, so two launchers would collide."""
+    return "launcher_session_%d" % port
 
 
 def _same(given, secret):
@@ -595,33 +642,58 @@ def make_server(app, port, host="127.0.0.1"):
             p = self.server.server_address[1]
             return {"127.0.0.1:%d" % p, "localhost:%d" % p}
 
-        def _guard(self, post, token=None):
+        def _session(self):
+            """True when the request carries this launcher's session cookie."""
+            name = cookie_name(self.server.server_address[1])
+            for part in self.headers.get("Cookie", "").split(";"):
+                k, _, v = part.strip().partition("=")
+                if k == name and _same(v, app.token):
+                    return True
+            return False
+
+        def _guard(self, auth=False):
             if not _loopback(self.client_address[0]):
                 return "only this computer may use the launcher"
             if self.headers.get("Host", "") not in self._allowed_origins():
                 return "the Host header is not this launcher's loopback address"
-            if post or token:
+            if auth:
                 origin = self.headers.get("Origin")
-                if origin and urllib.parse.urlsplit(origin).netloc not in self._allowed_origins():
+                if origin is not None and urllib.parse.urlsplit(origin).netloc not in self._allowed_origins():
                     return "a request from another site"
-                if not _same(self.headers.get("X-Launcher-Token", ""), app.token):
-                    return "the request lacks this page's token (reload the page)"
+                if self.headers.get(REQUEST_HEADER) != "1":
+                    return "the request did not come from the launcher's page (reload the page)"
+                if not self._session():
+                    return "the request lacks this launcher's session (open the URL it printed in its terminal)"
             return None
 
+        def _redirect_home(self, cookie=None):
+            self.send_response(303)
+            self.send_header("Location", "/")
+            if cookie:
+                self.send_header("Set-Cookie", "%s=%s; HttpOnly; SameSite=Strict; Path=/"
+                                 % (cookie_name(self.server.server_address[1]), cookie))
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+
         def do_GET(self):
-            why = self._guard(False)
+            why = self._guard()
             if why:
                 return self._send(403, {"error": why})
             url = urllib.parse.urlsplit(self.path)
             if url.path in ("/", "/index.html"):
-                given = urllib.parse.parse_qs(url.query).get("token", [""])[0]
-                if not _same(given, app.token):
-                    return self._send(403, NO_TOKEN_PAGE, "text/html")
-                return self._send(200, page_html(app.token), "text/html")
+                given = urllib.parse.parse_qs(url.query).get("once", [""])[0]
+                if self._session():
+                    return self._redirect_home() if given else self._send(200, page_html(), "text/html")
+                state = app.redeem(given)
+                if state == "ok":
+                    return self._redirect_home(app.token)
+                page = {"used": USED_PAGE, "expired": EXPIRED_PAGE}.get(state, NO_SESSION_PAGE)
+                return self._send(403, page, "text/html")
             if url.path == "/api/options":
                 return self._send(200, app.options())
             if url.path == "/api/feed":
-                why = self._guard(False, token=True)
+                why = self._guard(auth=True)
                 q = urllib.parse.parse_qs(url.query)
                 try:
                     n = int(q.get("n", ["40"])[0])
@@ -637,7 +709,7 @@ def make_server(app, port, host="127.0.0.1"):
             return self._send(404, {"error": "no such page"})
 
         def do_POST(self):
-            why = self._guard(True)
+            why = self._guard(auth=True)
             if why:
                 return self._send(403, {"error": why})
             try:
@@ -669,8 +741,8 @@ def main(argv=None):
     app = Launcher(repo, forge, os.environ, forge_from=source)
     server = make_server(app, args.port)
     url = app.url(server.server_address[1])
-    print("launcher: open %s (this URL carries the page's token; keep it to yourself) (Forge at %s, from %s); "
-          "Ctrl-C stops it" % (url, forge, source), flush=True)
+    print("launcher: open %s (a one-time link: it works once, within %d minutes) (Forge at %s, from %s); "
+          "Ctrl-C stops it" % (url, NONCE_TTL_S // 60, forge, source), flush=True)
     if not args.no_browser:
         import webbrowser
         webbrowser.open(url)

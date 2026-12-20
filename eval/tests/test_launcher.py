@@ -318,18 +318,25 @@ class ServerTest(unittest.TestCase):
         self.server.server_close()
         self.tmp.cleanup()
 
-    def call(self, method, path, body=None, token=True, host=None, origin=None):
+    def call(self, method, path, body=None, token=True, host=None, origin=None, header=True, full=False):
+        """token: send the session cookie (as the browser does after the one-time URL); header: the page's own
+        request header. full: return (status, body, headers)."""
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         headers = {"Host": host or "127.0.0.1:%d" % self.port, "Content-Type": "application/json"}
         if token:
-            headers["X-Launcher-Token"] = self.app.token
+            headers["Cookie"] = "other=1; %s=%s" % (launcher.cookie_name(self.port), self.app.token)
+        if header:
+            headers[launcher.REQUEST_HEADER] = "1"
         if origin:
             headers["Origin"] = origin
         c.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
         r = c.getresponse()
         data = r.read().decode("utf-8")
         c.close()
-        return r.status, data
+        return (r.status, data, r.getheaders()) if full else (r.status, data)
+
+    def once(self):
+        return urllib.parse.urlsplit(self.app.url(self.port)).query.split("once=", 1)[1]
 
     def test_options_lists_the_decks_of_the_repository(self):
         status, data = self.call("GET", "/api/options")
@@ -342,19 +349,60 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(opts["default_model"], "openrouter:acme/house-model")
         self.assertEqual(opts["suggested_models"][0]["id"], "openrouter:acme/house-model")
 
-    def test_the_page_carries_the_token_only_to_the_printed_url(self):
-        # GET / handed the token to any loopback client, so another local account could start a paid game.
-        status, data = self.call("GET", "/?token=" + self.app.token)
+    def test_the_printed_url_carries_a_one_time_nonce_never_the_session_token(self):
+        # The URL carried the session token, and webbrowser.open puts it on xdg-open's command line, which every
+        # local account can read in /proc; that account could then POST /api/launch with both consents ticked.
+        url = self.app.url(self.port)
+        self.assertNotIn(self.app.token, url)
+        status, data, headers = self.call("GET", "/?once=" + self.once(), token=False, full=True)
+        self.assertEqual(status, 303)
+        h = {k.lower(): v for k, v in headers}
+        self.assertEqual(h["location"], "/")
+        cookie = [p.strip() for p in h["set-cookie"].split(";")]
+        self.assertEqual(cookie[0], "%s=%s" % (launcher.cookie_name(self.port), self.app.token))
+        self.assertEqual(sorted(cookie[1:]), ["HttpOnly", "Path=/", "SameSite=Strict"])   # http on loopback
+        for k, v in headers:                         # no URL the server emits carries the token
+            if k.lower() != "set-cookie":
+                self.assertNotIn(self.app.token, v, k)
+        self.assertNotIn(self.app.token, data)
+        status, data = self.call("GET", "/")           # the cookie opens the page; the page holds no token
         self.assertEqual(status, 200)
-        self.assertIn(self.app.token, data)
-        for path in ("/", "/index.html", "/?token=", "/?token=wrong", "/?x=" + self.app.token):
-            for token in (False, True):   # the header alone is not the printed URL either
-                status, data = self.call("GET", path, token=token)
-                self.assertEqual(status, 403, path)
-                self.assertNotIn(self.app.token, data, path)
-                self.assertIn("printed", data)
-        self.assertEqual(self.call("GET", "/?token=" + self.app.token, host="evil.example:%d" % self.port)[0], 403)
-        self.assertEqual(self.app.url(8123), "http://127.0.0.1:8123/?token=" + self.app.token)
+        self.assertNotIn(self.app.token, data)
+        self.assertNotIn("__LAUNCHER_TOKEN__", data)
+        self.assertIn('"%s": "1"' % launcher.REQUEST_HEADER, data, "the page sends the header the server checks")
+
+    def test_the_nonce_works_once_and_a_second_use_says_how_to_restart(self):
+        nonce = self.once()
+        self.assertEqual(self.call("GET", "/?once=" + nonce, token=False)[0], 303)
+        status, data, headers = self.call("GET", "/?once=" + nonce, token=False, full=True)
+        self.assertEqual(status, 403)
+        self.assertIn("already used", data)
+        self.assertIn("Ctrl-C", data)
+        self.assertFalse(any(k.lower() == "set-cookie" for k, _ in headers))
+        self.assertEqual(self.call("GET", "/?once=" + nonce)[0], 303, "the person's own tab, cookie set, is let in")
+
+    def test_an_unused_nonce_expires(self):
+        self.app.clock = lambda: self.app.nonce_deadline + 1
+        status, data = self.call("GET", "/?once=" + self.once(), token=False)
+        self.assertEqual(status, 403)
+        self.assertIn("expired", data)
+        self.assertNotIn(self.app.token, data)
+
+    def test_the_page_needs_the_session_cookie(self):
+        for path in ("/", "/index.html", "/?once=", "/?once=wrong", "/?token=" + self.app.token):
+            status, data = self.call("GET", path, token=False)
+            self.assertEqual(status, 403, path)
+            self.assertNotIn(self.app.token, data, path)
+            self.assertIn("printed", data)
+        self.assertEqual(self.call("GET", "/?once=" + self.once(), host="evil.example:%d" % self.port)[0], 403)
+        self.assertEqual(self.call("GET", "/?once=" + self.once(), token=False)[0], 303, "a refused try spends nothing")
+
+    def test_a_post_with_the_cookie_but_a_foreign_origin_or_without_the_header_is_refused(self):
+        body = {"format": "constructed", "players": 2, "seats": [seat("ai"), seat("random")]}
+        self.assertEqual(self.call("POST", "/api/launch", body, origin="https://evil.example")[0], 403)
+        self.assertEqual(self.call("POST", "/api/launch", body, origin="null")[0], 403)
+        self.assertEqual(self.call("POST", "/api/launch", body, header=False)[0], 403)
+        self.assertEqual(self.started, [])
 
     def test_a_post_without_the_token_or_from_another_host_or_site_is_refused(self):
         body = {"format": "constructed", "players": 2, "seats": [seat("ai"), seat("random")]}
@@ -371,12 +419,13 @@ class ServerTest(unittest.TestCase):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         c.putrequest("POST", "/api/plan", skip_host=True)
         c.putheader("Host", "127.0.0.1:%d" % self.port)
-        c.putheader("X-Launcher-Token", "t\u00e9st".encode("latin-1"))
+        c.putheader("Cookie", ("%s=t\u00e9st" % launcher.cookie_name(self.port)).encode("latin-1"))
+        c.putheader(launcher.REQUEST_HEADER, "1")
         c.putheader("Content-Length", str(len(body)))
         c.endheaders(body.encode("utf-8"))
         r = c.getresponse()
         self.assertEqual(r.status, 403)
-        self.assertIn("token", r.read().decode("utf-8"))
+        self.assertIn("session", r.read().decode("utf-8"))
         c.close()
         self.assertEqual(self.started, [])
 
@@ -390,7 +439,7 @@ class ServerTest(unittest.TestCase):
         status, data = self.call("GET", q)
         self.assertEqual(status, 200, data)
         self.assertEqual(json.loads(data)["lines"], ["line 97", "line 98", "line 99"])
-        self.assertEqual(self.call("GET", q, token=False)[0], 403, "the feed needs the token")
+        self.assertEqual(self.call("GET", q, token=False)[0], 403, "the feed needs the session cookie")
         self.assertEqual(self.call("GET", q, host="evil.example:%d" % self.port)[0], 403)
         self.assertEqual(self.call("GET", q, origin="https://evil.example")[0], 403)
         secret = os.path.join(self.tmp.name, "launcher-20261220T120001.log")
