@@ -76,7 +76,20 @@ unexpected result. When it says ALL DONE: fill the PR text from wt-p3/final (sum
 chain.status, fresh helper opens the PR (head fix/payment-and-free-casts), merge by push to main.
 While the chain runs: no process with `forge.spike.LlmSpike` in its command line at the moment the final
 acceptance starts (about 55 min after the chain's start); compile and other TestNG classes are fine.
-Running too: read-only audit round four (hidden information in what the seat is shown; combat).
+
+## Next batch, ready: fix/hidden-info (worktree /home/user/wt-h4, based on 406575fe; head 6dde32fc; not merged)
+Audits four and five (reviews/audit-4-*, audit-5-*): hidden information in what the seat is shown, the preview
+tool, combat. Fixed test-first: a known card leaving a hand unseen no longer tells which (every unidentified exit
+counts the same); the own-library list keeps a name when a card leaves unseen; cards the engine lets the seat look
+at are shown (revealed hands, revealed top cards); the seat's sideboard when a card can fetch from it; the attack
+re-ask names the creature; trample over one blocker under the legacy rules; the preview's copy holds blanks for an
+opponent's unseen and face-down cards, names no card out of a hidden zone and marks a result that read a blank.
+Stamps set on the branch: harness epoch 114, observation v53, seat-tools v14, lookahead-preview v21.
+Unit-tested only: NO acceptance yet. To land after fix/payment-and-free-casts merges: merge main into it (a merge
+commit), full acceptance, five-suite replay at epoch 114 with --record, final acceptance, kw gauntlets, sweeps
+(the wt-p3 chain.sh/chain2.sh pattern with paths changed), PR text, fresh helper, merge.
+A worker force-pushed this branch once on 2026-12-20 (to split one commit; tree identical; told the owner);
+RULES-WORKER.md now forbids it in plain words.
 Then: re-record forge-PS_GRND (three hours of free search), more sweep blocks (fz9...).
 Owner decisions waiting (audits 2-3): the seat reports itself to the engine as an AI; the 500-decision turn cap.
 
