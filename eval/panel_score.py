@@ -37,7 +37,7 @@ Validity: every cell must exist and hold one experiment whose identity B is the 
 game lines carry the cell's pinned deck_sha; an llm pilot must have played under the panels file's
 `pilot_condition` (refused otherwise, whatever the flags); the pilot must be the same player with the same
 settings in every cell (rating.check_conditions); aggregate.py's fallback and harness-decided gates
-must pass per cell; the sanity arms (sanity_arms.py) must not beat the floor in any cell; and every
+must pass per cell; no game may have two files with different results (each is named); the sanity arms (sanity_arms.py) must not beat the floor in any cell; and every
 game read must belong to one benchmark version (benchmark_version.py), which the report carries. The verdict
 (`status`) is NOT VALID for any of these; else INCOMPLETE when a cell is missing, a played seed has one seat order, or
 the played cells hold different seeds (the pool is then not seed-paired), or a played cell has no score; else NOT A
@@ -216,6 +216,10 @@ def read_block(run_dir, expected_deck_sha=None, expected_b=None, expected_a=None
         "one_seat_order": one_order,
         "clusters": [w for _, w in sorted(by_seed.items(), key=lambda kv: str(kv[0]))],
         "fallback_gate": aggregate.summarize_fallback_gate(games, decisions, aggregate.DEFAULT_MAX_FALLBACK_RATE),
+        # Two results for one (seed, seat order): aggregate keeps the latest file's (audit 11 item 5). Different
+        # outcomes are listed and make the panel NOT VALID; an identical rerun is a note.
+        "duplicates": [dict(d, dropped=Path(d["dropped"]).name, kept=Path(d["kept"]).name)
+                       for d in exp.get("duplicates") or []],
     }
 
 
@@ -418,6 +422,22 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
             row["random_score"] = cell_point(arm_blocks["random"], score)[0]
         out_cells[cid] = row
 
+    duplicate_notes = []
+    for cid, roles in cells.items():
+        for role, b in roles.items():
+            files = {}   # (seed, swap, game_no) -> {file name: winner}, every file of a game read twice or more
+            for d in (b or {}).get("duplicates") or []:
+                f = files.setdefault((d["seed"], d["swap"], d.get("game_no")), {})
+                f[d["dropped"]], f[d["kept"]] = d["dropped_winner"], d["kept_winner"]
+            for (seed, swap, _), f in sorted(files.items(), key=lambda kv: str(kv[0])):
+                what = "%s%s seed %s %s: %s" % (cid, "" if role == "model" else " " + role, seed,
+                                                "swapped" if swap else "unswapped",
+                                                ", ".join("%s (%s)" % kv for kv in sorted(f.items())))
+                if len(set(f.values())) > 1:
+                    problems.append("one game has different results, %s; the scorer keeps the latest file's: "
+                                    "remove the wrong file(s)" % what)
+                else:
+                    duplicate_notes.append("%s; the same result in each, counted once" % what)
     pilots = sorted({r["pilot"] for r in out_cells.values() if r.get("pilot")})
     if len(pilots) > 1:
         problems.append("cells were played by different pilots: %s" % ", ".join(pilots))
@@ -572,6 +592,7 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
                    "cells_without_arms": sorted(set(out_cells) - set(sanity_rows))},
         "gate_failures": gate_failures,
         "problems": problems,
+        "duplicate_notes": duplicate_notes,
         "missing": missing,
         "incomplete": incomplete,
         "games_played": played,
@@ -659,6 +680,8 @@ def print_human(r):
         "; no arms in: %s" % ", ".join(s["cells_without_arms"]) if s["cells_without_arms"] else ""))
     for x in s["violations"] + r["gate_failures"] + r["problems"]:
         print("  - " + x)
+    for x in r.get("duplicate_notes") or []:
+        print("  - note: duplicate " + x)
     if r["missing"]:
         print("missing: %s" % ", ".join(r["missing"]))
     for x in r["incomplete"]:

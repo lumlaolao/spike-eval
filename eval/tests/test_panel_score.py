@@ -269,6 +269,26 @@ class TestMirrorPanel(unittest.TestCase):
             ps.print_human(r)
         self.assertIn("7801", out.getvalue().splitlines()[-1])
 
+    def test_a_game_with_two_different_results_is_listed_and_not_valid(self):
+        """Audit 11 item 5: aggregate keeps the latest of two results for one (seed, seat order) silently. A loss and
+        a later win for the same game: the report names the cell, the game and both files, and is not VALID. An
+        identical duplicate stays a note."""
+        panel_run(self.root, "mirror", sanity=ZERO_ARMS)
+        first = self.root / "burn" / "game-7802-1000.jsonl"            # identity A lost seed 7802 unswapped
+        g = json.loads(first.read_text())
+        (self.root / "burn" / "game-7802-5000.jsonl").write_text(json.dumps(g) + "\n")   # the same loss again
+        r = self.score()
+        self.assertEqual(r["status"], "VALID")
+        self.assertEqual(len(r["duplicate_notes"]), 1)
+        g["winner"] = "A"
+        (self.root / "burn" / "game-7802-6000.jsonl").write_text(json.dumps(g) + "\n")   # a later win
+        r = self.score()
+        self.assertEqual(r["status"], "NOT VALID")
+        bad = [x for x in r["problems"] if "different results" in x]
+        self.assertEqual(len(bad), 1, r["problems"])
+        for part in ("burn", "seed 7802", "game-7802-1000.jsonl", "game-7802-6000.jsonl"):
+            self.assertIn(part, bad[0])
+
     def test_a_seed_played_in_one_seat_order_is_incomplete_not_valid(self):
         panel_run(self.root, "mirror", sanity=ZERO_ARMS)
         (self.root / "burn" / "game-7803-1001.jsonl").unlink()   # 7803 swapped never played

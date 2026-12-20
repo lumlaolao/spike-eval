@@ -111,7 +111,8 @@ is the Forge AI, every game line carries the cell's pinned `deck_sha`, only publ
 played, one pilot with one set of settings played every cell, `aggregate.py`'s fallback and
 harness-decided gates pass in every cell, no sanity arm beats the floor, and every game belongs to
 one benchmark version (a sanity arm too may play only published seeds), and only when it is complete and has its
-random baseline. The verdict is one `status` (additive in `--json`): `NOT VALID` for any of the faults above;
+random baseline, and no game (seed, seat order) has two files with different results (`aggregate.py` keeps the
+latest file's; the report names every file of such a game, and lists an identical rerun as a note). The verdict is one `status` (additive in `--json`): `NOT VALID` for any of the faults above;
 `INCOMPLETE` when a cell or control is missing (a cell the budget stopped before its first game, a manifest and no
 game file, counts as missing), a played seed has one seat order only (`pairs`; a seat order is filled by a game line
 or by a crash its log names, see "Started games"), the played cells or the controls do not hold the same seeds (the
