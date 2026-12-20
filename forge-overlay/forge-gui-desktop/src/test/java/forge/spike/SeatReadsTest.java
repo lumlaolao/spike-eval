@@ -294,4 +294,26 @@ public class SeatReadsTest {
             Assert.assertFalse(seen.contains("Exalted Angel"), seen);
         }
     }
+
+    /** Rival draws for its turn and casts a Demonic Tutor; the turn ends (cleanup clears the drawn marks) before
+     *  the seat renders anything. The tutor leaves its line; the draw leaves none. */
+    @Test
+    public void anOpponentsDrawIsNotAnUnrevealedMoveAfterTheTurnEnds() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Island", rival, ZoneType.Library);
+        SeatObservation o = SeatObservationTest.observerFor(g, 0);
+        SeatObservationTest.render(o, "");
+        g.getPhaseHandler().devModeSet(PhaseType.DRAW, rival);
+        rival.drawCards(1);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, rival);
+        Card tutor = card("Demonic Tutor", rival, ZoneType.Hand);
+        cast(g, tutor, tutor.getFirstSpellAbility(), rival);
+        g.getStack().resolveStack();
+        Assert.assertEquals(rival.getCardsIn(ZoneType.Hand).size(), 2, "fixture: a draw and a tutored card");
+        rival.onCleanupPhase();
+        String h = history(o);
+        Assert.assertEquals(h.split("\\(not revealed\\)", -1).length, 2, h);
+        Assert.assertFalse(h.contains("2 cards"), h);
+    }
 }

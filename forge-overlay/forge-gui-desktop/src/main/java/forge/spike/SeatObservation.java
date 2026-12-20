@@ -727,8 +727,10 @@ final class SeatObservation {
 
     /** Another player's card moved between its own hidden zones, or exiled face down from one: the table sees that a
      *  card moved, not which, and Forge's log says nothing (audit 8, suspect 5: an opponent's Demonic Tutor left no
-     *  trace). Settled at the next {@link #capture}: a draw is a library-to-hand move too, and the engine marks the
-     *  card drawn only after the event; a card the seat can identify in hand was revealed, and that reveal is told. */
+     *  trace). A draw is a library-to-hand move too: it is told apart when the event arrives (the engine's draw is
+     *  on the call stack), as the engine marks the card drawn only after the event and the cleanup step clears the
+     *  mark, so the next render, often a turn later, cannot tell. Settled at the next {@link #capture}: a card the
+     *  seat can identify in hand was revealed, and that reveal is told. */
     private static final class HiddenMove {
         final int engineId, turn; final Player who; final ZoneType from, to;
         HiddenMove(int engineId, int turn, Player who, ZoneType from, ZoneType to) {
@@ -747,10 +749,18 @@ final class SeatObservation {
             boolean faceDown = (f == ZoneType.Library || f == ZoneType.Hand) && t == ZoneType.Exile && ev.card().isFaceDown();
             if (!between && !faceDown) return;
             if (zoneViewVisible(ev.from()) || (between && zoneViewVisible(ev.to()))) return;
+            if (f == ZoneType.Library && t == ZoneType.Hand && drawing()) return;
             int turn = safeTurn();
             if (turn < 1) return;   // the opening hand and mulligans
             hiddenMoves.add(new HiddenMove(ev.card().getId(), turn, who, f, t));
         } catch (Exception e) { Swallow.note("SeatObservation.noteHiddenMove", e); }
+    }
+
+    /** The engine is drawing a card now: Player.doDraw is on the call stack (the game's event bus delivers on the
+     *  posting thread), whatever replaced or caused the draw. */
+    private static boolean drawing() {
+        return StackWalker.getInstance().walk(fs -> fs.anyMatch(
+                f -> "doDraw".equals(f.getMethodName()) && "forge.game.player.Player".equals(f.getClassName())));
     }
 
     private void settleHiddenMoves() {
@@ -762,7 +772,7 @@ final class SeatObservation {
         for (HiddenMove m : todo) {
             Card c = null;
             try { c = game.findById(m.engineId); } catch (Exception e) { Swallow.note("SeatObservation.settleHiddenMoves#1", e); }
-            if (c != null && m.to == ZoneType.Hand && (c.getDrawnThisTurn() || identityKnown(c))) continue;
+            if (c != null && m.to == ZoneType.Hand && identityKnown(c)) continue;
             if (run != null && run.who == m.who && run.from == m.from && run.to == m.to && run.turn == m.turn) { n++; continue; }
             if (run != null) hiddenMoveLine(run, n);
             run = m;
