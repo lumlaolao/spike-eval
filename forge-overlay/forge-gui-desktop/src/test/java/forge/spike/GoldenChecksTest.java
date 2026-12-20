@@ -994,6 +994,30 @@ public class GoldenChecksTest {
         Assert.assertEquals(ctrl.playsNotMade(), notMade + 1, "the play is counted as not made");
     }
 
+    /** Review of 2026-12-20, item 1: the engine only skips the reduction on an empty emerge pick, so with mana for
+     *  the UNREDUCED cost (seven Islands for {5}{U}{U}) a lost pick cast the spell with no sacrifice. The cancel is
+     *  real: nothing tapped, the card still in hand, the stack empty. */
+    @Test
+    public void aLostEmergeSacrificeCancelsTheCastEvenWhenTheFullCostIsPayable() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        lands(me, "Island", "Island", "Island", "Island", "Island", "Island", "Island");
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Llanowar Elves", me, ZoneType.Battlefield);
+        Card fiend = card("Elder Deep-Fiend", me, ZoneType.Hand);
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("(Emerge)"))
+                .on("you SACRIFICE one of these", p -> "PICKS: 9");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "the emerge was offered");
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertTrue(log.contains("sacrifice(unparsed, emerge)->cancel cast"), log);
+        Assert.assertTrue(fiend.isInZone(ZoneType.Hand), "the card stays in hand: " + log);
+        Assert.assertTrue(g.getStack().isEmpty(), "the stack is empty: " + log);
+        Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().noneMatch(Card::isTapped), "nothing tapped: " + log);
+        Assert.assertTrue(has(me, ZoneType.Battlefield, "Grizzly Bears"), "nothing was sacrificed");
+    }
+
     @Test
     public void awakenAnimatesALand() {
         Game g = bareGame(PhaseType.MAIN1);
