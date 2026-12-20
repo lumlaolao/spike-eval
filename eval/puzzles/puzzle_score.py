@@ -639,14 +639,14 @@ def integrity(rows):
 PAIR_METRICS = ("pass@1", "pass@k")
 
 
-def paired(rep_a, rep_b, base=None, n_boot=10000, seed=7, metric="pass@1"):
+def paired(rep_a, rep_b, base=None, n_boot=10000, seed=7, metric="pass@1", withhold_k_floors=False):
     """B minus A, puzzle by puzzle: the mean per-puzzle pass@1 difference, its bootstrap interval over puzzles (ids
     sorted, so the resample does not depend on the order results were read) and its clustered interval. With
     base=(C, D), the difference of differences (B - A) - (D - C). Refuses runs of other puzzles, suites or k.
     metric="pass@k": each run's own pass@k (any of its k attempts), so a k=1 run pairs with a k=n run: one attempt
     against n; whether the compute matches is for the reader to check on each run's budget line. The pair is
     labelled cross-k, with what each trivial arm gains from the change in k alone (`k_floors`); pass@1 under two k is
-    still refused."""
+    still refused. withhold_k_floors: a paired run's floors are stale (audit 16), so `k_floors` is withheld."""
     if metric not in PAIR_METRICS:
         raise Refused("paired metric %r: one of %s" % (metric, ", ".join(PAIR_METRICS)))
     reps = [rep_a, rep_b] + list(base or ())
@@ -679,8 +679,9 @@ def paired(rep_a, rep_b, base=None, n_boot=10000, seed=7, metric="pass@1"):
     by_id = {p["id"]: p for p in rep_a["puzzles"]}
     k_floors = ({arm: _mean([any_of(by_id[p][arm + "_rate"], ks[1]) - any_of(by_id[p][arm + "_rate"], ks[0])
                              for p in ids]) for arm in ("random", "pass", "first")}
-                if cross_k and not base else None)
+                if cross_k and not base and not withhold_k_floors else None)
     return {"metric": metric, "k": ks, "cross_k": cross_k, "k_floors": k_floors, "n_puzzles": len(ids),
+            "k_floors_withheld": bool(cross_k and not base and withhold_k_floors),
             "mean": _mean(diffs), "ci95": bootstrap_ci(diffs, _mean, n_boot, seed),
             "ci95_clustered": clustered_ci(diffs), "solvers": [r.get("solver") for r in reps],
             # Template families resampled whole (family_ci): the generated suites' puzzles are not independent.
@@ -774,7 +775,8 @@ def render_paired(c, n_boot, seed):
     """The paired line, with what makes it a comparison across conditions."""
     metric, ks = c.get("metric", "pass@1"), c.get("k") or []
     floors = ("; floors from k alone: random %s, PASS %s, first %s"
-              % tuple(signed(c["k_floors"][a]) for a in ("random", "pass", "first"))) if c.get("k_floors") else ""
+              % tuple(signed(c["k_floors"][a]) for a in ("random", "pass", "first"))) if c.get("k_floors") else (
+        "; floors from k alone: withheld (stale floors)" if c.get("k_floors_withheld") else "")
     if metric == "pass@k" and len(ks) == 2:
         name = "B pass@%d - A pass@%d" % (ks[1], ks[0])
     else:
@@ -952,8 +954,25 @@ def main(argv=None):
     if a.paired_with:
         try:
             base = (scored([a.against[0]]), scored([a.against[1]])) if a.against else None
-            rep["paired"] = paired(rep, scored(a.paired_with, a.paired_k or a.k), base, n_boot=a.paired_bootstrap,
-                                   seed=a.paired_seed, metric=a.paired_metric)
+            rep_b = scored(a.paired_with, a.paired_k or a.k)
+        except Refused as e:
+            print("REFUSED: %s" % e, file=sys.stderr)
+            return 2
+        # The stale-floor rule on every run of the pair (audit 16): a paired run's floors measured at another epoch
+        # than its own attempts withhold what they enter (the cross-k floor rates) unless the flag lets them through.
+        stale_paired = [(name, r) for name, r in [("paired run", rep_b)] + (
+            [("against C", base[0]), ("against D", base[1])] if base else []) if r["stale_floors"]]
+        for name, r in stale_paired:
+            if a.allow_stale_floors:
+                print("  !!! STALE FLOORS ALLOWED BY FLAG (--allow-stale-floors), %s: %s"
+                      % (name, stale_floors_text(r, a.suite)))
+            else:
+                print("  %s floors withheld (REFUSED): %s; or pass --allow-stale-floors."
+                      % (name, stale_floors_text(r, a.suite)))
+        stale_refused = stale_refused or bool(stale_paired and not a.allow_stale_floors)
+        try:
+            rep["paired"] = paired(rep, rep_b, base, n_boot=a.paired_bootstrap, seed=a.paired_seed,
+                                   metric=a.paired_metric, withhold_k_floors=stale_refused)
         except Refused as e:
             print("REFUSED: %s" % e, file=sys.stderr)
             return 2

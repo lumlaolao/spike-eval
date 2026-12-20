@@ -420,7 +420,7 @@ class StaleFloorsTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def cli(self, epochs, *flags):
+    def cli(self, epochs, *flags, also_verified_at=None):
         """epochs: per puzzle the epoch stamped on its floors (None: no stamp, as every stored floor before)."""
         for r, e in zip(self.recs, epochs):
             for b in r["baselines"].values():
@@ -430,6 +430,8 @@ class StaleFloorsTest(unittest.TestCase):
         sfile = Path(self.tmp.name) / "s.json"
         sfile.write_text(json.dumps(suite(self.recs)))
         lines_verified(sfile)
+        if also_verified_at:
+            lines_verified(sfile, epoch=also_verified_at)
         buf, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
             rc = ps.main(["--suite", str(sfile), "--split", "open", "--k", "4", self.run_dir] + list(flags))
@@ -467,6 +469,38 @@ class StaleFloorsTest(unittest.TestCase):
         self.assertNotIn("mean(pass@1 - random_rate)  ", out)
         rc, _ = self.cli([None] * 3)
         self.assertEqual(rc, 1, "the same floors without --ids refuse")
+
+    def paired_cli(self, epochs, run_epoch, *flags, k_b=4):
+        """A second run (k_b attempts, stamped run_epoch) paired with the first on pass@k: audit 16 item 2."""
+        out = Path(self.tmp.name) / ("runb-%s-%d" % (run_epoch, k_b))
+        out.mkdir()
+        rows = [result(r, s, "solved" if s < c else "failed", harness_epoch=run_epoch)
+                for r, c in zip(self.recs, (1, 1, 0)) for s in range(k_b)]
+        (out / "puzzle-results.jsonl").write_text("".join(json.dumps(x) + "\n" for x in rows))
+        return self.cli(epochs, "--paired-with", str(out), "--paired-k", str(k_b), "--paired-metric", "pass@k",
+                        "--paired-bootstrap", "100", *flags, also_verified_at=run_epoch)
+
+    def test_cross_k_floor_rates_from_stale_floors_are_withheld(self):
+        rc, out = self.paired_cli([None] * 3, "harness-epoch-T", k_b=1)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("CROSS-K", out)
+        self.assertNotIn("floors from k alone: random", out)
+        self.assertIn("floors from k alone: withheld", out)
+
+    def test_the_paired_runs_own_floors_are_checked(self):
+        # Floors measured at the first run's epoch T; the paired run played at S: its floors are stale for it.
+        rc, out = self.paired_cli(["harness-epoch-T"] * 3, "harness-epoch-S", k_b=1)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("paired run", out)
+        self.assertIn("STALE FLOORS", out)
+        self.assertIn("harness-epoch-S", out)
+        self.assertNotIn("floors from k alone: random", out)
+
+    def test_the_flag_lets_the_paired_floors_through_under_the_stale_line(self):
+        rc, out = self.paired_cli(["harness-epoch-T"] * 3, "harness-epoch-S", "--allow-stale-floors", k_b=1)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("STALE FLOORS ALLOWED BY FLAG", out)
+        self.assertIn("floors from k alone: random", out)
 
     def test_floors_at_the_attempts_epoch_score_as_before(self):
         rc, out = self.cli(["harness-epoch-T"] * 3)

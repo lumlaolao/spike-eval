@@ -88,7 +88,10 @@ stores `harness_epoch`, the one epoch its rows were played at (none for a mix). 
 number a floor enters (the headline margin, the floors, `normalized`, each puzzle's `margin`) when a scored puzzle's
 floor has no epoch or another epoch than the attempts': it names the puzzles, prints the `run --ids ...
 --baselines-only` command that re-measures them, prints the raw solve rate with no floor, and exits 1 (0 for a pilot,
-`--ids`). `--allow-stale-floors` prints the margin under a loud `STALE FLOORS ALLOWED BY FLAG` line. Every floor
+`--ids`). `--allow-stale-floors` prints the margin under a loud `STALE FLOORS ALLOWED BY FLAG` line. In paired
+mode the rule applies to every run (audit 16): a paired or `--against` run whose floors are stale for its own
+epoch is named the same way, the cross-k floor rates (`floors from k alone`) print as withheld, and the exit is 1
+unless the flag lets them through. Every floor
 stored before that day has no epoch: no suite has a quotable margin until its free arms are re-measured
 (`docs/harness/WORK-PLAN.md` item 7).
 Random must solve it at most 20% of the time; anything easier measures luck and is dropped.
