@@ -116,8 +116,12 @@ e940553e..8b32043e (head 8b32043e): the opponent-top knowledge is reverted (not 
 leaked); the bottom record is dropped by library events and checked by card id. The same review found a REAL LEAK
 IN OLDER CODE (on main): the seat's own known-top text named the card an opponent left on top after an unseen
 reorder (fateseal-like); fixed the same way in 4659a97b. Not re-reviewed.
-Batch 3 still needs at landing: main merged in, version stamps (observation v55; answer tool for the trimmed
-faithful instructions and the yield line; lookahead v23 and epoch 116 are set), a final review, the closing chain.
+A final review of those fixes (BLOCKER: a shuffle of the seat's library under another player's control did not
+clear the known-top record; five LOW) is fixed in 40cce964..70dfef2e (the observation listens for the engine's
+shuffle event; a hidden leave from the known run forgets what is below it; "attacks B or C"; the spelling pin scans
+call-site arguments). Head 70dfef2e; unit-tested only. A worker is setting this line's version stamps (started
+14:45 UTC). Then: when batch 2 is on main, `git merge origin/main`, run the closing chain (copy wt-s11/chain.sh,
+epoch 116), PR text prs/batch-3.md, helper, merge.
 Batch 2 chain at 13:35 UTC: replay at epoch 115 as expected (no drift), records committed d09df6d6; final
 acceptance, gauntlets and sweeps running (about 15:45 UTC). PR text drafted: prs/batch-2.md (fill HEAD_SHA,
 JAVA_N, PY_N, KW_LINE, SWEEP_LINE).
