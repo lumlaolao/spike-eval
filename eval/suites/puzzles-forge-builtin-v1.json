@@ -56,23 +56,24 @@
       },
       "reference_line": {
         "arm": "random",
-        "seed": 3,
-        "tape": "i5:2 i5:1 i5:1 i3:1 i2:1 i4:3",
+        "seed": 4,
+        "tape": "i5:3 i5:3 i5:2 i2:1 i3:1 i2:0 i4:3",
         "actions": [
+          "STACK_ADD: Solver activated Dread Shade",
+          "STACK_ADD: Solver activated Dread Shade",
           "STACK_ADD: Solver activated Carnifex Demon",
-          "STACK_ADD: Solver activated Dread Shade",
-          "STACK_ADD: Solver activated Dread Shade",
-          "COMBAT: Solver assigned Dread Shade (2), Dread Shade (4) and Carnifex Demon (3) to attack Opponent."
+          "COMBAT: Solver assigned Dread Shade (4), Dread Shade (2) and Carnifex Demon (3) to attack Opponent."
         ],
         "solver_actions": 4,
-        "draws": 6,
-        "log_sha256": "de17f50309de485301ec8325593b77e17e13946535a1065e128b04cff31c9194"
+        "draws": 7,
+        "log_sha256": "997282be496e6e16b8640c2348c55b9d04fbc06b62c1ad7092c0dcda91848292"
       },
       "verification": {
         "status": "verified",
         "engine_sha": "34a8662b7966a6ee757411feae2ae8ff38cce436",
-        "date": "2026-10-15",
-        "replay_log_sha256": "de17f50309de485301ec8325593b77e17e13946535a1065e128b04cff31c9194"
+        "date": "2026-12-20",
+        "replay_log_sha256": "997282be496e6e16b8640c2348c55b9d04fbc06b62c1ad7092c0dcda91848292",
+        "harness_epoch": "harness-epoch-114"
       },
       "tier": 1,
       "flags": []

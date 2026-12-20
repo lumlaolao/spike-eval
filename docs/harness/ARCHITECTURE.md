@@ -404,7 +404,9 @@ to the original's total (`aCopyMayKeepATargetThatIsNoLongerLegal`, `aDividedCopy
 A turn the seat controls (Mindslaver, Emrakul the Promised End, Worst Fears) is played by the seat's model:
 `LobbyPlayerLLM.createMindSlaveController` returns `forControlled`, a controller for that player over the seat's own
 bridges, with that player's view (its hand) and every ask opened by `CONTROL: you (<seat>) are controlling <player>`.
-The inherited one gave the turn to Forge's AI (2026-12-20, audit 6 item 12, `theSeatPlaysATurnItControls`). Its rows
+The inherited one gave the turn to Forge's AI (2026-12-20, audit 6 item 12, `theSeatPlaysATurnItControls`).
+On a zero-model arm it draws from the seat's own arm (one stream: a tape replays the controlled turn too, and
+taking control draws nothing from the engine's RNG; `aControlledTurnDrawsFromTheSeatsOwnArm`). Its rows
 (decision, window, `context_tool`, `context_call`; `writeRow`) carry the seat's own name in `seat` and the
 controlled player's in the additive `controlled` field, so every reader
 (`aggregate.py`, `cost_report.py`, `defect_analyzer.py`) counts the decision and its cost under the model seat, and
