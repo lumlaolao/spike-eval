@@ -886,6 +886,28 @@ class TwinPairingTest(unittest.TestCase):
         self.assertIn("no active open twin puzzles", err.getvalue())
 
 
+    def test_a_twin_whose_line_fails_verification_is_refused_not_shown_as_a_recall_gap(self):
+        # Audit 16 item 3: twin results were scored by score() alone, so a twin whose line no longer replays (a
+        # certain failure, not the model's) showed as a recall gap. They now pass require_verified_lines too.
+        def suite_file(name, recs, failed=()):
+            recs = [dict(r, pzl=str(Path(self.tmp.name) / r["pzl"])) for r in recs]
+            f = Path(self.tmp.name) / name
+            f.write_text(json.dumps(suite(recs)))
+            lines_verified(f, failed=failed)
+            return str(f)
+        so = suite_file("so.json", self.orig)
+        st = suite_file("st.json", self.twins, failed=[self.twins[0]["id"]])
+        o = self.write_run("o", self.orig, [4] * 6)
+        t = self.write_run("t", self.twins, [0] + [4] * 5)
+        buf, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
+            rc = ps.main([o, "--suite", so, "--split", "open", "--k", "4", "--twin-suite", st, "--twin-results", t,
+                          "--paired-bootstrap", "100"])
+        self.assertEqual(rc, 2, buf.getvalue())
+        self.assertIn("do not replay their line", err.getvalue())
+        self.assertIn(self.twins[0]["id"], err.getvalue())
+        self.assertNotIn("TWINS", buf.getvalue())
+
 def _row(pid, ok):
     """One per-puzzle row as per_puzzle builds it, at k=1."""
     c = 1 if ok else 0

@@ -315,17 +315,19 @@ def group_attempts(manifest, rows, split, k, solver=None, ids=None):
     return {pid: out[pid] for pid in wanted}
 
 
-def require_verified_lines(suite_path, manifest, epoch, split):
+def require_verified_lines(suite_path, manifest, epoch, split, ids=None):
     """The suite's line verification at the results' harness epoch (E28), or Refused: a menu or payment change can
     hide one step of a puzzle's line, and the puzzle is then a certain failure scored as the model's. Every active
-    puzzle of the split must have replayed its line on that epoch (`puzzle_baselines.py verify --record`)."""
+    puzzle of the split (of `ids` when given: the twins of a twin run) must have replayed its line on that epoch
+    (`puzzle_baselines.py verify --record`)."""
     if epoch is None:
         raise Refused("the results carry no harness epoch, so no line verification can match them")
     rec = pf.line_verification(suite_path, manifest, epoch)
     if rec is None:
         raise Refused("no line verification of suite %s at %s; run puzzle_baselines.py verify --suite %s --record on "
                       "that build first" % (manifest.get("suite"), epoch, suite_path))
-    split_ids = {r["id"] for r in manifest["puzzles"] if r["split"] == split and r["status"] == "active"}
+    split_ids = {r["id"] for r in manifest["puzzles"] if r["split"] == split and r["status"] == "active"
+                 and (ids is None or r["id"] in ids)}
     broken = sorted((set(rec.get("failed", [])) | set(rec.get("unverified", []))) & split_ids)
     if broken:
         raise Refused("%d active %s puzzle(s) do not replay their line at %s, so a failure there is not the model's: %s"
@@ -989,6 +991,9 @@ def main(argv=None):
             if not tids:
                 raise Refused("suite %s has no active %s twin puzzles" % (tman.get("suite"), a.split))
             rep_t = score(tman, load_rows(a.twin_results), a.split, a.k, a.solver, a.bootstrap, a.seed, tids)
+            if ids is None:  # as scored(): a twin whose line does not replay is a certain failure, not recall
+                rep_t["line_verification"] = require_verified_lines(a.twin_suite or a.suite, tman,
+                                                                    rep_t["harness_epoch"], a.split, tids)
             rep["twins"] = twin_pairing(rep, rep_t, twin_of, n_boot=a.paired_bootstrap, seed=a.paired_seed)
         except Refused as e:
             print("REFUSED: %s" % e, file=sys.stderr)
