@@ -22,7 +22,7 @@ Stay inside the call budget your brief gives; when it is nearly spent, commit wh
 - Acceptance: `$E OUT=<scratch>/acc bash eval/harness_acceptance.sh` (the check tier, about 90 s, or more when the
   path rules add stages; LlmSpikeGui.java changes make it the full tier, about 300 s). It ends
   `HARNESS ACCEPTANCE: PASS|FAIL`; stage lines are in OUT/summary.txt. `TIER=full` forces everything.
-- Never: install.sh, mvn, a paid game, `OPENROUTER_ALLOW_EGRESS`, git push, a PR, a file outside your worktree and
+- Never: install.sh, mvn, a paid game, `OPENROUTER_ALLOW_EGRESS`, git push (unless your brief asks for a plain push of your own branch), a PR, a file outside your worktree and
   your scratch directory.
 
 ## Owner rules (non-negotiable)
