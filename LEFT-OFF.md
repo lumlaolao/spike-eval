@@ -104,7 +104,18 @@ lost mandatory target pinned. Stamps moved: answer-tool-v33, harness-epoch-115. 
 three LOWs fixed in 12c481c2..f0557837, not re-reviewed.
 Next: when the fix/completeness chain is ALL DONE and merged, merge main into this branch, run the closing chain
 for it (copy wt-c6/chain.sh, want-string at harness-epoch-115), PR text prs/answer-routing.md, helper, merge.
-Audit 8 (read-only; stack text, hidden-move counts, tokens, commander, multiplayer, player counters) started 09:08.
+The container restarted about 08:54 UTC and killed the fix/completeness chain in its hard-gen replay (uptime showed
+it; nothing else was lost). Restarted 09:30 UTC on 3de0f201. A chain does not survive a restart: check
+`pgrep -f wt-c6/chain.sh` at each check-in, and restart it (after `git checkout -- eval/suites/verified/`) if gone.
+
+## In progress: fix/seat-reads (worktree /home/user/wt-s8; on top of fix/answer-routing; head 6ed360fb)
+Audit 8 (reviews/audit-8-*): all eight items were real, each with a test seen red first (SeatReadsTest). The seat
+now reads: optional costs and cast-from marks on stack entries, a double-faced card's other face, the play-menu
+cost after increases, reductions and commander tax, "[ring-bearer]", token rules text and copy marks, the turn
+order with 3+ players, cards drawn this turn and extra turns queued, and a history line for an unrevealed
+library-to-hand move. observation-faithful-v54. Unit-tested only; a read-only review started 09:31 UTC.
+Plan: fix/answer-routing and fix/seat-reads land together (one closing chain at epoch 115) after fix/completeness
+is merged.
 
 Then: re-record forge-PS_GRND (three hours of free search), more sweep blocks (fz9...).
 Owner decisions waiting (audits 2-3): the seat reports itself to the engine as an AI; the 500-decision turn cap.
