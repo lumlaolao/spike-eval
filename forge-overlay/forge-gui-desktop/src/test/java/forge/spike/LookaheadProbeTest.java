@@ -114,6 +114,38 @@ public class LookaheadProbeTest {
         Assert.assertTrue(cult.isPrepared(), "the live card is untouched");
     }
 
+    /** The preview's copy must not carry the hidden identity of an opponent's face-down card (a morph on the
+     *  battlefield, a foretold card in exile): a preview or the attack outlook played on it would depend on whether
+     *  the face-down 2/2 is an Exalted Angel (audit 4, item 4). KNOWN RED, disabled until fixed: determinize leaves
+     *  the real card, and GameCopier re-creates a card from its (final) paper card, so a fix must swap the card for a
+     *  neutral face-down one in the copy, not only overwrite its original state. */
+    @Test(enabled = false)
+    public void theCopyCarriesNoHiddenIdentityOfAnOpponentsFaceDownCard() {
+        Game g = SeatObservationTest.bareGame();
+        forge.game.player.Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        forge.game.card.Card angel = SeatObservationTest.card("Exalted Angel", rival, forge.game.zone.ZoneType.Battlefield);
+        angel.turnFaceDown(true);
+        forge.game.card.Card saw = SeatObservationTest.card("Saw It Coming", rival, forge.game.zone.ZoneType.Exile);
+        saw.setForetold(true);
+        saw.turnFaceDown(true);
+        saw.addMayLookFaceDownExile(rival);
+        forge.game.card.Card mine = SeatObservationTest.card("Exalted Angel", me, forge.game.zone.ZoneType.Battlefield);
+        mine.turnFaceDown(true);
+        Game copy = new forge.ai.simulation.GameCopier(g).makeCopy();
+        forge.game.player.Player copySeat = copy.getPlayers().get(0);
+        PlayerLookahead.determinize(copy, copySeat);
+        int faceDown = 0;
+        for (forge.game.card.Card c : copy.getCardsInGame()) {
+            if (!c.isFaceDown()) continue;
+            faceDown++;
+            String real = c.getState(forge.card.CardStateName.Original).getName();
+            if (c.getOwner() == copySeat) Assert.assertEquals(real, "Exalted Angel", "the seat's own morph is its own to know");
+            else Assert.assertFalse(real.equals("Exalted Angel") || real.equals("Saw It Coming"),
+                    "the copy carries the hidden identity of a face-down " + c.getZone().getZoneType() + " card: " + real);
+        }
+        Assert.assertEquals(faceDown, 3, "every face-down card stays face down in the copy");
+    }
+
     @Test
     public void gameCopierBehaviorProbe() {
         Game g = SeatObservationTest.bareGame();
