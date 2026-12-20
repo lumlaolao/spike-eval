@@ -82,8 +82,14 @@ with main merged in. DETACHED chain: scratch wt-s11/chain.sh, status wt-s11/chai
 replay at harness-epoch-115 with only forge-PS_GRND and forge-PS_WAR1 failing; the trigger-order ask adds a
 random-arm draw, so a tape may drift: re-record that line if so). A container restart kills it: check
 `pgrep -f wt-s11/chain.sh`. When ALL DONE: prs/batch-2.md, helper opens the PR (head fix/scoring-truth), merge.
-Batch 3 is perf/request-cost (worktree /home/user/wt-p12): five lossless request-cost changes from audit 12,
-reviewed (HIGH: eval/prefix_stability.py's record end under cache-v3; two MEDIUM); a worker is fixing them.
+Batch 3 is perf/request-cost (worktree /home/user/wt-p12, head f46c2b76): five lossless request-cost changes from
+audit 12 (v5 state ordered stable-first; one reveal written once; archive repeats dropped; faithful instructions
+no longer restate the schema; a yield line outside the main phases), reviewed and fixed (the record now ends at a
+fixed "THE GAME NOW:" line in v5-cache, cache-v4; stale reveal ids; the yield line's wording). Unit-tested only.
+Held as proposals (need a paid read to judge): an optional `targets` field on the play answer (about one request in
+ten); v5-cache as the default (owner decision).
+Audit 13 (read-only, started 12:27 UTC): is the request prefix (tools, system) stable between requests, and what
+share of prompt tokens paid games really got from cache (result branches' usage rows)?
 
 ## In progress: fix/answer-routing (worktree /home/user/wt-a7; contains fix/completeness 3de0f201; head eb2d229a)
 Audit seven plus two reviews (reviews/audit-7-*, answer-routing-review-*). Unit-tested only, no acceptance yet (the
