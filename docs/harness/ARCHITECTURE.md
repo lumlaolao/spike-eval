@@ -398,19 +398,24 @@ way (`retargetCopy`); the inherited path let Forge's AI pick it (2026-12-20, aud
 `aCopiedAbilitysNewTargetIsTheSeatsChoice`). Only a copy with `TargetingPlayer` keeps the engine's `setupTargets`.
 A copy keeps the original's number of targets and its division (CR 707.10c): the ask is for the objects only (pick
 exactly N; no "No target" on a one-target copy), a kept target keeps its amount and a new one takes a replaced one's
-(`aCopyKeepsItsNumberOfTargetsAndItsDivision`).
+(`aCopyKeepsItsNumberOfTargetsAndItsDivision`). An original target no longer legal is still offered,
+marked `(keep: no longer a legal target)`, since only a newly chosen target must be legal; the division always sums
+to the original's total (`aCopyMayKeepATargetThatIsNoLongerLegal`, `aDividedCopyKeepsItsWholeTotal`).
 A turn the seat controls (Mindslaver, Emrakul the Promised End, Worst Fears) is played by the seat's model:
 `LobbyPlayerLLM.createMindSlaveController` returns `forControlled`, a controller for that player over the seat's own
 bridges, with that player's view (its hand) and every ask opened by `CONTROL: you (<seat>) are controlling <player>`.
 The inherited one gave the turn to Forge's AI (2026-12-20, audit 6 item 12, `theSeatPlaysATurnItControls`). Its rows
-carry the seat's own name in `seat` and the controlled player's in the additive `controlled` field, so every reader
+(decision, window, `context_tool`, `context_call`; `writeRow`) carry the seat's own name in `seat` and the
+controlled player's in the additive `controlled` field, so every reader
 (`aggregate.py`, `cost_report.py`, `defect_analyzer.py`) counts the decision and its cost under the model seat, and
 `match_review.py` marks it `[controlling <player>]`; its counters (smart, fast, auto, ai, lost, tokens, lookups) add
 into the seat's own `[TALLY]` line and `budget()`, and it prints no `[TALLY]` of its own. The rules bound it: no
 concede is offered (the field is not on its play spec, the CONTROL line says so, and `concede: true` is refused
 with a note and asked again; the seat concedes its own game at its own next decision); its observer
 (`controlledView`) never lists the controlled player's sideboard (CR 723.5) and leaves the event bus at the first
-event after the engine removed the controller (`Player.removeController` has no hook); and at each controlled ask
+event after the engine removed the controller (`Player.removeController` has no hook), that is when it is in
+none of the player's stacked controller entries (`controlledBy`: under a nested control it keeps following the
+game; `aControlledTurnsObserverStaysCurrentUnderANestedControl`); and at each controlled ask
 the hand the seat sees is fed to its own observer as a whole-hand reveal, so after control it is listed as known
 (review of b4a2e6b5, `aControlledTurnOffersNoConcede` and the four tests after it).
 The stack says what each item is and does: a spell or ability "not yet resolved", a copy effect with the number of

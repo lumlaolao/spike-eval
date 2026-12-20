@@ -910,7 +910,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
         controlledTurns.add(c);
         // Its observer sees what the controller may (the hand, never the sideboard) and leaves the event bus once
         // the engine has removed this controller (Player.removeController has no hook: checked on each event).
-        if (c.observer != null) c.observer.controlledView(() -> slave.getController() == c);
+        // Not when another control is stacked over it (the newest entry wins and this one returns after): it
+        // keeps following the game meanwhile, so its state is current when it is in charge again.
+        if (c.observer != null) c.observer.controlledView(() -> stillControls(slave, c));
         c.matchBase = matchBase; c.side = side; c.smartSpec = smartSpec; c.fastSpec = fastSpec;
         c.controlling = "CONTROL: you (" + seat + ") are controlling " + who + " (" + who + "'s turn is yours to"
                 + " play). Below, \"you\" is " + who + ": its hand, permanents and choices; " + seat
@@ -918,6 +920,23 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 + " (you concede your own game at your own decisions).";
         p("[CONTROL] " + seat + " controls " + who + ": its decisions are asked of " + seat + "'s model");
         return c;
+    }
+
+    /** Whether {@code pc} is still one of {@code slave}'s controller entries (Player.controlledBy, private: the
+     *  engine stacks controls by timestamp, the newest in charge). True when it cannot be read: never detached
+     *  on a guess. */
+    static boolean stillControls(Player slave, forge.game.player.PlayerController pc) {
+        if (slave.getController() == pc) return true;
+        try {
+            java.lang.reflect.Field f = Player.class.getDeclaredField("controlledBy");
+            f.setAccessible(true);
+            for (Object e : ((java.util.Map<?, ?>) f.get(slave)).values())
+                if (e instanceof org.apache.commons.lang3.tuple.Pair<?, ?> pr && pr.getValue() == pc) return true;
+            return false;
+        } catch (Exception e) {
+            Swallow.note("PlayerControllerLLM.stillControls#controlledBy", e);
+            return true;
+        }
     }
 
     /** Non-null under a faithful profile; tests use it to drive the live observer directly. */
@@ -4728,13 +4747,23 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 List<Integer> freed = new ArrayList<>();
                 for (forge.game.GameObject o : orig)
                     if (!sa.getTargets().contains(o) && orig.getDividedValue(o) != null) freed.add(orig.getDividedValue(o));
-                int f = 0;
+                int f = 0, total = 0, given = 0;
+                for (forge.game.GameObject o : orig) if (orig.getDividedValue(o) != null) total += orig.getDividedValue(o);
+                forge.game.GameObject last = null;
                 for (int i : tp) {
                     forge.game.GameObject o = cands.get(i);
                     Integer v = orig.contains(o) ? orig.getDividedValue(o) : f < freed.size() ? freed.get(f++) : null;
-                    if (v == null) continue;
+                    if (v == null) v = 1;   // never reached with the count fixed; the total is restored below
                     sa.addDividedAllocation(o, v);
+                    given += v;
+                    last = o;
                     split.append(' ').append(v);
+                }
+                // The division is the original's whole total (a replacement takes the replaced one's amount).
+                if (last != null && given != total && total > 0) {
+                    int fixed = Math.max(1, sa.getDividedValue(last) + total - given);
+                    sa.addDividedAllocation(last, fixed);
+                    auto("copy-division(short " + (total - given) + ")->last target " + fixed + srcOf(sa));
                 }
             } else if (divided && divideTotal > 0 && !tp.isEmpty()) {
                 List<String> tl = new ArrayList<>();
@@ -4879,7 +4908,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 if (noTargetAtX(root, sa)) continue;
                 TargetRestrictions tr = sa.getTargetRestrictions();
                 if (tr == null) continue;
-                List<forge.game.GameObject> cands = opponentsFirst(targetCandidates(sa, tr));
+                List<forge.game.GameObject> cands = withCopyOriginals(sa, opponentsFirst(targetCandidates(sa, tr)));
                 if (cands == null || cands.isEmpty()) continue; // no legal target -> let engine cancel/handle
                 // PROPOSE_ACTIONS: the target the accepted proposal named, checked with it (proposalTarget); still
                 // legal after X and costs, it is set without a list being shown.
@@ -4896,7 +4925,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 }
                 if (sa.getMaxTargets() > 1 || sa.isDividedAsYouChoose()) {
                     List<String> many = new ArrayList<>();
-                    for (forge.game.GameObject ge : cands) many.add(targetLabel(ge));
+                    for (forge.game.GameObject ge : cands) many.add(copyTargetLabel(ge));
                     chooseManyTargets(sa, cands, many, sa.getMinTargets(), cancellable);
                     if (targetUnanswered || targetCancelled) return false;
                     continue;
@@ -4907,7 +4936,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 boolean noTarget = sa.getMinTargets() == 0 && copyCount(sa) <= 0;   // a copy keeps its count
                 if ((cands.size() > 1 || noTarget) && okFor("target")) {
                     List<String> labels = new ArrayList<>();
-                    for (forge.game.GameObject ge : cands) labels.add(targetLabel(ge));
+                    for (forge.game.GameObject ge : cands) labels.add(copyTargetLabel(ge));
                     if (cancellable) labels.add(CANCEL_LABEL);
                     // type=null here -> decideOne never logs internally (incl. its decline branch), so
                     // EVERY exit from this call, including the "optional -> no target" one below, must be
@@ -6110,6 +6139,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // CR 707.10c: a copy keeps its number of targets and the division; only WHICH objects may change. The
         // ask is for the objects alone: the count is fixed to the original's, and the split carried over.
         copyOrig = new java.util.IdentityHashMap<>();
+        copyKeepOnly = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (SpellAbility s = copy; s != null; s = s.getSubAbility())
             if (s.usesTargeting() && !s.getTargets().isEmpty()) copyOrig.put(s, s.getTargets().clone());
         boolean ok;
@@ -6119,7 +6149,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             ensureTargetsSet(copy);
             ok = true;
             for (SpellAbility s = copy; s != null; s = s.getSubAbility()) if (s.usesTargeting() && !s.isTargetNumberValid()) ok = false;
-        } catch (Exception e) { ok = false; } finally { copyOrig = null; }
+        } catch (Exception e) { ok = false; } finally { copyOrig = null; copyKeepOnly = null; }
         if (!ok) {
             int i = 0;
             for (SpellAbility s = copy; s != null; s = s.getSubAbility()) s.setTargets(old.get(i++));
@@ -6129,6 +6159,23 @@ class PlayerControllerLLM extends PlayerControllerAi {
 
     /** While retargetCopy asks: each targeted part of the copy and its original targets (with their division). */
     private java.util.Map<SpellAbility, forge.game.spellability.TargetChoices> copyOrig;
+    /** The original targets of a copy being retargeted that are no longer legal new targets: still keepable. */
+    private java.util.Set<forge.game.GameObject> copyKeepOnly;
+    /** A copy's candidates: the legal new targets, then each original target that is not one, which may still be
+     *  kept (CR 707.10c: an unchanged target stays even if illegal; only a newly chosen one must be legal). */
+    private List<forge.game.GameObject> withCopyOriginals(SpellAbility sa, List<forge.game.GameObject> cands) {
+        forge.game.spellability.TargetChoices orig = copyOrig == null ? null : copyOrig.get(sa);
+        if (orig == null) return cands;
+        List<forge.game.GameObject> out = cands == null ? new ArrayList<>() : new ArrayList<>(cands);
+        for (forge.game.GameObject o : orig)
+            if (!out.contains(o)) { out.add(o); copyKeepOnly.add(o); }
+        return out;
+    }
+    /** A target's label, marked when it is a copy's original target kept though no longer legal. */
+    private String copyTargetLabel(forge.game.GameObject ge) {
+        String l = targetLabel(ge);
+        return copyKeepOnly != null && copyKeepOnly.contains(ge) ? l + " (keep: no longer a legal target)" : l;
+    }
     /** The original's number of targets when {@code sa} is part of a copy being retargeted, else -1. */
     private int copyCount(SpellAbility sa) {
         forge.game.spellability.TargetChoices t = copyOrig == null ? null : copyOrig.get(sa);
@@ -8960,8 +9007,16 @@ class PlayerControllerLLM extends PlayerControllerAi {
         }
     }
 
-    private java.util.function.BiConsumer<String, String> contextAudit() {
-        return (command, result) -> EvalLog.write(
+    /** Writes one of this controller's own rows (window, context_tool, context_call); on a controlled turn it
+     *  carries the additive `controlled` field, as the decision rows do (CONTROLLED_ROW). */
+    private void writeRow(String json) {
+        if (controlled != null && json.endsWith("}"))
+            json = json.substring(0, json.length() - 1) + ",\"controlled\":\"" + jsonEscape(controlled) + "\"}";
+        EvalLog.write(json);
+    }
+
+    java.util.function.BiConsumer<String, String> contextAudit() {
+        return (command, result) -> writeRow(
                 "{\"t\":\"context_tool\",\"version\":\"" + ContextMemory.VERSION + "\",\"seat\":\"" + jsonEscape(seat)
                 + "\",\"turn\":" + safeTurn() + ",\"call\":" + contextCallSeq
                 + ",\"request\":\"" + jsonEscape(command) + "\",\"result\":\"" + jsonEscape(result) + "\"}");
@@ -9002,7 +9057,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             });
             // The offline probe set (eval/jev_probe.py): the request a jev: seat would have sent here, off by default.
             if (JevProbe.ON) JevProbe.observe(seat, framingFor(seat, deckPlan, false, JevProbe.SPEC), messages, round, spec, got[0]);
-            EvalLog.write("{\"t\":\"context_call\",\"version\":\"" + ContextMemory.VERSION
+            writeRow("{\"t\":\"context_call\",\"version\":\"" + ContextMemory.VERSION
                     + "\",\"protocol\":\"native\",\"tools_version\":\"" + NativeTools.VERSION
                     + "\",\"seat\":\"" + jsonEscape(seat) + "\",\"turn\":" + safeTurn()
                     + ",\"call\":" + (++contextCallSeq) + ",\"round\":" + round
@@ -9038,7 +9093,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             String response = askModel(b, request);
             // Every memory-mode call, including the final action, has a complete transcript.
             // These rows are supplementary: do not sum them with decision-row token counts.
-            EvalLog.write("{\"t\":\"context_call\",\"version\":\"" + ContextMemory.VERSION
+            writeRow("{\"t\":\"context_call\",\"version\":\"" + ContextMemory.VERSION
                     + "\",\"seat\":\"" + jsonEscape(seat) + "\",\"turn\":" + safeTurn()
                     + ",\"call\":" + (++contextCallSeq) + ",\"tier\":\"" + (b == smart ? "smart" : "fast")
                     + "\",\"elapsed_ms\":" + (System.currentTimeMillis() - start)
@@ -9347,7 +9402,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             try {
                 Game g = getGame();
                 PhaseHandler ph = g.getPhaseHandler();
-                EvalLog.write("{\"t\":\"window\",\"seat\":\"" + jsonEscape(seat) + "\",\"turn\":" + ph.getTurn()
+                writeRow("{\"t\":\"window\",\"seat\":\"" + jsonEscape(seat) + "\",\"turn\":" + ph.getTurn()
                         + ",\"phase\":\"" + ph.getPhase() + "\",\"active\":" + ph.isPlayerTurn(getPlayer())
                         + ",\"reason\":\"" + reason + "\",\"castable\":" + castable
                         + ",\"stack\":" + g.getStack().size()

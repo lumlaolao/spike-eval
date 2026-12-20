@@ -525,6 +525,71 @@ public class PromptFidelityTest {
         Assert.assertTrue(p.contains("controlling Rival"), "the ask does not say whose turn the seat plays:\n" + p);
     }
 
+    /** Re-review of 8a7c106a (MEDIUM): the engine stacks a player's controllers (Player.controlledBy, the newest
+     *  wins). A second control during the controlled turn (Opposition Agent) detached the first observer for good,
+     *  so it read a stale state once the inner control ended. It follows while it is in any controller entry. */
+    @Test
+    public void aControlledTurnsObserverStaysCurrentUnderANestedControl() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 4; i++) card("Island", rival, ZoneType.Library);
+        Recorder model = new Recorder("CHOICE: 1");
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me, new LobbyPlayerLLM("Seat", "", null, null),
+                "Seat", "", model, model, "llm");
+        me.dangerouslySetController(ctrl);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, rival);
+        long t1 = g.getNextTimestamp();
+        rival.addController(t1, me);
+        SeatObservation first = ((PlayerControllerLLM) rival.getController()).observer();
+        Assert.assertNotNull(first, "no observer on the controlled turn");
+        long t2 = g.getNextTimestamp();
+        rival.addController(t2, me);                  // a nested control: the newest entry is in charge
+        int n = first.eventsHandled();
+        rival.drawCard();
+        Assert.assertTrue(first.eventsHandled() > n,
+                "the first observer stopped following the game under a nested control");
+        rival.removeController(t2);                   // the inner control ends: the first is in charge again
+        n = first.eventsHandled();
+        rival.drawCard();
+        Assert.assertTrue(first.eventsHandled() > n,
+                "the first observer reads a stale state after the nested control ended");
+        rival.removeController(t1);
+        rival.drawCard();
+        n = first.eventsHandled();
+        rival.drawCard();
+        Assert.assertEquals(first.eventsHandled(), n, "the observer still follows the game after its control");
+    }
+
+    /** Re-review of 8a7c106a (LOW): a window row and a tool row of a controlled turn carried the controlling seat
+     *  with no `controlled` field, so they read as the seat acting on the opponent's turn. */
+    @Test
+    public void everyRowOfAControlledTurnSaysWhomItControlled() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Recorder model = new Recorder("CHOICE: 1");
+        java.io.StringWriter rows = new java.io.StringWriter();
+        EvalLog.closeForTest();
+        try {
+            EvalLog.initToWriter(rows, "controlled.jsonl");
+            PlayerControllerLLM[] c = controlRivalsTurn(g, model);
+            c[1].chooseSpellAbilityToPlay();          // nothing usable: a window row
+            c[1].contextAudit().accept("hand", "controlled-tool");
+            c[0].chooseSpellAbilityToPlay();          // the seat's own window on Rival's turn
+            c[0].contextAudit().accept("hand", "own-tool");
+        } finally {
+            EvalLog.closeForTest();
+        }
+        int windows = 0;
+        for (String l : rows.toString().split("\n")) {
+            boolean mine = l.contains("own-tool") || l.contains("\"t\":\"window\"") && l.contains("\"active\":false");
+            boolean theirs = l.contains("controlled-tool") || l.contains("\"t\":\"window\"") && l.contains("\"active\":true");
+            if (l.contains("\"t\":\"window\"")) windows++;
+            if (theirs) Assert.assertTrue(l.contains("\"controlled\":\"Rival\""), "no controlled field: " + l);
+            if (mine) Assert.assertFalse(l.contains("\"controlled\""), "an ordinary row says controlled: " + l);
+        }
+        Assert.assertEquals(windows, 2, "expected two window rows:\n" + rows);
+        Assert.assertTrue(rows.toString().contains("controlled-tool") && rows.toString().contains("own-tool"), rows.toString());
+    }
+
     /** A controlled turn: the seat's controller and the temporary one the engine made for Rival (Mindslaver). */
     private static PlayerControllerLLM[] controlRivalsTurn(Game g, LLMBridge model) {
         Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
@@ -589,6 +654,69 @@ public class PromptFidelityTest {
         java.util.Collections.sort(split);
         Assert.assertEquals(split, java.util.Arrays.asList(1, 2), "the copy's division changed: " + top.getTargets());
         if (top.getTargets().contains(lions)) Assert.assertEquals(top.getDividedValue(lions), Integer.valueOf(2));
+    }
+
+    /** Re-review of 8a7c106a (LOW): a copy's targets were re-collected as new targets, so an original target
+     *  that had become illegal could not be kept. CR 707.10c: an unchanged target stays (that part does nothing);
+     *  only a new one must be legal. Gladecover Scout (hexproof) is the original's target. */
+    @Test
+    public void aCopyMayKeepATargetThatIsNoLongerLegal() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card scout = card("Gladecover Scout", rival, ZoneType.Battlefield);
+        card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card bolt = card("Lightning Bolt", me, ZoneType.Hand);
+        Recorder model = new Recorder("CHOICE: 1") {
+            @Override public String ask(String prompt) {
+                prompts.add(prompt);
+                java.util.regex.Matcher m = java.util.regex.Pattern
+                        .compile("(?m)^\\D*?(\\d+)\\)[^\\n]*keep: no longer a legal target").matcher(prompt);
+                return m.find() ? "CHOICE: " + m.group(1) : "CHOICE: 1";
+            }
+        };
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        forge.game.spellability.SpellAbility sa = bolt.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        sa.clearTargets();
+        sa.getTargets().add(scout);
+        forge.game.spellability.SpellAbility copy = forge.game.card.CardFactory.copySpellAbilityAndPossiblyHost(sa, sa, me);
+        copy.setMayChooseNewTargets(true);
+        ctrl.orderAndPlaySimultaneousSa(new java.util.ArrayList<>(java.util.Collections.singletonList(copy)));
+        String ask = null;
+        for (String p : model.prompts) if (p.contains("TARGET")) ask = p;
+        Assert.assertNotNull(ask, "the copy's target was not asked:\n" + decisions(model));
+        Assert.assertTrue(ask.contains("(keep: no longer a legal target)"), "the original target is not offered:\n" + ask);
+        forge.game.spellability.SpellAbility top = g.getStack().peekAbility();
+        Assert.assertEquals(new java.util.ArrayList<>(top.getTargets()), java.util.Collections.singletonList(scout),
+                "the seat could not keep the original target");
+    }
+
+    /** The same for a divided copy: with one original target now illegal and no other candidate, the copy kept a
+     *  single target with 1 of Ignite Disorder's 3 (Invisible Stalker has hexproof). Kept, it sums to 3. */
+    @Test
+    public void aDividedCopyKeepsItsWholeTotal() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card scout = card("Invisible Stalker", rival, ZoneType.Battlefield);
+        Card bears = card("Savannah Lions", rival, ZoneType.Battlefield);
+        Card arc = card("Ignite Disorder", me, ZoneType.Hand);
+        Recorder model = new Recorder("PICKS: 1,2");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        forge.game.spellability.SpellAbility sa = arc.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        sa.clearTargets();
+        sa.getTargets().add(scout);
+        sa.getTargets().add(bears);
+        sa.addDividedAllocation(scout, 2);
+        sa.addDividedAllocation(bears, 1);
+        forge.game.spellability.SpellAbility copy = forge.game.card.CardFactory.copySpellAbilityAndPossiblyHost(sa, sa, me);
+        copy.setMayChooseNewTargets(true);
+        ctrl.orderAndPlaySimultaneousSa(new java.util.ArrayList<>(java.util.Collections.singletonList(copy)));
+        forge.game.spellability.SpellAbility top = g.getStack().peekAbility();
+        int sum = 0;
+        for (Integer v : top.getTargets().getDividedValues()) sum += v;
+        Assert.assertEquals(sum, 3, "the copy's division does not sum to the original's 3: " + top.getTargets()
+                + "\n" + decisions(model));
     }
 
     /** Review of b4a2e6b5 (HIGH): a player controlling another can't make it concede. The controlled ask said
