@@ -391,10 +391,12 @@ final class SeatObservation {
     }
 
     /** "{head}N cards):" and one "  Name: text" line per card, or "" when there is none. */
-    private static String textBlock(String head, java.util.Map<String, String> cards) {
+    private static String textBlock(String head, java.util.Map<String, String> cards) { return textBlock(head, cards, "card"); }
+
+    private static String textBlock(String head, java.util.Map<String, String> cards, String unit) {
         if (cards.isEmpty()) return "";
         int n = cards.size();
-        StringBuilder b = new StringBuilder(head).append(n).append(n == 1 ? " card" : " cards").append("):\n");
+        StringBuilder b = new StringBuilder(head).append(n).append(' ').append(unit).append(n == 1 ? "" : "s").append("):\n");
         for (java.util.Map.Entry<String, String> e : cards.entrySet())
             b.append("  ").append(e.getKey()).append(": ").append(e.getValue()).append('\n');
         return b.toString();
@@ -510,7 +512,7 @@ final class SeatObservation {
 
     private String tokenCardText() {
         noteTokens();
-        return textBlock("TOKENS YOU HAVE SEEN (rules text of each token as created; ", tokenText);
+        return textBlock("TOKENS YOU HAVE SEEN (rules text of each token as created; ", tokenText, "token");
     }
 
     private String opponentCardText() {
@@ -2643,7 +2645,8 @@ final class SeatObservation {
                 try { String mc = PlayerControllerLLM.costStr(c); if (mc != null) b.append(" | cost ").append(mc); } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#2", ignore); }
                 try { String o = c.getOracleText(); if (o != null && !o.isEmpty()) b.append("\noracle: ").append(LlmSpikeGui.flat(o)); } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#3", ignore); }
                 try {
-                    String other = c.isToken() ? null : otherFace(c.getRules(), c.getCurrentStateName() != CardStateName.Original);
+                    // A face-down card the seat may look at (its own morph) is already shown by its real face.
+                    String other = c.isToken() || c.isFaceDown() ? null : otherFace(c.getRules(), c.getCurrentStateName() != CardStateName.Original);
                     if (other != null) b.append("\nother face: ").append(other);
                 } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#6", ignore); }
                 String eff = engineText(effectText(c));

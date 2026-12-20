@@ -431,4 +431,19 @@ public class SeatReadsTest {
         for (int i = 0; i < 3; i++) card("Grizzly Bears", me, ZoneType.Battlefield);
         Assert.assertEquals(castLabel(whip, me), bare);
     }
+
+    /** The seat's own morph: inspect shows its real face once, with no "other face" repeating it. The TOKENS
+     *  block counts tokens. */
+    @Test
+    public void anOwnMorphHasNoOtherFaceAndTheTokenBlockCountsTokens() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Exalted Angel", me, ZoneType.Battlefield).turnFaceDown(true);
+        token("c_a_treasure_sac", g.getPlayers().get(1));
+        SeatObservation o = SeatObservationTest.observerFor(g, 0);
+        String r = SeatObservationTest.render(o, "");
+        String seen = o.inspect("@" + handleOf(r, "Exalted Angel"));
+        Assert.assertTrue(seen.contains("Exalted Angel") && !seen.contains("other face"), seen);
+        Assert.assertTrue(r.contains("1 token):"), r);
+    }
 }
