@@ -8165,44 +8165,22 @@ class PlayerControllerLLM extends PlayerControllerAi {
             int damageDealt, GameEntity defender, boolean overrideOrder) {
         clearLast();
         try {
-            if (overrideOrder && blockers != null && !blockers.isEmpty() && damageDealt > 0) {
+            // One blocker: its split is free under either rules (no order to keep), so a trampler gives it any amount
+            // from lethal up and tramples the rest; it was offered only "max trample" or "all to the blocker" under the
+            // legacy rules (audit 4, item 6).
+            boolean oneBlocker = blockers != null && blockers.size() == 1;
+            if ((overrideOrder || oneBlocker) && blockers != null && !blockers.isEmpty() && damageDealt > 0) {
                 Map<Card, Integer> free = assignFreeDivision(attacker, blockers, damageDealt, defender);
                 if (free != null) return free;
             }
-            if (blockers != null && blockers.size() == 1) {
+            if (oneBlocker) { // no trample, or not enough damage to trample over: one legal split
                 Card single = blockers.getFirst();
-                boolean trample = defender != null && attacker.hasKeyword(Keyword.TRAMPLE);
-                int[] split = trample
-                        ? trampleSplit(damageDealt, lethalDamage(attacker, single))
-                        : new int[]{damageDealt, 0};
-                int lethal = split[0], trampleOver = split[1];
                 Map<Card, Integer> r = new java.util.HashMap<>();
-                if (trampleOver <= 0) { // no trample, or not enough damage to kill+overflow -> one legal split
-                    r.put(single, damageDealt);
-                    evalDec("damage-assign", 1, 0, "auto", 0,
-                            "forced(only-legal) all " + damageDealt + " -> " + safeName(single),
-                            java.util.Arrays.asList(cardLabel(single) + ": all " + damageDealt + " dmg"));
-                    p("[ROUTER] damage-assign: all " + damageDealt + " -> " + safeName(single) + " (forced)");
-                    return r;
-                }
-                List<String> opts = java.util.Arrays.asList(
-                        "MAX TRAMPLE: " + lethal + " (lethal) -> " + safeName(single) + ", " + trampleOver + " -> " + defender.getName(),
-                        "ALL TO BLOCKER: " + damageDealt + " -> " + safeName(single) + " (no damage tramples through)");
-                if (!fastOk()) {
-                    r.put(single, lethal); r.put(null, trampleOver);
-                    auto("damage-assign(no-model)->max-trample");
-                    return r;
-                }
-                int c = decideOne(fast, "damage-assign", "COMBAT DAMAGE ASSIGNMENT: " + safeName(attacker)
-                        + " deals " + damageDealt + " (has trample), single blocker " + safeName(single)
-                        + ". Choose how to split it.", opts, null);
-                if (c == 1) { r.put(single, damageDealt); }
-                else { // c==0, or -1/-2 unparsed/bridge-down -> deterministic max-trample, never Forge AI
-                    r.put(single, lethal); r.put(null, trampleOver);
-                    if (c == -2) auto("damage-assign(bridge-down)->max-trample");
-                    else if (c < 0) auto("damage-assign(unparsed)->max-trample");
-                }
-                p("[ROUTER] damage-assign: " + (c == 1 ? "all to blocker" : "max-trample"));
+                r.put(single, damageDealt);
+                evalDec("damage-assign", 1, 0, "auto", 0,
+                        "forced(only-legal) all " + damageDealt + " -> " + safeName(single),
+                        java.util.Arrays.asList(cardLabel(single) + ": all " + damageDealt + " dmg"));
+                p("[ROUTER] damage-assign: all " + damageDealt + " -> " + safeName(single) + " (forced)");
                 return r;
             }
             if (blockers != null && blockers.size() > 1) {
@@ -9552,7 +9530,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return attacker != null && attacker.hasKeyword(Keyword.DEATHTOUCH) ? Math.min(l, 1) : l;
     }
 
-    /** Pure trample-split math used by assignCombatDamage's single-blocker/trample menu: how much
+    /** Pure trample-split math (once behind a single-blocker "max trample" menu, now asked as amounts): how much
      *  of `damageDealt` is lethal-to-the-blocker vs. tramples over to the defender. `killDamage` is the
      *  rule's lethal damage ({@link #lethalDamage}); it may exceed damageDealt, and then nothing tramples over.
      *  Returns {lethal, trampleOver}. */

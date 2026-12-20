@@ -3901,8 +3901,8 @@ public class GoldenChecksTest {
         Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
         Card lions = card("Savannah Lions", rival, ZoneType.Battlefield);
         Script model = new Script("CHOICE: 1")
-                .on("has trample), single blocker", choice("ALL TO BLOCKER"))
-                .on("is blocked by 2 creatures", picks("Savannah Lions", "Grizzly Bears"));
+                .on("is blocked by 2 creatures", picks("Savannah Lions", "Grizzly Bears"))
+                .on("COMBAT DAMAGE ASSIGNMENT", p -> "ALLOC: 6, 0");
         PlayerControllerLLM ctrl = seat(g, model, model);
         Map<Card, Integer> one = ctrl.assignCombatDamage(wurm, new CardCollection(bears), new CardCollection(), 6, rival, false);
         Assert.assertEquals(one.get(bears), Integer.valueOf(6), "all to the blocker: " + one);
@@ -3941,6 +3941,21 @@ public class GoldenChecksTest {
         Map<Card, Integer> r = seat(g, model, model).assignCombatDamage(dreadmaw, new CardCollection(bears), null, 6, rival, true);
         Assert.assertEquals(asks.size(), 2, "the split that skipped lethal was sent back");
         Assert.assertTrue(asks.get(1).contains("lethal"), "with the reason:\n" + asks.get(1));
+        Assert.assertEquals(r.get(bears), Integer.valueOf(3), "three on the Bears: " + r);
+        Assert.assertEquals(r.get(null), Integer.valueOf(3), "three trample over: " + r);
+    }
+
+    /** Under the legacy rules (GameRules.orderCombatants true: the engine passes overrideOrder false) a trampler over
+     *  ONE blocker may still split as it likes once the blocker has lethal (audit 4, item 6): it was offered only "max
+     *  trample" or "all to the blocker". */
+    @Test
+    public void aTramplersSplitOverOneBlockerIsTheSeatsUnderTheLegacyRulesToo() {
+        Game g = bareGame(PhaseType.COMBAT_DAMAGE);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card dreadmaw = card("Colossal Dreadmaw", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Script model = new Script("CHOICE: 1").on("COMBAT DAMAGE ASSIGNMENT", p -> "ALLOC: 3, 3");
+        Map<Card, Integer> r = seat(g, model, model).assignCombatDamage(dreadmaw, new CardCollection(bears), null, 6, rival, false);
         Assert.assertEquals(r.get(bears), Integer.valueOf(3), "three on the Bears: " + r);
         Assert.assertEquals(r.get(null), Integer.valueOf(3), "three trample over: " + r);
     }
