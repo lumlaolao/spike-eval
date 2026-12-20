@@ -1630,10 +1630,11 @@ public class SeatObservationTest {
         Assert.assertFalse(line.contains("left unseen"), "a card learned after the exit reads may be gone: " + line);
     }
 
-    /** The seat was shown the rival's top library card; the rival draws it: the seat knows which card was drawn
-     *  (re-review of the hidden-info branch, LOW 3). */
+    /** The seat was shown the rival's top library card; the rival draws a card: the seat does NOT infer that the
+     *  drawn card is the one it saw, since the rival may have reordered its top in private in between (Sensei's
+     *  Divining Top, a scry) and the inference would reveal that private choice (review of cadec599, LOW). */
     @Test
-    public void aRivalDrawingItsKnownTopCardIsKnownInHand() {
+    public void aRivalDrawingTheTopCardTheSeatOnceSawIsNotInferredInHand() {
         Game g = world(new String[] {"Plains"}, new String[] {"Entomb"});
         Player rival = g.getPlayers().get(1);
         SeatObservation o = observerFor(g, 0);
@@ -1644,9 +1645,8 @@ public class SeatObservationTest {
         move(o, top, ZoneType.Hand);
         top.setDrawnThisTurn(true);
         String r = render(o, "");
-        Assert.assertTrue(knownLine(r, rival.getName(), "hand").contains("Entomb"), "the drawn card is not known in hand: " + r);
-        Assert.assertEquals(knownLine(r, rival.getName(), "library"), "", "the drawn card is still known in the library");
-        Assert.assertFalse(r.contains("left unseen"), r);
+        Assert.assertFalse(knownLine(r, rival.getName(), "hand").contains("Entomb"), "the drawn card is inferred in hand: " + r);
+        Assert.assertTrue(knownLine(r, rival.getName(), "library").contains("Entomb"), "the library card is dropped: " + r);
     }
 
     /** A known card cast face up and bounced back before the seat reads again: events apply in order, so the card is

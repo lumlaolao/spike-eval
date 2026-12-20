@@ -29,7 +29,6 @@ import forge.game.card.CounterType;
 import forge.game.combat.Combat;
 import forge.game.event.GameEventCardChangeZone;
 import forge.game.event.GameEventLandPlayed;
-import forge.game.event.GameEventShuffle;
 import forge.game.event.GameEventSpellAbilityCast;
 import forge.game.keyword.Keyword;
 import forge.game.keyword.KeywordInterface;
@@ -601,31 +600,8 @@ final class SeatObservation {
     /** Engine id -> the {@link #knownHidden} key of what the seat learned from that card (a presentation or a public
      *  move into a hidden zone), so the same card shown again is not a second copy. */
     private final Map<Integer, String> knownById = new HashMap<>();
-    /** Rival's name -> {engine id, library unseen-exit count, shuffle count} of the top library card the seat was
-     *  shown; drawn with neither count moved, the seat knows which card was drawn. */
-    private final Map<String, int[]> knownTopOf = new HashMap<>();
-    private final Map<String, Integer> shuffles = new HashMap<>();
-
-    @Subscribe
-    public void onShuffle(GameEventShuffle ev) {
-        try {
-            Player p = ev == null ? null : playerFromView(ev.player());
-            if (p != null) shuffles.merge(p.getName(), 1, Integer::sum);
-        } catch (Exception e) { Swallow.note("SeatObservation.onShuffle#1", e); }
-    }
-
     private int unseenCount(Player owner, ZoneType zone) {
         return unseenExits.getOrDefault(owner.getName() + "'s " + zoneWord(zone), 0);
-    }
-
-    /** True when the move {@code x} is the draw of the top library card the seat was shown, nothing having left
-     *  that library unseen and no shuffle since: the seat knows which card it is. */
-    private boolean drewKnownTop(HiddenExit x, Player owner, Card c) {
-        int[] top = knownTopOf.get(owner.getName());
-        if (top == null || top[0] != x.engineId || c == null || !c.getDrawnThisTurn()) return false;
-        if (x.from.zoneType() != ZoneType.Library || x.to == null || x.to.zoneType() != ZoneType.Hand
-                || playerFromView(x.to.player()) != owner) return false;
-        return top[1] == unseenCount(owner, ZoneType.Library) && top[2] == shuffles.getOrDefault(owner.getName(), 0);
     }
 
     /** Settles the pending moves out of hidden zones. A card the seat can identify where it went (cast face up,
@@ -653,17 +629,6 @@ final class SeatObservation {
                 }
                 Player owner = playerFromView(x.from.player());
                 if (owner == null || owner == viewer) continue;
-                if (drewKnownTop(x, owner, c)) {
-                    knownTopOf.remove(owner.getName());
-                    KnownLoc k = knownHidden.get(knownById.get(x.engineId));
-                    if (k != null && k.owner == owner && k.zone == ZoneType.Library) {
-                        removeKnown(k.name, owner, ZoneType.Library);
-                        learnKnown(k.name, owner, ZoneType.Hand);
-                        knownById.put(x.engineId, knownKey(k.name, owner, ZoneType.Hand));
-                        if (x.t != null) x.t.trail.add(x.line);
-                        continue;
-                    }
-                }
                 unseenExits.merge(owner.getName() + "'s " + zoneWord(x.from.zoneType()), 1, Integer::sum);
             } catch (Exception e) { Swallow.note("SeatObservation.settleHiddenExits#2", e); }
         }
@@ -1203,8 +1168,7 @@ final class SeatObservation {
 
     /** The seat was shown {@code c} in {@code owner}'s hidden {@code zone}. The same card (engine id) already known
      *  there is learned again now (plain) rather than added as a second copy; when the name is known as several
-     *  copies, which copy was seen is not known, so the entry keeps its date. A shown top library card is
-     *  remembered as that library's known top card ({@link #knownTopOf}). */
+     *  copies, which copy was seen is not known, so the entry keeps its date. */
     private void learnPresented(Card c, Player owner, ZoneType zone) {
         String name = safeName(c), kk = knownKey(name, owner, zone);
         KnownLoc k = knownHidden.get(kk);
@@ -1215,11 +1179,6 @@ final class SeatObservation {
         } else {
             addKnown(name, owner, zone);
             knownById.put(c.getId(), kk);
-        }
-        if (zone == ZoneType.Library) {
-            List<Card> lib = new ArrayList<>(owner.getCardsIn(ZoneType.Library));
-            if (!lib.isEmpty() && lib.get(0) == c)
-                knownTopOf.put(owner.getName(), new int[] {c.getId(), unseenCount(owner, zone), shuffles.getOrDefault(owner.getName(), 0)});
         }
     }
 
