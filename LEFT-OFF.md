@@ -234,3 +234,13 @@ acceptance, three gauntlet arms, sweeps fz1 and fz2; about 50 min), then helper 
   fill prs/batch-7.md (HEAD_SHA c105bd2f, JAVA_N, PY_N, KW_LINE, SWEEP_LINE; re-count test_aggregate),
   evidence/batch-7, helper opens the PR (head feat/pod-seat-fields), merge by push to main.
 - After that: free sweeps fz9..fz16 on main overnight, read the defects, fix in a new batch.
+
+## 2026-12-20 21:40 UTC
+
+- PR #511 (feat/pod-seat-fields c105bd2f, batches 7+8) MERGED: main = ffd73709. Evidence in evidence/batch-7
+  (23/23, 1726 Java, 1928 Python; gauntlets clean; 4 sweep runs identical to main at #510).
+- No branch is waiting to merge. Free sweeps fz9..fz32 started on main's tree (cwd /home/user/wt-b8, build
+  wt-b8/final): script and status in /tmp/claude-0/s/443346542116/scratchpad/sweep-main (sweep.sh,
+  sweep.status; about 4 min a run, 48 runs, about 3 h). It skips blocks already in sweep.status, so a
+  restart after a container restart is the same command.
+- Next: read every defect line of the sweeps, test-first fix in one new batch (one worker at a time).
