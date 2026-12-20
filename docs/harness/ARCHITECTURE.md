@@ -455,7 +455,7 @@ arms keep engine order); a multi-target play may be cancelled at its target ask,
 that failed (unpaid, forbidden, no target left) stays on the menu labelled for the rest of the window however often it
 fails, and CANCEL stays offered (harness-epoch-107, item 7: it left after a second failure, and CANCEL after two
 cancels); a loop guard of 30 failed or cancelled plays in one window ends it as a logged `loop-guard` window
-(`WINDOW_LOOP_GUARD`; the count starts again whenever a play is made, since the window key of an own main phase
+(`WINDOW_LOOP_GUARD`; the count starts again whenever a play other than a mana ability is made, since the window key of an own main phase
 with an empty stack does not change as spells resolve), and the seat is told why each kind failed; the per-turn
 cap (`MAX_PLAY_DECISIONS_PER_TURN_FAITHFUL`, 500) passes each later window of the turn with a `turn-cap` window
 row (a SKIP on `match_review.py`'s sheet) besides its `[AUTO-LEGAL]` line; a pile split's single card is asked

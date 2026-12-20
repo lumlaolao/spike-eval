@@ -5311,7 +5311,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 return true;
             }
             playSeen(sa, hz);
-            playMade();
+            // A mana ability floats mana and changes nothing the guard counts: cancel, float, cancel stays bounded.
+            if (!sa.isManaAbility()) playMade();
             repeatCastOk = true;   // a repeat's iteration happened (repeatNext reads it)
             if (hasSplices(sa))
                 game.getAction().reveal(sa.getSplicedCards(), ai, true, getPlayer().getName() + " reveals spliced cards from ");

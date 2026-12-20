@@ -1828,4 +1828,32 @@ public class MenuTruthTest {
             PlayerControllerLLM.TEST_UNPAYABLE = null;
         }
     }
+
+    /** A mana ability is not a play that resets the loop guard: the seat picks Shock and cancels its target, then
+     *  floats one mana (a Llanowar Elves), again and again; the window still ends at the guard (before, every mana ability started the
+     *  count again and a converter that does not tap was bounded only by the turn cap). */
+    @Test
+    public void cancelsBetweenManaAbilitiesStillEndTheWindow() throws Exception {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 40; i++) card("Mountain", me, ZoneType.Battlefield);
+        for (int i = 0; i < 40; i++) card("Llanowar Elves", me, ZoneType.Battlefield).setSickness(false);
+        card("Shock", me, ZoneType.Hand);
+        int[] targetAsks = {0}, menuAsks = {0}, manaPlays = {0};
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", p -> GoldenChecksTest.choiceWith(++menuAsks[0] % 2 == 1 ? "Shock" : "ACTIVATE")
+                        .apply(p))
+                .on("Choose the TARGET", p -> { targetAsks[0]++; return "CHOICE: " + GoldenChecksTest.opt(p, "CANCEL"); });
+        PlayerControllerLLM ctrl = seat(g, model);
+        List<forge.game.spellability.SpellAbility> r = null;
+        for (int menus = 0; menus < 60; menus++) {
+            r = ctrl.chooseSpellAbilityToPlay();
+            if (r == null) break;
+            if (r.get(0).isManaAbility()) manaPlays[0]++;
+            ctrl.playChosenSpellAbility(r.get(0));
+        }
+        Assert.assertNull(r, "the window never ended");
+        Assert.assertTrue(manaPlays[0] > 1, "no mana ability was played between the cancels");
+        Assert.assertEquals(targetAsks[0], PlayerControllerLLM.WINDOW_LOOP_GUARD, "cancels before the guard");
+    }
 }
