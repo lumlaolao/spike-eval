@@ -7862,9 +7862,17 @@ class PlayerControllerLLM extends PlayerControllerAi {
     @Override
     public boolean confirmStaticApplication(Card hostCard, PlayerActionConfirmMode mode, String message, String logic) {
         clearLast();
-        return askOne("confirm-static", (message == null || message.isEmpty() ? "Apply this optional effect?" : fit(message))
+        boolean yes = askOne("confirm-static", (message == null || message.isEmpty() ? "Apply this optional effect?" : fit(message))
                 + (hostCard != null ? " (" + labelOf(hostCard) + ")" : ""), java.util.Arrays.asList("Yes", "No"), null, 1) == 0;   // no answer: No (critique A20)
+        // Butcher Orgg's "divide as you choose", accepted: the damage ask that follows offers the defending player with
+        // no trample and no lethal-first rule (audit 9, item 1). The engine passes no flag for it to assignCombatDamage.
+        if (mode == PlayerActionConfirmMode.AlternativeDamageAssignment && hostCard != null && message != null)
+            divideAsYouChoose = yes && message.equals(forge.util.Localizer.getInstance().getMessage(
+                    "lblAssignCombatDamageAsChoose", hostCard.getTranslatedName())) ? hostCard : null;
+        return yes;
     }
+    /** The attacker whose "divide its combat damage as you choose" the seat just accepted (Butcher Orgg), read once. */
+    private Card divideAsYouChoose;
 
     /** "Discard N cards unless you discard a card of a type": the seat picks the cards. */
     @Override
@@ -8468,13 +8476,17 @@ class PlayerControllerLLM extends PlayerControllerAi {
     public Map<Card, Integer> assignCombatDamage(Card attacker, CardCollectionView blockers, CardCollectionView remaining,
             int damageDealt, GameEntity defender, boolean overrideOrder) {
         clearLast();
+        boolean divide = divideAsYouChoose != null && divideAsYouChoose.equals(attacker);
+        divideAsYouChoose = null;
         try {
+            if (divide && blockers != null && !blockers.isEmpty() && damageDealt > 0 && defender != null)
+                return assignFreeDivision(attacker, blockers, damageDealt, defender, true);
             // One blocker: its split is free under either rules (no order to keep), so a trampler gives it any amount
             // from lethal up and tramples the rest; it was offered only "max trample" or "all to the blocker" under the
             // legacy rules (audit 4, item 6).
             boolean oneBlocker = blockers != null && blockers.size() == 1;
             if ((overrideOrder || oneBlocker) && blockers != null && !blockers.isEmpty() && damageDealt > 0) {
-                Map<Card, Integer> free = assignFreeDivision(attacker, blockers, damageDealt, defender);
+                Map<Card, Integer> free = assignFreeDivision(attacker, blockers, damageDealt, defender, false);
                 if (free != null) return free;
             }
             if (oneBlocker) { // no trample, or not enough damage to trample over: one legal split
@@ -8507,7 +8519,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  blocker has lethal. Asked as amounts, not as an order with damage cascading lethal-first, which hid every other
      *  legal split (found writing rules puzzles, batch 5). Null when there is only one legal split (a single blocker
      *  without trample, or not enough damage to trample over); an answer that cannot be used cascades lethal-first. */
-    private Map<Card, Integer> assignFreeDivision(Card attacker, CardCollectionView blockers, int damageDealt, GameEntity defender) {
+    private Map<Card, Integer> assignFreeDivision(Card attacker, CardCollectionView blockers, int damageDealt, GameEntity defender,
+            boolean divide) {
+        if (divide) return assignAsYouChoose(attacker, blockers, damageDealt, defender);
         List<Card> bl = new ArrayList<>(blockers);
         boolean trample = defender != null && attacker.hasKeyword(Keyword.TRAMPLE);
         List<Integer> lethal = new ArrayList<>();
@@ -8561,6 +8575,45 @@ class PlayerControllerLLM extends PlayerControllerAi {
         evalDec("damage-assign", labels.size(), used ? 0 : -1, used ? tierOf(!fastOk()) : "auto", 0,
                 used ? null : "damage-assign(" + (noModel ? "no-budget" : "unusable") + ")->lethal-first", labels);
         p("[ROUTER] damage-assign: " + r.entrySet().stream().map(e -> (e.getKey() == null ? String.valueOf(defender)
+                : safeName(e.getKey())) + "=" + e.getValue()).collect(java.util.stream.Collectors.joining(", ")));
+        return r;
+    }
+
+    /** "Divided as you choose among defending player and/or any number of creatures they control" (Butcher Orgg),
+     *  accepted: the engine passes every creature the defending player controls (blocking or not) and that player as
+     *  the defender. Any amounts sum to the damage: no trample needed for the player, no lethal-first rule (audit 9,
+     *  item 1: one creature and no trample was "one legal split", all on the creature). An unusable answer sends all
+     *  of it to the defending player, a fixed legal split. */
+    private Map<Card, Integer> assignAsYouChoose(Card attacker, CardCollectionView creatures, int damageDealt, GameEntity defender) {
+        List<Card> bl = new ArrayList<>(creatures);
+        Combat cb = attacker.getGame().getCombat();
+        List<String> labels = new ArrayList<>();
+        for (Card c : bl) {
+            boolean blocks = false;
+            try { blocks = cb != null && cb.getBlockers(attacker).contains(c); } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.assignAsYouChoose#1", e); }
+            labels.add(cardLabel(c) + (blocks ? " (blocking it)" : " (not blocking)"));
+        }
+        String defName = observer != null ? labelOf(defender) : String.valueOf(defender);
+        labels.add(defName + " (the defending player)");
+        String who = observer != null ? labelOf(attacker) : safeName(attacker);
+        String q = "COMBAT DAMAGE ASSIGNMENT: " + who + " deals " + damageDealt + " combat damage. You chose to divide it as"
+                + " you choose among the defending player and any number of creatures they control: any amounts, no lethal"
+                + " damage needed first. Give an amount for each, in the order listed, summing to " + damageDealt + ".";
+        boolean noModel = rnd == null && !smartOk() && !fastOk();
+        List<Integer> a = noModel ? null : decideAllocation(fastOk() ? fast : smart, q, labels, damageDealt, x -> null);
+        boolean used = a != null && a.size() == labels.size() && a.stream().mapToInt(Integer::intValue).sum() == damageDealt;
+        Map<Card, Integer> r = new java.util.HashMap<>();
+        if (used) {
+            for (int i = 0; i < bl.size(); i++) if (a.get(i) > 0) r.put(bl.get(i), a.get(i));
+            if (a.get(bl.size()) > 0) r.put(null, a.get(bl.size()));
+        } else {
+            r.put(null, damageDealt);
+            autoPicks++;
+            p("[AUTO-LEGAL] damage-assign(" + (noModel ? "no-budget" : "unusable") + ")->all to the defending player");
+        }
+        evalDec("damage-assign", labels.size(), used ? 0 : -1, used ? tierOf(!fastOk()) : "auto", 0,
+                used ? null : "damage-assign(as-you-choose," + (noModel ? "no-budget" : "unusable") + ")->defender", labels);
+        p("[ROUTER] damage-assign(as you choose): " + r.entrySet().stream().map(e -> (e.getKey() == null ? String.valueOf(defender)
                 : safeName(e.getKey())) + "=" + e.getValue()).collect(java.util.stream.Collectors.joining(", ")));
         return r;
     }
