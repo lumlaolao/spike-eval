@@ -76,7 +76,12 @@ fix/completeness (hidden information + completeness, audits 4-6; epoch 114, obse
 lookahead-preview v21). Evidence: evidence/hidden-info-completeness (acceptance 23/23 on d739a7b4; gauntlets clean;
 640 sweep games identical to main: only the two known defect games; replay as expected).
 
-## Batch 2 closing chain: started 12:20 UTC on fix/scoring-truth 98d72a0b (worktree /home/user/wt-s11)
+## Batch 2 closing chain: restarted 12:45 UTC on fix/scoring-truth 1a947458 (worktree /home/user/wt-s11)
+The first run (12:20, on 98d72a0b) stopped at its first acceptance: 3 of 1661 Java tests. Fixed in b885267b and
+1a947458: a REAL defect (a plan-only reply with no text threw an NPE in the reminder's audit row and passed the
+play), the ownership ledger row for specifyManaCombo (now LLM), and the keyword sweep's scripted model answering a
+split ask validly. Full acceptance then passed on 1a947458 (scratch wt-s11/acc2: 23/23, 1662 Java, 1865 Python,
+all four canaries as pinned).
 The branch contains answer-routing, seat-reads, combat-asks, game-start-end and scoring-truth (sections below),
 with main merged in. DETACHED chain: scratch wt-s11/chain.sh, status wt-s11/chain.status (about 3.6 h; expects
 replay at harness-epoch-115 with only forge-PS_GRND and forge-PS_WAR1 failing; the trigger-order ask adds a
@@ -88,8 +93,9 @@ no longer restate the schema; a yield line outside the main phases), reviewed an
 fixed "THE GAME NOW:" line in v5-cache, cache-v4; stale reveal ids; the yield line's wording). Unit-tested only.
 Held as proposals (need a paid read to judge): an optional `targets` field on the play answer (about one request in
 ten); v5-cache as the default (owner decision).
-Audit 13 (read-only, started 12:27 UTC): is the request prefix (tools, system) stable between requests, and what
-share of prompt tokens paid games really got from cache (result branches' usage rows)?
+Audit 13 (reviews/audit-13-*): tools and system are stable and were cached in the stored paid calls (79% of prompt
+tokens over ten calls); only v4's user message misses; v5 would save about $0.02-0.03 a game.
+Audit 14 (read-only, started 12:47 UTC): false negatives of the review sheet and of the pooling check.
 
 ## In progress: fix/answer-routing (worktree /home/user/wt-a7; contains fix/completeness 3de0f201; head eb2d229a)
 Audit seven plus two reviews (reviews/audit-7-*, answer-routing-review-*). Unit-tested only, no acceptance yet (the
