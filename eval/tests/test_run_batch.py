@@ -9,6 +9,7 @@ condition-aware resume. Nothing here launches a JVM or contacts a model.
 """
 
 import argparse
+import contextlib
 import datetime
 import io
 import json
@@ -1725,6 +1726,19 @@ class TestPanelLaunch(unittest.TestCase):
             self.assertEqual(a.out, str(root / cid))
             self.assertEqual(a.budget_root, str(root))
             self.assertIsNone(a.cross_pin)
+
+    def test_an_exploratory_panel_is_the_smoke_test_and_says_it_never_scores_valid(self):
+        # Audit 11 item 6: acceptance's scoring stage smoke-tests a panel with --exploratory, so it is not refused;
+        # the launch says its games are stamped exploratory and panel_score scores them EXPLORATORY, never VALID.
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            root, plan = run_batch.plan_panel(panel_args(exploratory=True))
+        self.assertEqual(len(plan), 16)
+        self.assertIn("EXPLORATORY", err.getvalue())
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            run_batch.plan_panel(panel_args())
+        self.assertNotIn("EXPLORATORY", err.getvalue())
 
     def test_the_cross_panel_adds_a_control_on_four_times_the_seeds(self):
         root, plan = run_batch.plan_panel(panel_args(panel="cross", seeds=[7800, 7801]))

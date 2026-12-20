@@ -64,7 +64,9 @@ python3 eval/run_batch.py --panel mirror --seeds 7800..7802 --sanity-arms --budg
 - `--panel mirror|cross` plays every cell under `--out` (`--panel-cells a,b` for a subset, which is
   not scored as valid). Identity A is the pilot you give; identity B is the panel's opponent, so
   `--deck*`, `--controller-b` and `--smart-b/--fast-b` are refused. `--seeds` defaults to the
-  panel's published list and must be a subset of it.
+  panel's published list and must be a subset of it (a prefix, to score VALID). `--panel --exploratory` is the
+  panel's smoke test (acceptance's scoring stage plays one cell so): allowed, its games are stamped
+  `discipline=exploratory`, and `panel_score.py` scores any block holding them `EXPLORATORY`, never `VALID`.
 - `--budget-usd` is **required** with `--panel` and `--sanity-arms`, and for any block naming a paid
   `openrouter:` or `jev:` model; with `--panel` it caps the spend of every directory under the root,
   not one cell. A block no seat of which can spend (a sanity arm against the Forge AI, a cross
@@ -119,7 +121,8 @@ or by a crash its log names, see "Started games"), the played cells or the contr
 equal-weight pool or the margin is then not seed-paired), or a played cell has no score (no decisive game); `NO
 RANDOM BASELINE` when the random sanity arm is not on the pilot's own seeds in both orders in every cell, so STR_norm
 has no baseline (a score without its floor is not a score; the `floor` arm is a sanity check, not this baseline);
-`NOT A PREFIX` when the cells (or the controls) hold a common subset of the published seeds that is not a prefix of
+`EXPLORATORY` (after `NOT VALID`, before `INCOMPLETE`) when any block's games are stamped `discipline=exploratory`
+(`exploratory_blocks` in `--json`); `NOT A PREFIX` (after `INCOMPLETE`, before `NO RANDOM BASELINE`) when the cells (or the controls) hold a common subset of the published seeds that is not a prefix of
 the published list in its order (the verdict line names the skipped seeds; `seeds_not_prefix` in `--json`); else
 `VALID`. Every played cell holding the same prefix of the published seeds in both orders is `VALID`, and the
 verdict line says how many of the published seeds that is (`games_played`, `games_expected`, `seeds_per_cell` in

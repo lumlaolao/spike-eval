@@ -2678,6 +2678,10 @@ def plan_panel(args):
         if off:
             _panel_refuse("the pilot plays under the panel's pilot_condition (%s); these flags do not give %s"
                           % (args.panel_file, ", ".join(off)))
+    if getattr(args, "exploratory", False):
+        # The panel's smoke test (acceptance's scoring stage): allowed, never a score (audit 11 item 6).
+        print("run_batch: --panel --exploratory is a smoke test: its games are stamped discipline=exploratory and "
+              "panel_score.py scores them EXPLORATORY, never VALID", file=sys.stderr)
     published = panel_score.parse_seed_spec(panel["seeds"])
     seeds = args.seeds if args.seeds is not None else published
     stray = sorted(set(seeds) - set(published))

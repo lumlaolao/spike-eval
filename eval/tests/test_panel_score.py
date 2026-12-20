@@ -289,6 +289,23 @@ class TestMirrorPanel(unittest.TestCase):
         for part in ("burn", "seed 7802", "game-7802-1000.jsonl", "game-7802-6000.jsonl"):
             self.assertIn(part, bad[0])
 
+    def test_a_panel_played_exploratory_is_never_valid(self):
+        """Audit 11 item 6: the scorer never read `discipline`, so a panel played with run_batch --exploratory (its
+        smoke test) under the pinned pilot fields scored VALID. One exploratory block is enough."""
+        panel_run(self.root, "mirror", sanity=ZERO_ARMS)
+        for f in (self.root / "burn").glob("game-*.jsonl"):
+            g = json.loads(f.read_text())
+            f.write_text(json.dumps(dict(g, discipline="exploratory")) + "\n")
+        r = self.score()
+        self.assertFalse(r["valid"])
+        self.assertEqual(r["status"], "EXPLORATORY")
+        self.assertEqual(r["exploratory_blocks"], ["burn"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ps.print_human(r)
+        self.assertIn("EXPLORATORY", out.getvalue().splitlines()[-1])
+        self.assertIn("burn", out.getvalue())
+
     def test_a_seed_played_in_one_seat_order_is_incomplete_not_valid(self):
         panel_run(self.root, "mirror", sanity=ZERO_ARMS)
         (self.root / "burn" / "game-7803-1001.jsonl").unlink()   # 7803 swapped never played

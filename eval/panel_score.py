@@ -39,7 +39,8 @@ game lines carry the cell's pinned deck_sha; an llm pilot must have played under
 settings in every cell (rating.check_conditions); aggregate.py's fallback and harness-decided gates
 must pass per cell; no game may have two files with different results (each is named); the sanity arms (sanity_arms.py) must not beat the floor in any cell; and every
 game read must belong to one benchmark version (benchmark_version.py), which the report carries. The verdict
-(`status`) is NOT VALID for any of these; else INCOMPLETE when a cell is missing, a played seed has one seat order, or
+(`status`) is NOT VALID for any of these; else EXPLORATORY when a block's games are stamped discipline=exploratory
+(run_batch.py --exploratory, the panel's smoke test); else INCOMPLETE when a cell is missing, a played seed has one seat order, or
 the played cells hold different seeds (the pool is then not seed-paired), or a played cell has no score; else NOT A
 PREFIX when the played seeds are not a prefix of the published list (pilot or control); else NO RANDOM BASELINE when the random sanity arm is not on the pilot's seeds in both orders in every cell (no baseline for
 STR_norm); else VALID. A cell with a
@@ -345,7 +346,7 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
 
     cells, out_cells, missing, problems, all_games = {}, {}, [], [], []
     incomplete, played_seeds, control_played, random_ok = [], {}, {}, {}
-    pilot_games = []
+    pilot_games, arm_dirs_read = [], []
     for c in panel["cells"]:
         cid = c["id"]
         dsha = cell_deck_sha(c, pool)
@@ -381,6 +382,7 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
         for arm in sanity_arms.ARMS:
             b = read_block(sanity_arms.arm_dir(root / cid, arm), dsha, expected_b=opponent)
             arm_blocks[arm] = b
+            arm_dirs_read.append(b)
             if b is not None:
                 all_games += b["games"]
                 stray = sorted(set(b["seeds"]) - panel_seeds) if panel_seeds else []
@@ -422,6 +424,11 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
             row["random_score"] = cell_point(arm_blocks["random"], score)[0]
         out_cells[cid] = row
 
+    # A block run_batch played with --exploratory (the panel's smoke test) is never a score (audit 11 item 6).
+    exploratory = sorted({Path(b["dir"]).name for roles in cells.values() for b in roles.values()
+                          if b is not None and any(g.get("discipline") == "exploratory" for g in b["games"])}
+                         | {Path(b["dir"]).name for b in arm_dirs_read if b is not None
+                            and any(g.get("discipline") == "exploratory" for g in b["games"])})
     duplicate_notes = []
     for cid, roles in cells.items():
         for role, b in roles.items():
@@ -563,6 +570,8 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
     random_baseline = wr_random is not None and all(random_ok.values())
     if problems or sanity_violations or gate_failures or mixing:
         status = "NOT VALID"
+    elif exploratory:
+        status = "EXPLORATORY"
     elif not complete:
         status = "INCOMPLETE"
     elif not_prefix:
@@ -593,6 +602,7 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
         "gate_failures": gate_failures,
         "problems": problems,
         "duplicate_notes": duplicate_notes,
+        "exploratory_blocks": exploratory,
         "missing": missing,
         "incomplete": incomplete,
         "games_played": played,
@@ -615,6 +625,8 @@ VERDICT_TEXT = {
     "INCOMPLETE": "INCOMPLETE: a cell is missing or unscored, or the cells are not seed-paired in both seat orders",
     "NO RANDOM BASELINE": "NO RANDOM BASELINE: the random sanity arm is not on the pilot's seeds in every cell, so "
                           "STR_norm has no baseline; not a headline score",
+    "EXPLORATORY": "EXPLORATORY: games stamped discipline=exploratory (run_batch.py --exploratory, the panel's smoke "
+                   "test) are never a score",
     "NOT A PREFIX": "NOT A PREFIX: the cells hold a common subset of the published seeds that is not a prefix of the "
                     "published list, so the block is not the one the next pilot plays",
     "NOT VALID": "NOT VALID (see above)",
@@ -680,6 +692,8 @@ def print_human(r):
         "; no arms in: %s" % ", ".join(s["cells_without_arms"]) if s["cells_without_arms"] else ""))
     for x in s["violations"] + r["gate_failures"] + r["problems"]:
         print("  - " + x)
+    if r.get("exploratory_blocks"):
+        print("exploratory (discipline=exploratory) blocks: %s" % ", ".join(r["exploratory_blocks"]))
     for x in r.get("duplicate_notes") or []:
         print("  - note: duplicate " + x)
     if r["missing"]:
