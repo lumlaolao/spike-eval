@@ -70,7 +70,7 @@
           },
           "concede": {
             "type": "boolean",
-            "description": "Optional, on a play decision only: true concedes the game, which ends it at once as a loss for you, so use it only when you judge the game lost."
+            "description": "Optional, on a play decision only: true concedes: you lose this game at once (with more than two players the others play on without you; a match goes on if this loss does not decide it), so use it only when you judge the game lost."
           },
           "repeat": {
             "type": "integer",

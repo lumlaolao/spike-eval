@@ -566,6 +566,18 @@ public class AnswerToolTest {
         Assert.assertTrue(AnswerTool.fixedDefinition().toString().contains("\"pay_with\""), "pay_with is not declared");
     }
 
+    /** Audit 10 item 3: one schema serves a two-player game, a game of three or four and a match, and the concede
+     *  description said conceding "ends it at once": false in a pod (the game goes on without the seat) and silent
+     *  in a match (the next game is still played if the match is not decided). It is true in all three. */
+    @Test
+    public void theConcedeDescriptionIsTrueInAPodAndAMatch() {
+        String d = AnswerTool.CONCEDE_RULE;
+        Assert.assertFalse(d.contains("ends it at once"), d);
+        Assert.assertTrue(d.contains("you lose this game at once"), d);
+        Assert.assertTrue(d.contains("more than two players") && d.contains("without you"), d);
+        Assert.assertTrue(d.contains("match"), d);
+    }
+
     /** The seat may concede (design full-play #4): a `concede` field on the play ask only, not a numbered option, so
      *  the random arm's uniform pick never takes it. Absent or false is no concession; true is a pass that concedes. */
     @Test
