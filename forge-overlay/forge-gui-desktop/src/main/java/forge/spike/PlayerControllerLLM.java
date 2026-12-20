@@ -6721,7 +6721,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             StringBuilder log = new StringBuilder();
             for (Card c : toTop) { if (log.length() > 0) log.append(", "); log.append(c.getName()); }
             remember(verb + " revealed [" + names(opts, false, 10) + "], kept on top: " + (toTop.isEmpty() ? "(none)" : log.toString()));
-            if (observer != null) observer.learnOwnTop(namesOf(toTop), true, opts.size());
+            if (observer != null) observer.learnOwnTop(toTop, true, opts.size());
             if (observer != null && "scry".equals(verb)) observer.learnOwnBottom(toOther, toTop);   // GameAction.scry order
             p("[ROUTER] " + verb + ": keep-on-top " + (toTop.isEmpty() ? "(none)" : log) + "; -> " + destName + " x" + toOther.size());
             return ImmutablePair.of(toTop, toOther);
@@ -6729,12 +6729,6 @@ class PlayerControllerLLM extends PlayerControllerAi {
             auto(verb + "(err)->keep-all-top");
             return ImmutablePair.of(new CardCollection(opts), new CardCollection());
         }
-    }
-
-    private static List<String> namesOf(List<Card> cards) {
-        List<String> n = new ArrayList<>();
-        for (Card c : cards) n.add(c.getName());
-        return n;
     }
 
     /** Every shuffle of this seat's library asks its controller (Player.shuffle); what the seat knew of the
@@ -6796,7 +6790,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             if (topDown) {
                 lastTopOrder = log.toString(); lastTopOrderSa = source;
                 // Rearranging the top (Ponder) replaces those cards; a put-back (Brainstorm) goes above them.
-                observer.learnOwnTop(namesOf(out), true,
+                observer.learnOwnTop(out, true,
                         source != null && source.getApi() == ApiType.RearrangeTopOfLibrary ? opts.size() : 0);
                 java.util.Collections.reverse(out);
             }

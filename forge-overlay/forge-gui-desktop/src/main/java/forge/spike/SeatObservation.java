@@ -926,25 +926,31 @@ final class SeatObservation {
         return zt == ZoneType.Hand ? "hand" : zt == ZoneType.Library ? "library" : zt.name().toLowerCase(Locale.ROOT);
     }
 
-    /** Names of the cards on top of the seat's own library that the seat placed or saw there (scry, surveil,
-     *  Ponder, Brainstorm), top first, as a player keeps track of them (MTGA shows the same). Checked against
-     *  the library on every render: cards drawn or milled from the top drop off, anything that no longer
-     *  matches is forgotten, and a shuffle forgets it all ({@link #forgetOwnTop}), so it never claims more
-     *  than the seat knows. */
-    private final List<String> ownTop = new ArrayList<>();
+    /** The cards on top of the seat's own library that the seat placed or saw there (scry, surveil, Ponder,
+     *  Brainstorm), top first, as a player keeps track of them (MTGA shows the same). Invalidated by EVENTS
+     *  ({@link #noteOwnLibrary}), never kept by matching names: a card leaving drops off (a draw, a mill), a move
+     *  within the library or a card entering it keeps only the known cards above both places it touched (the seat's
+     *  own ordering excepted), and a shuffle forgets it all ({@link #forgetOwnTop}). A read also forgets it when the
+     *  top cards are not these objects by card id, so it never claims more than the seat knows. */
+    private final List<Card> ownTop = new ArrayList<>();
+    /** Ids of the cards the seat itself just ordered onto its library (scry, surveil, Ponder, Brainstorm): their next
+     *  move into or within its library is the one it chose. */
+    private final Set<Integer> topMoves = new HashSet<>();
 
     /** The seat now knows these cards are on top of its library, top first, above the {@code keepBelow} known
      *  cards it already had there (0 when the new cards replace the old top, as a Ponder does). */
-    void learnOwnTop(List<String> topFirst, boolean keepOld, int replaced) {
-        List<String> below = new ArrayList<>();
+    void learnOwnTop(List<Card> topFirst, boolean keepOld, int replaced) {
+        snapOwnLibrary();
+        List<Card> below = new ArrayList<>();
         if (keepOld) below.addAll(ownTop.subList(Math.min(replaced, ownTop.size()), ownTop.size()));
         ownTop.clear();
         ownTop.addAll(topFirst);
         ownTop.addAll(below);
+        for (Card c : topFirst) topMoves.add(c.getId());
     }
 
     /** A shuffle: the seat knows nothing of its library's order, top or bottom. */
-    void forgetOwnTop() { ownTop.clear(); ownBottom.clear(); scryMoves.clear(); snapOwnLibrary(); }
+    void forgetOwnTop() { ownTop.clear(); ownBottom.clear(); scryMoves.clear(); topMoves.clear(); snapOwnLibrary(); }
 
     /** The cards at the bottom of the seat's own library that the seat put there itself (a scry), top to bottom: the
      *  preview's copy keeps them there (a simulated draw cannot draw a card the seat knows is at the bottom). Kept for
@@ -963,7 +969,7 @@ final class SeatObservation {
     void learnOwnBottom(List<Card> toBottom, List<Card> toTop) {
         snapOwnLibrary();
         ownBottom.addAll(toBottom);
-        for (Card c : toBottom) scryMoves.add(c.getId());
+        for (Card c : toBottom) { scryMoves.add(c.getId()); topMoves.add(c.getId()); }
         for (Card c : toTop) scryMoves.add(c.getId());
     }
 
@@ -983,17 +989,26 @@ final class SeatObservation {
             boolean toLib = ev.to() != null && ev.to().zoneType() == ZoneType.Library
                     && playerFromView(ev.to().player()) == viewer;
             if (!fromLib && !toLib) return;
-            if (ownBottom.isEmpty() && scryMoves.isEmpty()) { ownLibrarySnap.clear(); return; }
+            if (ownBottom.isEmpty() && scryMoves.isEmpty() && ownTop.isEmpty() && topMoves.isEmpty()) {
+                ownLibrarySnap.clear();
+                return;
+            }
             int id = ev.card().getId();
             int oldIdx = fromLib ? ownLibrarySnap.indexOf(id) : -1, newIdx = -1, i = 0;
             if (toLib) for (Card c : viewer.getCardsIn(ZoneType.Library)) { if (c.getId() == id) newIdx = i; i++; }
-            boolean byScry = scryMoves.remove(id);
+            boolean byScry = scryMoves.remove(id), bySeat = topMoves.remove(id);
+            if (fromLib && !toLib) ownTop.removeIf(c -> c.getId() == id);   // a known card left: the rest keep order
+            else if (!bySeat) {   // known: only the cards above every place this move touched
+                int keep = toLib && newIdx >= 0 ? newIdx : 0;
+                if (fromLib) keep = oldIdx < 0 ? 0 : Math.min(keep, oldIdx);
+                if (keep < ownTop.size()) ownTop.subList(keep, ownTop.size()).clear();
+            }
             if (fromLib && !toLib) {   // left: from the top (a draw, mill, exile) only
                 if (oldIdx == 0) ownBottom.removeIf(c -> c.getId() == id);
                 else ownBottom.clear();
             } else if (!byScry && (fromLib || newIdx != 0)) ownBottom.clear();   // a reorder, or under the top
             snapOwnLibrary();
-        } catch (Exception e) { ownBottom.clear(); Swallow.note("SeatObservation.noteOwnLibrary", e); }
+        } catch (Exception e) { ownTop.clear(); ownBottom.clear(); Swallow.note("SeatObservation.noteOwnLibrary", e); }
     }
 
     /** How many cards at the bottom of its library the seat knows in order, for a preview. */
@@ -1071,14 +1086,17 @@ final class SeatObservation {
     /** The line under the seat's hand, or "" when it knows nothing about its library's order. */
     String ownTopText() {
         if (ownTop.isEmpty()) return "";
+        topMoves.clear();   // a read comes after the seat's own moves
         List<Card> lib = new ArrayList<>(viewer.getCardsIn(ZoneType.Library));
-        while (!ownTop.isEmpty() && (lib.isEmpty() || !ownTop.get(0).equals(lib.get(0).getName()))) ownTop.remove(0);
-        int k = 0;
-        while (k < ownTop.size() && k < lib.size() && ownTop.get(k).equals(lib.get(k).getName())) k++;
-        ownTop.subList(k, ownTop.size()).clear();
+        Set<Integer> inLib = new HashSet<>();
+        for (Card c : lib) inLib.add(c.getId());
+        ownTop.removeIf(c -> !inLib.contains(c.getId()));   // a known card that left: the others keep their order
+        boolean same = ownTop.size() <= lib.size();
+        for (int i = 0; same && i < ownTop.size(); i++) same = ownTop.get(i).getId() == lib.get(i).getId();
+        if (!same) ownTop.clear();   // by identity, never by name: an unseen change forgets it all
         if (ownTop.isEmpty()) return "";
         StringBuilder b = new StringBuilder("  library top (known to you, top first): ");
-        for (int i = 0; i < ownTop.size(); i++) b.append(i == 0 ? "" : ", ").append(i + 1).append(") ").append(ownTop.get(i));
+        for (int i = 0; i < ownTop.size(); i++) b.append(i == 0 ? "" : ", ").append(i + 1).append(") ").append(ownTop.get(i).getName());
         return b.append('\n').toString();
     }
 

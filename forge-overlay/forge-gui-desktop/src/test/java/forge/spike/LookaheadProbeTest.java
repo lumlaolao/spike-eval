@@ -1586,4 +1586,43 @@ public class LookaheadProbeTest {
         g.getAction().moveToLibrary(second, 0, null);
         Assert.assertEquals(PlayerLookahead.knowledgeOf(me).bottom, 0);
     }
+
+    /** The seat's known library top (its scry kept two cards, in its order) is checked by events, not by names: an
+     *  opponent's unseen reorder of those two (a fateseal) left the old name check dropping the first and keeping the
+     *  card the opponent chose to put on top, which the seat cannot know. */
+    @Test
+    public void anUnseenReorderOfTheSeatsKnownTopForgetsIt() {
+        Game g = SeatObservationTest.bareGame();
+        g.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, g.getPlayers().get(0));
+        Player me = llmSeat(g, "PICKS: 1,2");
+        for (String n : new String[] {"Lightning Bolt", "Counterspell", "Island", "Forest"})
+            SeatObservationTest.card(n, me, forge.game.zone.ZoneType.Library);
+        g.getAction().scry(java.util.Arrays.asList(me), 2, null);
+        SeatObservation obs = ((PlayerControllerLLM) me.getController()).observer();
+        Assert.assertEquals(obs.ownTopText(), "  library top (known to you, top first): 1) Lightning Bolt, 2) Counterspell\n",
+                "fixture: the scry kept both");
+        Assert.assertEquals(PlayerLookahead.knowledgeOf(me).bottom, 0, "fixture: nothing went to the bottom");
+        g.getAction().moveToLibrary(me.getCardsIn(forge.game.zone.ZoneType.Library).get(1), 0, null);   // Rival's choice
+        Assert.assertEquals(obs.ownTopText(), "", "the seat does not know the order a rival chose");
+        Assert.assertEquals(PlayerLookahead.knowledgeOf(me).top, 0);
+    }
+
+    /** The seat's own draws keep the rest of its known top; a card put on top of it (unseen order) forgets it. */
+    @Test
+    public void drawsKeepTheSeatsKnownTop() {
+        Game g = SeatObservationTest.bareGame();
+        g.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, g.getPlayers().get(0));
+        Player me = llmSeat(g, "PICKS: 1,2,3");
+        for (String n : new String[] {"Lightning Bolt", "Counterspell", "Island", "Forest"})
+            SeatObservationTest.card(n, me, forge.game.zone.ZoneType.Library);
+        g.getAction().scry(java.util.Arrays.asList(me), 3, null);
+        SeatObservation obs = ((PlayerControllerLLM) me.getController()).observer();
+        me.drawCards(1);
+        Assert.assertEquals(obs.ownTopText(), "  library top (known to you, top first): 1) Counterspell, 2) Island\n");
+        forge.game.card.Card bolt = me.getCardsIn(forge.game.zone.ZoneType.Hand).get(0);
+        g.getAction().moveToLibrary(me.getCardsIn(forge.game.zone.ZoneType.Library).get(2), 1, null);
+        Assert.assertEquals(obs.ownTopText(), "  library top (known to you, top first): 1) Counterspell\n",
+                "a card put second from the top: what is above it stays known");
+        Assert.assertNotNull(bolt);
+    }
 }
