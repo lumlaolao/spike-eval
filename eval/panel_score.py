@@ -725,7 +725,7 @@ def print_human(r):
     played = "%d of %s games" % (r["games_played"], r["games_expected"] or "?")
     if sp["played"] is not None:
         played += "; %d of %s published seeds in every played cell" % (sp["played"], sp["published"] or "?")
-    if r["status"] == "NO RANDOM BASELINE":
+    if r["cells_without_random_baseline"]:      # every problem that applies, whatever the status
         print("no random baseline in: %s" % ", ".join(r["cells_without_random_baseline"]))
     if r.get("seeds_not_prefix"):
         played += "; skipped published seeds: %s" % "; ".join(

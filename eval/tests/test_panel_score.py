@@ -306,6 +306,20 @@ class TestMirrorPanel(unittest.TestCase):
         self.assertIn("EXPLORATORY", out.getvalue().splitlines()[-1])
         self.assertIn("burn", out.getvalue())
 
+    def test_every_problem_line_prints_whatever_the_status(self):
+        """A block both exploratory and with no random arm printed only the exploratory line: the "no random
+        baseline in" line printed under that status alone."""
+        panel_run(self.root, "mirror")                       # no sanity arms: no random baseline
+        for f in (self.root / "burn").glob("game-*.jsonl"):
+            f.write_text(json.dumps(dict(json.loads(f.read_text()), discipline="exploratory")) + "\n")
+        r = self.score()
+        self.assertEqual(r["status"], "EXPLORATORY")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ps.print_human(r)
+        self.assertIn("exploratory (discipline=exploratory) blocks: burn", out.getvalue())
+        self.assertIn("no random baseline in: ", out.getvalue())
+
     def test_the_headline_lines_carry_the_strict_score_and_every_arms_invalid_games(self):
         """Audit 11 item 3 (the headline mode is the owner's decision): the decisive score drops capped games, so
         A-A, A-B, B-cap, B-cap, cap-cap reads 50% decisive and 30% strict. The headline lines print the strict score
