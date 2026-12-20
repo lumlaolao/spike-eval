@@ -420,7 +420,14 @@ public final class LlmSpikeGui {
      *  with one LOST row and no engine payment in its place, and the lost-cost flag ends with the play routine.
      *  116 (2026-12-20, attack rules up front): the attackers ask states the engine's attack requirements and
      *  restrictions for the creatures on offer and drops "you may attack with none" when the engine refuses none
-     *  (r-fz2/g-fz36); a preview whose cost Forge's AI declined on the copy says so (lookahead-preview-v23).
+     *  (r-fz2/g-fz36), a goaded creature's rule naming its goaders and the player it must attack ("Rival or
+     *  Third"); a preview whose cost Forge's AI declined on the copy says so, only where the menu's test paid
+     *  it, and the copy keeps the seat's scried bottom (lookahead-preview-v23); the faithful ANSWERS paragraph
+     *  no longer restates the schema (answer-tool-v34); a play ask outside the seat's own main phases ends with
+     *  YIELD_LINE (quiet windows skipped, events still ask); a reveal is written once in the record, the
+     *  archive repeats none the request holds (observation-faithful-v55, evidence-tools-v9); a face-down exile
+     *  from a hidden zone has a history line after its spell; the seat's known top and scried bottom are
+     *  dropped by events (unseen reorders, any shuffle, hidden leaves), never kept by names.
      */
     static final String HARNESS_EPOCH = "harness-epoch-116";
 

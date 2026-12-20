@@ -635,7 +635,7 @@ the reveal's line (whose zone, each card, a private reveal to the seat): no "eng
 per card beside it (`describeRevealed`), and no "saw <player> hand [...], stripped ..." line at the discard that
 follows (Thoughtseize; the discard is the engine's DISCARD line, and the archive gets the reveal line's words); a hand
 shown again later is a new line (audit 12 change 4: 292 of the record's characters on a two-card Thoughtseize,
-`GoldenChecksTest.aRevealedHandIsWrittenOnceAndShownAgainIsANewEvent`). "(was @k)" is printed the turn of the move only. A permanent
+`GoldenChecksTest.aRevealedHandIsWrittenOnceAndShownAgainIsANewEvent`; observation-faithful-v55). "(was @k)" is printed the turn of the move only. A permanent
 shows every keyword the engine says it has (printed or "(granted)"), none of the casting-only ones (`CAST_ONLY`), and a
 changed P/T its base. Forge AI's arithmetic is headed ESTIMATES (it was FACTS), with one opponent or several (the
 per-opponent clocks came with the Commander seat, harness-epoch-103). LANDS PLAYED lists only lands no longer in play; SPENT THIS TURN is on the seat's own turn only; a turn's digest keeps its order,
@@ -834,7 +834,7 @@ Elves or Sol Ring says nothing, and the opponent's side never does (INSPECT has 
   the game on, so to attack the seat passes in its first main phase; passing with something on the stack lets it
   resolve; an attack does not use the stack), the tools, answering by call and what an answer never given becomes
   (`AnswerTool.faithfulInstructions`: not the field list, "think first" or "the call ends the decision", which the
-  `answer` function's own description says; 216 characters fewer, audit 12 change 6; the legacy framing keeps
+  `answer` function's own description says; 216 characters fewer, audit 12 change 6, answer-tool-v34; the legacy framing keeps
   `instructions()` byte for byte);
 - `<reading_the_state>`: the guide;
 - `<reference>`: terms and keywords, the same in every format and in a puzzle. It named the Legacy eval pool's
@@ -859,7 +859,7 @@ saying the field exists and that events still ask (`YIELD_LINE`, 107 characters,
 mentioned it and the fake model never yielded); the mana caveat, NOT VISIBLE's fixed sentences and what a plan is are in the
 guide, and the plan line says how many turns ago it was stated; what is left of the lookup budget comes with each
 lookup's result, and the archive lines show each reveal once, none whose own event (`[E<n>] [private reveal to
-you]`) the same request already holds in its record or events (audit 12 change 3, `ContextMemory.revealsInState`; a
+you]`) the same request already holds in its record or events (audit 12 change 3, evidence-tools-v9, `ContextMemory.revealsInState`; a
 record cut in a long game keeps the line, even when a later reveal with the same words is in it; a revealed hand
 spares only the strip of its own resolution, `shownByLastReveal`),
 and every note (`NOTES_SHOWN`); the `<reference>`
@@ -923,7 +923,7 @@ sideboarded deck's every prompt does not carry it. An opponent's sideboard is ne
 - the state;
 - the decision with its numbered options, last.
 
-**The cache order (`CONTEXT_PROFILE=v5-cache`, opt-in; observation `observation-faithful-v54+cache-v4`).**
+**The cache order (`CONTEXT_PROFILE=v5-cache`, opt-in; observation `observation-faithful-v55+cache-v4`).**
 v4-faithful's knobs and blocks, in another order, so the provider's prompt cache can read most of each decision's
 message instead of writing it again (audit G: cache writes were two thirds of a game's bill, and 72% of the message
 was text that only grows, written again on every decision because the first bytes changed).

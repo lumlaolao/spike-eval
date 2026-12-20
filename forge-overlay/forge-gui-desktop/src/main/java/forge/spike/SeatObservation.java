@@ -129,11 +129,16 @@ final class SeatObservation {
     // "other face" on inspect and in the card texts; "[ring-bearer]"; "[token copy of X]" and a TOKENS YOU HAVE
     // SEEN block; a TURN ORDER line with 3+ players; "drew N this turn" beyond the draw step's card and "extra turns
     // queued N" when not zero; "1 card went from Rival's library to Rival's hand (not revealed)" in the history.
-    // v54, same stamp (2026-12-20, audit 12 change 4, e0c05ff9): under v4-faithful a revealed hand is one record line
-    // (the reveal hook's), no "engine presented ... for a choice" line per card nor "saw ... hand [...], stripped"
-    // line at the strip that follows; a strip with no reveal of its own still writes that line. The archive's
-    // "Earlier reveal" line is left out when the same request holds that reveal's own record event (change 3).
-    static final String VERSION = "observation-faithful-v54";
+    // v55 (2026-12-20, audit 12 changes 3-4 and the hidden-move review): under v4-faithful a revealed hand is one
+    // record line (the reveal hook's), no "engine presented ... for a choice" line per card nor "saw ... hand [...],
+    // stripped" line at the strip that follows; a strip with no reveal of its own still writes that line, and a
+    // reveal spares only the strip of its own resolution. The archive's "Earlier reveal" line is left out when the
+    // same request holds that reveal's own record event (evidence-tools-v9). A card exiled face down from a hidden
+    // zone leaves a "(not revealed)" history line, after the engine lines of the spell that caused it. The seat's
+    // known library top is dropped by events, not kept by names: an unseen reorder, any shuffle of its library
+    // (whoever ran it), a known card that leaves unseen (with the known cards below it); an order is learned as its
+    // top only for cards of its own library.
+    static final String VERSION = "observation-faithful-v55";
 
     /** The version a game is stamped with: under PROPOSE_ACTIONS the state shows no hand tags and lists the seat's
      *  activated abilities ({@link #abilitiesBlock}), so it is its own observation (2026-11-03). */

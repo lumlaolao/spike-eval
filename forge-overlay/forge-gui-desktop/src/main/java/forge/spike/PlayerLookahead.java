@@ -76,7 +76,11 @@ final class PlayerLookahead {
     // v22 (2026-12-20, audit 9): a line that resolved anything on the copy ends with a sentence that the choices in it
     // the seat did not specify, and all of the opponent's, were made by the engine's AI: a guess.
     // v23 (2026-12-20): a play whose cost Forge's AI, the copy's payer, declined (a craft's exile of a permanent of
-    // mana value 3 or more) is said to be declined by that AI, not "could not pay" (kw-tools/g-kw04 T32).
+    // mana value 3 or more) is said to be declined by that AI, not "could not pay" (kw-tools/g-kw04 T32), and only at
+    // the line's first step for a play the seat's last menu offered because its test payment paid it (31eb5ae7). The
+    // copy keeps the cards the seat scried to the bottom under the shuffled middle, dropped by library events, never
+    // kept by matching names (e21dc780, 84ee3b50); the seat's known top, kept since v19, is now dropped the same way
+    // (SeatObservation). A rival's looked-at top is not kept (cffde42c, reverted by e940553e).
     static final String VERSION = "lookahead-preview-v23";
 
     private PlayerLookahead() { }

@@ -27,7 +27,10 @@ final class ContextMemory {
     // top of every message; the archive lines show each reveal once and every note (up to NOTES_SHOWN).
     // v8 (2026-11-17, critique T8, T10, T12): a report spends no lookup and up to 50 a game are kept; an exhausted
     // budget has one wording; a read page is 4000 characters.
-    static final String VERSION = "evidence-tools-v8";
+    // v9 (2026-12-20, audit 12 change 3): under a faithful profile an "Earlier reveal" archive line is left out when
+    // the same request holds that reveal's own record event ("[E<n>] [private reveal to you]"); it still counts among
+    // the latest four, and a record cut in a long game keeps it.
+    static final String VERSION = "evidence-tools-v9";
     static final int TOOLS_PER_ASK = 16;
     static final int TOOLS_PER_GAME = 1000;
     // 4000 (was 20000, critique T12): one read added about 5,000 tokens of an old state to the conversation, 16 a decision.

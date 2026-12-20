@@ -105,9 +105,11 @@ final class AnswerTool {
      *  v33 (2026-12-20, answer routing): a yield on a play keeps the play and drops the yield with a note; a
      *  keep_untapped on a play naming none of the seat's permanents is refused with the reason (on a pass it is
      *  ignored); a reply that only set the plan is reminded with PLAN_THEN_ANSWER, or PLAN_REFUSED_THEN_ANSWER
-     *  when no set_plan of it was accepted. Within v33 on its unmerged line (audit 12, change 6): the faithful
-     *  framing's ANSWERS paragraph is faithfulInstructions(), without what the schema's own description says. */
-    static final String VERSION = "answer-tool-v33";
+     *  when no set_plan of it was accepted.
+     *  v34 (2026-12-20, audit 12 change 6): the faithful framing's ANSWERS paragraph is faithfulInstructions(),
+     *  without what the schema's own description says (216 characters fewer); the legacy framing keeps
+     *  instructions() byte for byte. The schema and the mirror (answer_tools.json) are unchanged. */
+    static final String VERSION = "answer-tool-v34";
     static final String NAME = "answer";
     static final String SET_PLAN = "set_plan";
     /** Model rounds one answer ask may take: the lookup rounds, the answer, one correction, one reminder. */
