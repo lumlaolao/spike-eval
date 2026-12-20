@@ -1763,4 +1763,36 @@ public class MenuTruthTest {
         Assert.assertEquals(ctrl.windowSkips.get("turn-cap"), Integer.valueOf(1), "the cap's skip was not counted");
         Assert.assertTrue(rows.toString().contains("\"reason\":\"turn-cap\""), "no window row for the turn cap: " + rows);
     }
+
+    /** Mana that may be spent only on some things (Omen Hawker: "{T}: Add {C}{U}. Spend this mana only to activate
+     *  abilities", RestrictValid$ Activated) is not counted in the untested bound of a spell it cannot pay for: with
+     *  an Island and the Hawker, Merfolk Looter ({1}{U}) is beyond it and not offered when the test payment says no
+     *  (a free sweep offered such a spell untested and it failed five times); Mistwalker's {1}{U} ability is within. */
+    @Test
+    public void restrictedManaCountsOnlyForWhatItMayPay() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Island", me, ZoneType.Battlefield);
+        card("Omen Hawker", me, ZoneType.Battlefield);
+        Card walker = card("Mistwalker", me, ZoneType.Battlefield);
+        Card looter = card("Merfolk Looter", me, ZoneType.Hand);
+        forge.game.spellability.SpellAbility cast = looter.getFirstSpellAbility();
+        cast.setActivatingPlayer(me);
+        forge.game.spellability.SpellAbility pump = walker.getSpellAbilities().stream()
+                .filter(sa -> sa.isActivatedAbility() && !sa.isManaAbility()).findFirst().get();
+        pump.setActivatingPlayer(me);
+        Assert.assertTrue(PlayerControllerLLM.withinManaBound(pump, me), "the ability is not within the bound");
+        Assert.assertFalse(PlayerControllerLLM.withinManaBound(cast, me), "the Hawker's mana counted for a spell");
+        PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == looter;
+        try {
+            GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                    .on("You have priority", GoldenChecksTest.choiceWith("PASS"));
+            PlayerControllerLLM ctrl = seat(g, model);
+            ctrl.chooseSpellAbilityToPlay();
+            String m = menu(model);
+            Assert.assertFalse(m.contains("Merfolk Looter"), "the Looter is on the untested list: " + m);
+        } finally {
+            PlayerControllerLLM.TEST_UNPAYABLE = null;
+        }
+    }
 }

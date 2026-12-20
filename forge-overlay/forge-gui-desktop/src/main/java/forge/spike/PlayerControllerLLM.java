@@ -11185,7 +11185,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (mayPlaySpendsAnyMana(sa) || sa.hasParam("TapCreaturesForMana") || sa.hasParam("ManaConversion")
                 || (sa.getGrantorStatic() != null && sa.getGrantorStatic().hasParam("ManaConversion"))
                 || (host != null && host.hasKeyword(forge.game.keyword.Keyword.CONVOKE))) return true;
-        List<int[]> units = manaUnits(me, exclude);
+        List<int[]> units = manaUnits(me, exclude, sa);
         if (units == null) return true;
         byte[] conv = manaConversion(sa, me);
         if (conv != null) {
@@ -11306,15 +11306,17 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  Exotic Orchard, Reflecting Pool) counts any colour and {@link #GENEROUS} units. Null (no bound) where a
      *  replacement could change the mana made (a ProduceMana replacement on a card in a zone where the engine runs
      *  them, battlefield, graveyard, exile, command or stack: not a library or hand). A static that lets mana be
-     *  spent as another colour is {@link #manaConversion}, per cast. {@code exclude} contributes nothing. */
-    static List<int[]> manaUnits(Player me, Card exclude) {
+     *  spent as another colour is {@link #manaConversion}, per cast. {@code exclude} contributes nothing. Mana that
+     *  may be spent only on some things (RestrictValid$: Omen Hawker's "only to activate abilities") counts only
+     *  when the engine says it may pay for {@code forSa} ({@link #mayPayFor}). */
+    static List<int[]> manaUnits(Player me, Card exclude, SpellAbility forSa) {
         for (Card c : me.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
             for (forge.game.replacement.ReplacementEffect re : c.getReplacementEffects())
                 if (re.getMode() == forge.game.replacement.ReplacementType.ProduceMana) return null;
         }
         List<int[]> out = new ArrayList<>();
         for (forge.game.mana.Mana m : me.getManaPool())
-            out.add(new int[] {m.isColorless() ? C_BIT : (m.getColor() & forge.card.MagicColor.ALL_COLORS), 1});
+            if (mayPayFor(m.getManaAbility(), forSa)) out.add(new int[] {m.isColorless() ? C_BIT : (m.getColor() & forge.card.MagicColor.ALL_COLORS), 1});
         for (Card c : me.getCardsIn(ZoneType.Battlefield)) {
             if (c == exclude) continue;
             int mask = 0, count = 0;
@@ -11322,6 +11324,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 ma.setActivatingPlayer(me);
                 // One paid with mana (a filter land) counts even when no mana is up for it yet: over, not under.
                 if (!ma.canPlay() && (ma.getPayCosts() == null || ma.getPayCosts().getCostMana() == null)) continue;
+                if (!mayPayFor(ma.getManaPart(), forSa)) continue;
                 int[] u = unitsOf(c, ma);
                 mask |= u[0];
                 count = Math.max(count, u[1]);
@@ -11329,6 +11332,15 @@ class PlayerControllerLLM extends PlayerControllerAi {
             if (count > 0) out.add(new int[] {mask, count});
         }
         return out;
+    }
+
+    /** Whether mana from {@code part} may be spent on {@code sa} by its spend restrictions (the engine's
+     *  AbilityManaPart.meetsManaRestrictions); true when there is no part or the check cannot be made (generous). */
+    static boolean mayPayFor(forge.game.spellability.AbilityManaPart part, SpellAbility sa) {
+        if (part == null || sa == null) return true;
+        try {
+            return part.meetsManaRestrictions(sa);
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.mayPayFor#1", e); return true; }
     }
 
     /** The {mask, count} of one activation of mana ability {@code ma} of {@code src}, its mana sub-abilities included. */

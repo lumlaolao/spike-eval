@@ -338,7 +338,9 @@ tapped-for-mana or mana-added trigger counts only if its ability, a sub-ability 
 (`addsMana`: a Mana or ManaReflected effect; Sasaya's Essence adds it from a RepeatSubAbility), so C.A.M.P. or Manabarbs keeps the bound), and where that bound holds the mana units can be
 assigned to the symbols (harness-epoch-110, `coloursWithin`, `manaUnits`, `assignable`): each floating mana is one
 unit of its colour, and each source one activation of its best ability (Sol Ring two units), a unit usable for any
-colour its abilities name; a coloured symbol takes a unit of its colour, a hybrid one either half, {C} a colourless
+colour its abilities name; mana with a spend restriction counts only where the engine's
+`meetsManaRestrictions` lets it pay for this cast (`mayPayFor`: Omen Hawker's mana, abilities only, is not
+counted for a spell; a check that throws counts it); a coloured symbol takes a unit of its colour, a hybrid one either half, {C} a colourless
 unit, {2/X} an X unit or two units, generic and snow any unit, a Phyrexian or X symbol none; an assignment exists
 iff Hall's condition holds for each of the 63 colour sets (exact; `MenuTruthTest` checks it against brute force).
 {R}{R} beside one Mountain and a Forest is off the menu. A "spend as another colour" static widens each unit by its conversion only where it applies to this cast (`manaConversion`, harness-epoch-111: the engine's zones, conditions and ValidPlayer/ValidCard/ValidSA; the opponent's Abstruse Appropriation does not, the seat's own turns only {C} into any colour, Mycosynth Lattice any mana). A source it cannot classify counts any colour and
