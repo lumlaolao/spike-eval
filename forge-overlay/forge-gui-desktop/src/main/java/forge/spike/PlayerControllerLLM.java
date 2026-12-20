@@ -1366,7 +1366,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  (CostAdjustment.adjust on the mana, test mode). Thalia made Brainstorm {1}{U} and the menu said {U}
      *  (audit 8, suspect 3). Delve, convoke, improvise, assist, emerge, offering and harmonize reduce by what the
      *  player picks while paying: base cost; a waterbend cost, before any helper. A reduction that reads the targets sees none chosen yet: base. */
-    static forge.card.mana.ManaCost adjustedMana(SpellAbility sa) {
+    static forge.card.mana.ManaCost adjustedMana(SpellAbility sa) { return asCast(sa, () -> adjustedManaAsCast(sa)); }
+    /** {@link #adjustedMana} with the card's cast spell already {@code sa}: a raise that reads it (a may-play
+     *  source's "costs {2} more": CastSa Spell.MayPlaySource) was left out and the label said the unraised cost. */
+    private static forge.card.mana.ManaCost adjustedManaAsCast(SpellAbility sa) {
         try {
             Card host = sa.getHostCard();
             Player who = sa.getActivatingPlayer();
@@ -10657,7 +10660,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  a cast the card has no cast-from zone, so such mana was refused for the very cast it may pay (Deep Analysis's
      *  flashback with Altar of the Lost: hidden from the tested and the untested menu alike). */
     static boolean castFromHereIfRead(SpellAbility sa, Player p, java.util.function.BooleanSupplier read) {
-        if (p == null || !castReadingManaAround(p)) return read.getAsBoolean();
+        // Always as cast (asCast): a raise or reduction may read the cast spell, as the engine's real payment reads
+        // it (Elite Spellbinder's "costs {2} more", CastSa Spell.MayPlaySource; sweep fz36).
+        if (p == null || !castReadingManaAround(p)) return asCast(sa, read::getAsBoolean);
         return asCastFromHere(sa, read::getAsBoolean);
     }
 
@@ -12050,7 +12055,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return best == null ? untargeted : best;
     }
 
-    static boolean withinManaBound(SpellAbility sa, Player me) {
+    static boolean withinManaBound(SpellAbility sa, Player me) { return asCast(sa, () -> withinManaBoundAsCast(sa, me)); }
+    private static boolean withinManaBoundAsCast(SpellAbility sa, Player me) {
         Cost cost = sa.getPayCosts();
         if (cost == null) return true;
         boolean was = PRICING_FOR_SNAPSHOT;

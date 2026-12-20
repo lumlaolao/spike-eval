@@ -386,7 +386,11 @@ seat's own hand is untouched (Fires still casts from it).
 **A play the test payment cannot pay (2026-12-19, full-play #2):** `enumeratePlayOptions` keeps a play when
 `offerCheck` says the engine allows it now (`playable`: timing, restrictions; a legal target) and the harness's test
 payment pays it (`seatCanPay`, the AI's greedy `ComputerUtilMana.canPayManaCost` plus the tap-type search, or
-`legallyPayable` for an alternative cost, all under `PRICING_FOR_SNAPSHOT`). The greedy test can miss a payment that
+`legallyPayable` for an alternative cost, all under `PRICING_FOR_SNAPSHOT`). The test payment, the mana bound
+and the cost label (`adjustedMana`) read the cost with the card's cast spell set to the play priced (`asCast`), as
+the real cast sets it, so a raise or reduction that reads the cast is counted: a card a may-play source exiled
+(Elite Spellbinder's "costs {2} more", `CastSa Spell.MayPlaySource`) was shown and tested at its printed cost and
+then FAILED to pay (sweep fz36); each may-play source's copy of the play is priced under its own source. The greedy test can miss a payment that
 exists (a filter land or Signet that must be fed first, a sacrifice outlet, a reducer that asks). A play that passes
 everything but the payment and lies within the mana bound below is never dropped silently: the seat logs `[ROUTER]
 menu: unpayable by test: <label>` once per play per priority window and counts it on the game line

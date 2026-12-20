@@ -1995,4 +1995,98 @@ public class MenuTruthTest {
         PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
         Assert.assertFalse(named(po.spells, "Builder's Bane"), "castable though aimed at both it costs five");
     }
+
+    /** Sweep fz36: the rival's Elite Spellbinder exiled the seat's Bellowing Fiend; "a spell cast this way costs
+     *  {2} more" is a RaiseCost on Card.IsRemembered+CastSa Spell.MayPlaySource, which reads the card's cast spell.
+     *  Before the cast none is set, so the menu showed "cost: {4}{B}", tagged it castable and the cast FAILED to pay
+     *  {6}{B}. The real trigger exiles Centaur Courser ({2}{G}): beside three lands it is not castable and the label
+     *  shows {4}{G}; beside five it is castable, shown {4}{G}, and pays with the five lands. */
+    @Test
+    public void aMayPlayWhoseSourceRaisesTheCostIsPricedAndShownRaised() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        List<Card> lands = new java.util.ArrayList<>();
+        for (int i = 0; i < 3; i++) lands.add(card("Forest", me, ZoneType.Battlefield));
+        card("Centaur Courser", me, ZoneType.Hand);
+        Card binder = card("Elite Spellbinder", rival, ZoneType.Battlefield);
+        forge.game.spellability.SpellAbility trig = binder.getTriggers().iterator().next().ensureAbility();
+        trig.setActivatingPlayer(rival);
+        trig.getTargets().add(me);
+        forge.game.ability.AbilityUtils.resolve(trig);
+        g.getAction().checkStaticAbilities();
+        Assert.assertEquals(me.getCardsIn(ZoneType.Exile).size(), 1, "the Courser is not exiled");
+        Card courser = me.getCardsIn(ZoneType.Exile).get(0);   // the zone change made a new card
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Centaur Courser"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        forge.game.spellability.SpellAbility exiled = null;
+        for (forge.game.spellability.SpellAbility sa
+                : forge.ai.ComputerUtilAbility.getSpellAbilities(PlayerControllerLLM.availableCards(me), me))
+            if (sa.getHostCard() == courser) exiled = sa;
+        Assert.assertNotNull(exiled, "the exiled Courser has no spell for the seat");
+        String label = ctrl.labelOf(exiled);
+        boolean castable = named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Centaur Courser")
+                || named(modelMenu(ctrl, me), "Centaur Courser");
+        Assert.assertTrue(label.contains("cost: {4}{G}") && !castable,
+                "castable with three lands: " + castable + "; shown: " + label);
+        for (int i = 0; i < 2; i++) lands.add(card("Forest", me, ZoneType.Battlefield));
+        Assert.assertTrue(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Centaur Courser"),
+                "not castable with five lands");
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "passed");
+        Assert.assertTrue(ctrl.labelOf(r.get(0)).contains("cost: {4}{G}"), ctrl.labelOf(r.get(0)));
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertFalse(log.contains("FAILED to pay"), log);
+        Assert.assertTrue(lands.stream().allMatch(Card::isTapped), "a land is untapped");
+        Assert.assertFalse(me.getCardsIn(ZoneType.Exile).stream().anyMatch(c -> c.getName().equals("Centaur Courser")),
+                "not cast: the Courser is still in exile");
+    }
+
+    /** The neighbours of the Spellbinder's raise: a may-play source's reduction (Urianger Augurelt's "cost {2}
+     *  less", ValidSpell$ Spell.MayPlaySource) and one "without paying its mana cost" (Idol of Endurance). Each
+     *  exiled Centaur Courser ({2}{G}) is priced and shown as the engine charges it. */
+    @Test
+    public void aMayPlaySourcesReductionAndFreeCastArePricedAsCharged() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Forest", me, ZoneType.Battlefield);
+        Card urianger = card("Urianger Augurelt", me, ZoneType.Battlefield);
+        Card courser = card("Centaur Courser", me, ZoneType.Exile);
+        courser.setExiledWith(urianger);
+        courser.setExiledBy(me);
+        resolveAbility(urianger, me, "Effect");
+        String label = exiledLabel(g, me, courser);
+        Assert.assertTrue(label.contains("cost: {G}"), "the reduction is not shown: " + label);
+        Assert.assertTrue(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Centaur Courser"),
+                "not castable at {G} with a Forest");
+
+        Game h = bareGame(PhaseType.MAIN1);
+        Player you = h.getPlayers().get(0);
+        Card idol = card("Idol of Endurance", you, ZoneType.Battlefield);
+        Card free = card("Centaur Courser", you, ZoneType.Exile);
+        idol.addRemembered(free);
+        resolveAbility(idol, you, "Effect");
+        String freeLabel = exiledLabel(h, you, free);
+        Assert.assertFalse(freeLabel.contains("{2}{G}"), "a free cast shows the mana cost: " + freeLabel);
+        Assert.assertTrue(named(PlayerControllerLLM.enumeratePlayOptions(you, true, true).spells, "Centaur Courser"),
+                "a free cast is not castable with no land: " + freeLabel);
+    }
+
+    private static void resolveAbility(Card c, Player by, String api) {
+        for (forge.game.spellability.SpellAbility sa : c.getSpellAbilities())
+            if (sa.getApi() != null && sa.getApi().name().equals(api)) {
+                sa.setActivatingPlayer(by);
+                forge.game.ability.AbilityUtils.resolve(sa);
+            }
+        c.getGame().getAction().checkStaticAbilities();
+    }
+
+    private static String exiledLabel(Game g, Player me, Card c) {
+        PlayerControllerLLM ctrl = seat(g, new LineFindingProbeTest.Recorder("CHOICE: 1"));
+        for (forge.game.spellability.SpellAbility sa
+                : forge.ai.ComputerUtilAbility.getSpellAbilities(PlayerControllerLLM.availableCards(me), me))
+            if (sa.getHostCard() == c && sa.isSpell()) return ctrl.labelOf(sa);
+        Assert.fail("no spell for the exiled " + c.getName());
+        return null;
+    }
 }
