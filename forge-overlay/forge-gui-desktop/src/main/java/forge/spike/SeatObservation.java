@@ -119,7 +119,11 @@ final class SeatObservation {
     // tapping, says what each ability makes as `pay_with` names it ("makes: C | W (... 1 damage to you) | U (...)").
     // v52 (2026-12-20, early-read audit 2): an opponent's block may carry "you may play: <card> (in their hand)" for
     // a card of that player's the seat may play now and may see (Sen Triplets), never one it may not see.
-    static final String VERSION = "observation-faithful-v52";
+    // v53 (2026-12-20, hidden-information audit): a known hand's unseen exit says a card "may be gone" without
+    // naming it; "hand cards revealed to you" and "library cards revealed to you" show the cards the engine lets
+    // the seat look at; the seat's sideboard is listed when a card it has can fetch from it; a card the seat may
+    // not identify is an `unknownRef` label with no type line.
+    static final String VERSION = "observation-faithful-v53";
 
     /** The version a game is stamped with: under PROPOSE_ACTIONS the state shows no hand tags and lists the seat's
      *  activated abilities ({@link #abilitiesBlock}), so it is its own observation (2026-11-03). */

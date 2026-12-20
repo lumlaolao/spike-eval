@@ -409,8 +409,14 @@ public final class LlmSpikeGui {
      *  reductions, emerge (its pricing marks cleared), convoke by probe, waterbend as generic only and Phyrexian
      *  life down to 0; it offers cards the seat may play from another player's zones, only those it may see
      *  with a zone-granting may-play option (observation-faithful-v52 names them; Fires of Invention names none).
+     *  114 (2026-12-20, hidden-information audit): a known card leaving a hand unseen no longer tells which;
+     *  cards the engine lets the seat look at in a hidden zone are shown, and its sideboard when a card it has
+     *  can fetch from it (observation-faithful-v53); the attack re-ask names the creature that must attack; a
+     *  trampler over one blocker is asked amounts under the legacy rules too; the preview's copy holds blanks
+     *  for an opponent's unseen and face-down cards and marks a result that read one (lookahead-preview-v21,
+     *  seat-tools-v14); a revealed face-down card the game no longer finds reads "a face-down card".
      */
-    static final String HARNESS_EPOCH = "harness-epoch-113";
+    static final String HARNESS_EPOCH = "harness-epoch-114";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */

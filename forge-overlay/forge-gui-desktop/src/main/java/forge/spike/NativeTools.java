@@ -47,7 +47,9 @@ final class NativeTools {
     // v13 (2026-11-17, critique T12, M6, T10, T19): a memory_read page is 4000 characters; `simulate` says the opponent
     // does not respond on the copy and what Forge's AI chooses there; one wording for an exhausted budget; rules_lookup
     // results name the function, not the RULES text grammar.
-    static final String VERSION = "seat-tools-v13";
+    // v14 (2026-12-20, hidden-information audit): `simulate` says an opponent's hidden cards are blanks on the copy,
+    // not guessed, and that a result which read one is marked.
+    static final String VERSION = "seat-tools-v14";
     // v11 (2026-10-17): `simulate` also previews a target while the seat aims a play it is making (runs/loop/g03
     // asked it there twice and was refused).
     // v10 (2026-10-17): the instructions name the preview, and end "answer the decision as it asks" (every decision says

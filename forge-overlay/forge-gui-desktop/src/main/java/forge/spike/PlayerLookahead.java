@@ -71,7 +71,9 @@ final class PlayerLookahead {
     // v20 (2026-12-18, review M3 of feat/seat-full-play): a land option plays the face it names on the copy (a Pathway's
     // back face played the front) and is reported by that face's name; the copy's stack is resolved for the seat's
     // opponent from either seat (review D4: in a swapped game, seat B resolved it for itself).
-    static final String VERSION = "lookahead-preview-v20";
+    // v21 (2026-12-20, hidden-information audit): an opponent's unseen cards are blanks on the copy and its face-down
+    // cards unknown 2/2s; a card out of a hidden zone is "an unknown card"; a result that read a blank is marked.
+    static final String VERSION = "lookahead-preview-v21";
 
     private PlayerLookahead() { }
 
