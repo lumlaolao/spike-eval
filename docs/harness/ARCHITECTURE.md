@@ -557,6 +557,11 @@ collapsing only repeats in a row.
     says that a known card left; a card seen returning to the hand afterwards is listed plainly (each known card
     keeps the zone's unseen-exit count at the time it was learned). The engine turns a foretold card face down after
     the zone event, so this is decided at the next read, or before the same card's next move (events apply in order).
+    A card learned later settles the queue first, so it is never dated before an exit that came earlier. A second
+    reveal of an opponent's WHOLE hand (`noteRevealed`: as many cards shown as the hand holds) resets what is known
+    of it to exactly the cards shown, all plain; a partial reveal re-learns only the card shown, and the same card
+    (engine id) shown again is never a second copy. A rival drawing the top library card the seat was shown, with
+    no unseen exit from that library and no shuffle since, moves that card to "known in hand".
 - Objects are named by handles (`@12`), never by engine ids.
 - **Every fact in it is asked of the engine, the way Forge's own AI asks, never re-derived by the
   harness.** Re-deriving is how the seat came to be told less than Forge AI knows.

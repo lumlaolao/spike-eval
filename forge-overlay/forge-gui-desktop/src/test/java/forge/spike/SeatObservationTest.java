@@ -1512,15 +1512,16 @@ public class SeatObservationTest {
      *  that a known card left (review of 3943690e, HIGH). */
     @Test
     public void anUnseenExitReadsTheSameWhetherOrNotTheCardWasKnown() {
-        String[] renders = new String[2], previews = new String[2];
+        String[] renders = new String[2], previews = new String[2], inspects = new String[2];
         for (int i = 0; i < 2; i++) {
             Game g = knownHandWorld();
             Player rival = g.getPlayers().get(1);
             SeatObservation o = observerFor(g, 0);
             Card saw = null;
+            int sawHandle = -1;
             for (Card c : new ArrayList<>(rival.getCardsIn(ZoneType.Hand))) {
-                o.describe(c, true);
-                if (c.getName().equals("Saw It Coming")) saw = c;
+                String d = o.describe(c, true);
+                if (c.getName().equals("Saw It Coming")) { saw = c; sawHandle = handleIn(d); }
             }
             Card drawn = card("Lightning Bolt", rival, ZoneType.Library);
             move(o, drawn, ZoneType.Hand);   // an unseen draw: nothing about the known cards changes
@@ -1530,11 +1531,122 @@ public class SeatObservationTest {
             foretell(o, i == 0 ? drawn : saw);
             renders[i] = render(o, "");
             previews[i] = String.valueOf(o.knownInHands());
+            inspects[i] = o.inspect("@" + sawHandle);
         }
+        Assert.assertEquals(inspects[0], inspects[1], "the known card's handle says whether it left face down");
         Assert.assertEquals(renders[0], renders[1], "the state says whether the card that left face down was known");
         Assert.assertEquals(previews[0], previews[1], "the preview says whether a known card left");
         Assert.assertTrue(renders[0].contains("left unseen") && renders[0].contains("Saw It Coming"), renders[0]);
         Assert.assertEquals(previews[0], "{}");
+    }
+
+    /** The KNOWN IN HIDDEN ZONES line of {@code who}'s {@code zone}, or "" when none. */
+    private static String knownLine(String r, String who, String zone) {
+        for (String line : r.split("\n")) if (line.trim().startsWith(who + "'s " + zone + ":")) return line;
+        return "";
+    }
+
+    /** A second whole-hand reveal (a second Duress) shows the seat the hand again: what it knows of that hand is
+     *  exactly the cards shown, all plain; a card gone since the first reveal is dropped, and a card revealed, cast,
+     *  bounced and revealed again is one card, not "x2" (re-review of the hidden-info branch, LOW 1). */
+    @Test
+    public void aSecondWholeHandRevealResetsWhatIsKnownOfThatHand() {
+        Game g = knownHandWorld();
+        Player rival = g.getPlayers().get(1);
+        SeatObservation o = observerFor(g, 0);
+        Card saw = null, plains = null;
+        List<Card> hand = new ArrayList<>(rival.getCardsIn(ZoneType.Hand));
+        o.noteRevealed(hand, ZoneType.Hand, rival);
+        for (Card c : hand) {
+            o.describe(c, true);
+            if (c.getName().equals("Saw It Coming")) saw = c;
+            if (c.getName().equals("Plains")) plains = c;
+        }
+        foretell(o, plains);   // a card leaves unseen: all three may be gone
+        String before = knownLine(render(o, ""), rival.getName(), "hand");
+        Assert.assertTrue(before.contains("left unseen") && before.contains("Exalted Angel"), before);
+        move(o, saw, ZoneType.Stack);
+        move(o, saw, ZoneType.Hand);
+        saw.setGameTimestamp(g.getNextTimestamp());   // a new object in hand, as the engine makes one
+        hand = new ArrayList<>(rival.getCardsIn(ZoneType.Hand));
+        Assert.assertEquals(hand.size(), 2, String.valueOf(hand));
+        o.noteRevealed(hand, ZoneType.Hand, rival);   // the whole hand again
+        for (Card c : hand) o.describe(c, true);
+        String after = knownLine(render(o, ""), rival.getName(), "hand");
+        Assert.assertTrue(after.contains("Saw It Coming") && after.contains("Exalted Angel"), after);
+        Assert.assertFalse(after.contains("left unseen"), "a card just seen in hand still reads may be gone: " + after);
+        Assert.assertFalse(after.contains("Plains"), "a card missing from the new whole reveal is still known: " + after);
+        Assert.assertFalse(after.contains(" x2"), "one card counted twice: " + after);
+        // A partial reveal of a card already known by the same engine id adds no copy.
+        Card angel = null;
+        for (Card c : hand) if (c.getName().equals("Exalted Angel")) angel = c;
+        o.noteRevealed(java.util.Collections.singletonList(angel), ZoneType.Hand, rival);
+        o.describe(angel, true);
+        String partial = knownLine(render(o, ""), rival.getName(), "hand");
+        Assert.assertFalse(partial.contains(" x2"), "a partial re-reveal duplicated a known card: " + partial);
+        Assert.assertEquals(o.knownInHands().get(rival.getName()).size(), 2, String.valueOf(o.knownInHands()));
+    }
+
+    /** A partial reveal after an unseen exit re-learns that card at the current count: it is plain, the others are
+     *  still under the note. */
+    @Test
+    public void aPartialRevealRelearnsOnlyThatCard() {
+        Game g = knownHandWorld();
+        Player rival = g.getPlayers().get(1);
+        SeatObservation o = observerFor(g, 0);
+        Card angel = null, plains = null;
+        for (Card c : new ArrayList<>(rival.getCardsIn(ZoneType.Hand))) {
+            o.describe(c, true);
+            if (c.getName().equals("Exalted Angel")) angel = c;
+            if (c.getName().equals("Plains")) plains = c;
+        }
+        foretell(o, plains);
+        render(o, "");
+        o.noteRevealed(java.util.Collections.singletonList(angel), ZoneType.Hand, rival);
+        o.describe(angel, true);
+        String line = knownLine(render(o, ""), rival.getName(), "hand");
+        int but = line.indexOf("; but");
+        Assert.assertTrue(but > 0 && line.indexOf("Exalted Angel") < but, "the card just shown is not plain: " + line);
+        Assert.assertTrue(line.indexOf("Saw It Coming") > but, line);
+        Assert.assertFalse(line.contains(" x2"), line);
+    }
+
+    /** An unseen exit still queued (no read since) when a known permanent is bounced to that hand: the bounced card
+     *  was learned after the exit, so it is plain (re-review of the hidden-info branch, LOW 2). */
+    @Test
+    public void aCardBouncedAfterAQueuedUnseenExitIsPlain() {
+        Game g = knownHandWorld();
+        Player rival = g.getPlayers().get(1);
+        SeatObservation o = observerFor(g, 0);
+        Card swamp = null;
+        for (Card c : rival.getCardsIn(ZoneType.Battlefield)) if (c.getName().equals("Swamp")) swamp = c;
+        render(o, "");   // the seat has seen the rival's Swamp
+        Card drawn = card("Lightning Bolt", rival, ZoneType.Library);
+        move(o, drawn, ZoneType.Hand);
+        foretell(o, drawn);   // an unknown card leaves unseen; no read in between
+        move(o, swamp, ZoneType.Hand);
+        String line = knownLine(render(o, ""), rival.getName(), "hand");
+        Assert.assertTrue(line.contains("Swamp"), line);
+        Assert.assertFalse(line.contains("left unseen"), "a card learned after the exit reads may be gone: " + line);
+    }
+
+    /** The seat was shown the rival's top library card; the rival draws it: the seat knows which card was drawn
+     *  (re-review of the hidden-info branch, LOW 3). */
+    @Test
+    public void aRivalDrawingItsKnownTopCardIsKnownInHand() {
+        Game g = world(new String[] {"Plains"}, new String[] {"Entomb"});
+        Player rival = g.getPlayers().get(1);
+        SeatObservation o = observerFor(g, 0);
+        Card top = rival.getCardsIn(ZoneType.Library).get(0);
+        Assert.assertEquals(top.getName(), "Entomb");
+        o.describe(top, true);   // "look at the top card of target player's library"
+        Assert.assertTrue(knownLine(render(o, ""), rival.getName(), "library").contains("Entomb"), render(o, ""));
+        move(o, top, ZoneType.Hand);
+        top.setDrawnThisTurn(true);
+        String r = render(o, "");
+        Assert.assertTrue(knownLine(r, rival.getName(), "hand").contains("Entomb"), "the drawn card is not known in hand: " + r);
+        Assert.assertEquals(knownLine(r, rival.getName(), "library"), "", "the drawn card is still known in the library");
+        Assert.assertFalse(r.contains("left unseen"), r);
     }
 
     /** A known card cast face up and bounced back before the seat reads again: events apply in order, so the card is

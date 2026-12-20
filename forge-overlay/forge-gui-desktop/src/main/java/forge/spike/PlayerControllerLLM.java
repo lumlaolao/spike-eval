@@ -1299,6 +1299,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             return;
         }
         try {
+            observer.noteRevealed(cards, zone, owner);   // a whole hand shown again resets what is known of it
             StringBuilder b = new StringBuilder();
             for (Card c : cards) { if (b.length() > 0) b.append(", "); b.append(observer.describe(c, true)); }
             observer.recordReveal(revealPrefix(messagePrefix, zone, owner) + b);
@@ -1310,14 +1311,18 @@ class PlayerControllerLLM extends PlayerControllerAi {
         super.reveal(cards, zone, owner, messagePrefix, addSuffix);
         if (observer == null || cards == null || cards.isEmpty()) return;
         try {
-            StringBuilder b = new StringBuilder();
-            for (forge.game.card.CardView cv : cards) {
-                if (b.length() > 0) b.append(", ");
-                Card c = cv == null ? null : getGame().findByView(cv);
-                b.append(c != null ? observer.describe(c, true) : String.valueOf(cv == null ? "?" : cv.getName()));
-            }
             Player o = null;
             if (owner != null) for (Player pl : getGame().getPlayers()) if (pl.getView() == owner) { o = pl; break; }
+            List<Card> shown = new ArrayList<>();
+            for (forge.game.card.CardView cv : cards) shown.add(cv == null ? null : getGame().findByView(cv));
+            observer.noteRevealed(shown, zone, o);   // a whole hand shown again resets what is known of it
+            StringBuilder b = new StringBuilder();
+            int i = 0;
+            for (forge.game.card.CardView cv : cards) {
+                if (b.length() > 0) b.append(", ");
+                Card c = shown.get(i++);
+                b.append(c != null ? observer.describe(c, true) : String.valueOf(cv == null ? "?" : cv.getName()));
+            }
             observer.recordReveal(revealPrefix(messagePrefix, zone, o) + b);
         } catch (Exception ignore) { Swallow.note("LlmSpikeGui.reveal#2", ignore); }
     }

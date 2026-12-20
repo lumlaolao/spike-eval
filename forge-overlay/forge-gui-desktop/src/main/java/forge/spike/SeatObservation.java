@@ -29,6 +29,7 @@ import forge.game.card.CounterType;
 import forge.game.combat.Combat;
 import forge.game.event.GameEventCardChangeZone;
 import forge.game.event.GameEventLandPlayed;
+import forge.game.event.GameEventShuffle;
 import forge.game.event.GameEventSpellAbilityCast;
 import forge.game.keyword.Keyword;
 import forge.game.keyword.KeywordInterface;
@@ -597,6 +598,35 @@ final class SeatObservation {
     /** "Rival's hand" -> how many cards have left it unseen (a foretell, a morph cast, a Brainstorm put-back), sighted
      *  or not: a known card of that zone learned before the latest of them may be the one that left. */
     private final Map<String, Integer> unseenExits = new HashMap<>();
+    /** Engine id -> the {@link #knownHidden} key of what the seat learned from that card (a presentation or a public
+     *  move into a hidden zone), so the same card shown again is not a second copy. */
+    private final Map<Integer, String> knownById = new HashMap<>();
+    /** Rival's name -> {engine id, library unseen-exit count, shuffle count} of the top library card the seat was
+     *  shown; drawn with neither count moved, the seat knows which card was drawn. */
+    private final Map<String, int[]> knownTopOf = new HashMap<>();
+    private final Map<String, Integer> shuffles = new HashMap<>();
+
+    @Subscribe
+    public void onShuffle(GameEventShuffle ev) {
+        try {
+            Player p = ev == null ? null : playerFromView(ev.player());
+            if (p != null) shuffles.merge(p.getName(), 1, Integer::sum);
+        } catch (Exception e) { Swallow.note("SeatObservation.onShuffle#1", e); }
+    }
+
+    private int unseenCount(Player owner, ZoneType zone) {
+        return unseenExits.getOrDefault(owner.getName() + "'s " + zoneWord(zone), 0);
+    }
+
+    /** True when the move {@code x} is the draw of the top library card the seat was shown, nothing having left
+     *  that library unseen and no shuffle since: the seat knows which card it is. */
+    private boolean drewKnownTop(HiddenExit x, Player owner, Card c) {
+        int[] top = knownTopOf.get(owner.getName());
+        if (top == null || top[0] != x.engineId || c == null || !c.getDrawnThisTurn()) return false;
+        if (x.from.zoneType() != ZoneType.Library || x.to == null || x.to.zoneType() != ZoneType.Hand
+                || playerFromView(x.to.player()) != owner) return false;
+        return top[1] == unseenCount(owner, ZoneType.Library) && top[2] == shuffles.getOrDefault(owner.getName(), 0);
+    }
 
     /** Settles the pending moves out of hidden zones. A card the seat can identify where it went (cast face up,
      *  discarded) left publicly: the known list drops its name and its trail gets the move. Otherwise the seat saw
@@ -623,6 +653,17 @@ final class SeatObservation {
                 }
                 Player owner = playerFromView(x.from.player());
                 if (owner == null || owner == viewer) continue;
+                if (drewKnownTop(x, owner, c)) {
+                    knownTopOf.remove(owner.getName());
+                    KnownLoc k = knownHidden.get(knownById.get(x.engineId));
+                    if (k != null && k.owner == owner && k.zone == ZoneType.Library) {
+                        removeKnown(k.name, owner, ZoneType.Library);
+                        learnKnown(k.name, owner, ZoneType.Hand);
+                        knownById.put(x.engineId, knownKey(k.name, owner, ZoneType.Hand));
+                        if (x.t != null) x.t.trail.add(x.line);
+                        continue;
+                    }
+                }
                 unseenExits.merge(owner.getName() + "'s " + zoneWord(x.from.zoneType()), 1, Integer::sum);
             } catch (Exception e) { Swallow.note("SeatObservation.settleHiddenExits#2", e); }
         }
@@ -637,11 +678,14 @@ final class SeatObservation {
         boolean fromVisible = zoneViewVisible(from), toVisible = zoneViewVisible(to);
         if (from != null && !fromVisible) {
             Player owner = playerFromView(from.player());
-            if (owner != viewer) removeKnown(t.lastKnownName, owner, from.zoneType());
+            if (owner != viewer) { removeKnown(t.lastKnownName, owner, from.zoneType()); knownById.remove(t.engineId); }
         }
         if (to != null && !toVisible && fromVisible) {
             Player owner = playerFromView(to.player());
-            if (owner != null && owner != viewer) addKnown(t.lastKnownName, owner, to.zoneType());
+            if (owner != null && owner != viewer) {
+                addKnown(t.lastKnownName, owner, to.zoneType());
+                knownById.put(t.engineId, knownKey(t.lastKnownName, owner, to.zoneType()));
+            }
         }
     }
 
@@ -649,12 +693,20 @@ final class SeatObservation {
         return owner.getName() + "|" + zone + "|" + name;
     }
 
+    /** Records that the seat now knows {@code name} is in {@code owner}'s {@code zone}. The queued unseen exits are
+     *  settled first (their own events completed), so a card learned after one of them is not dated before it. */
     private void addKnown(String name, Player owner, ZoneType zone) {
+        settleHiddenExits();
+        learnKnown(name, owner, zone);
+    }
+
+    /** As {@link #addKnown} with the queue left as it is (called while it is being settled). */
+    private void learnKnown(String name, Player owner, ZoneType zone) {
         if (name == null || name.isEmpty() || owner == null || zone == null) return;
         KnownLoc k = knownHidden.get(knownKey(name, owner, zone));
         if (k == null) {
             k = new KnownLoc(name, owner, zone);
-            k.since = unseenExits.getOrDefault(owner.getName() + "'s " + zoneWord(zone), 0);
+            k.since = unseenCount(owner, zone);
             knownHidden.put(knownKey(name, owner, zone), k);
         }   // another copy joining a "may be gone" entry keeps it "may be gone": knowledge may only be lost
         k.count++;
@@ -1124,19 +1176,66 @@ final class SeatObservation {
         return s.toString();
     }
 
+    /** The engine revealed {@code cards} of {@code owner}'s {@code zone} to the seat (a Duress, "reveal your hand").
+     *  When they are the WHOLE of an opponent's hidden hand, what the seat knows of that hand is reset to exactly these
+     *  cards, each learned now (all plain): a card gone since an earlier reveal is dropped and none is counted twice.
+     *  A partial reveal is learned card by card as it is described ({@link #learnPresented}). */
+    void noteRevealed(Iterable<Card> cards, ZoneType zone, Player owner) {
+        try {
+            if (cards == null || owner == null || owner == viewer || zone != ZoneType.Hand || zoneVisible(zone, owner)) return;
+            Map<Integer, Card> shown = new LinkedHashMap<>();
+            for (Card c : cards) {
+                if (c == null || zoneTypeOf(c) != zone || zoneOwnerOf(c) != owner || !faceKnown(c)) return;
+                shown.put(c.getId(), c);
+            }
+            if (shown.isEmpty() || shown.size() < owner.getCardsIn(zone).size()) return;   // partial
+            settleHiddenExits();
+            String prefix = owner.getName() + "|" + zone + "|";
+            knownHidden.keySet().removeIf(k -> k.startsWith(prefix));
+            knownById.values().removeIf(k -> k.startsWith(prefix));
+            for (Card c : shown.values()) {
+                String n = safeName(c);
+                addKnown(n, owner, zone);
+                knownById.put(c.getId(), knownKey(n, owner, zone));
+            }
+        } catch (Exception e) { Swallow.note("SeatObservation.noteRevealed#1", e); }
+    }
+
+    /** The seat was shown {@code c} in {@code owner}'s hidden {@code zone}. The same card (engine id) already known
+     *  there is learned again now (plain) rather than added as a second copy; when the name is known as several
+     *  copies, which copy was seen is not known, so the entry keeps its date. A shown top library card is
+     *  remembered as that library's known top card ({@link #knownTopOf}). */
+    private void learnPresented(Card c, Player owner, ZoneType zone) {
+        String name = safeName(c), kk = knownKey(name, owner, zone);
+        KnownLoc k = knownHidden.get(kk);
+        if (k != null && kk.equals(knownById.get(c.getId()))) {
+            settleHiddenExits();
+            if (k.count == 1) k.since = unseenCount(owner, zone);
+            k.turn = safeTurn();
+        } else {
+            addKnown(name, owner, zone);
+            knownById.put(c.getId(), kk);
+        }
+        if (zone == ZoneType.Library) {
+            List<Card> lib = new ArrayList<>(owner.getCardsIn(ZoneType.Library));
+            if (!lib.isEmpty() && lib.get(0) == c)
+                knownTopOf.put(owner.getName(), new int[] {c.getId(), unseenCount(owner, zone), shuffles.getOrDefault(owner.getName(), 0)});
+        }
+    }
+
     private void notePresented(Card c) {
         String key = c.getId() + "|" + c.getGameTimestamp() + "|" + zoneTypeOf(c);
-        if (!presentedNoted.add(key)) return;
         Player owner = zoneOwnerOf(c);
         ZoneType zone = zoneTypeOf(c);
+        // A card presented out of an opponent's HIDDEN zone is a revealed hand/library: the seat now
+        // knows that card is there (this is the Thoughtseize/duress half of the knowledge), each time it is shown.
+        if (owner != null && owner != viewer && !zoneVisible(zone, owner)) learnPresented(c, owner, zone);
+        if (!presentedNoted.add(key)) return;
         // A card of the seat's own library offered for a search is not news: one "engine presented" line per card was
         // printed into the history on every search (critique O1). The search's own line says it happened.
         if (owner == viewer && zone == ZoneType.Library) return;
         recordReveal("engine presented " + safeName(c) + " from " + (owner == null ? "?" : owner.getName())
                 + "'s " + zone + " for a choice");
-        // A card presented out of an opponent's HIDDEN zone is a revealed hand/library: the seat now
-        // knows that card is there (this is the Thoughtseize/duress half of the knowledge).
-        if (owner != null && owner != viewer && !zoneVisible(zone, owner)) addKnown(safeName(c), owner, zone);
     }
 
     /** The identity a permitted viewer knows: for a face-down card that is its real (original) face,

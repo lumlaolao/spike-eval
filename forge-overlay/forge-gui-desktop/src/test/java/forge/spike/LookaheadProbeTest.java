@@ -180,6 +180,10 @@ public class LookaheadProbeTest {
     @Test
     public void aFailedPaperCardSwapRefusesThePreview() {
         Game g = rivalFaceDownWorld();
+        Player me = g.getPlayers().get(0);
+        forge.game.spellability.SpellAbility drop =
+                landAbility(SeatObservationTest.card("Mountain", me, forge.game.zone.ZoneType.Hand), me);
+        Assert.assertNotNull(drop, "fixture: no land-play ability on Mountain");
         forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(g);
         Game copy = copier.makeCopy();
         String field = PlayerLookahead.paperCardField;
@@ -187,6 +191,8 @@ public class LookaheadProbeTest {
         try {
             Assert.assertFalse(PlayerLookahead.determinize(copy, copy.getPlayers().get(0), 0, java.util.Collections.emptyMap(), copier),
                     "the paper-card swap failed and the copy was still offered for a preview");
+            String report = PlayerLookahead.previewLine(g, me, java.util.Arrays.asList(drop), 5L, null);
+            Assert.assertEquals(report, "(preview unavailable)", "the preview ran on a copy whose swap failed");
         } finally { PlayerLookahead.paperCardField = field; }
     }
 
