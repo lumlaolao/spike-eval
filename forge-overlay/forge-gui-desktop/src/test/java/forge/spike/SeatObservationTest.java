@@ -1568,4 +1568,22 @@ public class SeatObservationTest {
         Assert.assertFalse(line.contains("Island") || line.contains("unseen"), line);
         Assert.assertTrue(line.contains("Snapcaster Mage x2"), line);
     }
+
+    /** Telepathy ("your opponents play with their hands revealed") and the rival's Courser of Kruphix ("play with
+     *  the top card of your library revealed"): the engine lets the seat look, so the state shows those cards. */
+    @Test
+    public void cardsTheEngineLetsTheSeatLookAtInHiddenZonesAreShown() {
+        Game g = world(new String[] {"Entomb", "Reanimate"}, new String[] {"Fireblast", "Daze"});
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Telepathy", me, ZoneType.Battlefield);
+        card("Courser of Kruphix", rival, ZoneType.Battlefield);
+        g.getAction().checkStaticAbilities();
+        SeatObservation o = observerFor(g, 0);
+        String r = render(o, "");
+        Assert.assertTrue(r.contains("Entomb") && r.contains("Reanimate"), "Telepathy's revealed hand is not shown:\n" + r);
+        String top = rival.getCardsIn(ZoneType.Library).get(0).getName();
+        String second = rival.getCardsIn(ZoneType.Library).get(1).getName();
+        Assert.assertTrue(r.contains(top), "the rival's revealed library top is not shown:\n" + r);
+        Assert.assertFalse(r.contains(second), "a card below the revealed top is shown:\n" + r);
+    }
 }

@@ -524,9 +524,32 @@ final class SeatObservation {
 
     /** Zone visible and face known: the full test for state rendering. */
     boolean identityKnown(Card c) {
-        return zoneVisible(zoneTypeOf(c), zoneOwnerOf(c)) && faceKnown(c);
+        return mayLook(c) && faceKnown(c);
     }
 
+    /** The zone is one the seat sees, or the engine lets it look at this card where it is (CardView.canBeShownTo, the
+     *  menu's predicate: Telepathy's revealed hands, Courser of Kruphix's revealed top card), per card (audit 4,
+     *  item 3). A may-play permission alone grants no look. */
+    boolean mayLook(Card c) {
+        if (zoneVisible(zoneTypeOf(c), zoneOwnerOf(c))) return true;
+        try { CardView cv = c.getView(); return cv != null && cv.canBeShownTo(viewer.getView()); }
+        catch (Exception e) { Swallow.note("SeatObservation.mayLook#r1", e); return false; }
+    }
+
+    /** The cards of {@code p}'s {@code zone} (a hidden zone) the engine lets the seat look at, as
+     *  "1) Name @h, 3) Name @h" (position from the top), or "" when none. */
+    private String lookableIn(Player p, ZoneType zone) {
+        StringBuilder b = new StringBuilder();
+        try {
+            int i = 0;
+            for (Card c : p.getCardsIn(zone)) {
+                i++;
+                if (zoneVisible(zone, p) || !mayLook(c)) continue;
+                b.append(b.length() == 0 ? "" : ", ").append(zone == ZoneType.Library ? i + ") " : "").append(describe(c, false));
+            }
+        } catch (Exception e) { Swallow.note("SeatObservation.lookableIn#r1", e); }
+        return b.toString();
+    }
 
     // ---- registry -----------------------------------------------------------------------------
 
@@ -947,7 +970,7 @@ final class SeatObservation {
      *  viewer this card explicitly (a revealed hand, a searched library): the zone rule is waived, the
      *  face-down rule is not. Presenting a card from a hidden zone is itself a reveal and is recorded. */
     String describe(Card c, boolean presented) {
-        boolean zoneOk = zoneVisible(zoneTypeOf(c), zoneOwnerOf(c));
+        boolean zoneOk = mayLook(c);
         boolean known = presented ? faceKnown(c) : identityKnown(c);
         if (presented && !zoneOk && known) notePresented(c);
         Tracked t = sight(c, known);
@@ -1482,6 +1505,8 @@ final class SeatObservation {
             s.append("YOU [").append(seatLabel).append("] ").append(playerLine(viewer)).append('\n');
             s.append("  hand(").append(viewer.getCardsIn(ZoneType.Hand).size()).append("): ").append(handList()).append('\n');
             s.append(ownTopText());
+            String ownLook = lookableIn(viewer, ZoneType.Library);
+            if (!ownLook.isEmpty()) s.append("  library cards revealed to you (position from the top): ").append(ownLook).append('\n');
             s.append(ownLibraryText());
             s.append("  board: ").append(perms(viewer)).append('\n');
             s.append("  lands: ").append(lands(viewer)).append('\n');
@@ -1499,6 +1524,9 @@ final class SeatObservation {
                 boolean isOpp = viewer.isOpponentOf(opp);
                 s.append(isOpp ? "OPP [" : "OTHER [").append(opp.getName()).append("] ").append(playerLine(opp)).append('\n');
                 s.append("  hand: ").append(opp.getCardsIn(ZoneType.Hand).size()).append(" cards (hidden)\n");
+                String handLook = lookableIn(opp, ZoneType.Hand), libLook = lookableIn(opp, ZoneType.Library);
+                if (!handLook.isEmpty()) s.append("  hand cards revealed to you: ").append(handLook).append('\n');
+                if (!libLook.isEmpty()) s.append("  library cards revealed to you (position from the top): ").append(libLook).append('\n');
                 s.append(mayPlayFrom(opp));
                 s.append("  board: ").append(perms(opp)).append('\n');
                 s.append("  lands: ").append(lands(opp)).append('\n');
@@ -1941,7 +1969,7 @@ final class SeatObservation {
         Card c = null;
         try { for (Card x : game.getCardsInGame()) if (x.getId() == t.engineId) { c = x; break; } } catch (Exception ignore) { Swallow.note("SeatObservation.currentCard#1", ignore); }
         boolean current = c != null && byEngineId.get(t.engineId) == t && !t.pendingNew && c.getGameTimestamp() == t.timestamp;
-        return current && zoneVisible(zoneTypeOf(c), zoneOwnerOf(c)) ? c : null;
+        return current && mayLook(c) ? c : null;
     }
 
     String inspect(String arg) {
@@ -1961,7 +1989,7 @@ final class SeatObservation {
             Card c = null;
             try { for (Card x : game.getCardsInGame()) if (x.getId() == t.engineId) { c = x; break; } } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#1", ignore); }
             boolean current = c != null && byEngineId.get(t.engineId) == t && !t.pendingNew && c.getGameTimestamp() == t.timestamp;
-            if (!current || !zoneVisible(zoneTypeOf(c), zoneOwnerOf(c))) {
+            if (!current || !mayLook(c)) {
                 return "@" + h + " is HISTORICAL (no longer the current object, or now in a zone you cannot see). Last seen: "
                         + (t.lastKnownName == null ? "identity unknown" : t.lastKnownName)
                         + (t.lastZone == null ? "" : " in " + t.lastZone) + ". Use current handles for current objects."

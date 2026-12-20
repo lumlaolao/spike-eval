@@ -531,6 +531,9 @@ collapsing only repeats in a row.
   - the opponent's hand count, plus cards revealed to it, and a "you may play:" line naming any card of that player's
     the seat may play now and may see (Sen Triplets: that hand; `mayPlayFrom`, the same `mayListElsewhere` rule as
     the menu: a may-play option without zone permission or sight, as under Fires of Invention, names nothing);
+  - the cards of a hidden zone the engine lets the seat look at, per card (`mayLook`: `CardView.canBeShownTo`, the
+    menu's predicate): "hand cards revealed to you" under Telepathy, "library cards revealed to you (position from the
+    top)" under either player's Courser of Kruphix (audit 4 item 3; before, a hidden zone showed nothing);
   - what was cast and happened since its last decision;
   - mana available, and what each hand card needs.
 - **What a player keeps track of** (as MTGA shows it): the opponent's cards cast and lands played this
