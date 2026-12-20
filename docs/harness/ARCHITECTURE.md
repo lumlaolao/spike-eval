@@ -646,6 +646,11 @@ identify is left out (`SeatObservationTest.aDelayedTriggerIsShownAsPending`).
 spells.] @2`, and inspect's "what it does:" (`effectText`; `anEmblemAndAnEffectSayWhatTheyDo`).
 **Restricted mana in the pool (audit 6 item 9).** `mana pool {U:2 C:1} (restricted: {U}{C} from Omen Hawker: Spend
 this mana only to activate abilities.)` (`restrictedManaInThePoolSaysWhatItIsFor`).
+**Granted abilities, owner, statuses (audit 6 items 6-8).** On the board line, only when true: `[granted: {T}: Add one
+mana of any color.]` (an ability not intrinsic and not a keyword; over 80 characters `[+granted abilities: inspect
+it]`, inspect's "granted:" line), `[owned by Rival]`, `[monstrous]`, `[renowned]`, `[goaded by you]`, `[suspected]`,
+`[saddled]`, `[class level N]`, `[transformed]`, `[flipped]` (`aGrantedAbilityIsShown`, `aStolenPermanentNamesItsOwner`,
+`theBoardLineShowsMonstrousRenownedAndGoaded`).
 **Every public facet of the state is shown (2026-10-16, observation-faithful-v35).** Probed facet by facet against the
 engine's state (`SeatObservationTest.everyPublicStateFacetIsShown`, `whatAPermanentRemembersIsShown`,
 `aSuspendedCardShowsItsTimeCounters`): counters, damage, attachments, loyalty, tapped, summoning sickness, face-down and

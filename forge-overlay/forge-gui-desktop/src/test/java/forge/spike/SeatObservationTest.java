@@ -1995,4 +1995,56 @@ public class SeatObservationTest {
         Assert.assertTrue(line.contains("Omen Hawker") && line.contains("Spend this mana only to activate abilities")
                 && line.contains("{U}{C}"), "the restriction is dropped: " + line);
     }
+
+    /** Audit 6, item 6: an ability another card grants (Cryptolith Rite's mana ability) was shown nowhere. */
+    @Test
+    public void aGrantedAbilityIsShown() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0);
+        card("Cryptolith Rite", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        g.getAction().checkStaticAbilities();
+        SeatObservation o = observerFor(g, 0);
+        String board = lineWith(render(o, ""), "  board:");
+        String b = board.substring(board.indexOf("Grizzly Bears"));
+        Assert.assertTrue(b.substring(0, b.indexOf('@')).contains("[granted: {T}: Add one mana of any color.]"),
+                "the board line does not show the granted ability: " + board);
+        String insp = o.inspect("@" + handle(o.describe(bears, false)));
+        Assert.assertTrue(insp.contains("granted: {T}: Add one mana of any color."), insp);
+        Assert.assertFalse(board.substring(0, board.indexOf("Grizzly")).contains("granted"), "the Rite itself: " + board);
+    }
+
+    /** Audit 6, item 7: a permanent controlled by a player who does not own it did not say so on the board line. */
+    @Test
+    public void aStolenPermanentNamesItsOwner() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card bears = Card.fromPaperCard(FModel.getMagicDb().getCommonCards().getCard("Grizzly Bears"), rival);
+        bears.setGameTimestamp(g.getNextTimestamp());
+        bears.setController(me, g.getNextTimestamp());
+        me.getZone(ZoneType.Battlefield).add(bears);
+        card("Llanowar Elves", me, ZoneType.Battlefield);
+        String r = render(observerFor(g, 0), "");
+        String board = lineWith(r, "  board:");
+        Assert.assertTrue(board.contains("[owned by Rival]"), "no owner on the board line: " + board);
+        Assert.assertEquals(board.split("owned by").length, 2, board);
+        Assert.assertTrue(lineWith(render(observerFor(g, 1), ""), "  board:").contains("[owned by you]")
+                || render(observerFor(g, 1), "").contains("[owned by you]"), render(observerFor(g, 1), ""));
+    }
+
+    /** Audit 6, item 8: monstrous, renowned and goaded were not on the board line. */
+    @Test
+    public void theBoardLineShowsMonstrousRenownedAndGoaded() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        bears.setMonstrous(true);
+        bears.setRenowned(true);
+        bears.addGoad(g.getNextTimestamp(), me);
+        String r = render(observerFor(g, 0), "");
+        String board = lineWith(r.substring(r.indexOf("OPP [")), "  board:");
+        Assert.assertTrue(board.contains("[monstrous]") && board.contains("[renowned]") && board.contains("[goaded by you]"),
+                "status marks missing: " + board);
+        Assert.assertTrue(render(observerFor(g, 1), "").contains("[goaded by Viewer]"), render(observerFor(g, 1), ""));
+    }
 }

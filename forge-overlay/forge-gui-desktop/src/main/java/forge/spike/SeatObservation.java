@@ -1083,12 +1083,23 @@ final class SeatObservation {
             s.append(c.isTapped() ? " [tapped]" : " [untapped]");
             if (c.isSick()) s.append(" [sick]");
             try { if (c.isPhasedOut()) s.append(" [phased out]"); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#3", ignore); }
+            // Who owns a permanent another player controls (audit 6, item 7): it goes back to its owner.
+            try {
+                if (c.getOwner() != null && c.getOwner() != c.getController())
+                    s.append(" [owned by ").append(c.getOwner() == viewer ? "you" : c.getOwner().getName()).append(']');
+            } catch (Exception ignore) { Swallow.note("SeatObservation.describe#12", ignore); }
             String cts = counters(c);
             if (!cts.isEmpty()) s.append(" [").append(cts).append(']');
             try { int dmg = c.getDamage(); if (dmg > 0) s.append(" [damage ").append(dmg).append(']'); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#4", ignore); }
             if (known) {
                 String kw = keywords(c);
                 if (!kw.isEmpty()) s.append(" [").append(kw).append(']');
+                s.append(statusMarks(c));
+                List<String> granted = grantedTexts(c);
+                if (!granted.isEmpty()) {
+                    String g = String.join("; ", granted);
+                    s.append(g.length() <= 80 ? " [granted: " + g + "]" : " [+granted abilities: inspect it]");
+                }
                 s.append(chosen(c));
             }
             try {
@@ -1801,6 +1812,43 @@ final class SeatObservation {
         } catch (RuntimeException e) { Swallow.note("SeatObservation.effectText#1", e); return ""; }
     }
 
+    /** The abilities another card grants this permanent that are not keywords (Cryptolith Rite's "{T}: Add one mana
+     *  of any color."): the engine marks them not intrinsic (audit 6, item 6). Keywords are on the keyword list. */
+    static List<String> grantedTexts(Card c) {
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        try {
+            for (forge.game.spellability.SpellAbility sa : c.getSpellAbilities())
+                if (!sa.isIntrinsic() && sa.getKeyword() == null) out.add(LlmSpikeGui.flat(sa.getDescription()).trim());
+            for (forge.game.trigger.Trigger t : c.getTriggers())
+                if (!t.isIntrinsic() && t.getKeyword() == null) out.add(LlmSpikeGui.flat(t.toString()).trim());
+            for (forge.game.staticability.StaticAbility st : c.getStaticAbilities())
+                if (!st.isIntrinsic() && st.getKeyword() == null) out.add(LlmSpikeGui.flat(st.toString()).trim());
+        } catch (RuntimeException e) { Swallow.note("SeatObservation.grantedTexts#1", e); }
+        out.remove("");
+        return new ArrayList<>(out);
+    }
+
+    /** Public statuses with a plain getter (audit 6, item 8): monstrous, renowned, goaded (by whom), suspected,
+     *  saddled, a Class's level, transformed or flipped (the name is the face now up). */
+    private String statusMarks(Card c) {
+        StringBuilder b = new StringBuilder();
+        try {
+            if (c.isMonstrous()) b.append(" [monstrous]");
+            if (c.isRenowned()) b.append(" [renowned]");
+            if (c.isGoaded()) {
+                List<String> by = new ArrayList<>();
+                for (Player p : c.getGoaded()) by.add(p == viewer ? "you" : p.getName());
+                b.append(" [goaded by ").append(String.join(", ", by)).append(']');
+            }
+            if (c.isSuspected()) b.append(" [suspected]");
+            if (c.isSaddled()) b.append(" [saddled]");
+            if (c.isClassCard()) b.append(" [class level ").append(c.getClassLevel()).append(']');
+            if (c.isTransformed()) b.append(" [transformed]");
+            if (c.isFlipped()) b.append(" [flipped]");
+        } catch (RuntimeException e) { Swallow.note("SeatObservation.statusMarks#1", e); }
+        return b.toString();
+    }
+
     private String playerLine(Player p) {
         StringBuilder b = new StringBuilder("life ").append(p.getLife());
         int poison = 0;
@@ -2275,6 +2323,8 @@ final class SeatObservation {
                 try { String o = c.getOracleText(); if (o != null && !o.isEmpty()) b.append("\noracle: ").append(LlmSpikeGui.flat(o)); } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#3", ignore); }
                 String eff = effectText(c);
                 if (!eff.isEmpty()) b.append("\nwhat it does: ").append(eff);
+                List<String> granted = grantedTexts(c);
+                if (!granted.isEmpty()) b.append("\ngranted: ").append(String.join("; ", granted));
             } else {
                 b.append("\ntypes: ").append(typeLine(c)).append(" | identity hidden from you (face-down)");
             }
