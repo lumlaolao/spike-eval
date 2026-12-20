@@ -36,10 +36,8 @@ final class MultiSeat {
      *  false: the engine mulligans to any size).
      *  v3 (2026-12-12, the critique landing, harness-epoch-106): a faithful multiplayer mulligan's hand is joined with
      *  "; " (card names hold commas); the multiplayer attackers question says "An opponent at 0 life or 10 poison
-     *  loses" with no "LETHAL:" label, and names each attacker by handle and state ("name P/T [state] @N").
-     *  v4 (2026-12-20, audit 10): after a mulligan the multiplayer mulligan ask says a keep puts the engine's
-     *  cardsToReturn of the 7 on the bottom (it said "If you keep, you play this hand"). */
-    static final String VERSION = "multi-opponent-v4";
+     *  loses" with no "LETHAL:" label, and names each attacker by handle and state ("name P/T [state] @N"). */
+    static final String VERSION = "multi-opponent-v3";
 
     /** The seat ids, in seat order: the game line's {@code winner} and each {@code players} entry use them. */
     static final String[] IDS = {"A", "B", "C", "D"};
@@ -228,19 +226,11 @@ final class MultiSeat {
      *  -1 for another rule, which deals a hand one card smaller. v2 (2026-12-06): it said "you cannot go below 5", a
      *  floor the engine does not have (critique P1, P2, as the two-player ask at harness-epoch-104). */
     static String mulliganPrompt(int size, int lands, String handNames, boolean onThePlay, int nextBottom, int deal) {
-        return mulliganPrompt(size, lands, handNames, onThePlay, nextBottom, deal, 0);
-    }
-
-    /** {@code keepBottom}: the engine's cardsToReturn, the cards a keep puts on the bottom (audit 10 item 1:
-     *  "If you keep, you play this hand" was false after a mulligan; PlayerControllerLLM.keepClause). */
-    static String mulliganPrompt(int size, int lands, String handNames, boolean onThePlay, int nextBottom, int deal,
-                                 int keepBottom) {
         return "MULLIGAN: you " + (onThePlay ? "take the first turn" : "do not take the first turn")
                 + " (in a game of more than two players every player draws on their first turn). This hand has " + size
                 + " cards, " + lands + " of them lands: " + handNames
                 + (nextBottom >= 0
-                   ? ". " + PlayerControllerLLM.keepClause(size, keepBottom) + " If you mulligan, it is shuffled into your"
-                     + " library, you draw " + deal
+                   ? ". If you keep, you play this hand. If you mulligan, it is shuffled into your library, you draw " + deal
                      + " new cards, and you put " + nextBottom + " of them of your choice on the bottom of your library, keeping "
                      + Math.max(0, deal - nextBottom) + " (London mulligan; the first mulligan is free in a game of more than "
                      + "two players); you may mulligan again after that, each time putting one more on the bottom."

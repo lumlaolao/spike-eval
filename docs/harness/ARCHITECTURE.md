@@ -603,9 +603,6 @@ seat was shown the opposite, and the golden check encoded it).
   after the old ask (`MulliganAskTest`). The legacy profiles keep the old ask. The multiplayer ask
   (`MultiSeat.mulliganPrompt`) states the same rule since harness-epoch-106 (multi-opponent-v2, v3 at the same epoch): its first mulligan bottoms
   nothing, and it had the same false floor.
-  After a mulligan both faithful asks say what a keep means (audit 10, multi-opponent-v4): "If you keep, you will
-  put N of these 7 cards on the bottom of your library and play the other 7-N", N the engine's `cardsToReturn`
-  (`PlayerControllerLLM.keepClause`); they said "If you keep, you play this hand", so a 6 was judged as a 7.
 
 **Smaller and labelled for what it is (observation-faithful-v49, harness-epoch-106, critique batch 4).** A search of
 the seat's own library (a reveal of the whole library) is one history line ("you looked through your library (N
