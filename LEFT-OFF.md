@@ -117,8 +117,16 @@ library-to-hand move. observation-faithful-v54. Unit-tested only. Reviewed at 6e
 a BLOCKER, a token copy of a face-down card named it; a HIGH, a normal draw read as a tutor; seven MEDIUM); all
 fixed in 87e2c4ac..9f9ebbcc, head 9f9ebbcc, not re-reviewed. Known gap left: a card exiled face down from a library
 (hideaway, Praetor's Grasp) gets no history line (the engine turns it face down after the move event).
-Audit 9 (read-only: combat answers, the passed-spot key, sideboard swaps, the preview's opponent, commander zone
-choice, each-opponent choices, counters division) started 09:51 UTC.
+
+## In progress: fix/combat-asks (worktree /home/user/wt-c9; on top of fix/seat-reads; head ebf1df88)
+Audit 9 (reviews/audit-9-*). Fixed, each with a test seen red (CombatAsksTest): Butcher Orgg's free division offers
+the defending player; a planeswalker's lethal under trample-over is its loyalty; simulate says inside-line choices
+were the engine AI's (lookahead-preview v22); attack and block tax stated on the declare asks; the repeat-window
+key also covers face up/down, name, damage, attachments and pool colours; the commander zone ask, Fact or
+Fiction's chooser and counters division say what is decided; "mana i of N" on colour-combination asks; an "OUT OF
+THE GAME" line. Not done: keeping a known opponent library top / the seat's scried bottom in the simulate copy
+(needs a new record fed by the look and scry hooks). Unit-tested only; a read-only review started 10:21 UTC.
+Plan: answer-routing, seat-reads and combat-asks land together (one closing chain on fix/combat-asks, epoch 115).
 Plan: fix/answer-routing and fix/seat-reads land together (one closing chain at epoch 115) after fix/completeness
 is merged.
 
