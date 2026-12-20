@@ -429,8 +429,12 @@ public final class LlmSpikeGui {
      *  archive repeats none the request holds (observation-faithful-v55, evidence-tools-v9); a face-down exile
      *  from a hidden zone has a history line after its spell; the seat's known top and scried bottom are
      *  dropped by events (unseen reorders, any shuffle, hidden leaves), never kept by names.
+     *  117 (2026-12-20, leftovers): game 1 of a best-of-three is announced (MatchMemory.GAME_ONE, "you may
+     *  sideboard after each game"); a many-target ask uses the card's own minimum for a model seat, so a divided
+     *  spell may take no target and one candidate with a minimum of 0 is asked, not forced (the zero-model arms
+     *  keep their bounds); mana in any combination of colours is one ask of N picks, naming its `options` field.
      */
-    static final String HARNESS_EPOCH = "harness-epoch-116";
+    static final String HARNESS_EPOCH = "harness-epoch-117";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */
