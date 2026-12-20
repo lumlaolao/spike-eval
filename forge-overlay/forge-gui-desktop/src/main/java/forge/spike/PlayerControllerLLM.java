@@ -8528,20 +8528,32 @@ class PlayerControllerLLM extends PlayerControllerAi {
         int lethalSum = 0;
         for (Card b : bl) { int l = lethalDamage(attacker, b); lethal.add(l); lethalSum += l; }
         if (bl.size() == 1 && (!trample || lethalSum >= damageDealt)) return null;
+        // Trample over planeswalkers: the engine passes the attacked planeswalker last in this list and its controller
+        // as the defender. It is the attacked permanent, not a blocker; its lethal is its loyalty (audit 9, item 2).
+        java.util.function.Predicate<Card> attacked = c -> !c.isCreature() && c.isPlaneswalker();
+        int nBlockers = 0;
+        for (Card b : bl) if (!attacked.test(b)) nBlockers++;
         List<String> labels = new ArrayList<>();
-        for (int i = 0; i < bl.size(); i++) labels.add(cardLabel(bl.get(i)) + " (lethal damage: " + lethal.get(i) + ")");
+        for (int i = 0; i < bl.size(); i++) labels.add(cardLabel(bl.get(i)) + (attacked.test(bl.get(i))
+                ? " (the attacked planeswalker: lethal damage is its loyalty, " + lethal.get(i) + ")"
+                : " (lethal damage: " + lethal.get(i) + ")"));
+        boolean overWalker = nBlockers < bl.size();
         // The defender by its label (a planeswalker or battle is not "the defending player"; critique P35).
         String defName = observer != null && defender != null ? labelOf(defender) : String.valueOf(defender);
-        String defRole = defender instanceof Player ? "the defending player" : "the attacked permanent";
+        String defRole = defender instanceof Player ? (overWalker ? "the planeswalker's controller" : "the defending player")
+                : "the attacked permanent";
         if (trample) labels.add(defName + " (" + (observer != null ? defRole : "the defending player")
-                + ": only once every blocker above has lethal)");
+                + ": only once every " + (overWalker ? "permanent" : "blocker") + " above has lethal)");
         final int nb = bl.size();
         java.util.function.Function<List<Integer>, String> rule = a -> {
             if (!trample || a.get(nb) == 0) return null;
             for (int i = 0; i < nb; i++)
                 if (a.get(i) < lethal.get(i))
-                    return "with trample, damage goes to the player only once every blocker has lethal ("
-                            + safeName(bl.get(i)) + " needs " + lethal.get(i) + ").";
+                    return attacked.test(bl.get(i))
+                            ? "with trample over planeswalkers, damage goes to the player only once the attacked planeswalker"
+                              + " has lethal damage, its loyalty (" + labelOrName(bl.get(i)) + " needs " + lethal.get(i) + ")."
+                            : "with trample, damage goes to the player only once every blocker has lethal ("
+                              + labelOrName(bl.get(i)) + " needs " + lethal.get(i) + ").";
             return null;
         };
         // A blocker that blocks several attackers divides its damage among them: the roles were always stated as an
@@ -8554,7 +8566,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
                   + " attacking creatures. Divide it as you choose among them. Give an amount for each, in the order listed, summing to "
                   + damageDealt + "."
                 : "COMBAT DAMAGE ASSIGNMENT: " + who + " deals " + damageDealt + " combat damage"
-                + (nb > 1 ? " and is blocked by " + nb + " creatures" : " to its blocker " + safeName(bl.get(0)))
+                + (nBlockers > 1 ? " and is blocked by " + nBlockers + " creatures"
+                   : nBlockers == 1 ? " to its blocker " + labelOrName(bl.get(0)) : "")
+                + (overWalker ? ", attacking the planeswalker " + labelOrName(bl.get(nb - 1)) + " with trample over planeswalkers" : "")
                 + ". Divide it as you choose among the blockers" + (trample ? " and, with trample, " + (observer != null ? defRole : "the defending player") : "")
                 + ". Give an amount for each, in the order listed, summing to " + damageDealt + ".";
         boolean noModel = rnd == null && !smartOk() && !fastOk();   // no budget left: not asked (critique A29)
@@ -8617,6 +8631,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 : safeName(e.getKey())) + "=" + e.getValue()).collect(java.util.stream.Collectors.joining(", ")));
         return r;
     }
+
+    /** A card as the seat reads it (no engine id) when there is an observation, else its name. */
+    private String labelOrName(Card c) { return observer != null ? labelOf(c) : c.getName(); }
 
     /** Multi-blocker damage split, model-prioritized (see assignCombatDamage's javadoc above).
      *  Returns a lethal-first assignment in the model's (or, on failure, the engine's) blocker
@@ -9914,6 +9931,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  attacker has deathtouch (CR 702.2c). Whether the damage would kill (indestructible, protection, a shield
      *  counter, a doubler) does not enter: rules pilot RP_156-RP_160 forced splits the rules allow. */
     static int lethalDamage(Card attacker, Card blocker) {
+        // A planeswalker in the list (trample over planeswalkers) or a battle: its loyalty or defense less damage
+        // already assigned this step (CR 702.19c, 702.19e); it was toughness-based, 0 (audit 9, item 2).
+        if (!blocker.isCreature() && blocker.isPlaneswalker()) return Math.max(0, blocker.getCurrentLoyalty() - blocker.getTotalAssignedDamage());
+        if (!blocker.isCreature() && blocker.isBattle()) return Math.max(0, blocker.getCurrentDefense() - blocker.getTotalAssignedDamage());
         int l = Math.max(0, blocker.getLethalDamage());
         return attacker != null && attacker.hasKeyword(Keyword.DEATHTOUCH) ? Math.min(l, 1) : l;
     }

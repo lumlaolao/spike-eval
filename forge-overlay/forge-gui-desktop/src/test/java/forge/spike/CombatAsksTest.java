@@ -100,4 +100,75 @@ public class CombatAsksTest {
         Assert.assertEquals(r.get(elves), Integer.valueOf(1), "one on the Elves: " + r);
         Assert.assertEquals(r.get(null), Integer.valueOf(5), "five to the defending player: " + r);
     }
+    private static Card walker(String name, Player p, int loyalty) {
+        Card c = card(name, p, ZoneType.Battlefield);
+        c.addCounterInternal(forge.game.card.CounterEnumType.LOYALTY, loyalty, p, false, null, null);
+        return c;
+    }
+
+    /** Audit 9, item 2: Thrasta (trample over planeswalkers) attacks Jace Beleren (loyalty 3), blocked by Grizzly
+     *  Bears; the engine passes the planeswalker in the blocker list and the player as the defender. Its lethal was
+     *  toughness-based ("lethal damage: 0") and a split skipping it went to the player. Lethal is its loyalty, it is
+     *  labelled the attacked planeswalker, and a split that skips it is sent back with the reason. */
+    @Test
+    public void tramplingOverAPlaneswalkerNeedsItsLoyaltyFirst() {
+        Game g = bareGame(PhaseType.COMBAT_DAMAGE);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card thrasta = card("Thrasta, Tempest's Roar", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card jace = walker("Jace Beleren", rival, 3);
+        List<String> asks = new ArrayList<>();
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1").on("COMBAT DAMAGE ASSIGNMENT", p -> {
+            asks.add(p); return asks.size() == 1 ? "ALLOC: 2, 0, 5" : "ALLOC: 2, 3, 2"; });
+        Map<Card, Integer> r = seat(g, model, model).assignCombatDamage(thrasta, new CardCollection(Arrays.asList(bears, jace)),
+                null, 7, rival, true);
+        String first = asks.get(0).substring(asks.get(0).lastIndexOf("DECISION:"));
+        Assert.assertFalse(first.contains("lethal damage: 0"), "a planeswalker's lethal is its loyalty:\n" + first);
+        Assert.assertTrue(first.contains("the attacked planeswalker"), "labelled as the attacked permanent:\n" + first);
+        Assert.assertFalse(first.contains("blocked by 2"), "the planeswalker is not a blocker:\n" + first);
+        Assert.assertEquals(asks.size(), 2, "the split that skipped the planeswalker was sent back: " + r);
+        Assert.assertTrue(asks.get(1).contains("loyalty"), "with the reason:\n" + asks.get(1));
+        Assert.assertEquals(r.get(jace), Integer.valueOf(3), "three on Jace: " + r);
+        Assert.assertEquals(r.get(null), Integer.valueOf(2), "two to the player: " + r);
+        for (String a : asks) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("[A-Za-z]+ \\(\\d+\\)")
+                    .matcher(a.substring(a.lastIndexOf("DECISION:")));
+            Assert.assertFalse(m.find(), "no engine id in the ask: " + (m.find(0) ? m.group() : ""));
+        }
+    }
+
+    /** An ordinary trampler attacking a planeswalker with a blocker in front: the excess goes to the planeswalker
+     *  (the engine's defender), labelled the attacked permanent, not the player. Pin. */
+    @Test
+    public void anOrdinaryTramplersExcessGoesToTheAttackedPlaneswalker() {
+        Game g = bareGame(PhaseType.COMBAT_DAMAGE);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card dreadmaw = card("Colossal Dreadmaw", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card jace = walker("Jace Beleren", rival, 3);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1").on("COMBAT DAMAGE ASSIGNMENT", p -> "ALLOC: 2, 4");
+        Map<Card, Integer> r = seat(g, model, model).assignCombatDamage(dreadmaw, new CardCollection(bears), null, 6, jace, true);
+        String q = model.prompts.get(model.prompts.size() - 1);
+        q = q.substring(q.lastIndexOf("DECISION:"));
+        Assert.assertTrue(q.contains("Jace Beleren") && q.contains("the attacked permanent"), q);
+        Assert.assertEquals(r.get(null), Integer.valueOf(4), "four trample over to the defender, Jace: " + r);
+    }
+
+    /** A trampler attacking a battle, blocked: the excess goes to the battle, labelled the attacked permanent. Pin. */
+    @Test
+    public void aTramplersExcessGoesToTheAttackedBattle() {
+        Game g = bareGame(PhaseType.COMBAT_DAMAGE);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card dreadmaw = card("Colossal Dreadmaw", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card battle = card("Invasion of Zendikar", rival, ZoneType.Battlefield);
+        battle.addCounterInternal(forge.game.card.CounterEnumType.DEFENSE, 3, rival, false, null, null);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1").on("COMBAT DAMAGE ASSIGNMENT", p -> "ALLOC: 2, 4");
+        Map<Card, Integer> r = seat(g, model, model).assignCombatDamage(dreadmaw, new CardCollection(bears), null, 6, battle, true);
+        String q = model.prompts.get(model.prompts.size() - 1);
+        q = q.substring(q.lastIndexOf("DECISION:"));
+        Assert.assertTrue(q.contains("Invasion of Zendikar") && q.contains("the attacked permanent"), q);
+        Assert.assertEquals(r.get(null), Integer.valueOf(4), "four trample over to the battle: " + r);
+        Assert.assertEquals(PlayerControllerLLM.lethalDamage(dreadmaw, battle), 3, "a battle's lethal is its defense");
+    }
 }
