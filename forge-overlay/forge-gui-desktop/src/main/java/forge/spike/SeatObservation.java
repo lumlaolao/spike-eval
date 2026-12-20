@@ -560,6 +560,7 @@ final class SeatObservation {
     public void onZoneChange(GameEventCardChangeZone ev) {
         try {
             if (ev == null || ev.card() == null) return;
+            settleHiddenExits(ev.card().getId());   // this card's earlier moves first: events apply in order
             Tracked t = byEngineId.get(ev.card().getId());
             if (t == null) {
                 // Never sighted: nothing to sever. But a move out of a hidden zone still counts as an unseen exit when
@@ -601,10 +602,16 @@ final class SeatObservation {
      *  discarded) left publicly: the known list drops its name and its trail gets the move. Otherwise the seat saw
      *  only that A card left: no trail line on any handle, and the known cards of that zone become "may have left"
      *  rather than one of them silently vanishing (audit 4, item 1). */
-    private void settleHiddenExits() {
+    private void settleHiddenExits() { settleHiddenExits(null); }
+
+    /** As {@link #settleHiddenExits()}, only the moves of engine id {@code onlyId} when it is not null. */
+    private void settleHiddenExits(Integer onlyId) {
         if (hiddenExits.isEmpty()) return;
-        List<HiddenExit> todo = new ArrayList<>(hiddenExits);
-        hiddenExits.clear();
+        List<HiddenExit> todo = new ArrayList<>();
+        for (java.util.Iterator<HiddenExit> it = hiddenExits.iterator(); it.hasNext(); ) {
+            HiddenExit x = it.next();
+            if (onlyId == null || x.engineId == onlyId) { todo.add(x); it.remove(); }
+        }
         for (HiddenExit x : todo) {
             try {
                 Card c = null;

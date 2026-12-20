@@ -1537,6 +1537,28 @@ public class SeatObservationTest {
         Assert.assertEquals(previews[0], "{}");
     }
 
+    /** A known card cast face up and bounced back before the seat reads again: events apply in order, so the card is
+     *  known in hand and its history reads cast, then returned (review of 3943690e, LOW 2). */
+    @Test
+    public void aKnownCardCastAndBouncedBeforeARereadIsKnownInHand() {
+        Game g = knownHandWorld();
+        Player rival = g.getPlayers().get(1);
+        SeatObservation o = observerFor(g, 0);
+        Card saw = null;
+        int h = -1;
+        for (Card c : new ArrayList<>(rival.getCardsIn(ZoneType.Hand))) {
+            String d = o.describe(c, true);
+            if (c.getName().equals("Saw It Coming")) { saw = c; h = handleIn(d); }
+        }
+        move(o, saw, ZoneType.Stack);
+        move(o, saw, ZoneType.Hand);
+        String trail = o.inspect("@" + h), r = render(o, "");
+        int cast = trail.indexOf("hand -> stack"), back = trail.indexOf("stack -> hand");
+        Assert.assertTrue(cast >= 0 && back > cast, "out of order: " + trail);
+        Assert.assertTrue(o.knownInHands().get(rival.getName()).contains("Saw It Coming"), String.valueOf(o.knownInHands()));
+        Assert.assertFalse(r.contains("left unseen"), r);
+    }
+
     /** A known card that leaves publicly and comes back publicly after an unseen exit is known again, listed plainly;
      *  the cards known only from before the unseen exit stay under the note (review of 3943690e, LOW 3). */
     @Test
