@@ -497,6 +497,34 @@ public class PromptFidelityTest {
         Assert.assertTrue(top.getTargets().contains(bears), "the seat's new target was used: " + top.getTargets());
     }
 
+    /** Mindslaver from the seat's side: when the seat takes control of the opponent's turn, the engine asks the
+     *  seat's lobby player for the controller (createMindSlaveController). LobbyPlayerLLM inherited LobbyPlayerAi's,
+     *  so Forge's AI played the turn the seat controlled (audit 6, item 12). The seat's model must be asked, with the
+     *  controlled player's view (its hand), and its rows tagged as that player's. */
+    @Test
+    public void theSeatPlaysATurnItControls() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Island", me, ZoneType.Hand);
+        card("Mountain", rival, ZoneType.Hand);
+        card("Lightning Bolt", rival, ZoneType.Hand);
+        Recorder model = new Recorder("CHOICE: 1");
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me, new LobbyPlayerLLM("Seat", "", null, null),
+                "Seat", "", model, model, "llm");
+        me.dangerouslySetController(ctrl);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, rival);
+        rival.addController(g.getNextTimestamp(), me);
+        Assert.assertTrue(rival.isControlled(), "the engine did not record the control");
+        Assert.assertTrue(rival.getController() instanceof PlayerControllerLLM,
+                "the controlled player's decisions go to Forge's AI: " + rival.getController().getClass().getSimpleName());
+        int before = model.prompts.size();
+        rival.getController().chooseSpellAbilityToPlay();
+        Assert.assertTrue(model.prompts.size() > before, "the seat's model was not asked the controlled turn's play");
+        String p = model.prompts.get(model.prompts.size() - 1);
+        Assert.assertTrue(p.contains("Lightning Bolt"), "the controlled player's hand is not in the ask:\n" + p);
+        Assert.assertTrue(p.contains("controlling Rival"), "the ask does not say whose turn the seat plays:\n" + p);
+    }
+
     /** Every attacker went at the first defending player; a planeswalker could never be attacked. */
     @Test
     public void anAttackerCanAttackAPlaneswalker() {

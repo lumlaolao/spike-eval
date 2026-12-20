@@ -873,6 +873,26 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (observer != null && ctx.cacheOrdered) contextMemory.setArchiveAfter(observer::renderedState);
     }
 
+    /** Set on a controller made for a player the seat controls (Mindslaver, Emrakul the Promised End, Worst Fears):
+     *  the line that opens every ask, saying whose turn the seat plays. Null on the seat's own controller. */
+    private String controlling;
+
+    /** The controller for a player this seat takes control of (the engine's createMindSlaveController, reached
+     *  through LobbyPlayerLLM). LobbyPlayerAi's gave Forge's AI the controlled turn (audit 6, item 12). This one
+     *  asks the SEAT's model (the same bridges) with the controlled player's view: by the rules the controller
+     *  sees that player's hand. Its log rows carry the seat's label with "controlled: <player>". */
+    PlayerControllerLLM forControlled(Player slave, LobbyPlayer lp) {
+        String who = slave.getName();
+        PlayerControllerLLM c = new PlayerControllerLLM(getGame(), slave, lp, seat + " controlled: " + who, plan0,
+                smart, fast, mode);
+        c.matchBase = matchBase; c.side = side; c.smartSpec = smartSpec; c.fastSpec = fastSpec;
+        c.controlling = "CONTROL: you (" + seat + ") are controlling " + who + " (" + who + "'s turn is yours to"
+                + " play). Below, \"you\" is " + who + ": its hand, permanents and choices; " + seat
+                + " is listed as an opponent. Play this turn as you decide.";
+        p("[CONTROL] " + seat + " controls " + who + ": its decisions are asked of " + seat + "'s model");
+        return c;
+    }
+
     /** Non-null under a faithful profile; tests use it to drive the live observer directly. */
     SeatObservation observer() { return observer; }
 
@@ -8759,6 +8779,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
 
     private String ask(LLMBridge b, String prompt, java.util.function.Function<String, String> simulate) {
         prompt = withIntent(prompt);
+        if (controlling != null) prompt = controlling + "\n" + prompt;
         if (b instanceof ChatSessionBridge) {
             try { ((ChatSessionBridge) b).atTurn(getPlayer().getGame().getPhaseHandler().getTurn()); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.ask#1", ignore); }
         }

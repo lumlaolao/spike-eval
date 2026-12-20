@@ -396,6 +396,11 @@ same way; under the search arm Forge's AI picked it, so the prover never tried a
 A copied ABILITY that may take new targets (Strionic Resonator, Lithoform Engine) is retargeted by the seat the same
 way (`retargetCopy`); the inherited path let Forge's AI pick it (2026-12-20, audit 6 item 3,
 `aCopiedAbilitysNewTargetIsTheSeatsChoice`). Only a copy with `TargetingPlayer` keeps the engine's `setupTargets`.
+A turn the seat controls (Mindslaver, Emrakul the Promised End, Worst Fears) is played by the seat's model:
+`LobbyPlayerLLM.createMindSlaveController` returns `forControlled`, a controller for that player over the seat's own
+bridges, with that player's view (its hand) and every ask opened by `CONTROL: you (<seat>) are controlling <player>`;
+its rows carry `<seat> controlled: <player>`. The inherited one gave the turn to Forge's AI (2026-12-20, audit 6
+item 12, `theSeatPlaysATurnItControls`).
 The stack says what each item is and does: a spell or ability "not yet resolved", a copy effect with the number of
 copies the engine will make ("trigger of Tendrils of Agony: Storm (...) -> makes 9 copies"), and none of Forge's debug
 notes. Identical items (a batch of storm copies, whose targets come after) have no order to choose and are not asked
