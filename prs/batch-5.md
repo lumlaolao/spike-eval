@@ -48,12 +48,14 @@ reviews are on the notes branch (`reviews/audit-16-*`).
 
 ## Evidence
 
-- acceptance @ HEAD_SHA: OUT=evidence/batch-5 23/23 stages PASS, JAVA_N Java, PY_N Python
+- acceptance @ 09d56422: OUT=evidence/batch-5 23/23 stages PASS, 1723 Java, 1924 Python
 - every pin unchanged: seed 42 floor A/108/1828, random A/55/365; commander seed 5 B/51 and C/37
-- the keyword gauntlet, three arms of 29 games: KW_LINE
+- the keyword gauntlet, three arms of 29 games: 0 defect lines and 0 untested tries failed in each
 - the sweep, 8 blocks of 40 decks (seeds fz1 to fz8), random then first-option policy, 640 games: defect lines
-  SWEEP_LINE
-- puzzle lines replayed at epoch 117: REPLAY_LINE
+  0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0 and the same untested-try counts run for run as main at #509
+  (the one line is `g-fz29: no finished game` in fz2 first-option, as on main)
+- puzzle lines replayed at epoch 117: rules-sample 36, hard-gen 116, hard-gen2 236, hard-gen3 68 with 0 failed; forge-builtin 30 replayed,
+  2 failed (forge-PS_WAR1, forge-PS_GRND), as at epoch 116
 - the raw rates now cited (0.897, 0.897, 0.821, 0.876; n=29, k=5) reproduce from the stored Luna runs through
   the demo's own scorer call; a test pins them
 - one existing test (MenuTruthTest, a failed untested try) went red on this line: its scripted model had no
