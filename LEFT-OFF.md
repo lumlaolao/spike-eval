@@ -190,6 +190,20 @@ fix/scoring-truth, epoch 115) after fix/completeness is merged.
 Then: re-record forge-PS_GRND (three hours of free search), more sweep blocks (fz9...).
 Owner decisions waiting (audits 2-3): the seat reports itself to the engine as an AI; the 500-decision turn cap.
 
+## Batch 7 in progress: fix/pod-seat-checks (worktree /home/user/wt-b7; on top of fix/leftovers c1feb973; Python only)
+07c5a106 the identity gate, served-model attribution and tool accounting judge pod seats C and D; 99d89167
+rating.py and panel_score.py refuse a pod's games (they scored them as A versus B). A worker is adding: pod games
+left out of summarize_arms with a count (it printed an A-versus-B win rate over pods), and a note when a seat's
+served model id neither equals nor starts with the asked id. Then a read-only review; lands after batch 5 with a
+full acceptance run only (no Java, no stamp).
+
+## Batch 8 candidates (Java; one chain; not started)
+- `players` entries lack per-seat plan, dev_lane / CLI bridge version, ai_profile and decisions-bridge version for
+  seats C and D (needed before a pod can be scored or its matchup compared).
+- The served model is kept as the LAST value per seat and tier (`servedModels.put`, OpenRouterBridge.java:547): a
+  change of served model inside one game is overwritten and invisible. Record every distinct value.
+- London mulligan bottoms and a tutored top are not recorded as cards the seat knows (changes the observation).
+
 ## What is left needs the owner
 - The two paid blocks (about $3); a paid read of the new play surface (one game, one match, one pod).
 - The open decisions: `autoCompactWindow`, the text-grammar lane, the RL environments, the context-limit scoring rule.
