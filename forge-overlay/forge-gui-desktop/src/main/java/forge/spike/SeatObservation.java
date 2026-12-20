@@ -1114,6 +1114,7 @@ final class SeatObservation {
             try { if (c.isOnAdventure()) s.append(" [on an adventure: may be cast as the creature]"); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#8", ignore); }
             try { if (c.isForetold()) s.append(" [foretold]"); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#9", ignore); }
             try { if (c.isPlotted()) s.append(" [plotted]"); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#10", ignore); }
+            if (zt == ZoneType.Command) { String e = effectText(c); if (!e.isEmpty()) s.append(" [does: ").append(e).append(']'); }
             try {
                 Card w = zt == ZoneType.Exile ? c.getExiledWith() : null;
                 if (w != null && w.isInZone(ZoneType.Battlefield) && w.getExiledCards().contains(c))
@@ -1783,6 +1784,23 @@ final class SeatObservation {
         return b.length() == 0 ? "" : "PENDING (delayed triggers waiting to fire): " + b + "\n";
     }
 
+    /** What an emblem or a command-zone effect does (Elspeth's emblem, Silence's effect): such a card has no oracle
+     *  text, so its static abilities', triggers' and replacement effects' own descriptions, as the engine's card detail
+     *  shows them (audit 6, item 5). Empty for a card with oracle text (a commander, a companion). */
+    static String effectText(Card c) {
+        try {
+            String o = c.getOracleText();
+            if (o != null && !o.isBlank()) return "";
+            if (!(c.isEmblem() || c.getGamePieceType() == forge.card.GamePieceType.EFFECT)) return "";
+            java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+            for (forge.game.staticability.StaticAbility st : c.getStaticAbilities()) out.add(LlmSpikeGui.flat(st.toString()).trim());
+            for (forge.game.trigger.Trigger t : c.getTriggers()) out.add(LlmSpikeGui.flat(t.toString()).trim());
+            for (forge.game.replacement.ReplacementEffect r : c.getReplacementEffects()) out.add(LlmSpikeGui.flat(r.toString()).trim());
+            out.remove("");
+            return String.join(" ", out);
+        } catch (RuntimeException e) { Swallow.note("SeatObservation.effectText#1", e); return ""; }
+    }
+
     private String playerLine(Player p) {
         StringBuilder b = new StringBuilder("life ").append(p.getLife());
         int poison = 0;
@@ -2220,6 +2238,8 @@ final class SeatObservation {
                 b.append("\ntypes: ").append(typeLine(c));
                 try { String mc = PlayerControllerLLM.costStr(c); if (mc != null) b.append(" | cost ").append(mc); } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#2", ignore); }
                 try { String o = c.getOracleText(); if (o != null && !o.isEmpty()) b.append("\noracle: ").append(LlmSpikeGui.flat(o)); } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#3", ignore); }
+                String eff = effectText(c);
+                if (!eff.isEmpty()) b.append("\nwhat it does: ").append(eff);
             } else {
                 b.append("\ntypes: ").append(typeLine(c)).append(" | identity hidden from you (face-down)");
             }

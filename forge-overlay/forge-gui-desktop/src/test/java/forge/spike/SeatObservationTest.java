@@ -1950,4 +1950,31 @@ public class SeatObservationTest {
         Assert.assertTrue(lineWith(t, "PENDING").split("Pact of Negation").length == 3, "their own Pact: " + lineWith(t, "PENDING"));
         Assert.assertFalse(render(observerFor(bareGame(), 0), "").contains("PENDING"), "an empty state gained a line");
     }
+
+    /** Audit 6, item 5: an emblem and a command-zone effect (Silence) had no text anywhere in the state or inspect. */
+    @Test
+    public void anEmblemAndAnEffectSayWhatTheyDo() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card elspeth = card("Elspeth, Knight-Errant", rival, ZoneType.Battlefield);
+        forge.game.spellability.SpellAbility ult = null;
+        for (forge.game.spellability.SpellAbility sa : elspeth.getSpellAbilities())
+            if (sa.getApi() == forge.game.ability.ApiType.Effect) ult = sa;
+        Assert.assertNotNull(ult, "no emblem ability");
+        ult.setActivatingPlayer(rival);
+        forge.game.ability.AbilityUtils.resolve(ult);
+        Card silence = card("Silence", me, ZoneType.Graveyard);
+        forge.game.spellability.SpellAbility sil = silence.getFirstSpellAbility();
+        sil.setActivatingPlayer(me);
+        forge.game.ability.AbilityUtils.resolve(sil);
+        SeatObservation o = observerFor(g, 0);
+        String r = render(o, "");
+        String theirs = r.substring(r.indexOf("OPP ["));
+        Assert.assertTrue(lineWith(theirs, "command:").contains("Artifacts, creatures, enchantments, and lands you control are indestructible"),
+                "the emblem has no text:\n" + r);
+        Assert.assertTrue(lineWith(r, "command:").contains("Your opponents can't cast spells"), "Silence's effect has no text:\n" + r);
+        String cmd = lineWith(theirs, "command:");
+        String insp = o.inspect("@" + handle(cmd));
+        Assert.assertTrue(insp.contains("are indestructible"), "inspect prints no text for the emblem:\n" + insp);
+    }
 }

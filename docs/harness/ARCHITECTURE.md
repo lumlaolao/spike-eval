@@ -642,6 +642,8 @@ Banishing Light @1]`; a face-down one is "a face-down card" (`SeatObservationTes
 `PENDING (delayed triggers waiting to fire): Pact of Negation @1 (yours): At the beginning of your next upkeep, ...`;
 read from the engine's TriggerHandler lists (no accessor: reflection, read-only); one whose source the seat cannot
 identify is left out (`SeatObservationTest.aDelayedTriggerIsShownAsPending`).
+**Emblems and effects say what they do (audit 6 item 5).** `command: Silence's Effect [does: Your opponents can't cast
+spells.] @2`, and inspect's "what it does:" (`effectText`; `anEmblemAndAnEffectSayWhatTheyDo`).
 **Every public facet of the state is shown (2026-10-16, observation-faithful-v35).** Probed facet by facet against the
 engine's state (`SeatObservationTest.everyPublicStateFacetIsShown`, `whatAPermanentRemembersIsShown`,
 `aSuspendedCardShowsItsTimeCounters`): counters, damage, attachments, loyalty, tapped, summoning sickness, face-down and
