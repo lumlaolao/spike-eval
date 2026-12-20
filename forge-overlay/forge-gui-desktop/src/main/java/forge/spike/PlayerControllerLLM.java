@@ -3010,9 +3010,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 // on the record as asked, answered and overruled (its own row type: JSONL stays additive)
                 for (int i : picks) combat.removeFromCombat(legal.get(i));
                 evalDec("attackers-refused", legal.size(), picks.size(), tierOf(true), 0, null, labels);
-                p("[ROUTER] attackers: refused by the engine: " + namesOf(legal, picks));
+                String note = illegalAttackNote(attacker, combat, broken);
+                // The set and the reason: an empty set printed nothing after the colon (r-fz2/g-fz36).
+                p("[ROUTER] attackers: refused by the engine: " + (picks.isEmpty() ? "none" : namesOf(legal, picks))
+                        + " (" + note + ")");
                 if (line != null) line.dropChoicesAfter(noted);   // a refused set is no solver choice
-                question = question + " " + illegalAttackNote(attacker, combat, broken);
+                question = question + " " + note;
                 picks = null;
                 refused = true;
             }
@@ -12476,8 +12479,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (defenders.size() == 1) {
             Player d = defenders.get(0);
             // Poison-aware lethal: a life-total-only hint actively misleads an infect/poison deck (SF-1).
-            return buildAttackersQuestion(d.getName(), d.getLife(), poisonOf(d), anyInfect,
+            String q = buildAttackersQuestion(d.getName(), d.getLife(), poisonOf(d), anyInfect,
                     outlook ? attackersCeiling(legal, d, combat) : "") + attackTaxText(combat, legal, name);
+            return noneOffer(combat, q) + attackRulesText(combat, legal, name);
         }
         StringBuilder b = new StringBuilder("COMBAT: declare attackers. You may attack any of " + defenders.size()
                 + " opponents: ");
@@ -12490,7 +12494,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
          .append(profile().faithfulObservation ? " next. An opponent at 0 life or 10 poison loses"
                  : " next. LETHAL: an opponent at 0 life or 10 poison loses")   // legacy bytes kept
          .append(anyInfect ? " (infect attackers deal poison, not life loss)" : "").append(".");
-        b.append(attackTaxText(combat, legal, name));
+        b.append(attackTaxText(combat, legal, name)).append(attackRulesText(combat, legal, name));
         // The engine outlook against each opponent, from the attackers that may attack that one.
         if (outlook) {
             for (Player d : defenders) {
@@ -12501,7 +12505,64 @@ class PlayerControllerLLM extends PlayerControllerAi {
                         " OUTLOOK against " + d.getName() + " (engine, all unblocked):"));
             }
         }
-        return b.toString();
+        return noneOffer(combat, b.toString());
+    }
+
+    /** {@code q} without "you may attack with none" when the engine refuses an empty attack (a creature that must
+     *  attack and can): r-fz2/g-fz36 offered none beside Crazed Goblin, and the engine refused it twice. */
+    static String noneOffer(Combat combat, String q) {
+        try {
+            if (combat.getAttackers().isEmpty() && !CombatUtil.validateAttackers(combat))
+                return q.replace("; you may attack with none.", "; attacking with none is not legal here.");
+        } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.noneOffer", e); }
+        return q;
+    }
+
+    /** The attack requirements and restrictions the engine checks a declaration against (CombatUtil.validateAttackers:
+     *  AttackConstraints, GlobalAttackRestrictions), for the creatures on offer, before the first answer:
+     *  " Attack rules the engine enforces: Crazed Goblin @14 attacks this combat if able; at most 1 creature can
+     *  attack this combat." Empty with none. Before, only the refusal note after a refused set named one (r-fz2). */
+    static String attackRulesText(Combat combat, CardCollection legal, java.util.function.Function<Card, String> name) {
+        List<String> rules = new ArrayList<>();
+        try {
+            Player me = combat.getAttackingPlayer();
+            forge.game.combat.GlobalAttackRestrictions gr =
+                    forge.game.combat.GlobalAttackRestrictions.getGlobalRestrictions(me, combat.getDefenders());
+            if (gr.getMax() != null && gr.getMax() < legal.size())
+                rules.add("at most " + gr.getMax() + " creature" + (gr.getMax() == 1 ? "" : "s") + " can attack this combat");
+            for (Map.Entry<GameEntity, Integer> e : gr.getDefenderMax().entrySet())
+                rules.add("at most " + e.getValue() + " creature" + (e.getValue() == 1 ? "" : "s") + " can attack "
+                        + (e.getKey() instanceof Card ? ((Card) e.getKey()).getName() : e.getKey().getName()) + " this combat");
+            forge.game.combat.AttackConstraints ac = combat.getAttackConstraints();
+            for (Card c : legal) {
+                forge.game.combat.AttackRequirement req = ac.getRequirements().get(c);
+                if (req != null && req.hasRequirement()) {
+                    if (c.isGoaded())
+                        rules.add(name.apply(c) + " is goaded: it attacks this combat if able, a player other than the one who goaded it");
+                    else {
+                        List<String> named = new ArrayList<>();
+                        java.util.Set<Integer> counts = new java.util.HashSet<>();
+                        for (org.apache.commons.lang3.tuple.Pair<GameEntity, Integer> pr : req.getSortedRequirements()) {
+                            counts.add(pr.getRight());
+                            if (pr.getRight() > 0) named.add(pr.getLeft() instanceof Card ? ((Card) pr.getLeft()).getName() : pr.getLeft().getName());
+                        }
+                        if (!named.isEmpty())
+                            rules.add(name.apply(c) + " attacks " + (counts.size() == 1 ? "" : String.join(" or ", named) + " ")
+                                    + "this combat if able");
+                    }
+                    if (!req.getCausesToAttack().isEmpty()) {
+                        List<String> causes = new ArrayList<>();
+                        for (Card k : req.getCausesToAttack().keySet()) causes.add(name.apply(k));
+                        rules.add("if " + name.apply(c) + " attacks, " + String.join(", ", causes) + " attacks too if able");
+                    }
+                }
+                forge.game.combat.AttackRestriction res = ac.getRestrictions().get(c);
+                if (res != null)
+                    for (forge.game.combat.AttackRestrictionType t : res.getTypes())
+                        rules.add(name.apply(c) + attackRestrictionWords(t));
+            }
+        } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.attackRulesText", e); }
+        return rules.isEmpty() ? "" : " Attack rules the engine enforces: " + String.join("; ", rules) + ".";
     }
 
     /** The attack tax (Propaganda, Ghostly Prison, Sphere of Safety) for each defender that has one, from the engine's

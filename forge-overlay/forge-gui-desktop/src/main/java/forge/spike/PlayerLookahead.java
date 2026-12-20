@@ -75,7 +75,9 @@ final class PlayerLookahead {
     // cards unknown 2/2s; a card out of a hidden zone is "an unknown card"; a result that read a blank is marked.
     // v22 (2026-12-20, audit 9): a line that resolved anything on the copy ends with a sentence that the choices in it
     // the seat did not specify, and all of the opponent's, were made by the engine's AI: a guess.
-    static final String VERSION = "lookahead-preview-v22";
+    // v23 (2026-12-20): a play whose cost Forge's AI, the copy's payer, declined (a craft's exile of a permanent of
+    // mana value 3 or more) is said to be declined by that AI, not "could not pay" (kw-tools/g-kw04 T32).
+    static final String VERSION = "lookahead-preview-v23";
 
     private PlayerLookahead() { }
 
@@ -208,6 +210,29 @@ final class PlayerLookahead {
                     forge.ai.AiCardMemory.rememberCard(e.getKey(), c, forge.ai.AiCardMemory.MemorySet.REVEALED_CARDS);
         for (PreviewChoiceCounter c : counters) if (c.asked) return true;
         return false;
+    }
+
+    /** The cost part of {@code copySa} that the copy's payer, Forge's AI, would not choose a payment for although the
+     *  part can be paid ({@code AiCostDecision} returns no decision): a craft's exile of a permanent of mana value 3 or
+     *  more (ComputerUtil.chooseExileFromList). Null when every part has a decision or none can be paid. The failed
+     *  preview then says the AI declined that cost, not that the play is unpayable (kw-tools/g-kw04 T32). */
+    static String declinedCost(forge.game.spellability.SpellAbility copySa, Player copyMe) {
+        if (copySa == null || copyMe == null || copySa.getPayCosts() == null) return null;
+        for (forge.game.cost.CostPart part : copySa.getPayCosts().getCostParts()) {
+            if (part instanceof forge.game.cost.CostPartMana) continue;
+            try {
+                if (part.canPay(copySa, copyMe, false)
+                        && part.accept(new forge.ai.AiCostDecision(copyMe, copySa, false)) == null) return part.toString();
+            } catch (RuntimeException e) { Swallow.note("PlayerLookahead.declinedCost", e); }
+        }
+        return null;
+    }
+
+    /** What a preview says when the copy's AI declined a payable cost part {@code part}. */
+    static String declinedNote(String part) {
+        return "Forge's AI, which pays the costs on the copy, declined to choose a payment for \"" + part
+                + "\". The engine can pay it; in the real play YOU choose the payment, so this is no sign the play"
+                + " is unpayable";
     }
 
     /** The player the engine resolves the copy's stack for (GameSimulator.resolveStack gives it a simulating AI
@@ -821,7 +846,7 @@ final class PlayerLookahead {
             String blanksBefore = opponentsHiddenZones(simGame, COPY_SEAT.get());
             for (Player p : simGame.getPlayers()) forgetRevealed(p);   // only what this line reveals counts
             StringBuilder b = new StringBuilder("if you ");
-            String stopped = null, delta = "";
+            String stopped = null, delta = "", declined = null;
             boolean sacrifice = false, choiceAsked = false;
             for (int i = 0; i < liveOptions.size(); i++) {
                 forge.game.spellability.SpellAbility o = liveOptions.get(i);
@@ -868,10 +893,13 @@ final class PlayerLookahead {
                     // means it is on the copy's stack; the engine can report success for an option whose
                     // card an earlier step already moved, with nothing put on the stack, and that is not
                     // a play and must not be reported as one.
-                    GameStateEvaluator.Score played = sim.simulateSpellAbility(alternativeOnCopy(o, sim, seat), false);
+                    forge.game.spellability.SpellAbility copySa = alternativeOnCopy(o, sim, seat);
+                    GameStateEvaluator.Score played = sim.simulateSpellAbility(copySa, false);
                     ok = simGame.getStack().size() > 0 && (played == null || played.value != Integer.MIN_VALUE);
+                    if (!ok) declined = declinedCost(copySa, (Player) sim.getGameCopier().find(seat));
                 }
                 if (!ok) {
+                    if (i == 0 && declined != null) return "(preview unavailable: " + declinedNote(declined) + ")";
                     if (i == 0) return "(preview unavailable: the engine could not pay for or play this option on the copy)";
                     stopped = label;
                     break;
@@ -890,7 +918,9 @@ final class PlayerLookahead {
             }
             b.append(delta);
             if (stackBelow) b.append(". What was already on the stack resolved after it, in order, with no other responses");
-            if (stopped != null)
+            if (stopped != null && declined != null)
+                b.append(". After that ").append(stopped).append(" stops the line: ").append(declinedNote(declined));
+            else if (stopped != null)
                 b.append(". After that the engine could NOT pay for or play ").append(stopped)
                  .append(" on the copy, so the line stops there");
             // A cost with a choice in it (sacrifice a creature) was paid by the engine on the copy.

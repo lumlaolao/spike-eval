@@ -927,6 +927,31 @@ public class LookaheadProbeTest {
         Assert.assertEquals(reports[1], reports[0], "the preview depends on the opponent's hidden hand");
     }
 
+    /** kw-tools/g-kw04 T32 (row 718): the menu offered Braided Net's craft (exile another artifact: Altar of the
+     *  Wretched, mana value 3) and the real play paid it, but the preview said the engine "could not pay for or play"
+     *  it. Forge's AI pays the copy's costs and will not exile a permanent of mana value 3 or more for a craft
+     *  (ComputerUtil.chooseExileFromList): the preview says that the copy's AI declined that cost, not that it is
+     *  unpayable. */
+    @Test
+    public void aCostTheCopysAiDeclinesIsNotCalledUnpayable() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = g.getPlayers().get(0);
+        forge.game.card.Card net = SeatObservationTest.card("Braided Net", me, forge.game.zone.ZoneType.Battlefield);
+        SeatObservationTest.card("Altar of the Wretched", me, forge.game.zone.ZoneType.Battlefield);
+        SeatObservationTest.card("Island", me, forge.game.zone.ZoneType.Battlefield);
+        SeatObservationTest.card("Plains", me, forge.game.zone.ZoneType.Battlefield);
+        forge.game.spellability.SpellAbility craft = null;
+        for (forge.game.spellability.SpellAbility a : net.getSpellAbilities()) if (a.isCraft()) craft = a;
+        Assert.assertNotNull(craft, "fixture: no craft ability on Braided Net");
+        craft.setActivatingPlayer(me);
+        Assert.assertTrue(craft.canPlay() && forge.ai.ComputerUtilCost.canPayCost(craft, me, false),
+                "fixture: the craft is legal and payable in the live game");
+        String report = PlayerLookahead.previewCast(g, me, craft, 5L);
+        System.out.println("[LOOKAHEAD] " + report);
+        Assert.assertFalse(report.contains("could not pay"), report);
+        Assert.assertTrue(report.contains("declined") && report.contains("Exile"), report);
+    }
+
     /** runs/c3/ant-storm-default T11: Chrome Mox imprinting Brainstorm pays {U} in the real game, and the preview
      *  of Ponder said the copy could not pay: the engine's copy drops imprinted cards. */
     @Test

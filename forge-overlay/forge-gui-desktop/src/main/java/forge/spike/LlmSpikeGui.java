@@ -418,8 +418,11 @@ public final class LlmSpikeGui {
      *  115 (2026-12-20, answer routing): the answer tool's yield note, keep_untapped refusal on a play and plan
      *  reminders (answer-tool-v33); a lost cost answer of a play (the crew tap and emerge included) cancels it
      *  with one LOST row and no engine payment in its place, and the lost-cost flag ends with the play routine.
+     *  116 (2026-12-20, attack rules up front): the attackers ask states the engine's attack requirements and
+     *  restrictions for the creatures on offer and drops "you may attack with none" when the engine refuses none
+     *  (r-fz2/g-fz36); a preview whose cost Forge's AI declined on the copy says so (lookahead-preview-v23).
      */
-    static final String HARNESS_EPOCH = "harness-epoch-115";
+    static final String HARNESS_EPOCH = "harness-epoch-116";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */
