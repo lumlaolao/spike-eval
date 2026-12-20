@@ -313,3 +313,18 @@ exiled-creature cost, order 200), where every other part is paid before the mana
 (Cost$ B Sac<1/Creature>, ValidTgts$ Creature): the seat targets its own creature A and sacrifices A as the cost; the
 stack refuses the spell (no legal target), Bone Splinters returns to hand with {B} refunded, A stays in the graveyard.
 Under the rules the spell would be cast and countered on resolution; here A is lost and the card kept. Not run as a test.
+
+## 2026-12-20 23:05 UTC
+
+- wt-b9 head d1e725e0 (review fixes: per-target suppression of a failed target-defined-X play, the payer on the
+  tap-type search, "up to N targets" is untested, the own-{T} untap on the stack-refused branch). A worker is on
+  the Elite Spellbinder item (a may-play cast that costs {2} more is shown and tested at its base cost). After its
+  report: one read-only review of d1e725e0 + its commit, then the chain.
+- Candidates for the NEXT batch (not in this one):
+  1. Rollback refunds only mana (section above): the stack-refused branch should not lose paid parts.
+  2. Sweep fz15 first-option g-fz01: Chain of Smog ("that player may copy this spell") looped copy after copy
+     between the seat (always YES) and Forge's AI until the wall-clock cap. The 500-decision turn cap counts play
+     decisions only (`play(turn-cap)->PASS`); a model that keeps confirming would pay for calls until the 120-minute
+     cap. Check whether the turn cap should count every ask of the turn (it is one of the owner's open decisions:
+     report, do not change the cap's value).
+  3. X defined through `Count$`, `Remembered$`, `Sacrificed$` or a sub-ability's SVar is still priced at X=0.
