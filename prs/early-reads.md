@@ -38,15 +38,21 @@ before a paid game did. The audits are on the notes branch (`reviews/early-read-
 
 ## Evidence
 
-- acceptance @ ACC_SHA: OUT=evidence/early-reads 23/23 stages PASS, ACC_COUNTS
+- acceptance @ b8bd1c49: OUT=evidence/early-reads 23/23 stages PASS, 1520 Java, 1839 Python
 - every pin unchanged: seed 42 floor A/108/1828, random A/55/365; commander seed 5 B/51 and C/37
-- the keyword gauntlet, three arms of 29 games: KW_LINES
+- the keyword gauntlet, three arms of 29 games: 0 defect lines and 0 untested tries failed in each
 - the sweep, 8 blocks of 40 decks (seeds fz1 to fz8), random then first-option policy, defect lines on main at
-  29e3de8a and on this head: SWEEP_LINES
+  29e3de8a and on this head: main 1, 0, 0, 3, 5, 2, 3, 4, 5, 0, 14, 2, 3, 92, 6, 9; this head 0, 0, 0,
+  1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 90, 0, 0 (640 games). The 1 is the game capped while the first-option policy answers
+  yes to "repeat?"; the 90 are one game where that policy twice sends an invalid card pick for collect evidence, the
+  cast goes unpaid and the play is offered again (Not done)
 - each fix has a test seen red first (MenuTruthTest grew from 41 to 79); the five suspects that were not defects
   are pinned: a recast at a new X, a held untested play returning when the board changes, the gift parts counted
   after a prompt is built, a pump spell paid by the creature it targets, Black Lotus alone
-- puzzle lines replayed at epoch 113 on all five suites: VERIFY_LINE
+- puzzle lines replayed at epoch 113 on all five suites: rules-sample 36, hard-gen 116, hard-gen2 236, hard-gen3
+  68 with 0 failed; forge-builtin 30 replayed, 2 failed (forge-PS_WAR1 and forge-PS_GRND, as at epoch 112).
+  rules-RP_475's random-arm tape is re-recorded: with the gift promised its target ask has no "No target" row, so
+  it has two options where the old tape expected three; the suite hash is unchanged
 - the first acceptance run of this line failed two older tests (1505 of 1507): they arranged a life payment to
   fail at exactly the life needed, which is now legal; they start one life lower and keep every assertion
 
