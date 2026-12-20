@@ -73,6 +73,29 @@ class CostReportTest(unittest.TestCase):
         self.assertAlmostEqual(r["usd"], 0.0441, places=6)
         self.assertIn("1 unfinished", cr.fmt(dict(r, dir=d)))
 
+    def test_a_model_row_with_no_usage_is_counted_and_the_cost_called_a_lower_bound(self):
+        # Audit 11 item 8: a smart/fast row with no token fields priced as $0 with no word.
+        with tempfile.TemporaryDirectory() as d:
+            write(d, "game-1.jsonl", [
+                {"t": "decision", "tier": "smart", "prompt_tokens": 2000, "completion_tokens": 100},
+                {"t": "decision", "tier": "fast"},                                                # no usage recorded
+                {"t": "game", "smart_a": OR, "fast_a": OR}])
+            write(d, "game-2.jsonl", [
+                {"t": "decision", "tier": "smart", "prompt_tokens": 2000, "completion_tokens": 100},
+                {"t": "game", "smart_a": OR, "fast_a": OR}])
+            r = cr.report_dir(d, PRICES)
+        self.assertEqual((r["missing_usage_rows"], r["games_missing_usage"]), (1, 1))
+        self.assertAlmostEqual(r["missing_usage_allowance_usd"], cr.MISSING_USAGE_GAME_USD)
+        self.assertIn("1 rows had no usage: cost is a lower bound", cr.fmt(dict(r, dir=d)))
+
+    def test_an_empty_game_file_is_counted_as_unfinished(self):
+        # Audit 11 item 8: a game file with no rows (a JVM killed before its first write) was in no count.
+        with tempfile.TemporaryDirectory() as d:
+            open(os.path.join(d, "game-1.jsonl"), "w").close()
+            write(d, "game-2.jsonl", [{"t": "game", "smart_a": OR, "fast_a": OR}])
+            r = cr.report_dir(d, PRICES)
+        self.assertEqual((r["games"], r["unfinished"]), (1, 1))
+
     def test_a_model_with_no_price_is_named_not_priced_at_zero_silently(self):
         with tempfile.TemporaryDirectory() as d:
             write(d, "game-1.jsonl", [{"t": "context_call", "tier": "smart", "prompt_tokens": 10, "completion_tokens": 10},

@@ -1854,6 +1854,17 @@ class TestSanityArmLaunch(unittest.TestCase):
         prices = run_batch.cost_report.load_prices()
         self.assertEqual(run_batch.cost_report.price_of(prices, "openrouter:fake/harness-model")["prompt"], 0.0)
 
+    def test_the_budget_charges_a_game_with_missing_usage_the_documented_mean(self):
+        # Audit 11 item 8: a model row with no token fields priced $0, so the budget guard under-counted. A game with
+        # such a row is charged at least the documented per-game mean (CLAUDE.md, cost section).
+        with tempfile.TemporaryDirectory() as tmp:
+            spec = "openrouter:deepseek/deepseek-v4.1-flash"
+            write_game(Path(tmp), "game-1-1.jsonl", {"t": "decision", "seat": "Identity-A", "tier": "smart"},
+                       game_line(1, False, smart_a=spec, fast_a=spec))
+            spent, started = run_batch.spent_and_started(Path(tmp))
+            self.assertEqual(started, 1)
+            self.assertGreaterEqual(spent, run_batch.cost_report.MISSING_USAGE_GAME_USD)
+
     def test_a_panel_budget_counts_every_directory_under_its_root(self):
         with tempfile.TemporaryDirectory() as tmp:
             spec = "openrouter:deepseek/deepseek-v4.1-flash"

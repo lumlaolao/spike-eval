@@ -1299,7 +1299,9 @@ def _dir_cost(d, prices):
         if hit and hit[0] == key:
             return hit[1]
     r = cost_report.report_dir(str(d), prices)
-    cost = (r["usd"], r["games"] + r["unfinished"])
+    # A game with model rows that recorded no usage priced them at $0: charge it the documented per-game mean on top
+    # (cost_report.MISSING_USAGE_GAME_USD; audit 11 item 8), so the guard errs toward stopping.
+    cost = (r["usd"] + r.get("missing_usage_allowance_usd", 0.0), r["games"] + r["unfinished"])
     with _USD_LOCK:
         _USD_CACHE[str(d)] = (key, cost)      # one entry per directory: its latest signature
     return cost
