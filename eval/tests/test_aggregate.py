@@ -405,6 +405,22 @@ def test_fallback_gate():
         check("vacuous gate never fails", fg["failed"] is False, str(fg))
 
 
+def test_an_llm_arm_with_games_and_no_matched_decisions_fails_the_gate():
+    """Audit 16 item 4: an LLM arm with games and zero matched decisions (a seat-name mismatch, a missing decisions
+    file) passed the gate (failed=False, vacuous=False): no evidence is a failure, with its own reason."""
+    with tempfile.TemporaryDirectory() as d:
+        g = game_line(1, False, "A")  # controller_a=llm
+        g["deck_a"], g["deck_b"] = "Identity-A", "Identity-B"
+        write_jsonl(d, "game-1-1000.jsonl", [g, {"t": "decision", "seat": "Someone-Else", "tier": "smart",
+                                                 "type": "play", "latency_ms": 1, "fallback": None}])
+        fg = aggregate.build_summary(Path(d), 200, 1, max_fallback_rate=0.10)["fallback_gate"]
+        check("no matched decisions -> not vacuous", fg["vacuous"] is False, str(fg))
+        check("no matched decisions -> gate fails", fg["failed"] is True, str(fg))
+        check("the failure says why", fg.get("failure_reason") == "no decisions matched this arm: Identity-A",
+              str(fg))
+        check("the arms without decisions are named", fg.get("arms_without_decisions") == ["Identity-A"], str(fg))
+
+
 def test_a_repeat_does_not_trip_the_fallback_gate():
     """Review C1: the rows a `repeat: 20` carried out (tier auto, `repeat` set) are the seat's own choice, not
     fallbacks: they are counted apart and the gate passes; a real auto fallback beside them still trips it."""
@@ -1332,6 +1348,7 @@ def main():
     test_interleaved_and_duplicates()
     test_decision_round_trip()
     test_fallback_gate()
+    test_an_llm_arm_with_games_and_no_matched_decisions_fails_the_gate()
     test_harness_decided_gate()
     test_harness_decided_share_is_of_the_decisions_that_chose()
     test_strict_score_counts_every_started_game()

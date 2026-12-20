@@ -1283,10 +1283,12 @@ def summarize_fallback_gate(games, decisions, max_rate, max_harness_rate=DEFAULT
 
     denom = numer = harness = chose = repeats = 0
     acting_turns, harness_turns = set(), set()
+    matched = set()
     for d in decisions:
         seat = d.get("seat")
         if seat not in llm_names:
             continue
+        matched.add(seat)
         if repeated(d):         # the seat's own `repeat` carried out: neither a fallback nor a fresh choice
             repeats += 1
             continue
@@ -1306,7 +1308,15 @@ def summarize_fallback_gate(games, decisions, max_rate, max_harness_rate=DEFAULT
         if acted(d):
             acting_turns.add(turn)
     rate = (numer / denom) if denom else None
-    failed = bool(any_llm_arm and rate is not None and rate > max_rate)
+    # An LLM arm with games and no decision matched to it (a seat-name mismatch, a missing decisions file) is no
+    # evidence the seat decided anything: a failure with its own reason, never a pass (audit 16).
+    without = sorted(llm_names - matched) + (["(llm arm with no deck name)"] if any_llm_arm and not llm_names else [])
+    reason = None
+    if without:
+        reason = "no decisions matched this arm: " + ", ".join(without)
+    elif any_llm_arm and rate is not None and rate > max_rate:
+        reason = "fallback rate above the ceiling"
+    failed = bool(any_llm_arm and reason)
     hrate = (harness / chose) if chose else None
     lost_acting = sorted("%s %s turn %s" % t for t in harness_turns & acting_turns
                          if all(x is not None for x in t))
@@ -1321,6 +1331,8 @@ def summarize_fallback_gate(games, decisions, max_rate, max_harness_rate=DEFAULT
         "n_repeat_rows": repeats,
         "fallback_rate": rate,
         "failed": failed,
+        "failure_reason": reason,
+        "arms_without_decisions": without,
         "max_harness_decided_rate": max_harness_rate,
         "n_harness_decided": harness,
         "n_choosing_decisions": chose,
@@ -1966,9 +1978,9 @@ def print_fallback_gate(s):
         print("no llm arm in this dir -> gate vacuous (nothing to enforce).")
         return
     print("llm identities: %s" % (", ".join(fg["llm_identities"]) or "(none matched)"))
-    if fg["fallback_rate"] is None:
-        print("no decisions attributed to llm identities -> gate passes.")
-    else:
+    if fg.get("arms_without_decisions"):
+        print("%s -> gate FAILS (no evidence the seat decided)." % fg["failure_reason"])
+    if fg["fallback_rate"] is not None:
         print("fallbacks: %d/%d = %s of llm-identity decisions (auto+ai plus "
               "smart/fast with a fallback reason)"
               % (fg["n_fallback"], fg["n_llm_decisions"], fmt_pct(fg["fallback_rate"])))
@@ -2243,10 +2255,14 @@ def main():
     fg = summary["fallback_gate"]
     if fg["failed"]:
         print("\n" + "!" * 60, file=sys.stderr)
-        print("FAILED FALLBACK GATE: %s of llm-identity decisions were fallbacks "
-              "(ceiling %s). These games are too degraded to cite."
-              % (fmt_pct(fg["fallback_rate"]), fmt_pct(fg["max_fallback_rate"])),
-              file=sys.stderr)
+        if fg.get("arms_without_decisions"):
+            print("FAILED FALLBACK GATE: %s. The games carry no evidence the seat decided anything (a seat-name "
+                  "mismatch or a missing decisions file)." % fg["failure_reason"], file=sys.stderr)
+        else:
+            print("FAILED FALLBACK GATE: %s of llm-identity decisions were fallbacks "
+                  "(ceiling %s). These games are too degraded to cite."
+                  % (fmt_pct(fg["fallback_rate"]), fmt_pct(fg["max_fallback_rate"])),
+                  file=sys.stderr)
         print("!" * 60, file=sys.stderr)
 
     # Exit 2 stays the fallback gate's documented code; the identity gate gets
