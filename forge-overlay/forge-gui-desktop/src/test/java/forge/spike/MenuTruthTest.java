@@ -2115,13 +2115,12 @@ public class MenuTruthTest {
         Assert.assertEquals(g.getStack().size(), 1, "Giant Growth is not on the stack");
     }
 
-    /** Review of 810c8569, item 3: a play of more than one target whose cost its targets define (Builder's Bane
-     *  aimed at both Ornithopters, X = 2: five mana beside three Mountains) is remembered per target set, which
-     *  the menu cannot hold back (it lists the play, not the sets), so the seat could pick the failing set again
-     *  and again. One failure keeps it offered; a second in the same mana state holds the play back; a new land
-     *  (the mana state changed) offers it again. */
+    /** Review of a905b5dd, item 3: a play of more than one target whose cost its targets define (Builder's Bane
+     *  aimed at both Ornithopters, X = 2: five mana beside three Mountains) is remembered per target set and is
+     *  never held back: aimed at one Ornithopter it pays, and a legal action is never hidden. After the same set
+     *  failed twice in this mana state the play is still offered. */
     @Test
-    public void aSecondFailureOfAManyTargetPlayHoldsItBackUntilTheManaChanges() {
+    public void aManyTargetPlayStaysOfferedAfterTheSameSetFailedTwice() {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
         for (int i = 0; i < 3; i++) card("Mountain", me, ZoneType.Battlefield);
@@ -2137,11 +2136,92 @@ public class MenuTruthTest {
             part.getTargets().add(o2);
             ctrl.untestedFailure(ctrl.untestedKey(sa), sa);
             part.resetTargets();
-            if (i == 0) Assert.assertFalse(ctrl.untestedSuppressed(sa), "held back after one failure");
+            Assert.assertFalse(ctrl.untestedSuppressed(sa), "held back after failure " + (i + 1));
         }
-        Assert.assertTrue(ctrl.untestedSuppressed(sa), "offered after the same set failed twice in this mana state");
-        card("Mountain", me, ZoneType.Battlefield);
-        Assert.assertFalse(ctrl.untestedSuppressed(sa), "still held back after the mana state changed");
+    }
+
+    /** Review of a905b5dd, item 2: the note after a failed untested payment is chosen from what the failure held
+     *  back. The Mirror (X = twice the target's mana value) beside two Mountains, Lava Spike and Misguided Rage on
+     *  the stack: aimed at the Rage it stays on the menu (the Spike has not failed) and the note names the Rage;
+     *  aimed then at the Spike every legal target has failed, so the note is the plain "off the menu" one. Builder's
+     *  Bane aimed at two Ornithopters stays on the menu and its note names the set. */
+    @Test
+    public void theNoteAfterAFailedUntestedPaymentSaysWhatWasHeldBack() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card mirror = card("Reflecting Mirror", me, ZoneType.Battlefield);
+        for (int i = 0; i < 2; i++) card("Mountain", me, ZoneType.Battlefield);
+        Card spike = castAt(g, "Lava Spike", rival, me);
+        Card rage = castAt(g, "Misguided Rage", rival, me);
+        PlayerControllerLLM ctrl = seat(g, new LineFindingProbeTest.Recorder("CHOICE: 1"));
+        forge.game.spellability.SpellAbility sa = null;
+        for (forge.game.spellability.SpellAbility a : mirror.getSpellAbilities()) if (a.usesTargeting()) sa = a;
+        Assert.assertNotNull(sa, "no targeted Mirror ability");
+        sa.setActivatingPlayer(me);
+        forge.game.spellability.SpellAbility part = PlayerControllerLLM.onlyTargetingPart(sa);
+        part.getTargets().add(rage.getFirstSpellAbility());
+        PlayerControllerLLM.UntestedFailed f = ctrl.untestedFailure(ctrl.untestedKey(sa), sa);
+        String note = PlayerControllerLLM.untestedFailedNote(f, PlayerControllerLLM.xTargetNames(sa));
+        part.resetTargets();
+        Assert.assertEquals(f.held(), PlayerControllerLLM.UntestedHeld.ONE_TARGET);
+        Assert.assertTrue(note.contains("Aimed at Misguided Rage") && note.contains("stays on the menu"), note);
+        Assert.assertFalse(ctrl.untestedSuppressed(sa), "held back while Lava Spike has not failed");
+        part.getTargets().add(spike.getFirstSpellAbility());
+        f = ctrl.untestedFailure(ctrl.untestedKey(sa), sa);
+        note = PlayerControllerLLM.untestedFailedNote(f, PlayerControllerLLM.xTargetNames(sa));
+        part.resetTargets();
+        Assert.assertEquals(f.held(), PlayerControllerLLM.UntestedHeld.WHOLE_PLAY);
+        Assert.assertEquals(note, PlayerControllerLLM.UNTESTED_FAILED_NOTE);
+        Assert.assertTrue(ctrl.untestedSuppressed(sa), "offered after every legal target failed");
+
+        Game h = bareGame(PhaseType.MAIN1);
+        Player you = h.getPlayers().get(0), foe = h.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Mountain", you, ZoneType.Battlefield);
+        Card o1 = card("Ornithopter", foe, ZoneType.Battlefield), o2 = card("Ornithopter", foe, ZoneType.Battlefield);
+        PlayerControllerLLM seat = seat(h, new LineFindingProbeTest.Recorder("CHOICE: 1"));
+        forge.game.spellability.SpellAbility bane = card("Builder's Bane", you, ZoneType.Hand).getFirstSpellAbility();
+        bane.setActivatingPlayer(you);
+        forge.game.spellability.SpellAbility bp = PlayerControllerLLM.onlyTargetingPart(bane);
+        bp.getTargets().add(o1);
+        bp.getTargets().add(o2);
+        f = seat.untestedFailure(seat.untestedKey(bane), bane);
+        note = PlayerControllerLLM.untestedFailedNote(f, PlayerControllerLLM.xTargetNames(bane));
+        bp.resetTargets();
+        Assert.assertEquals(f.held(), PlayerControllerLLM.UntestedHeld.NOTHING);
+        Assert.assertTrue(note.contains("Aimed at Ornithopter") && note.contains("stays on the menu")
+                && !note.contains("off the menu"), note);
+    }
+
+    /** Review of a905b5dd, item 3 (LOW): Mavinda's raise is priced at every legal target, and a creature the
+     *  spell cannot target is none: with the seat's creatures shrouded (a Blastoderm, and Mavinda wearing
+     *  Lightning Greaves) and a rival's Hill Giant, Giant Growth costs {8}{G} at every target it can take, so
+     *  beside three Forests it is not offered. */
+    @Test
+    public void aRaisedCostIsNotPricedAtAnUntargetableCreature() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Forest", me, ZoneType.Battlefield);
+        card("Blastoderm", me, ZoneType.Battlefield);
+        card("Hill Giant", rival, ZoneType.Battlefield);
+        Card growth = card("Giant Growth", me, ZoneType.Graveyard);
+        Card mavinda = card("Mavinda, Students' Advocate", me, ZoneType.Battlefield);
+        for (forge.game.spellability.SpellAbility sa : mavinda.getSpellAbilities())
+            if (sa.getApi() == forge.game.ability.ApiType.Effect) {
+                sa.setActivatingPlayer(me);
+                sa.getTargets().add(growth);
+                forge.game.ability.AbilityUtils.resolve(sa);
+            }
+        card("Lightning Greaves", me, ZoneType.Battlefield).attachToEntity(mavinda, null);
+        g.getAction().checkStaticAbilities();
+        Assert.assertTrue(mavinda.hasKeyword(forge.game.keyword.Keyword.SHROUD), "Mavinda has no shroud");
+        PlayerControllerLLM ctrl = seat(g, new LineFindingProbeTest.Recorder("CHOICE: 1"));
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        Assert.assertFalse(named(po.spells, "Giant Growth"), "castable on the strength of the shrouded Blastoderm");
+        StringBuilder why = new StringBuilder();
+        for (forge.game.spellability.SpellAbility sa : po.mightPay)
+            if (sa.getHostCard() == growth) why.append(" within the bound ").append(PlayerControllerLLM.withinManaBound(sa, me))
+                    .append(", priced ").append(PlayerControllerLLM.targetCostStatics(sa).size()).append(" statics");
+        Assert.assertFalse(named(modelMenu(ctrl, me), "Giant Growth"), "offered on the strength of the Blastoderm:" + why);
     }
 
     private static void resolveAbility(Card c, Player by, String api) {

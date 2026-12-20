@@ -449,9 +449,11 @@ and the rollback clears the chosen target so the next menu prices every target a
 (`costByTarget`, `targetCostStatics`: `RaiseCost` or `ReduceCost` with `ValidTarget`, with or without
 `UnlessValidTarget`): Mavinda's "{8} more unless it targets a creature you control" applies with no target, and
 Giant Growth from the graveyard was dropped though aimed at the seat's creature it costs {G}
-(`aRaiseATargetSwitchesOffDoesNotHideTheCheapCast`). A part of more than one target fails per set, which the menu
-cannot hold back, so a second failure of the play in the same mana state, with any set, holds the whole play back
-until the mana changes (`untestedFailure`). A failed payment, and a paid play the stack refuses for want of a
+(`aRaiseATargetSwitchesOffDoesNotHideTheCheapCast`); a creature the spell cannot target (shroud) is no price
+(`canTarget`; `aRaisedCostIsNotPricedAtAnUntargetableCreature`). A play of more than one target is never held back (a failed set says nothing of another:
+Builder's Bane failed at two targets pays at one); the seat's note names the set that could not be paid in this
+mana state. `untestedFailure` returns what it held back (the whole play, one target, nothing) and the note is
+chosen from that (`untestedFailedNote`). A failed payment, and a paid play the stack refuses for want of a
 target, untaps a {T} cost's own card (`untapOwnTap`: `payComputerCosts` records no paid part, so the engine's refund
 left the Mirror tapped). A chosen one is cast
 like any play; a payment that fails rolls back, logs `[ROUTER] play: untested play could not be paid: <label>` (a

@@ -233,6 +233,22 @@ class PlayerControllerLLM extends PlayerControllerAi {
     static final String UNTESTED_FAILED_NOTE = " It is off the menu until your mana changes. To cast it, first make"
             + " the mana yourself with a mana ability on this menu (it returns once that mana is floating), or name the"
             + " sources with pay_with when it is offered again.";
+    /** What a failed untested payment held back ({@link #untestedFailure}): the whole play in this mana state;
+     *  one target of a single-target play while another legal target has not failed; or nothing, the play of more
+     *  than one target, whose failed set is named to the seat and which is never held back (a legal action is
+     *  never hidden: review of a905b5dd, item 3). */
+    enum UntestedHeld { WHOLE_PLAY, ONE_TARGET, NOTHING }
+    /** The failure key stored ({@link #untestedTargetKey}) and what it held back. */
+    record UntestedFailed(String key, UntestedHeld held) {}
+    /** The note the seat gets after the failed payment {@code f} aimed at {@code aimedAt} (null: no target the
+     *  cost reads), chosen from what the failure held back, so it is true in each case. */
+    static String untestedFailedNote(UntestedFailed f, String aimedAt) {
+        if (aimedAt == null || f.held() == UntestedHeld.WHOLE_PLAY) return UNTESTED_FAILED_NOTE;
+        if (f.held() == UntestedHeld.ONE_TARGET) return untestedFailedAtNote(aimedAt);
+        return " Aimed at " + aimedAt + " it could not be paid in this mana state; it stays on the menu. Aim it at"
+                + " another set of targets, or first make the mana yourself with a mana ability on this menu, or name"
+                + " the sources with pay_with when it is offered again.";
+    }
     /** The note after such a play whose cost X its target defines failed aimed at {@code target}: only that target
      *  is held back ({@link #untestedSuppressed}). */
     static String untestedFailedAtNote(String target) {
@@ -294,21 +310,34 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  per target ({@link #untestedTargetKey}) and it is held back only when every legal target has failed in this
      *  mana state (review of 0ac9b3f2, item 1). The same holds for a cost static that reads the target
      *  ({@link #costByTarget}: Mavinda's {8} more unless it targets a creature you control). A part of more than
-     *  one target is not held back on its first failure (a failed set says nothing of another set); a second
-     *  failure of the play in the same mana state, with any set, holds it back ({@link #untestedFailure}). */
+     *  one target is never held back: a failed set says nothing of another set (Builder's Bane failed aimed at two
+     *  Ornithopters and pays aimed at one), and a legal action is never hidden (review of a905b5dd, item 3). */
     boolean untestedSuppressed(SpellAbility sa) {
         if (untestedFailed.isEmpty()) return false;
         String key = untestedKey(sa);
         if (untestedFailed.contains(key)) return true;
         SpellAbility s = costByTarget(sa) ? onlyTargetingPart(sa) : null;
         if (s == null || !s.getTargets().isEmpty()) return untestedFailed.contains(key);
-        boolean any = false;
-        for (forge.game.GameObject o : targetCandidates(s, s.getTargetRestrictions())) {
-            if (!s.canTarget(o)) continue;
-            if (!untestedFailed.contains(key + "@" + targetId(o))) return false;
-            any = true;
+        if (s.getMaxTargets() > 1) return false;
+        Boolean every = everyTargetFailed(key, s);
+        return every == null ? untestedFailed.contains(key) : every;
+    }
+    /** Whether every legal target of the targeting part {@code s} has failed in this mana state ({@code key}), or
+     *  null when it has no legal target; the targets {@code s} holds are set aside while it looks. */
+    private Boolean everyTargetFailed(String key, SpellAbility s) {
+        List<forge.game.GameObject> chosen = new ArrayList<>(s.getTargets());
+        s.resetTargets();
+        try {
+            boolean any = false;
+            for (forge.game.GameObject o : targetCandidates(s, s.getTargetRestrictions())) {
+                if (!s.canTarget(o)) continue;
+                if (!untestedFailed.contains(key + "@" + targetId(o))) return false;
+                any = true;
+            }
+            return any ? Boolean.TRUE : null;
+        } finally {
+            for (forge.game.GameObject o : chosen) s.getTargets().add(o);
         }
-        return any ? s.getMaxTargets() <= 1 : untestedFailed.contains(key);
     }
     /** The failure key of an untested play: {@code key} with the chosen targets of a cost X its target defines
      *  ({@link #untestedSuppressed}), else {@code key}. */
@@ -324,20 +353,17 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  {@link #payManaCost} sees only its mana part ({@link #prepayTapTypeManaAbilities}). */
     private Cost effectCostPaying = null;
     /** Records the failed real payment of the untested play {@code sa} whose key is {@code key}
-     *  ({@link #untestedKey}) and returns the key stored ({@link #untestedTargetKey}). */
-    String untestedFailure(String key, SpellAbility sa) {
+     *  ({@link #untestedKey}) and returns the key stored ({@link #untestedTargetKey}) with what it held back
+     *  ({@link #untestedSuppressed}), from which the seat's note is chosen ({@link #untestedFailedNote}). */
+    UntestedFailed untestedFailure(String key, SpellAbility sa) {
         String failedKey = untestedTargetKey(key, sa);
         untestedFailed.add(failedKey);
-        // A part of more than one target fails per set, which the menu cannot hold back (it lists the play): a
-        // second failure of the play in this mana state, with any set, holds the whole play back (review of
-        // 810c8569, item 3: the seat could pick the same failing set again and again).
-        SpellAbility s = costByTarget(sa) ? onlyTargetingPart(sa) : null;
-        if (s != null && s.getMaxTargets() > 1 && !failedKey.equals(key) && !untestedManyFailed.add(key))
-            untestedFailed.add(key);
-        return failedKey;
+        if (failedKey.equals(key)) return new UntestedFailed(failedKey, UntestedHeld.WHOLE_PLAY);
+        SpellAbility s = onlyTargetingPart(sa);
+        if (s.getMaxTargets() > 1) return new UntestedFailed(failedKey, UntestedHeld.NOTHING);
+        return new UntestedFailed(failedKey,
+                Boolean.TRUE.equals(everyTargetFailed(key, s)) ? UntestedHeld.WHOLE_PLAY : UntestedHeld.ONE_TARGET);
     }
-    /** The plays of more than one target that failed once in a mana state ({@link #untestedFailure}). */
-    private final java.util.Set<String> untestedManyFailed = new java.util.HashSet<>();
     /** The names of the chosen targets of a cost X its target defines, or null ({@link #untestedTargetKey}). */
     static String xTargetNames(SpellAbility sa) {
         SpellAbility s = costByTarget(sa) ? onlyTargetingPart(sa) : null;
@@ -5812,11 +5838,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
         } else {
             // An untested try may fail (the menu said so); a tested play that fails is a harness defect.
             final String aimedAt = untested == null ? null : xTargetNames(sa);
+            UntestedFailed failed = null;
             if (untested != null) {
                 // The key's short hash (the play and the mana state): the gauntlet scan fails a game that logs one
                 // twice, the suppression rule broken (review of 2026-12-19, item 5).
                 // A cost X its target defines fails for that target only (untestedSuppressed).
-                String failedKey = untestedFailure(untested, sa);
+                failed = untestedFailure(untested, sa);
+                String failedKey = failed.key();
                 p("[ROUTER] play: untested play could not be paid: " + labelOf(sa)
                         + (aimedAt == null ? "" : " aimed at " + aimedAt) + " -> nothing was played (state "
                         + String.format("%08x", failedKey.hashCode()) + ")");
@@ -5831,8 +5859,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                         + (spliced ? " with " + names(sa.getSplicedCards(), false, 10) + " spliced onto it" : "")
                         + " and its cost could not be paid, so nothing was played." + (spliced
                         ? " The spell with no splice, or with a set you can pay for, is still on the menu."
-                        : untested != null && aimedAt != null ? untestedFailedAtNote(aimedAt)
-                        : untested != null ? UNTESTED_FAILED_NOTE
+                        : failed != null ? untestedFailedNote(failed, aimedAt)
                         : " It stays on the menu, marked; the engine refused its payment, so it fails again unless what"
                         + " pays for it changes.");
             }
@@ -12030,8 +12057,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
                     String mode = st.getParam("Mode");
                     if (!("RaiseCost".equals(mode) || "ReduceCost".equals(mode)) || !st.hasParam("ValidTarget")) continue;
                     String type = st.getParam("Type");
-                    if ("Spell".equals(type) && !sa.isSpell() || "Ability".equals(type) && !sa.isActivatedAbility()
-                            || "NonManaAbility".equals(type) && (!sa.isActivatedAbility() || sa.isManaAbility())) continue;
+                    if ("Spell".equals(type) && !sa.isSpell() || "Ability".equals(type) && !sa.isActivatedAbility())
+                        continue;
                     try {
                         if (st.checkConditions() && st.matchesValidParam("ValidCard", host)
                                 && st.matchesValidParam("ValidSpell", sa) && st.matchesValidParam("Activator", act))
@@ -12129,7 +12156,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
             if (!s.usesTargeting() || !s.getTargets().isEmpty()) continue;
             for (forge.game.GameObject o : targetCandidates(s, s.getTargetRestrictions())) {
-                if (!s.canTarget(o)) continue;
+                if (!s.canTarget(o)) continue;   // a shrouded creature is no price (canTarget reads shroud)
                 boolean named = false;
                 for (forge.game.staticability.StaticAbility st : reducers) {
                     Card src = st.getHostCard();
