@@ -1357,6 +1357,20 @@ public class MenuTruthTest {
         Assert.assertFalse(named(modelMenu(ctrl, me), "Water Whip"), "offered: a creature paid {U}");
     }
 
+    /** The positive control: a second Island pays {U}{U}, the Plains and the six creatures pay waterbend {5}. */
+    @Test
+    public void waterbendPaysTheGenericPart() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Island", me, ZoneType.Battlefield);
+        card("Island", me, ZoneType.Battlefield);
+        card("Plains", me, ZoneType.Battlefield);
+        for (int i = 0; i < 6; i++) card("Merfolk Looter", me, ZoneType.Battlefield);
+        card("Water Whip", me, ZoneType.Hand);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Water Whip"), "hidden: lands pay {U}{U}, creatures {5}");
+    }
+
     /** Item 4: the untested-play suppression held a failed play after a change that is not the seat's mana. The
      *  Looter fails on Plains + Exotic Orchard + floating {W}; the rival's Island then lets the Orchard make {U}. */
     @Test
