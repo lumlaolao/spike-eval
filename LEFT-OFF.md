@@ -368,3 +368,9 @@ Under the rules the spell would be cast and countered on resolution; here A is l
 - Still open there: Back from the Brink (exile from graveyard, mana paid last): a failed mana payment leaves the
   card exiled; needs a snapshot restore or an engine patch.
 - This batch needs its own chain after batch 9 merges (merge main into wt-b10 first).
+
+## For the owner (added 2026-12-20 23:58 UTC; nothing changed in code)
+- A game in progress has no spend stop: `--budget-usd` is checked between games only; inside a game the bounds are
+  10,000 smart + 10,000 fast calls a seat and the wall-clock cap. The per-turn cap counts play decisions only, so
+  a model that keeps saying yes inside one resolving spell (Chain of Smog's copy loop with Forge's AI) is bounded
+  only by those. Details: reviews/review-batch-10-rollback-2026-12-20.md.
