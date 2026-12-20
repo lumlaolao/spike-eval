@@ -1803,6 +1803,20 @@ public class SeatObservationTest {
         }
     }
 
+    /** A graveyard longer than the profile's cap listed its OLDEST cards and dropped the newest, the top that
+     *  matters (Reanimate, flashback, delve order). The cap keeps the newest and says how many older are left out. */
+    @Test
+    public void aCappedGraveyardKeepsItsNewestCards() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0);
+        for (String n : new String[] {"Pyroclasm", "Lava Spike", "Fireball", "Shock"}) card(n, me, ZoneType.Graveyard);
+        String y = observerFor(g, 0).yardList(me.getCardsIn(ZoneType.Graveyard), 2);
+        Assert.assertTrue(y.contains("Fireball") && y.contains("Shock"), "the newest cards are dropped: " + y);
+        Assert.assertFalse(y.contains("Pyroclasm") || y.contains("Lava Spike"), "the oldest are kept: " + y);
+        Assert.assertTrue(y.startsWith("(+2 older not shown"), "the omission is not said first: " + y);
+        Assert.assertTrue(y.indexOf("Fireball") < y.indexOf("Shock"), "the top is no longer last: " + y);
+    }
+
     /** Audit 5 item 3: the seat's own sideboard is listed when a card it can see fetches from outside the game
      *  (Burning Wish, learn); not otherwise (tokens in every prompt of a sideboarded deck); an opponent's never. */
     @Test

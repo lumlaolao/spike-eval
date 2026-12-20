@@ -914,6 +914,8 @@ public final class LlmSpikeGui {
     static final ThreadLocal<String> CONCEDED_ROW = new ThreadLocal<>();
     /** The `repeat` field ("i/N") of a decision row a repeat answered without an ask (design full-play #3). */
     static final ThreadLocal<String> REPEAT_ROW = new ThreadLocal<>();
+    /** The `controlled` field (the controlled player's name) of a row decided on a turn the seat controls. */
+    static final ThreadLocal<String> CONTROLLED_ROW = new ThreadLocal<>();
 
     /** `,"declared":[...]`: the attackers {@code me} declared ("name#id"), or the blocks its creatures make
      *  ("blocker#id->attacker#id"), read from the game's combat. Engine ids are for the record only, never a prompt. */
@@ -990,6 +992,8 @@ public final class LlmSpikeGui {
             if (conceded != null) sb.append(conceded);
             String repeat = REPEAT_ROW.get();
             if (repeat != null) sb.append(repeat);
+            String controlled = CONTROLLED_ROW.get();
+            if (controlled != null) sb.append(controlled);
             sb.append(cacheFields(cachedTokens, cacheWriteTokens));
             // A game of a best-of-three match: which game (additive; absent for a single game).
             if (MatchMemory.gameNo > 0) sb.append(",\"game_no\":").append(MatchMemory.gameNo);
@@ -1016,6 +1020,7 @@ public final class LlmSpikeGui {
         } finally {
             // This row's fields, written or lost, never reach the next row on this thread (critique A39).
             PROPOSAL_ROW.remove(); DECLARED_ROW.remove(); LOST_ROW.remove(); CONCEDED_ROW.remove(); REPEAT_ROW.remove();
+            CONTROLLED_ROW.remove();
         }
     }
 

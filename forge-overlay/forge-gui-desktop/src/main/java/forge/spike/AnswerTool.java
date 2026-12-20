@@ -332,6 +332,10 @@ final class AnswerTool {
         boolean yield, profile, lines, plan;
         /** The play ask: `concede` (a field, never a numbered option, so the random arm's uniform pick cannot take it). */
         boolean concede;
+        /** The play ask of a turn the seat controls for another player (Mindslaver): `concede: true` is refused with
+         *  this note and the seat asked again, never read as a concession (a controller cannot make the player it
+         *  controls concede). Null elsewhere: there a concede the spec does not offer is ignored, as before. */
+        String concedeRefused;
         /** The play ask: `repeat` (the loop shortcut, design full-play #3). */
         boolean repeat;
         /** A play decision: `keep_untapped` (the mana sources to leave untapped when the chosen play is paid) and
@@ -967,6 +971,9 @@ final class AnswerTool {
         JsonObject a = NativeTools.arguments(argumentsJson);
         if (a == null) return Result.bad("the arguments are not a JSON object.");
         String field = fieldOf(s.kind);
+        if (!s.concede && s.concedeRefused != null && !absent(a, "concede") && a.get("concede").isJsonPrimitive()
+                && "true".equalsIgnoreCase(a.get("concede").getAsString().trim()))
+            return Result.bad(s.concedeRefused);
         // A concession is the whole answer: the pass, whatever option (if any) came with it. false or absent is none.
         if (s.concede && !absent(a, "concede") && a.get("concede").isJsonPrimitive()
                 && ("true".equalsIgnoreCase(a.get("concede").getAsString().trim()))) {

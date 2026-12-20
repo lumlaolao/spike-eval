@@ -482,6 +482,35 @@ final class SeatObservation {
 
     Player viewer() { return viewer; }
 
+    /** Events this observer handled (a test reads it: a temporary observer handles none once control ends). */
+    private int eventsHandled;
+    int eventsHandled() { return eventsHandled; }
+    /** Set on the observer of a controller made for a player the seat controls (Mindslaver): the seat sees that
+     *  player's hand but never its sideboard (CR 723.5), nor any other line only the player itself may read. */
+    private boolean controlledView;
+    /** True while that control lasts (null: the seat's own observer, live for the whole game). */
+    private java.util.function.BooleanSupplier inControl;
+    private boolean detached;
+    /** Marks this observer as a controlled-turn view, which stops following the game when control ends. */
+    void controlledView(java.util.function.BooleanSupplier inControl) { this.controlledView = true; this.inControl = inControl; }
+    boolean isControlledView() { return controlledView; }
+    /** Whether this observer still follows the game: counts the event when it does. A controlled-turn observer
+     *  leaves the event bus the first event after its control ended (the engine has no hook for the end). */
+    private boolean live() {
+        if (detached) return false;
+        if (inControl != null && !inControl.getAsBoolean()) {
+            detached = true;
+            try {
+                java.lang.reflect.Field f = Game.class.getDeclaredField("events");
+                f.setAccessible(true);
+                ((com.google.common.eventbus.EventBus) f.get(game)).unregister(this);
+            } catch (Exception e) { Swallow.note("SeatObservation.live#unregister", e); }
+            return false;
+        }
+        eventsHandled++;
+        return true;
+    }
+
     /** handle -> engine card id, a copy, for the demo's audience feed (DemoFeed) only. Reading it changes nothing
      *  the seat is shown: it is never rendered into a prompt. */
     Map<Integer, Integer> handleMap() {
@@ -496,8 +525,9 @@ final class SeatObservation {
     boolean zoneVisible(ZoneType zt, Player zoneOwner) {
         if (zt == null) return true;
         switch (zt) {
-            case Hand:
             case Sideboard:
+                return zoneOwner == viewer && !controlledView;   // CR 723.5: never the controlled player's
+            case Hand:
             case ExtraHand:
                 return zoneOwner == viewer;
             case Library:
@@ -563,6 +593,7 @@ final class SeatObservation {
     @Subscribe
     public void onZoneChange(GameEventCardChangeZone ev) {
         try {
+            if (!live()) return;
             if (ev == null || ev.card() == null) return;
             noteToOwnHand(ev);
             settleHiddenExits(ev.card().getId());   // this card's earlier moves first: events apply in order
@@ -1514,6 +1545,7 @@ final class SeatObservation {
     @Subscribe
     public void onCast(GameEventSpellAbilityCast ev) {
         try {
+            if (!live()) return;
             if (ev != null && ev.si() != null && ev.sa() != null && !ev.sa().isSpell()) {
                 for (SpellAbilityStackInstance si : game.getStack()) {
                     if (si.getId() != ev.si().getId()) continue;
@@ -1539,6 +1571,7 @@ final class SeatObservation {
     @Subscribe
     public void onLandPlayed(GameEventLandPlayed ev) {
         try {
+            if (!live()) return;
             if (ev == null || ev.land() == null) return;
             Player who = playerFromView(ev.player());
             if (who == null) return;
@@ -1674,7 +1707,7 @@ final class SeatObservation {
             s.append("  mana available: ").append(manaLine(viewer)).append('\n');
             if (AnswerTool.proposeActions()) s.append(abilitiesBlock());
             s.append("  graveyard(").append(yardCount(viewer)).append("): ")
-             .append(zoneList(viewer.getCardsIn(ZoneType.Graveyard), ctx.yardCap)).append('\n');
+             .append(yardList(viewer.getCardsIn(ZoneType.Graveyard), ctx.yardCap)).append('\n');
             s.append("  exile(").append(viewer.getCardsIn(ZoneType.Exile).size()).append("): ")
              .append(zoneList(viewer.getCardsIn(ZoneType.Exile), ctx.exileCap)).append('\n');
             String myCmd = zoneList(commandCards(viewer), ctx.exileCap);
@@ -1695,7 +1728,7 @@ final class SeatObservation {
                 s.append("  lands: ").append(lands(opp)).append('\n');
                 s.append("  mana available: ").append(manaLine(opp)).append('\n');
                 s.append("  graveyard(").append(yardCount(opp)).append("): ")
-                 .append(zoneList(opp.getCardsIn(ZoneType.Graveyard), ctx.yardCap)).append('\n');
+                 .append(yardList(opp.getCardsIn(ZoneType.Graveyard), ctx.yardCap)).append('\n');
                 s.append("  exile(").append(opp.getCardsIn(ZoneType.Exile).size()).append("): ")
                  .append(zoneList(opp.getCardsIn(ZoneType.Exile), ctx.exileCap)).append('\n');
                 String cmd = zoneList(commandCards(opp), ctx.exileCap);
@@ -1909,7 +1942,7 @@ final class SeatObservation {
      *  A companion is in the command zone, already listed. An opponent's sideboard is never shown. */
     boolean sideboardRelevant() {
         try {
-            if (viewer.getCardsIn(ZoneType.Sideboard).isEmpty()) return false;
+            if (controlledView || viewer.getCardsIn(ZoneType.Sideboard).isEmpty()) return false;
             for (Player p : game.getPlayers())
                 for (ZoneType zt : OWN_SEEN_ZONES)
                     for (Card c : p.getCardsIn(zt)) {
@@ -2143,6 +2176,16 @@ final class SeatObservation {
             if (t > 0) { if (kinds.length() > 0) kinds.append(", "); kinds.append(e.getKey()).append(" x").append(t).append(" [tapped ").append(hs[1]).append(']').append(note); }
         }
         return untapped + " untapped / " + total + " total" + (kinds.length() == 0 ? "" : " (" + kinds + ")");
+    }
+
+    /** A graveyard's list under the profile's cap: the engine keeps it oldest first and its top (the last card) is
+     *  the one that matters, so a cap drops the OLDEST and says so first. (zoneList dropped the newest.) */
+    String yardList(Iterable<Card> cards, int cap) {
+        List<Card> all = new ArrayList<>();
+        for (Card c : cards) all.add(c);
+        if (all.size() <= cap) return zoneList(all, cap);
+        int older = all.size() - cap;
+        return "(+" + older + " older not shown; profile cap " + cap + ") " + zoneList(all.subList(older, all.size()), cap);
     }
 
     private String zoneList(Iterable<Card> cards, int cap) {

@@ -396,11 +396,23 @@ same way; under the search arm Forge's AI picked it, so the prover never tried a
 A copied ABILITY that may take new targets (Strionic Resonator, Lithoform Engine) is retargeted by the seat the same
 way (`retargetCopy`); the inherited path let Forge's AI pick it (2026-12-20, audit 6 item 3,
 `aCopiedAbilitysNewTargetIsTheSeatsChoice`). Only a copy with `TargetingPlayer` keeps the engine's `setupTargets`.
+A copy keeps the original's number of targets and its division (CR 707.10c): the ask is for the objects only (pick
+exactly N; no "No target" on a one-target copy), a kept target keeps its amount and a new one takes a replaced one's
+(`aCopyKeepsItsNumberOfTargetsAndItsDivision`).
 A turn the seat controls (Mindslaver, Emrakul the Promised End, Worst Fears) is played by the seat's model:
 `LobbyPlayerLLM.createMindSlaveController` returns `forControlled`, a controller for that player over the seat's own
-bridges, with that player's view (its hand) and every ask opened by `CONTROL: you (<seat>) are controlling <player>`;
-its rows carry `<seat> controlled: <player>`. The inherited one gave the turn to Forge's AI (2026-12-20, audit 6
-item 12, `theSeatPlaysATurnItControls`).
+bridges, with that player's view (its hand) and every ask opened by `CONTROL: you (<seat>) are controlling <player>`.
+The inherited one gave the turn to Forge's AI (2026-12-20, audit 6 item 12, `theSeatPlaysATurnItControls`). Its rows
+carry the seat's own name in `seat` and the controlled player's in the additive `controlled` field, so every reader
+(`aggregate.py`, `cost_report.py`, `defect_analyzer.py`) counts the decision and its cost under the model seat, and
+`match_review.py` marks it `[controlling <player>]`; its counters (smart, fast, auto, ai, lost, tokens, lookups) add
+into the seat's own `[TALLY]` line and `budget()`, and it prints no `[TALLY]` of its own. The rules bound it: no
+concede is offered (the field is not on its play spec, the CONTROL line says so, and `concede: true` is refused
+with a note and asked again; the seat concedes its own game at its own next decision); its observer
+(`controlledView`) never lists the controlled player's sideboard (CR 723.5) and leaves the event bus at the first
+event after the engine removed the controller (`Player.removeController` has no hook); and at each controlled ask
+the hand the seat sees is fed to its own observer as a whole-hand reveal, so after control it is listed as known
+(review of b4a2e6b5, `aControlledTurnOffersNoConcede` and the four tests after it).
 The stack says what each item is and does: a spell or ability "not yet resolved", a copy effect with the number of
 copies the engine will make ("trigger of Tendrils of Agony: Storm (...) -> makes 9 copies"), and none of Forge's debug
 notes. Identical items (a batch of storm copies, whose targets come after) have no order to choose and are not asked
@@ -653,7 +665,9 @@ it]`, inspect's "granted:" line), `[owned by Rival]`, `[monstrous]`, `[renowned]
 `theBoardLineShowsMonstrousRenownedAndGoaded`).
 **Hand size and graveyard order (audit 6 items 10, 13).** The player line says `| no maximum hand size` or `| maximum
 hand size 5` when it is not seven; a graveyard of two or more cards reads `graveyard(3, oldest first; the top is
-last): ...` (`aMaximumHandSizeOtherThanSevenIsShown`, `theGraveyardSaysWhichEndIsTheTop`).
+last): ...` (`aMaximumHandSizeOtherThanSevenIsShown`, `theGraveyardSaysWhichEndIsTheTop`). A graveyard longer
+than the profile's cap keeps its newest cards and opens `(+N older not shown; profile cap C)` (it dropped the
+top before; `aCappedGraveyardKeepsItsNewestCards`; no shipped faithful profile caps it, the legacy line is untouched).
 **Every public facet of the state is shown (2026-10-16, observation-faithful-v35).** Probed facet by facet against the
 engine's state (`SeatObservationTest.everyPublicStateFacetIsShown`, `whatAPermanentRemembersIsShown`,
 `aSuspendedCardShowsItsTimeCounters`): counters, damage, attachments, loyalty, tapped, summoning sickness, face-down and
@@ -1983,8 +1997,8 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
     marks the episode invalid, and `defect_analyzer.py` fails on it (`eval_log_write_failed_total`). The game line is
     itself a row: a failure on it alone leaves a log with no game line, which is already counted invalid. A decision
     row that cannot be built (a missing game or phase handler) counts the same: `EvalLog.rowLost` prints `[EVAL] row
-    lost: <type>` and sets the flag, and the row's thread-local fields (proposals, `declared`, `lost_reason`) are
-    cleared in a `finally` so they never land on the next row (critique A39).
+    lost: <type>` and sets the flag, and the row's thread-local fields (proposals, `declared`, `lost_reason`,
+    `conceded`, `repeat`, `controlled`) are cleared in a `finally` so they never land on the next row (critique A39).
   - An exception the harness catches and reports nowhere else (an empty catch: 207 sites, most in the menu builder and
     the observation) is noted by site (`Swallow.note`, a tag of class, method and ordinal; `(expected)` for a parse
     probe or an interrupted sleep). The first three per site and class print `[SWALLOWED] site Class: message @ frame`;
