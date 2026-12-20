@@ -1018,7 +1018,9 @@ one game exactly as before: no new field on any line (`MatchTest.aSingleGameWrit
   every player who lost and why, under the faithful profile: audit 10)
   and the opponent cards each seat saw (`SeatObservation.seenOpponentNames`: only what that seat could identify, by
   owner, so its own card the opponent stole is not one and a face-down permanent is not named).
-  From game 2 the seat's deck framing opens with `MATCH SO FAR`; nothing else carries.
+  From game 2 the seat's deck framing opens with `MATCH SO FAR`; nothing else carries. Game 1 of a match opens,
+  in the same place, with one sentence (`MatchMemory.GAME_ONE`: game 1 of a best-of-three, sideboarding after each
+  game) under a faithful profile; a single game and the legacy profiles keep their bytes (audit 16).
 - *The framing of games 2 and 3* (`PlayerControllerLLM.reframe`): once the game's deck is known (after the sideboard
   ask, asked or not), the seat's `YOUR DECKLIST` and `YOUR CARDS` are rebuilt from that deck (`withDecklist`, the
   builder `buildPlayers` uses for game 1), the match so far is put first, and both bridges get the new framing
