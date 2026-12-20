@@ -1253,12 +1253,22 @@ def summarize_model_identity(games, prov):
     }
 
 
+def _llm_seat_names(g):
+    """The names (None when the line has none) of a game line's model seats: A and B from controller_x/deck_x, then
+    a pod's seats C and D from its `players` list (MultiSeat.gameLineFields), which a decision's `seat` matches."""
+    names = [g.get("deck_%s" % ident) for ident in ("a", "b") if g.get("controller_%s" % ident) == "llm"]
+    names += [p.get("name") for p in g.get("players") or [] if isinstance(p, dict)
+              and str(p.get("seat")).upper() in ("C", "D") and p.get("controller") == "llm"]
+    return names
+
+
 def summarize_fallback_gate(games, decisions, max_rate, max_harness_rate=DEFAULT_MAX_HARNESS_DECIDED_RATE):
     """Fallback gate over decisions of LLM-controlled identities only.
 
     Decisions are attributed by seat: a decision's `seat` is the player/deck
     NAME, which we map to an identity via the game line's deck_a/deck_b names
-    and then to controller_a/controller_b. Only decisions whose identity has
+    and then to controller_a/controller_b (a pod's seats C and D by their
+    `players` entry's name and controller). Only decisions whose identity has
     controller == 'llm' count. A decision is a fallback if its tier is auto or
     ai, or if it is smart/fast with a non-null fallback reason.
 
@@ -1274,13 +1284,10 @@ def summarize_fallback_gate(games, decisions, max_rate, max_harness_rate=DEFAULT
     llm_names = set()
     any_llm_arm = False
     for g in games:
-        for ident in ("a", "b"):
-            ctrl = g.get("controller_%s" % ident)
-            name = g.get("deck_%s" % ident)
-            if ctrl == "llm":
-                any_llm_arm = True
-                if name is not None:
-                    llm_names.add(name)
+        for name in _llm_seat_names(g):
+            any_llm_arm = True
+            if name is not None:
+                llm_names.add(name)
 
     denom = numer = harness = chose = repeats = 0
     acting_turns, harness_turns = set(), set()
@@ -1320,9 +1327,8 @@ def summarize_fallback_gate(games, decisions, max_rate, max_harness_rate=DEFAULT
     for g in games:
         if g.get("turns") == 0:
             continue
-        for ident in ("a", "b"):
-            name = g.get("deck_%s" % ident)
-            if g.get("controller_%s" % ident) == "llm" and name is not None and (g.get("_file"), name) not in seen:
+        for name in _llm_seat_names(g):
+            if name is not None and (g.get("_file"), name) not in seen:
                 (bare_capped if g.get("capped") else bare).append("%s (%s)" % (g.get("_file"), name))
     bare, bare_capped = sorted(bare), sorted(bare_capped)
     reason = None

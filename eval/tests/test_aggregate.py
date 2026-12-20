@@ -449,6 +449,40 @@ def test_one_llm_game_with_no_matched_decision_fails_the_gate_among_others():
         check("a game that ended before any turn is excused", fg["failed"] is False, str(fg))
 
 
+def test_a_pods_model_seats_c_and_d_are_judged_by_the_fallback_gate():
+    """The gate read controller_a/controller_b only, so a model seat C or D of a pod (PLAYERS=3/4, its seat in the
+    line's `players` list) was never judged: its fallbacks and a game with none of its decisions passed. A seat C or
+    D that is not a model seat stays out."""
+    ok = {"t": "decision", "seat": "Identity-A", "tier": "smart", "type": "play", "latency_ms": 1, "fallback": None}
+    def pod(seed, ctl_c="llm"):
+        g = game_line(seed, False, "A")
+        g["deck_a"], g["deck_b"] = "Identity-A", "Identity-B"
+        g["n_players"] = 4
+        g["players"] = [{"seat": "A", "name": "Identity-A", "controller": "llm"},
+                        {"seat": "B", "name": "Identity-B", "controller": g.get("controller_b")},
+                        {"seat": "C", "name": "Coven", "controller": ctl_c},
+                        {"seat": "D", "name": "Dregs", "controller": "ai"}]
+        return g
+    lost = dict(ok, seat="Coven", tier="auto")
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-1-1000.jsonl", [pod(1), ok, lost, lost, lost])
+        fg = aggregate.build_summary(Path(d), 200, 1, max_fallback_rate=0.10)["fallback_gate"]
+        check("seat C is a judged identity", "Coven" in fg["llm_identities"], str(fg))
+        check("seat D (ai) is not", "Dregs" not in fg["llm_identities"], str(fg))
+        check("seat C's fallbacks count", (fg["n_fallback"], fg["n_llm_decisions"]) == (3, 4), str(fg))
+        check("and fail the gate", fg["failed"] is True, str(fg))
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-1-1000.jsonl", [pod(1), ok, dict(ok, seat="Coven")])
+        write_jsonl(d, "game-2-1000.jsonl", [pod(2), ok])
+        fg = aggregate.build_summary(Path(d), 200, 1, max_fallback_rate=0.10)["fallback_gate"]
+        check("a pod game with no seat C decision fails",
+              fg.get("games_without_decisions") == ["game-2-1000.jsonl (Coven)"], str(fg))
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-1-1000.jsonl", [pod(1, ctl_c="ai"), ok])
+        fg = aggregate.build_summary(Path(d), 200, 1, max_fallback_rate=0.10)["fallback_gate"]
+        check("a pod whose seats C and D are not model seats passes", fg["failed"] is False, str(fg))
+
+
 def test_a_repeat_does_not_trip_the_fallback_gate():
     """Review C1: the rows a `repeat: 20` carried out (tier auto, `repeat` set) are the seat's own choice, not
     fallbacks: they are counted apart and the gate passes; a real auto fallback beside them still trips it."""
@@ -1425,6 +1459,7 @@ def main():
     test_model_identity_vacuous_without_llm_arm()
     test_mixed_checkpoint_is_mixed_provenance()
     test_a_fallback_rate_exactly_at_the_ceiling_passes()
+    test_a_pods_model_seats_c_and_d_are_judged_by_the_fallback_gate()
     test_a_repeat_does_not_trip_the_fallback_gate()
     test_the_command_exits_2_on_the_fallback_gate_and_0_below_it()
     test_the_command_exits_4_on_the_harness_decided_gate()
