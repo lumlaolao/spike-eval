@@ -2800,10 +2800,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // builder). The faithful ask states the London rule (nextMulliganBottom).
         String basePrompt = MultiSeat.many(getGame()) && observer != null
                 ? MultiSeat.mulliganPrompt(size, lands, n.toString(), getPlayer() == firstPlayer, nextMulliganBottom(),
-                        player.getMaxHandSize())
+                        player.getMaxHandSize(), cardsToReturn)
                 : observer != null
                 ? buildMulliganPrompt(size, lands, n.toString(), getPlayer() == firstPlayer, true,
-                        nextMulliganBottom(), player.getMaxHandSize())
+                        nextMulliganBottom(), player.getMaxHandSize(), cardsToReturn)
                 : buildMulliganPrompt(size, lands, n.toString(), getPlayer() == firstPlayer, false);
         // Faithful: the mulligan is asked with the observation and a DECISION line like every other
         // ask, and its retry re-sends the whole ask (it was a bare hand list, and a bare correction).
@@ -12274,12 +12274,20 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  engine deals 7 and asks which to bottom (critique P1, P2; a paid jev: game kept an empty hand, 2026-12-03). */
     static String buildMulliganPrompt(int size, int lands, String handNames, boolean onThePlay, boolean neutral,
                                       int nextBottom, int deal) {
+        return buildMulliganPrompt(size, lands, handNames, onThePlay, neutral, nextBottom, deal, 0);
+    }
+
+    /** {@code keepBottom}: the engine's {@code cardsToReturn}, how many cards of this hand a keep puts on the bottom
+     *  (London: one per mulligan taken, less a free first). The faithful ask said "If you keep, you play this hand"
+     *  after a mulligan too, so the model judged a 7-card hand that was really a 6 (audit 10 item 1). */
+    static String buildMulliganPrompt(int size, int lands, String handNames, boolean onThePlay, boolean neutral,
+                                      int nextBottom, int deal, int keepBottom) {
         // The faithful (neutral) ask: the facts in plain sentences (PROMPT-AUDIT.md C3, D1).
         if (neutral)
             return "MULLIGAN: you are " + (onThePlay ? "on the play (you go first)" : "on the draw (the opponent goes first, and you "
                     + "draw on your first turn)") + ". This hand has " + size + " cards, " + lands + " of them lands: " + handNames
                     + (nextBottom >= 0
-                       ? ". If you keep, you play this hand. If you mulligan, it is shuffled into your library, you draw "
+                       ? ". " + keepClause(size, keepBottom) + " If you mulligan, it is shuffled into your library, you draw "
                          + deal + " new cards, and you put " + nextBottom + " of them of your choice on the bottom of your "
                          + "library, keeping " + Math.max(0, deal - nextBottom) + " (London mulligan); you may mulligan again"
                          + " after that, each time putting one more on the bottom."
@@ -12293,6 +12301,14 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 + size + "-card hand as-is. " + (neutral ? "" : "Keeping a workable hand almost always beats shrinking it. ")
                 + (neutral ? "" : "For a combo deck, a hand with your enablers + a payoff is a KEEP even on few lands; only ship a hand "
                 + "that genuinely cannot function. ") + "Keep or mulligan? End with EXACTLY one word: KEEP or MULLIGAN.";
+    }
+
+    /** What keeping means: the hand as it is, or after a mulligan, {@code keepBottom} of its cards on the bottom
+     *  (the engine's cardsToReturn; the bottom ask follows the keep). Shared with MultiSeat's pod ask. */
+    static String keepClause(int size, int keepBottom) {
+        return keepBottom <= 0 ? "If you keep, you play this hand."
+                : "If you keep, you will put " + keepBottom + " of these " + size + " cards on the bottom of your library"
+                  + " and play the other " + Math.max(0, size - keepBottom) + ".";
     }
 
     /** The attackers decideMany QUESTION (the {@code question} arg to {@link #buildDecideManyPrompt},
