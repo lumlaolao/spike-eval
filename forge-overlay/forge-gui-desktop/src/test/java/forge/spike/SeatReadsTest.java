@@ -167,4 +167,49 @@ public class SeatReadsTest {
         String r = render(g);
         Assert.assertEquals(r.split("\\[ring-bearer\\]", -1).length, 2, r);
     }
+
+    static Card token(String script, Player p) {
+        Card host = card("Grizzly Bears", p, ZoneType.Exile);
+        SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(
+                "AB$ Token | Cost$ 0 | TokenScript$ " + script + " | SpellDescription$ make a token.", host);
+        Card t = forge.game.card.token.TokenInfo.getProtoType(script, sa, p);
+        t.setGamePieceType(forge.card.GamePieceType.TOKEN);
+        t.setGameTimestamp(p.getGame().getNextTimestamp());
+        p.getZone(ZoneType.Battlefield).add(t);
+        return t;
+    }
+
+    /** The opponent's Treasure: its rules text reaches the seat as a card's does (noteText skipped tokens). */
+    @Test
+    public void aTokensRulesTextIsShown() {
+        Game g = bareGame(PhaseType.MAIN1);
+        token("c_a_treasure_sac", g.getPlayers().get(1));
+        token("c_a_food_sac", g.getPlayers().get(0));
+        String r = render(g);
+        Assert.assertTrue(r.contains("Artifact - Treasure — {T}, Sacrifice this token: Add one mana of any color."), r);
+        Assert.assertTrue(r.contains("Artifact - Food — {2}, {T}, Sacrifice this token: You gain 3 life."), r);
+    }
+
+    /** A token copy of a card says what it copies; a copy of a spell on the stack says it is a copy. */
+    @Test
+    public void copiesAreMarked() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card bear = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        SpellAbility cp = forge.game.ability.AbilityFactory.getAbility("AB$ CopyPermanent | Cost$ 0 | Defined$ Self", bear);
+        Card copy = forge.game.ability.effects.CopyPermanentEffect.getProtoType(cp, bear, rival);
+        copy.setGameTimestamp(g.getNextTimestamp());
+        rival.getZone(ZoneType.Battlefield).add(copy);
+        Card bolt = card("Lightning Bolt", me, ZoneType.Hand);
+        SpellAbility sa = bolt.getFirstSpellAbility();
+        sa.getTargets().add(rival);
+        cast(g, bolt, sa, me);
+        SpellAbility twin = forge.game.card.CardFactory.copySpellAbilityAndPossiblyHost(sa, sa, me);
+        g.getStack().add(twin);
+        String r = render(g);
+        Assert.assertEquals(r.split("\\[token copy of Grizzly Bears\\]", -1).length, 2, r);
+        String st = line(r, SeatObservation.STACK_LINE);
+        Assert.assertTrue(st.contains("#2 spell Lightning Bolt") && st.matches(".*#2 spell Lightning Bolt @\\d+ \\(you\\) \\[copy\\].*"), st);
+        Assert.assertFalse(st.matches(".*#1 spell Lightning Bolt @\\d+ \\(you\\) \\[copy\\].*"), st);
+    }
 }

@@ -458,6 +458,54 @@ final class SeatObservation {
         } catch (Exception e) { Swallow.note("SeatObservation.cardTextLine#r1", e); return null; }
     }
 
+    /** Rules text of every token the seat has seen on a battlefield, either side's, keyed by name in first-seen
+     *  order: a token has no card database entry, so noteText skipped it and a Treasure, a Food or an Incubator was
+     *  a name only (audit 8, suspect 6). A script token's own text (type, P/T, oracle text, as created); a token
+     *  copy of a card, the card's printed text. A vanilla creature token (no text) is its board line. */
+    private final java.util.LinkedHashMap<String, String> tokenText = new java.util.LinkedHashMap<>();
+    private int tokensRecorded = 0;
+
+    private void noteTokens() {
+        try {
+            for (Player p : game.getPlayers())
+                for (Card c : p.getCardsIn(ZoneType.Battlefield)) {
+                    if (!c.isToken() || !identityKnown(c)) continue;
+                    String name = safeName(c);
+                    if (name == null || name.isEmpty() || tokenText.containsKey(name) || oppCardText.containsKey(name)
+                            || ownNewCardText.containsKey(name)) continue;
+                    String line = tokenLine(c);
+                    if (line != null) tokenText.put(name, line);
+                }
+        } catch (Exception ignore) { Swallow.note("SeatObservation.noteTokens#1", ignore); }
+    }
+
+    private String tokenLine(Card c) {
+        String copied = tokenCopyOf(c);
+        if (copied != null) return cardTextLine(copied);   // a token copy of a printed card
+        String o = c.getOracleText();
+        if (o == null || o.trim().isEmpty()) return null;
+        StringBuilder b = new StringBuilder(typeLine(c));
+        if (c.isCreature()) b.append(' ').append(c.getBasePower()).append('/').append(c.getBaseToughness());
+        return b.append(" — ").append(engineText(o.replace("\\n", " ").replaceAll("\\s+", " ").trim())).toString();
+    }
+
+    /** The printed card a token copies (made by a CopyPermanent effect: a clone token, embalm, myriad, populate),
+     *  or null: such a token carries the original's paper card (CopyPermanentEffect.getProtoType). */
+    static String tokenCopyOf(Card c) {
+        try {
+            if (!c.isToken()) return null;
+            SpellAbility by = c.getTokenSpawningAbility();
+            forge.item.IPaperCard pc = c.getPaperCard();
+            if (by == null || by.getApi() != forge.game.ability.ApiType.CopyPermanent || pc == null || pc.isToken()) return null;
+            return pc.getName();
+        } catch (Exception e) { Swallow.note("SeatObservation.tokenCopyOf", e); return null; }
+    }
+
+    private String tokenCardText() {
+        noteTokens();
+        return textBlock("TOKENS YOU HAVE SEEN (rules text of each token as created; ", tokenText);
+    }
+
     private String opponentCardText() {
         noteOpponentCards();
         return textBlock("OPPONENT CARDS YOU HAVE SEEN (printed rules text from the card database; ", oppCardText);
@@ -1194,7 +1242,11 @@ final class SeatObservation {
      *  it was shown: a Needle on Jace read "Pithing Needle [untapped]" (surface check). */
     private String chosen(Card c) {
         StringBuilder b = new StringBuilder();
-        try { if (c.isToken()) b.append(" [token]"); } catch (Exception ignore) { Swallow.note("SeatObservation.chosen#1", ignore); }
+        try {
+            String copied = tokenCopyOf(c);
+            if (copied != null) b.append(" [token copy of ").append(copied).append(']');
+            else if (c.isToken()) b.append(" [token]");
+        } catch (Exception ignore) { Swallow.note("SeatObservation.chosen#1", ignore); }
         try { List<String> n = c.getNamedCards(); if (n != null && !n.isEmpty()) b.append(" [named: ").append(String.join(", ", n)).append(']'); } catch (Exception ignore) { Swallow.note("SeatObservation.chosen#2", ignore); }
         try { String t = c.getChosenType(); if (t != null && !t.isEmpty()) b.append(" [chosen type: ").append(t).append(']'); } catch (Exception ignore) { Swallow.note("SeatObservation.chosen#3", ignore); }
         try {
@@ -1702,6 +1754,8 @@ final class SeatObservation {
         noteOpponentCards();
         oppCardsRecorded = appendCards(oppCardText, oppCardsRecorded, "opponent's card");
         ownCardsRecorded = appendCards(ownNewCardText, ownCardsRecorded, "your card");
+        noteTokens();
+        tokensRecorded = appendCards(tokenText, tokensRecorded, "token");
         renderedState = stableRecord + renderState(seatLabel, ctx, h.rest, turnPlan, planTurn, true);
         return new GameHistory.Rendered(renderedState, h.watermark);
     }
@@ -1787,6 +1841,7 @@ final class SeatObservation {
             if (!cacheOrdered) {
                 s.append(ownNewCardText());
                 s.append(opponentCardText());
+                s.append(tokenCardText());
             }
 
             s.append(STACK_LINE).append(stack()).append('\n');
@@ -2269,7 +2324,8 @@ final class SeatObservation {
                 b.append(src == null ? "?" : shortRef(src));
                 Player who = si.getActivatingPlayer();
                 b.append(" (").append(who == null ? "?" : (who == viewer ? "you" : who.getName())).append(')');
-                if (si.isSpell()) b.append(castMarks(si.getSpellAbility(), src));
+                if (si.isSpell() && si.getSpellAbility() != null && si.getSpellAbility().isCopied()) b.append(" [copy]");
+                else if (si.isSpell()) b.append(castMarks(si.getSpellAbility(), src));
                 if (known) {
                     // Redacted like every engine message: "Aether Vial (4) - ..." carried the engine id 4, and
                     // the seat read it as four charge counters (runs/luna-v9/g5, T7).
