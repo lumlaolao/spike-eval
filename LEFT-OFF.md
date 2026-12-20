@@ -71,7 +71,7 @@ no target, restricted mana, the loop guard, the turn-cap row) and the fake model
 observation v52. Full acceptance 23/23 on b8bd1c49; three kw gauntlet arms clean; 640 sweep games: defect lines
 1,0,0,3,5,2,3,4,5,0,14,2,3,92,6,9 -> 0,0,0,1,0,0,0,0,0,0,0,0,0,90,0,0.
 
-## In progress: fix/completeness (worktree /home/user/wt-c6; contains fix/hidden-info; head fb39d825)
+## In progress: fix/completeness (worktree /home/user/wt-c6; contains fix/hidden-info; head 3de0f201)
 Audits four, five and six (reviews/audit-4-*, audit-5-*, audit-6-*). Hidden information: a known card leaving a
 hand unseen, the own-library list, cards the engine lets the seat look at, the sideboard line, the preview's copy
 holds blanks for an opponent's unseen and face-down cards and marks a result that read one. Completeness: the seat
@@ -82,7 +82,10 @@ and the newest end of a long graveyard. Stamps on the branch: harness epoch 114,
 lookahead-preview v21. Reviews done through 1d11ce27 (last: MEDIUM + 2 LOW, fixed in 1d11ce27, not re-reviewed).
 The chain's first run (07:42 UTC) stopped at its first acceptance: two full-tier contract tests found engine card
 ids ("Name (54)") in the new PENDING and "[does: ...]" lines. Fixed in fb39d825 (`engineText`; full acceptance 23/23
-on that head, scratch wt-c6/acc2; read by the orchestrator, no finding). The DETACHED chain was restarted 08:12 UTC
+on that head, scratch wt-c6/acc2; read by the orchestrator, no finding). The restarted chain's replay then found forge-MTGP_08 no longer replaying: its solver controls the opponent, and
+the controlled turn's controller built a second arm (a draw from the engine RNG mid-game; the tape read from its
+start again). Fixed in 3de0f201 (the controlled controller takes the seat's arm; MTGP_08's line re-recorded, seed 4).
+The DETACHED chain was restarted again 08:31 UTC on 3de0f201 (first restart was 08:12 UTC)
 (about 3.6 h): scratch wt-c6/chain.sh, status wt-c6/chain.status. It stops on any unexpected result (replay expects
 only forge-PS_GRND and forge-PS_WAR1 to fail). When ALL DONE: write prs/hidden-info-completeness.md, fresh helper
 opens the PR (head fix/completeness), merge by push to main.
