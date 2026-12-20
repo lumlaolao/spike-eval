@@ -353,4 +353,21 @@ public class CombatAsksTest {
         Assert.assertTrue(q.contains("2 more cards to follow"), "the cards to come:\n" + q);
         noEngineId(q);
     }
+    /** Audit 9, "not checked" (a): "add two mana in any combination of colours" (Market Festival, ManaEffect's
+     *  specifyManaCombo). Not overridden, the inherited AI method asked chooseColor per mana, which the seat answers,
+     *  so the model chose; but each ask read only "Choose a color", with no word that it was one of two. Each ask now
+     *  says which mana of how many and what was chosen so far. */
+    @Test
+    public void aManaCombinationIsTheSeatsPickByPick() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card festival = card("Market Festival", me, ZoneType.Battlefield);
+        forge.game.spellability.SpellAbility sa = festival.getFirstSpellAbility();
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 2");
+        Map<Byte, Integer> r = seat(g, model, model).specifyManaCombo(sa, forge.card.ColorSet.fromNames("W", "U", "B", "R", "G"), 2, false);
+        Assert.assertEquals(r.values().stream().mapToInt(Integer::intValue).sum(), 2, "two mana: " + r);
+        Assert.assertEquals(r.size(), 1, "both the colour the model named: " + r);
+        String q1 = decision(model, "mana 1 of 2"), q2 = decision(model, "mana 2 of 2");
+        Assert.assertFalse(q1.isEmpty() || q2.isEmpty(), "each ask says which mana of how many: " + model.prompts.size());
+    }
 }

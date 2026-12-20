@@ -7145,6 +7145,24 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  colour choices in runs/loop/g06 were taken with no row a reader could tell apart from a
      *  forced one (match_review counts "forced" as free and reports the rest as other-automatic). */
     @Override
+    public Map<Byte, Integer> specifyManaCombo(SpellAbility sa, ColorSet colorSet, int manaAmount, boolean different) {
+        // "Add N mana in any combination of colours" (ManaEffect): one colour per mana, each the seat's (chooseColor),
+        // as the inherited method did, but each ask says which mana of how many and what is chosen so far: it read only
+        // "Choose a color" (audit 9, not checked (a)).
+        Map<Byte, Integer> result = new java.util.LinkedHashMap<>();
+        List<String> so = new ArrayList<>();
+        for (int i = 0; i < manaAmount; i++) {
+            String msg = "mana " + (i + 1) + " of " + manaAmount + " in any combination" + (different ? " of different colors" : "")
+                    + (so.isEmpty() ? "" : " (chosen so far: " + String.join(", ", so) + ")");
+            byte chosen = chooseColor(msg, sa, colorSet);
+            result.merge(chosen, 1, Integer::sum);
+            so.add(MagicColor.toLongString(chosen));
+            if (different) colorSet = ColorSet.fromMask(colorSet.getColor() - chosen);
+        }
+        return result;
+    }
+
+    @Override
     public byte chooseColor(String message, SpellAbility sa, ColorSet colors) {
         clearLast();
         int legal = colors == null ? 0 : colors.countColors();
