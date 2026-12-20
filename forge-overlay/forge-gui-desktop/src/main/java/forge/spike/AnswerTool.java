@@ -1571,10 +1571,15 @@ final class AnswerTool {
     /** Reminders for replies that call nothing, before the decision is lost. Text is never read as an answer on
      *  a tool ask (owner, 2026-10-15: every decision goes through the tool call). */
     static final int MAX_NUDGES = 2;
-    /** The reminder for a reply that called nothing. */
     /** The reminder for a reply that called only `set_plan` (audit 7, item 9), counted as a no-call reminder. */
     static final String PLAN_THEN_ANSWER = "The plan is recorded, but you did not call `answer`, so nothing was done. "
             + "Call `answer` now with your choice; the decision's last line says which field it takes.";
+    /** The same reminder when that set_plan call was refused (its result says why): the plan was not recorded
+     *  (review of 2026-12-20, item 6). */
+    static final String PLAN_REFUSED_THEN_ANSWER = "Your set_plan call was refused (its result says why), so the plan"
+            + " was not recorded; and you did not call `answer`, so nothing was done. Call `answer` now with your"
+            + " choice; the decision's last line says which field it takes.";
+    /** The reminder for a reply that called nothing. */
     static final String ANSWER_BY_CALL = "You did not call `answer`, so nothing was done. Call `answer` now with your choice; "
             + "the decision's last line says which field it takes.";
 
@@ -1695,7 +1700,9 @@ final class AnswerTool {
                 if (ask.nudges < MAX_NUDGES) {
                     ask.nudges++;
                     ask.nudged = true;
-                    messages.add(NativeTools.message("user", PLAN_THEN_ANSWER));
+                    boolean planRefused = false;
+                    for (String res : results) planRefused |= res != null && res.startsWith("ERROR");
+                    messages.add(NativeTools.message("user", planRefused ? PLAN_REFUSED_THEN_ANSWER : PLAN_THEN_ANSWER));
                     audit.accept(turn.content, "NUDGE: only `set_plan` called; asked for `answer` in the same conversation.");
                     continue;
                 }

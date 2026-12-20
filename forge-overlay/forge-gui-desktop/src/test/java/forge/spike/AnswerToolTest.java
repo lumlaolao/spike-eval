@@ -436,6 +436,28 @@ public class AnswerToolTest {
         Assert.assertEquals(rounds[0], 1 + AnswerTool.MAX_NUDGES);
     }
 
+    /** Review of 2026-12-20, item 6: a reply whose only call, set_plan, was refused (a plan too long) was reminded
+     *  "The plan is recorded", which was untrue. The reminder says the call was refused. */
+    @Test
+    public void aRefusedSetPlanIsNotRemindedAsRecorded() {
+        StringBuilder goal = new StringBuilder();
+        while (goal.length() <= AnswerTool.PLAN_GOAL_CHARS) goal.append("Race in the air. ");
+        String plan = "{\"goal\":\"" + goal + "\",\"next\":\"Cast the flyer.\"}";
+        AnswerTool.Ask ask = new AnswerTool.Ask(AnswerTool.Spec.one(3), false);
+        ask.spec.plan = true;
+        List<String> plans = new ArrayList<>();
+        ask.planSink = plans::add;
+        List<String> seen = new ArrayList<>();
+        AnswerTool.converse("DECISION", ask, (user, messages, tools, allow, r) -> {
+            seen.add(messages);
+            return calls(new NativeTools.Call("p" + seen.size(), "set_plan", plan));
+        }, null, (req, res) -> { });
+        Assert.assertTrue(plans.isEmpty(), "the plan was refused");
+        String second = seen.get(1).replace("\\u0060", "`");
+        Assert.assertFalse(second.contains("The plan is recorded"), second);
+        Assert.assertTrue(second.contains("was not recorded"), second);
+    }
+
     /** Audit 7, item 9: a reply that called only `set_plan` got no reminder, so it burned rounds until MAX_ROUNDS and
      *  the decision was lost with reason "rounds". It is reminded as a reply that calls nothing is, counted against
      *  MAX_NUDGES, and the reminder says the plan was recorded. */
