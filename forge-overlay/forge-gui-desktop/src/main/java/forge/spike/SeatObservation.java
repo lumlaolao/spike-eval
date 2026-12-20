@@ -1187,8 +1187,11 @@ final class SeatObservation {
     /** The line under the seat's hand, or "" when it knows nothing about its library's order. */
     String ownTopText() {
         settleTopLeaves();
+        // A pick is good only until the next read: its move comes in the same resolution, and one that never
+        // moved must not make a later unseen move of that card look like the seat's own.
+        pickedMoves.clear();
         if (ownTop.isEmpty()) return "";
-        topMoves.clear(); pickedMoves.clear();   // a read comes after the seat's own moves
+        topMoves.clear();   // a read comes after the seat's own moves
         List<Card> lib = new ArrayList<>(viewer.getCardsIn(ZoneType.Library));
         Set<Integer> inLib = new HashSet<>();
         for (Card c : lib) inLib.add(c.getId());

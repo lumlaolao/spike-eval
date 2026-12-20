@@ -433,8 +433,11 @@ public final class LlmSpikeGui {
      *  sideboard after each game"); a many-target ask uses the card's own minimum for a model seat, so a divided
      *  spell may take no target and one candidate with a minimum of 0 is asked, not forced (the zero-model arms
      *  keep their bounds); mana in any combination of colours is one ask of N picks, naming its `options` field.
+     *  118 (2026-12-20, known library): a card the seat tutored to the top of its own library is its known top,
+     *  and its mulligan and scry bottoms are shown as "library bottom (known to you, bottom last)"
+     *  (observation-faithful-v56).
      */
-    static final String HARNESS_EPOCH = "harness-epoch-117";
+    static final String HARNESS_EPOCH = "harness-epoch-118";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */
