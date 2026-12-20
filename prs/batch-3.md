@@ -57,12 +57,14 @@ shows every harness failure. Audits and reviews are on the notes branch (`review
 
 ## Evidence
 
-- acceptance @ HEAD_SHA: OUT=evidence/batch-3 23/23 stages PASS, JAVA_N Java, PY_N Python
+- acceptance @ e0a0d1fd: OUT=evidence/batch-3 23/23 stages PASS, 1705 Java, 1911 Python
 - every pin unchanged: seed 42 floor A/108/1828, random A/55/365; commander seed 5 B/51 and C/37
-- the keyword gauntlet, three arms of 29 games: KW_LINE
+- the keyword gauntlet, three arms of 29 games: 0 defect lines in each (first-option, random, random with lookups)
 - the sweep, 8 blocks of 40 decks (seeds fz1 to fz8), random then first-option policy, 640 games: defect lines
-  SWEEP_LINE
-- puzzle lines replayed at epoch 116: REPLAY_LINE
+  per run 0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0; main at #508 had the same 0,0,0,1,0,...,0 (the one line is a
+  first-option game that does not finish, g-fz29, as on main); untested tries that failed are equal run for run
+- puzzle lines replayed at epoch 116: rules-sample 36, hard-gen 116, hard-gen2 236, hard-gen3 68 with 0 failed; forge-builtin 30
+  replayed, 2 failed (forge-PS_WAR1 and forge-PS_GRND, as at epoch 115)
 - the new sheet run over 761 existing free-game folders: UNCLASSIFIED 0; the canary games' TAKEN counts as before;
   the two real findings it surfaced are the attack ask and the simulate note fixed here
 - stored paid calls (ten Luna calls, epoch 64): tools and system were cached every time (5,342 tokens), 79% of
