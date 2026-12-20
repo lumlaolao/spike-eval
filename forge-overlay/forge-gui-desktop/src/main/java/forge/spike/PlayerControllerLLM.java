@@ -2805,8 +2805,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  card with an AlternateAdditionalCost keyword) — the forced-only-legal short-circuit
      *  below means the routing costs nothing on that hot path. WHETHER to play hostCard at all
      *  was already decided upstream by chooseSingleEntityForEffect + confirmAction (both already
-     *  routed), so there's no decline option here either; only a LOST answer returns null, the
-     *  engine's cancel (abilityToPlayLost). */
+     *  routed), so there's no decline option here either; a LOST answer takes the first way
+     *  ({@link #abilityToPlayLost}). */
     @Override
     public SpellAbility getAbilityToPlay(Card hostCard, List<SpellAbility> abilities, ITriggerEvent triggerEvent) {
         clearLast();
@@ -2828,14 +2828,14 @@ class PlayerControllerLLM extends PlayerControllerAi {
         }
     }
 
-    /** A lost "which way to play it" answer: the play is not made (audit 7, item 4: it played the first way). Null is
-     *  the engine's cancel in PlaySpellAbility, PlayEffect and DiscoverEffect; ChangeZoneEffect (Panglacial Wurm cast
-     *  while searching) reads no null, so there the first way stays, logged as lost. */
+    /** A lost "which way to play it" answer takes the first way, logged as lost. The hook reaches this seat only
+     *  from effects: PlayEffect (null skips a cast the effect makes), DiscoverEffect (null puts the card in hand, a
+     *  choice of its own) and ChangeZoneEffect (reads no null); PlaySpellAbility, where null would cancel the
+     *  seat's own play, is the human controller's. So null is never the harmless cancel here (review of
+     *  2026-12-20, item 4; it replaced a stack-frame test of the caller). */
     private SpellAbility abilityToPlayLost(String cause, String host, List<SpellAbility> abilities) {
-        boolean nullIsCancel = StackWalker.getInstance().walk(f -> f.limit(12).noneMatch(
-                x -> x.getClassName().endsWith(".ChangeZoneEffect")));
-        auto("ability-to-play(" + cause + ")->" + (nullIsCancel ? "cancel play" : "first") + "[" + host + "]");
-        return nullIsCancel ? null : abilities.get(0);
+        auto("ability-to-play(" + cause + ")->first[" + host + "]");
+        return abilities.get(0);
     }
 
     @Override

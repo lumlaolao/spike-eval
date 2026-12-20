@@ -174,11 +174,12 @@ public class NoAnswerRuleTest {
         Assert.assertEquals(ctrl.playsNotMade(), 1);
     }
 
-    /** Audit 7, item 4: a lost "which way to play it" ask (an alternative additional cost: Bone Shards, sacrifice a
-     *  creature or discard a card) played the first way. The play is not made: null is the engine's cancel there
-     *  (PlaySpellAbility, PlayEffect and DiscoverEffect each read it as the player cancelling). */
+    /** Review of 2026-12-20, item 4 (reverses audit 7, item 4): a lost "which way to play it" ask takes the first
+     *  way, logged. The hook reaches this seat only from effects (PlayEffect, DiscoverEffect, ChangeZoneEffect;
+     *  PlaySpellAbility is the human controller's), where null is no harmless cancel: PlayEffect skips a cast the
+     *  effect makes, DiscoverEffect puts the card in hand. No caller is told apart, so this pins every caller. */
     @Test
-    public void aLostAbilityToPlayAskCancelsThePlay() {
+    public void aLostAbilityToPlayAskTakesTheFirstWay() {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0);
         card("Swamp", me, ZoneType.Battlefield);
@@ -194,8 +195,8 @@ public class NoAnswerRuleTest {
         SpellAbility[] got = {sa};
         String log = logOf(() -> got[0] = ctrl.getAbilityToPlay(shards, ways, null));
         Assert.assertTrue(model.prompts.stream().anyMatch(p -> p.contains("Choose how to play")), log);
-        Assert.assertNull(got[0], "a lost ask cancels the play: " + log);
-        Assert.assertTrue(log.contains("ability-to-play(unparsed)->cancel play"), log);
+        Assert.assertSame(got[0], ways.get(0), "a lost ask takes the first way: " + log);
+        Assert.assertTrue(log.contains("ability-to-play(unparsed)->first"), log);
     }
 
     /** Audit 7, item 6, pinned (not changed): a lost binary choice takes the engine's own default for the spot, else
