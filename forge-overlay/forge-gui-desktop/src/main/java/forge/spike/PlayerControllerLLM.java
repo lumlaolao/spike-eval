@@ -2795,12 +2795,18 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 for (int i : picks)
                     combat.addAttacker(legal.get(i), attackTarget(legal.get(i), firstDefender(legal.get(i), combat, defender), combat));
                 if (CombatUtil.validateAttackers(combat)) break;
+                String broken = null;   // which requirement or restriction, where the engine can say (audit 4, item 5)
+                try {
+                    Map<Card, GameEntity> want = new java.util.LinkedHashMap<>();
+                    for (Card c : combat.getAttackers()) want.put(c, combat.getDefenderByAttacker(c));
+                    broken = attackSetRejection(attacker, combat, want);
+                } catch (Exception ignore) { Swallow.note("LlmSpikeGui.declareAttackers#broken", ignore); }
                 // on the record as asked, answered and overruled (its own row type: JSONL stays additive)
                 for (int i : picks) combat.removeFromCombat(legal.get(i));
                 evalDec("attackers-refused", legal.size(), picks.size(), tierOf(true), 0, null, labels);
                 p("[ROUTER] attackers: refused by the engine: " + namesOf(legal, picks));
                 if (line != null) line.dropChoicesAfter(noted);   // a refused set is no solver choice
-                question = question + " " + illegalAttackNote(attacker, combat);
+                question = question + " " + illegalAttackNote(attacker, combat, broken);
                 picks = null;
                 refused = true;
             }
@@ -2926,14 +2932,18 @@ class PlayerControllerLLM extends PlayerControllerAi {
     }
 
     /** Why the engine refuses a declared attack, for the seat's second ask: the global limit when there is one
-     *  (Silent Arbiter, Crawlspace), else the restrictions and requirements in general. */
-    static String illegalAttackNote(Player attacker, Combat combat) {
+     *  (Silent Arbiter, Crawlspace), else the creature and rule {@code broken} names ({@link #attackSetRejection}: a
+     *  creature that must attack left out, one that can attack only alone), else the restrictions in general. */
+    static String illegalAttackNote(Player attacker, Combat combat, String broken) {
         Integer max = null;
         try { max = forge.game.combat.GlobalAttackRestrictions.getGlobalRestrictions(attacker, combat.getDefenders()).getMax(); }
         catch (Exception ignore) { Swallow.note("LlmSpikeGui.illegalAttackNote#1", ignore); }
+        String named = broken == null || !broken.startsWith("ILLEGAL (") || broken.contains("this attack breaks")
+                ? null : broken.substring(broken.indexOf("): ") + 3).replaceAll("\\.$", "");
         return "That set is not a legal attack: " + (max != null ? "at most " + max + " creature"
-                + (max == 1 ? "" : "s") + " can attack this combat" : "it breaks an attack restriction or requirement"
-                + " (a limit, a creature that must attack, a cost)") + ". Choose again.";
+                + (max == 1 ? "" : "s") + " can attack this combat" : named != null ? named
+                : "it breaks an attack restriction or requirement (a limit, a creature that must attack, a cost)")
+                + ". Choose again.";
     }
 
     /** A declaration the engine would refuse is replaced by the engine's legal one ({@code AttackConstraints}: the
