@@ -316,4 +316,31 @@ public class SeatReadsTest {
         Assert.assertEquals(h.split("\\(not revealed\\)", -1).length, 2, h);
         Assert.assertFalse(h.contains("2 cards"), h);
     }
+
+    /** Rival's Sylvan Scrying reveals the land it finds: the reveal is told, and no "(not revealed)" line. The
+     *  seat has its own controller here, so the engine's reveal reaches the observer. */
+    @Test
+    public void aRevealedTutoredCardHasNoUnrevealedLine() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, rival);
+        card("Forest", rival, ZoneType.Library);
+        card("Lightning Bolt", rival, ZoneType.Library);
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM ctrl;
+        try {
+            LineFindingProbeTest.Recorder model = new LineFindingProbeTest.Recorder("PICKS: NONE");
+            ctrl = new PlayerControllerLLM(g, me, new forge.ai.LobbyPlayerAi("Seat", null), "Seat", "", model, model, "random");
+        } finally { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+        me.dangerouslySetController(ctrl);
+        SeatObservation o = ctrl.observer();
+        SeatObservationTest.render(o, "");
+        Card scry = card("Sylvan Scrying", rival, ZoneType.Hand);
+        cast(g, scry, scry.getFirstSpellAbility(), rival);
+        g.getStack().resolveStack();
+        Assert.assertEquals(rival.getCardsIn(ZoneType.Hand).size(), 1, "fixture: the land was found");
+        String h = history(o);
+        Assert.assertTrue(h.contains("Forest"), h);
+        Assert.assertFalse(h.contains("(not revealed)"), h);
+    }
 }

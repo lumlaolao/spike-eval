@@ -738,6 +738,9 @@ final class SeatObservation {
         }
     }
     private final List<HiddenMove> hiddenMoves = new ArrayList<>();
+    /** Engine ids of the cards the engine showed the seat since the last settle ({@link #notePresented}): a typed
+     *  tutor reveals the card it puts into the hand after the move, so that move was not unrevealed. */
+    private final Set<Integer> shownSinceSettle = new HashSet<>();
 
     private void noteHiddenMove(GameEventCardChangeZone ev) {
         try {
@@ -764,15 +767,17 @@ final class SeatObservation {
     }
 
     private void settleHiddenMoves() {
-        if (hiddenMoves.isEmpty()) return;
+        if (hiddenMoves.isEmpty()) { shownSinceSettle.clear(); return; }
         List<HiddenMove> todo = new ArrayList<>(hiddenMoves);
         hiddenMoves.clear();
+        Set<Integer> shown = new HashSet<>(shownSinceSettle);
+        shownSinceSettle.clear();
         HiddenMove run = null;
         int n = 0;
         for (HiddenMove m : todo) {
             Card c = null;
             try { c = game.findById(m.engineId); } catch (Exception e) { Swallow.note("SeatObservation.settleHiddenMoves#1", e); }
-            if (c != null && m.to == ZoneType.Hand && identityKnown(c)) continue;
+            if (shown.contains(m.engineId) || c != null && m.to == ZoneType.Hand && identityKnown(c)) continue;
             if (run != null && run.who == m.who && run.from == m.from && run.to == m.to && run.turn == m.turn) { n++; continue; }
             if (run != null) hiddenMoveLine(run, n);
             run = m;
@@ -1425,6 +1430,7 @@ final class SeatObservation {
         // A card presented out of an opponent's HIDDEN zone is a revealed hand/library: the seat now
         // knows that card is there (this is the Thoughtseize/duress half of the knowledge), each time it is shown.
         if (owner != null && owner != viewer && !zoneVisible(zone, owner)) learnPresented(c, owner, zone);
+        shownSinceSettle.add(c.getId());
         if (!presentedNoted.add(key)) return;
         // A card of the seat's own library offered for a search is not news: one "engine presented" line per card was
         // printed into the history on every search (critique O1). The search's own line says it happened.
