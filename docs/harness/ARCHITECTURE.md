@@ -1467,7 +1467,9 @@ card with no reveal, look or move. The seat's own cards stay real.
     a 4-bit host, so the game line stamps `openrouter_max_price`, keyed in `aggregate.PROVENANCE_FIELDS` with default ""
     (the provider sort, which only orders endpoints, stays in `NON_BEHAVIORAL_PROVENANCE`). The file's `comment` names
     the models with a long-context tier, where each starts, and which `max` counts one, with the largest prompt recorded
-    in one call.
+    in one call. Each such entry carries its threshold as `long_context_over`; no long-context rate is recorded, so
+    `cost_report.py` counts the calls whose prompt passes it, prints one line per model and the cost as "at least",
+    and the budget guard (`run_batch._dir_cost`) says the same on stderr rather than read the spend as exact.
   - precision: `puzzle_solve.py --quantizations fp8,bf16` sets `OPENROUTER_QUANTIZATIONS`, and the bridge adds
     `quantizations` to the same object (`OpenRouterBridge.quantizationsField`), so OpenRouter serves the model only
     at those precisions; an endpoint whose precision is not stated (`unknown`) is not served unless listed. An

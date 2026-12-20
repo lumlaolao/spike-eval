@@ -1302,6 +1302,11 @@ def _dir_cost(d, prices):
     # A game with model rows that recorded no usage priced them at $0: charge it the documented per-game mean on top
     # (cost_report.MISSING_USAGE_GAME_USD; audit 11 item 8), so the guard errs toward stopping.
     cost = (r["usd"] + r.get("missing_usage_allowance_usd", 0.0), r["games"] + r["unfinished"])
+    # A call past its price entry's long-context threshold is priced at the one rate the table keeps: the spend is
+    # a lower bound, said once per new signature of the directory (the memo below), never in silence.
+    if r.get("long_context_calls"):
+        print("run_batch: budget in %s: %s" % (d, cost_report.long_context_note(r).replace("\n    ", "; ")),
+              file=sys.stderr)
     with _USD_LOCK:
         _USD_CACHE[str(d)] = (key, cost)      # one entry per directory: its latest signature
     return cost

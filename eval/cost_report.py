@@ -203,12 +203,16 @@ def game_usage(path):
     # Model rows with no usage at all, by (seat, tier): priced as $0 (audit 11 item 8). report_dir counts them only
     # for a seat whose model has a token price (no_usage).
     missing = {"ctx": {}, "dec": {}}
+    # Each call's prompt tokens by (seat, tier), for a price entry's long-context threshold (report_dir).
+    prompts = {"ctx": {}, "dec": {}}
 
     def add(bucket, tier, r):
         if no_usage(r):
             m = missing["ctx" if bucket is ctx else "dec"]
             m[(r.get("seat"), tier)] = m.get((r.get("seat"), tier), 0) + 1
         b = bucket.setdefault((r.get("seat"), tier), [0, 0, 0, 0, 0, 0.0, [0, 0, 0, 0]])
+        prompts["ctx" if bucket is ctx else "dec"].setdefault((r.get("seat"), tier), []).append(
+            max(0, r.get("prompt_tokens") or 0))
         tokens = [max(0, r.get(k) or 0) for k in ("prompt_tokens", "completion_tokens", "cached_tokens", "cache_write_tokens")]
         b[0] += 1
         for i, t in enumerate(tokens):
@@ -230,6 +234,7 @@ def game_usage(path):
             add(dec, r["tier"], r)
     return {"game": game, "tiers": ctx or dec, "unreadable": unreadable, "games": games, "match": match,
             "missing_by": missing["ctx"] if ctx else missing["dec"],
+            "prompts_by": prompts["ctx"] if ctx else prompts["dec"],
             "missing_usage": sum((missing["ctx"] if ctx else missing["dec"]).values()), "rows": len(rows)}
 
 
@@ -373,6 +378,15 @@ def report_dir(run_dir, prices):
                 continue
             spec = max(parts, key=lambda s: sum(parts[s].values()))
             out["models"].add(model_id(spec) or spec)
+            # A provider may bill more per token once a call's prompt passes `long_context_over`; the table keeps one
+            # rate, so such a call is under-priced: counted, and the cost reported as a lower bound (fmt).
+            over = priced[spec].get("long_context_over")
+            n_over = sum(1 for t in u["prompts_by"].get((seat, tier), ()) if over and t > over)
+            if n_over:
+                m = model_id(spec) or spec
+                lc = out.setdefault("long_context_calls", {})
+                lc[m] = lc.get(m, 0) + n_over
+                out.setdefault("long_context_over", {})[m] = over
             out["checked"].add(priced[spec].get("checked", "?"))
             out["usd"] += sum(parts[spec].values())
             for k, v in parts[spec].items():
@@ -617,7 +631,17 @@ def fmt(r):
         line += "; the rows' own cost_usd (the provider's figure) sums to $%.4f" % r["row_cost_usd"]
     if r.get("unreadable"):
         line += "\n    unreadable rows: %d (a log cut or corrupt)" % r["unreadable"]
+    if r.get("long_context_calls"):
+        line = line.replace(" -> $", " -> at least $", 1) + "\n    " + long_context_note(r)
     return line
+
+
+def long_context_note(r):
+    """One line per model with calls past its price entry's `long_context_over` (report_dir): priced at the one
+    rate the table keeps, so the cost is a lower bound."""
+    return "\n    ".join("%d call(s) to %s passed its long-context threshold (%d prompt tokens), priced at the list "
+                         "rate: the cost is a lower bound" % (n, m, (r.get("long_context_over") or {}).get(m, 0))
+                         for m, n in sorted(r["long_context_calls"].items()))
 
 
 def split_line(r):
@@ -642,6 +666,10 @@ def summed(rows):
             t["matches"] = t.get("matches", 0) + r["matches"]
         for k, v in r["usd_parts"].items():
             t["usd_parts"][k] += v
+        for m, n in (r.get("long_context_calls") or {}).items():
+            lc = t.setdefault("long_context_calls", {})
+            lc[m] = lc.get(m, 0) + n
+            t.setdefault("long_context_over", {})[m] = r["long_context_over"][m]
     return t
 
 
@@ -687,10 +715,12 @@ def main(argv=None):
                       "three times that)" % a.plan)
     if len(rows) > 1:
         t = summed(rows)
-        print("TOTAL: %d games + %d unfinished, $%.2f%s" % (
-            t["games"], t["unfinished"], t["usd"],
+        print("TOTAL: %d games + %d unfinished, %s$%.2f%s" % (
+            t["games"], t["unfinished"], "at least " if t.get("long_context_calls") else "", t["usd"],
             "  [%d rows had no usage: cost is a lower bound]" % t["missing_usage_rows"]
             if t.get("missing_usage_rows") else ""))
+        if t.get("long_context_calls"):
+            print("    " + long_context_note(t))
         print("    " + split_line(t))
     checked = sorted(set(c for r in rows for c in r["checked"]))
     print("prices checked %s; cached prompt tokens priced at the cache rate where rows record them; "
