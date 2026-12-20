@@ -64,32 +64,28 @@ defect lines 95/3240/18/434/15/62/15/2965 -> 1/0/0/3/5/2/3/4 (what remains is th
 replayed at epoch 112: forge-builtin 2 failed (WAR1, and GRND whose tape drifted because Lazav's {X} ability is no
 longer hidden).
 
-## In progress: fix/payment-and-free-casts (worktree /home/user/wt-p3; contains fix/early-reads and the fake model)
-Head 406575fe; full acceptance 23/23 on it (scratch wt-p3/acc2). Three read-only audits (reviews/early-read-audit*)
-gave 16 suspects; 11 real and fixed test-first, 5 pinned. Harness epoch 113, observation v52. Reviews done through
-406575fe (last: LOW). PR text draft: prs/early-reads.md (placeholders ACC_SHA, ACC_COUNTS, KW_LINES, SWEEP_LINES,
-VERIFY_LINE).
-A DETACHED closing chain is running (started 05:02 UTC, about 3.6 h): scratch wt-p3/chain.sh, status in
-wt-p3/chain.status: acceptance, five-suite replay with --record (expects only forge-PS_GRND and forge-PS_WAR1
-failing), commits the records and pushes, final acceptance, three kw gauntlet arms, sweep fz1..fz8. It stops on any
-unexpected result. When it says ALL DONE: fill the PR text from wt-p3/final (summary.txt, head.txt, tier.txt) and
-chain.status, fresh helper opens the PR (head fix/payment-and-free-casts), merge by push to main.
-While the chain runs: no process with `forge.spike.LlmSpike` in its command line at the moment the final
-acceptance starts (about 55 min after the chain's start); compile and other TestNG classes are fine.
+## Merged 2026-12-20 07:40 UTC: PR #506, main = c194620b
+The eleven confirmed fixes of audits one to three (gift copies, target cost reductions, emerge marks, convoke,
+waterbend, Phyrexian life, cards playable from another player's zones with the visibility filter, free casts with
+no target, restricted mana, the loop guard, the turn-cap row) and the fake model's four answers. Harness epoch 113,
+observation v52. Full acceptance 23/23 on b8bd1c49; three kw gauntlet arms clean; 640 sweep games: defect lines
+1,0,0,3,5,2,3,4,5,0,14,2,3,92,6,9 -> 0,0,0,1,0,0,0,0,0,0,0,0,0,90,0,0.
 
-## Next batch, ready: fix/hidden-info (worktree /home/user/wt-h4, based on 406575fe; head 6dde32fc; not merged)
-Audits four and five (reviews/audit-4-*, audit-5-*): hidden information in what the seat is shown, the preview
-tool, combat. Fixed test-first: a known card leaving a hand unseen no longer tells which (every unidentified exit
-counts the same); the own-library list keeps a name when a card leaves unseen; cards the engine lets the seat look
-at are shown (revealed hands, revealed top cards); the seat's sideboard when a card can fetch from it; the attack
-re-ask names the creature; trample over one blocker under the legacy rules; the preview's copy holds blanks for an
-opponent's unseen and face-down cards, names no card out of a hidden zone and marks a result that read a blank.
-Stamps set on the branch: harness epoch 114, observation v53, seat-tools v14, lookahead-preview v21.
-Unit-tested only: NO acceptance yet. To land after fix/payment-and-free-casts merges: merge main into it (a merge
-commit), full acceptance, five-suite replay at epoch 114 with --record, final acceptance, kw gauntlets, sweeps
-(the wt-p3 chain.sh/chain2.sh pattern with paths changed), PR text, fresh helper, merge.
-A worker force-pushed this branch once on 2026-12-20 (to split one commit; tree identical; told the owner);
-RULES-WORKER.md now forbids it in plain words.
+## In progress: fix/completeness (worktree /home/user/wt-c6; contains fix/hidden-info; head c491697a = main merged in)
+Audits four, five and six (reviews/audit-4-*, audit-5-*, audit-6-*). Hidden information: a known card leaving a
+hand unseen, the own-library list, cards the engine lets the seat look at, the sideboard line, the preview's copy
+holds blanks for an opponent's unseen and face-down cards and marks a result that read one. Completeness: the seat
+chooses a copied ability's targets, plays a turn it controls (no concede, no sideboard, rows under its own seat
+with a `controlled` field), is told what it drew, sees what a permanent holds in exile, pending delayed triggers,
+emblem and effect text, restricted mana, granted abilities, owner, status marks, hand-size limit, graveyard order
+and the newest end of a long graveyard. Stamps on the branch: harness epoch 114, observation v53, seat-tools v14,
+lookahead-preview v21. Reviews done through 1d11ce27 (last: MEDIUM + 2 LOW, fixed in 1d11ce27, not re-reviewed).
+A DETACHED closing chain is running (started 07:42 UTC, about 3.6 h): scratch wt-c6/chain.sh, status
+wt-c6/chain.status. It stops on any unexpected result (replay expects only forge-PS_GRND and forge-PS_WAR1 to
+fail). When ALL DONE: write prs/hidden-info-completeness.md, fresh helper opens the PR (head fix/completeness),
+merge by push to main.
+No process with `forge.spike.LlmSpike` in its command line while the chain's two acceptance runs start (the first
+at its start, the second about 55 min in).
 Then: re-record forge-PS_GRND (three hours of free search), more sweep blocks (fz9...).
 Owner decisions waiting (audits 2-3): the seat reports itself to the engine as an AI; the 500-decision turn cap.
 
