@@ -1318,21 +1318,6 @@ public class MenuTruthTest {
         return false;
     }
 
-    /** Item 3: a creature tapped for waterbend pays {1}, never a coloured symbol (the engine colours convoke only).
-     *  Water Whip ({U}{U}, waterbend {5}) with an Island, a Plains and six blue creatures cannot be cast: eight
-     *  sources for seven mana, but only one makes {U}. */
-    @Test
-    public void waterbendPaysNoColouredSymbol() {
-        Game g = bareGame(PhaseType.MAIN1);
-        Player me = g.getPlayers().get(0);
-        card("Island", me, ZoneType.Battlefield);
-        card("Plains", me, ZoneType.Battlefield);
-        for (int i = 0; i < 6; i++) card("Merfolk Looter", me, ZoneType.Battlefield);
-        card("Water Whip", me, ZoneType.Hand);
-        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
-        Assert.assertFalse(named(modelMenu(ctrl, me), "Water Whip"), "offered: a creature paid {U}");
-    }
-
     /** Early-read audit 2, item 1: the menu's test of a convoke spell tapped the first creatures in battlefield
      *  order. Stoke the Flames ({2}{R}{R}) with no land, four white creatures that entered first and two red ones:
      *  two white pay {2}, the red pay {R}{R}. It is offered, and the seat's picks cast it at the Hill Giant. */
@@ -1355,6 +1340,65 @@ public class MenuTruthTest {
         Assert.assertTrue(giant.isInZone(ZoneType.Graveyard), "not dealt 4: " + giant.getZone());
         Assert.assertTrue(goblin.isTapped() && piker.isTapped(), "the red creatures did not pay");
         Assert.assertEquals(me.getCardsIn(ZoneType.Battlefield).stream().filter(Card::isTapped).count(), 4L);
+    }
+
+    /** Item 3: a creature tapped for waterbend pays {1}, never a coloured symbol (the engine colours convoke only).
+     *  Water Whip ({U}{U}, waterbend {5}) with an Island, a Plains and six blue creatures cannot be cast: eight
+     *  sources for seven mana, but only one makes {U}. */
+    @Test
+    public void waterbendPaysNoColouredSymbol() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Island", me, ZoneType.Battlefield);
+        card("Plains", me, ZoneType.Battlefield);
+        for (int i = 0; i < 6; i++) card("Merfolk Looter", me, ZoneType.Battlefield);
+        card("Water Whip", me, ZoneType.Hand);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        Assert.assertFalse(named(modelMenu(ctrl, me), "Water Whip"), "offered: a creature paid {U}");
+    }
+
+    /** Item 4: the untested-play suppression held a failed play after a change that is not the seat's mana. The
+     *  Looter fails on Plains + Exotic Orchard + floating {W}; the rival's Island then lets the Orchard make {U}. */
+    @Test
+    public void aFailedUntestedPlayReturnsWhenTheBoardChanges() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card p1 = card("Plains", me, ZoneType.Battlefield);
+        card("Exotic Orchard", me, ZoneType.Battlefield);
+        card("Merfolk Looter", me, ZoneType.Hand);
+        me.getManaPool().addManaNoEvent(new forge.game.mana.Mana(forge.card.MagicColor.WHITE, p1, null, me));
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99")
+                .on("You have priority", GoldenChecksTest.choiceWith("Merfolk Looter"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "passed");
+        ctrl.playChosenSpellAbility(r.get(0));
+        Assert.assertFalse(named(modelMenu(ctrl, me), "Merfolk Looter"), "offered again in the same state");
+        card("Island", rival, ZoneType.Battlefield);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Merfolk Looter"), "held after the rival's Island arrived");
+    }
+
+    /** Item 4 as the audit put it: Ajani's Response aimed at the untapped Bears fails (no reduction), then the
+     *  Bears become tapped, the seat's two Plains unchanged: aimed at either tapped creature it costs {1}{W}. */
+    @Test
+    public void aFailedTargetReducedPlayReturnsWhenATargetBecomesTapped() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Serra Angel", rival, ZoneType.Battlefield).setTapped(true);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card response = card("Ajani's Response", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Ajani's Response"))
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Grizzly Bears"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "passed");
+        ctrl.playChosenSpellAbility(r.get(0));
+        Assert.assertTrue(response.isInZone(ZoneType.Hand), "not dropped: " + response.getZone());
+        bears.setTapped(true);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Ajani's Response"), "held after the Bears became tapped");
     }
 
     /** Item 5: Phyrexian mana may be paid with life equal to the life total (CR 119.4, 119.5). Gitaxian Probe at
