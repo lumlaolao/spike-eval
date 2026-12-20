@@ -288,3 +288,16 @@ acceptance, three gauntlet arms, sweeps fz1 and fz2; about 50 min), then helper 
   390 lines, fz10 its crash, fz12 (not in the chain) its 60.
 - Sweep blocks read so far: fz9..fz12, fz13 random. Not the harness's: Forge AI crash on Turtles Forever (fz11
   g-fz08); first-option looping Equip {0} to the turn cap (fz11 g-fz27).
+
+## 2026-12-20 22:58 UTC
+
+- wt-b9 head 0ac9b3f2: 596222f7 (the tap part is tested against the payer; Charismatic Conqueror's unless-cost was
+  forced to decline; four bound tests) and 0ac9b3f2 (a cost X defined by the target, Reflecting Mirror, is castable
+  only if payable at every legal target, untested if at some, dropped if at none; an unrequested extra: a failed
+  payment untaps the {T} cost's own card). A read-only review of both is running (the extra untap is its first
+  question).
+- Next item (sweep fz15 random, g-fz36): Bellowing Fiend cast from exile under Elite Spellbinder ("costs {2}
+  more", `RaiseCost | ValidCard$ Card.IsRemembered+CastSa Spell.MayPlaySource`): the menu showed `cost: {4}{B}` and
+  castable, the real cost was {6}{B} and the payment failed. 25 scripts pair MayPlay with RaiseCost. The cost shown
+  and tested must be the cost the cast will have.
+- Then start the chain; later sweep defects go to the next batch.
