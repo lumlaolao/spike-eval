@@ -269,6 +269,11 @@ public class SurfaceCostChoicesTest {
         Card elite = card("Warlord's Elite", me, ZoneType.Hand);
         Script model = new Script("CHOICE: 1").on("You have priority", choice("CAST Warlord's Elite"));
         PlayerControllerLLM ctrl = seat(g, model, model);
+        // The seat builds the untested list (faithful observation, no random policy), so "not offered" below
+        // means neither castable nor untested.
+        Assert.assertNotNull(ctrl.observer(), "the test seat has no faithful observation");
+        Assert.assertTrue(ctrl.choosesOwnColours(), "the test seat has a random policy");
+        if (!more) Assert.assertFalse(onMenu(me, "Warlord's Elite"), "castable or untested with nothing to tap");
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         boolean offered = model.prompts.stream().anyMatch(q -> q.contains("CAST Warlord's Elite"));
         if (!offered) return false;
@@ -281,6 +286,127 @@ public class SurfaceCostChoicesTest {
         Assert.assertEquals(untapped, 0L, "the mana and the two taps took every untapped permanent");
         Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
         return true;
+    }
+
+    /** Castable or on the untested list (what the faithful menu offers). */
+    private static boolean onMenu(Player me, String name) {
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        List<SpellAbility> all = new ArrayList<>(po.spells);
+        all.addAll(po.mightPay);
+        return all.stream().anyMatch(sa -> sa.getHostCard().getName().equals(name));
+    }
+
+    /** Review of f95eed56 (HIGH): the seat pays an unless-cost on an opponent's trigger. Charismatic Conqueror
+     *  (the rival's): "they may tap that permanent" (tapXType of Card.TriggeredCard, the seat's Grizzly Bears). The
+     *  tap part was tested against the activating player (the rival, who controls no such card), so the seat was
+     *  forced to decline a payment it can make. */
+    @Test
+    public void anOpponentsConquerorAsksTheSeatToTapTheCreature() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card conqueror = card("Charismatic Conqueror", rival, ZoneType.Battlefield);
+        SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(conqueror, "TrigToken");
+        sa.setActivatingPlayer(rival);
+        sa.setTriggeringObject(forge.game.ability.AbilityKey.Card, bears);
+        Script model = new Script("CHOICE: 1").on("to prevent this", choice("Pay"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        boolean paid = ctrl.payCostToPreventEffect(
+                new forge.game.cost.Cost(sa.getParam("UnlessCost"), true), sa, false, null);
+        Assert.assertTrue(model.prompts.stream().anyMatch(q -> q.contains("to prevent this")),
+                "the seat was not asked: " + model.prompts);
+        Assert.assertTrue(paid, "the seat answered pay");
+        Assert.assertTrue(bears.isTapped(), "paying tapped the Bears");
+        Assert.assertFalse(conqueror.isTapped(), "the rival's Conqueror was tapped");
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+    }
+
+    /** The same defect the other way: the rival's Reservoir Kraken ("any opponent may tap an untapped creature
+     *  they control") counted itself as the creature to tap, so a seat with no untapped creature was asked to pay
+     *  a cost it cannot. With one untapped creature it is asked and paying taps it. */
+    @Test
+    public void anOpponentsKrakenAsksOnlyASeatWithACreatureToTap() {
+        for (boolean untapped : new boolean[] {false, true}) {
+            Game g = bareGame(PhaseType.COMBAT_BEGIN);
+            Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+            Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+            bears.setTapped(!untapped);
+            Card kraken = card("Reservoir Kraken", rival, ZoneType.Battlefield);
+            SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(kraken, "TrigTap");
+            sa.setActivatingPlayer(rival);
+            Script model = new Script("CHOICE: 1").on("Optional payment", choice("Pay"));
+            PlayerControllerLLM ctrl = seat(g, model, model);
+            boolean paid = ctrl.payCostToPreventEffect(
+                    new forge.game.cost.Cost(sa.getParam("UnlessCost"), true), sa, false, null);
+            boolean asked = model.prompts.stream().anyMatch(q -> q.contains("Optional payment"));
+            Assert.assertEquals(asked, untapped, "asked with an untapped creature only: " + model.prompts);
+            Assert.assertEquals(paid, untapped, "paid with an untapped creature only");
+            Assert.assertTrue(bears.isTapped(), "the Bears end tapped");
+            Assert.assertFalse(kraken.isTapped(), "the rival's Kraken was tapped for the seat's cost");
+            Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+        }
+    }
+
+    /** Review of f95eed56: "{1}, tap an untapped creature you control" (Aura of Dominion) with a Forest and a
+     *  non-sick Llanowar Elves. A greedy plan that taps the Elves for the {1} leaves nothing to tap; the plan with
+     *  the Forest pays. The ability stays offered, castable or untested, never dropped. */
+    @Test
+    public void aTapPartThatCompetesWithTheManaPlanStaysOffered() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Forest", me, ZoneType.Battlefield);
+        card("Llanowar Elves", me, ZoneType.Battlefield).setSickness(false);
+        Card ogre = card("Gray Ogre", rival, ZoneType.Battlefield);
+        ogre.setTapped(true);
+        Card aura = card("Aura of Dominion", me, ZoneType.Battlefield);
+        aura.attachToEntity(ogre, null);
+        seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        SpellAbility untap = aura.getSpellAbilities().stream().filter(s -> s.isActivatedAbility()).findFirst().get();
+        untap.setActivatingPlayer(me);
+        Assert.assertEquals(PlayerControllerLLM.leastManaTappedByTapPart(untap.getPayCosts(), untap, me, null), 1,
+                "the one tap candidate is the Elves, one mana");
+        Assert.assertTrue(PlayerControllerLLM.withinManaBound(untap, me), "two mana less the Elves' one covers {1}");
+        Assert.assertTrue(onMenu(me, "Aura of Dominion"), "dropped: neither castable nor untested");
+    }
+
+    /** Review of f95eed56: with Sol Ring among Warlord's Elite's tap candidates, the bound drops the two
+     *  candidates that make the least (two Grizzly Bears, none), not the Ring; Plains and the Ring pay {2}{W}
+     *  and the Bears are tapped, so the cast is offered. */
+    @Test
+    public void theBoundDropsTheLeastManaCandidatesNotTheSolRing() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Sol Ring", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card elite = card("Warlord's Elite", me, ZoneType.Hand);
+        seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        SpellAbility cast = elite.getFirstSpellAbility();
+        cast.setActivatingPlayer(me);
+        Assert.assertEquals(PlayerControllerLLM.leastManaTappedByTapPart(cast.getPayCosts(), cast, me, null), 0,
+                "the bound took the Ring's mana, not the Bears'");
+        Assert.assertTrue(PlayerControllerLLM.withinManaBound(cast, me), "three mana, none lost, covers {2}{W}");
+        Assert.assertTrue(onMenu(me, "Warlord's Elite"), "dropped: neither castable nor untested");
+    }
+
+    /** Review of f95eed56: a summoning-sick Llanowar Elves can be tapped for Warlord's Elite's tap part, and its
+     *  mana was never available, so tapping it loses none. */
+    @Test
+    public void aSummoningSickManaCreatureLosesNoManaWhenTapped() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (String land : new String[] {"Plains", "Mountain", "Swamp"}) card(land, me, ZoneType.Battlefield);
+        card("Llanowar Elves", me, ZoneType.Battlefield).setSickness(true);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card elite = card("Warlord's Elite", me, ZoneType.Hand);
+        seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        SpellAbility cast = elite.getFirstSpellAbility();
+        cast.setActivatingPlayer(me);
+        Assert.assertEquals(PlayerControllerLLM.leastManaTappedByTapPart(cast.getPayCosts(), cast, me, null), 0,
+                "the sick Elves were counted as mana lost");
+        Assert.assertTrue(PlayerControllerLLM.withinManaBound(cast, me), "three lands cover {2}{W}");
+        Assert.assertTrue(onMenu(me, "Warlord's Elite"), "dropped: neither castable nor untested");
     }
 
     /** Station with only a 0-power creature (sweep fz10, g-fz12): tapping Kiln Walker is legal and adds no

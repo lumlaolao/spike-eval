@@ -10708,27 +10708,27 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  asked: the real payment pays it before the mana (Cost.sort), so the host is tapped by then (Elvish Hunter,
      *  pr-review of #375), and the search never takes it ({@code ownTap}). */
     private static boolean ownTapPartsPayable(SpellAbility sa, java.util.Collection<Card> restTaps, boolean effect) {
-        return tapPartsPayable(sa.getPayCosts(), sa, restTaps, effect);
+        return tapPartsPayable(sa.getPayCosts(), sa, sa.getActivatingPlayer(), restTaps, effect);
     }
 
     /** Whether {@code cost}'s tap parts can be paid beside the mana the test payment just planned (PAYS_TAP_COST):
      *  the real payment pays the mana first and its tap part leaves those sources out (LlmCostDecision.manaSources).
      *  Tested apart, Warlord's Elite's "tap two" counted the two lands its {2}{W} taps and failed to pay
-     *  (sweep fz21). */
+     *  (sweep fz21). Asked of the payer {@code p}, not the activating player: the seat pays an unless-cost on an
+     *  opponent's trigger (Charismatic Conqueror's "they may tap that permanent", review of f95eed56). */
     private static boolean tapPartsPayableBeside(Cost cost, SpellAbility sa, Player p, boolean effect) {
-        if (cost == null || !cost.hasSpecificCostType(forge.game.cost.CostTapType.class)) return true;
         Set<Card> plan = AiCardMemory.getMemorySet(p, AiCardMemory.MemorySet.PAYS_TAP_COST);
-        return tapPartsPayable(cost, sa, plan == null ? java.util.Collections.emptySet() : plan, effect);
+        return tapPartsPayable(cost, sa, p, plan == null ? java.util.Collections.emptySet() : plan, effect);
     }
 
-    private static boolean tapPartsPayable(Cost c, SpellAbility sa, java.util.Collection<Card> restTaps,
-            boolean effect) {
+    private static boolean tapPartsPayable(Cost c, SpellAbility sa, Player payer,
+            java.util.Collection<Card> restTaps, boolean effect) {
         if (c == null || !c.hasSpecificCostType(forge.game.cost.CostTapType.class)) return true;
         List<Card> tapped = new ArrayList<>();
         for (Card card : restTaps) if (!card.isTapped()) { card.setTapped(true); tapped.add(card); }
         try {
             for (forge.game.cost.CostPart part : c.getCostParts())
-                if (part instanceof forge.game.cost.CostTapType && !part.canPay(sa, sa.getActivatingPlayer(), effect)) return false;
+                if (part instanceof forge.game.cost.CostTapType && !part.canPay(sa, payer, effect)) return false;
             return true;
         } finally { for (Card card : tapped) card.setTapped(false); }
     }
@@ -12177,7 +12177,6 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return new int[] {mask, Math.min(count, GENEROUS)};
     }
 
-    /** What {@code getAvailableManaEstimate} counts for one source: its best playable mana ability. */
     /** The least mana the cost's first "tap N untapped X" part takes from the bound: the N candidates that make the
      *  least ({@link #bestManaOf}), since a tapped one makes no mana for the cast (Warlord's Elite, sweep fz21). Zero
      *  for crewing and type-sharing shapes, whose pick is not by count. */
@@ -12202,6 +12201,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return 0;
     }
 
+    /** What {@code getAvailableManaEstimate} counts for one source: its best playable mana ability. */
     static int bestManaOf(Card src, Player me) {
         int best = 0;
         for (SpellAbility ma : src.getManaAbilities()) {
