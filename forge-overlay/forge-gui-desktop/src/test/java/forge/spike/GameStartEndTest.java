@@ -91,4 +91,29 @@ public class GameStartEndTest {
         Assert.assertEquals(out.get(bears), Integer.valueOf(1));
         Assert.assertEquals(out.get(lions), Integer.valueOf(1));
     }
+
+    /** A deck that meets Lurrus's restriction (lands only) with Lurrus in the sideboard, the companion asked as the
+     *  engine asks it (Player.assignCompanion, from Match before turn 1). */
+    private static String companionAsk(String reply) {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 4; i++) card("Plains", me, ZoneType.Library);
+        Card lurrus = card("Lurrus of the Dream-Den", me, ZoneType.Sideboard);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script(reply);
+        PlayerControllerLLM ctrl = LineFindingProbeTest.seat(g, model, model);
+        me.assignCompanion(g, ctrl);
+        Assert.assertFalse(model.prompts.isEmpty(), "the companion is the seat's to reveal");
+        return lurrus.getZone() == null ? "none" : lurrus.getZone().getZoneType().name();
+    }
+
+    /** Item 4 (pin, not a defect): the audit suspected that declining the companion, or a lost answer (which
+     *  declines), crashes the game before turn 1, as Player.assignCompanion passes the null to moveTo. The engine
+     *  patch engine-patches/.../Player.java.patch (2026-10-16) already returns on a null choice: a decline and a
+     *  lost answer leave the companion in the sideboard, and a reveal puts it in the command zone. */
+    @Test
+    public void declineAndALostAnswerLeaveTheCompanionOutAndTheGameRuns() {
+        Assert.assertEquals(companionAsk("I am not sure."), "Sideboard", "a lost answer declines (logged), no crash");
+        Assert.assertEquals(companionAsk("CHOICE: 2"), "Sideboard", "an explicit decline");
+        Assert.assertEquals(companionAsk("CHOICE: 1"), "Command", "a reveal");
+    }
 }
