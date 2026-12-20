@@ -1671,4 +1671,31 @@ public class MenuTruthTest {
         Assert.assertTrue(GoldenChecksTest.has(me, ZoneType.Graveyard, "Disfigure"), "Disfigure was not cast");
         Assert.assertTrue(GoldenChecksTest.has(rival, ZoneType.Graveyard, "Grizzly Bears"), "the Bears live");
     }
+
+    /** Early-read audit 3, item 4 (test only, the fix waits for a design decision): the loop guard's window is
+     *  keyed by turn, phase and stack top, so in the seat's main phase with an empty stack a cancel made before a
+     *  spell resolved still counts in the next priority window. One cancelled Shock target, then Shock cast and
+     *  resolved; the next window (the seat passes) should start with no cancels counted. Red at 519cc14a
+     *  (found 1): disabled until the window key is decided; enable it with the fix. */
+    @Test(enabled = false)
+    public void theLoopGuardCountStartsAgainAfterASpellResolves() throws Exception {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Mountain", me, ZoneType.Battlefield);
+        card("Island", g.getPlayers().get(1), ZoneType.Library);
+        card("Shock", me, ZoneType.Hand);
+        int[] targetAsks = {0}, menus = {0};
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", p -> ++menus[0] <= 2 ? GoldenChecksTest.choiceWith("Shock").apply(p)
+                        : GoldenChecksTest.choiceWith("PASS").apply(p))
+                .on("Choose the TARGET", p -> ++targetAsks[0] == 1 ? "CHOICE: " + GoldenChecksTest.opt(p, "CANCEL")
+                        : GoldenChecksTest.choiceWith("opponent").apply(p));
+        PlayerControllerLLM ctrl = seat(g, model);
+        GoldenChecksTest.playAndResolve(ctrl, g, "Shock after one cancel");
+        Assert.assertEquals(targetAsks[0], 2, "the cancel did not happen");
+        ctrl.chooseSpellAbilityToPlay();
+        java.lang.reflect.Field f = PlayerControllerLLM.class.getDeclaredField("cancels");
+        f.setAccessible(true);
+        Assert.assertEquals(f.getInt(ctrl), 0, "a cancel from before the resolved Shock counts in the next window");
+    }
 }
