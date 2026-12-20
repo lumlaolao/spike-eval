@@ -2247,6 +2247,7 @@ final class SeatObservation {
                 b.append(src == null ? "?" : shortRef(src));
                 Player who = si.getActivatingPlayer();
                 b.append(" (").append(who == null ? "?" : (who == viewer ? "you" : who.getName())).append(')');
+                if (si.isSpell()) b.append(castMarks(si.getSpellAbility(), src));
                 if (known) {
                     // Redacted like every engine message: "Aether Vial (4) - ..." carried the engine id 4, and
                     // the seat read it as four charge counters (runs/luna-v9/g5, T7).
@@ -2260,6 +2261,59 @@ final class SeatObservation {
             }
             return b.toString();
         } catch (Exception e) { Swallow.note("SeatObservation.stack#r1", e); return "?"; }
+    }
+
+    /** How a spell on the stack was cast, public to every player and absent from its stack text (Into the Roil
+     *  reads "if this spell was kicked" kicked or not): the optional costs paid (the engine's own record,
+     *  {@code getOptionalCosts}, as StackItemView.getOptionalCostString reads it), the alternative cost, and a
+     *  zone other than the hand it was cast from, with the exile the keyword's replacement applies (flashback,
+     *  harmonize, beam me up and jump-start exile it as it leaves the stack; a may-play with ReplaceGraveyard
+     *  exiles it instead of a graveyard). Empty for a spell cast from the hand for its mana cost. */
+    static String castMarks(SpellAbility sa, Card src) {
+        if (sa == null) return "";
+        StringBuilder m = new StringBuilder();
+        try {
+            SpellAbility root = sa.getRootAbility();
+            Set<forge.game.spellability.OptionalCost> paid = EnumSet.noneOf(forge.game.spellability.OptionalCost.class);
+            for (forge.game.spellability.OptionalCost oc : root.getOptionalCosts()) paid.add(oc);
+            int multi = root.hasOptionalKeywordAmount(Keyword.MULTIKICKER) ? root.getOptionalKeywordAmount(Keyword.MULTIKICKER) : 0;
+            boolean k1 = paid.contains(forge.game.spellability.OptionalCost.Kicker1), k2 = paid.contains(forge.game.spellability.OptionalCost.Kicker2);
+            if (multi > 0) m.append(" [multikicked ").append(multi).append(']');
+            if (k1 && k2) m.append(" [kicked: both kickers]");
+            else if (k2) m.append(" [kicked: second kicker]");
+            else if (k1) m.append(" [kicked]");
+            for (forge.game.spellability.OptionalCost oc : paid) {
+                switch (oc) {
+                    case Buyback: m.append(" [buyback]"); break;
+                    case Entwine: m.append(" [entwined]"); break;
+                    case Bargain: m.append(" [bargained]"); break;
+                    case PromiseGift: m.append(" [gift promised]"); break;
+                    case Offering: m.append(" [offering]"); break;
+                    case Teamwork: m.append(" [teamwork]"); break;
+                    case Flash: m.append(" [paid extra for flash]"); break;
+                    case Generic: m.append(" [optional additional cost paid]"); break;
+                    default: break;   // kickers above; retrace and jump-start with the zone; pip reductions
+                }
+            }
+            forge.game.spellability.AlternativeCost alt = root.getAlternativeCost();
+            String how = paid.contains(forge.game.spellability.OptionalCost.Jumpstart) ? "jump-start"
+                    : paid.contains(forge.game.spellability.OptionalCost.Retrace) ? "retrace"
+                    : alt == null ? null : alt.name().replaceAll("([a-z])([A-Z])", "$1 $2").toLowerCase(Locale.ROOT);
+            Zone from = src == null ? null : src.getCastFrom();
+            ZoneType zt = from == null ? null : from.getZoneType();
+            if (zt != null && zt != ZoneType.Hand && zt != ZoneType.Stack) {
+                m.append(" [cast from ").append(zt == ZoneType.Command ? "the command zone" : zt.name().toLowerCase(Locale.ROOT));
+                if (how != null) m.append(": ").append(how);
+                if (root.isFlashback() || root.isHarmonize() || root.isBeamMeUp() || root.isJumpstart())
+                    m.append("; exiled as it leaves the stack");
+                else if (root.getMayPlay() != null && root.getMayPlay().hasParam("ReplaceGraveyard"))
+                    m.append("; exiled instead if it would go to a graveyard");
+                m.append(']');
+            } else if (how != null) {
+                m.append(" [cast for its ").append(how).append(" cost]");
+            }
+        } catch (Exception e) { Swallow.note("SeatObservation.castMarks", e); }
+        return m.toString();
     }
 
     /** A trigger's text without the note Forge appends for its own debugging, " [" + the trigger's important stack
