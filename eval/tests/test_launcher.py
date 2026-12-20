@@ -94,6 +94,18 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(p["env"]["DECK_B_NAME"], "Breed Lethality [C16] [2016]")
         self.assertNotIn("DECK_A_NAME", p["unset"])
 
+    def test_seats_on_one_deck_get_distinct_names_so_four_copies_of_a_precon_can_play(self):
+        # MultiSeat throws on a repeated name after the page said "Started" (audit 15, item 3).
+        a = "Abzan Armor [TDC] [2025].dck"
+        p = self.plan(format="commander", players=4, seats=[seat("ai", a), seat("random", a), seat("floor", a),
+                                                            seat("ai", "Breed Lethality [C16] [2016].dck")])
+        self.assertEqual(p["problems"], [])
+        names = [p["env"]["DECK_%s_NAME" % x] for x in "ABCD"]
+        self.assertEqual(names, ["Abzan Armor [TDC] [2025] (A)", "Abzan Armor [TDC] [2025] (B)",
+                                 "Abzan Armor [TDC] [2025] (C)", "Breed Lethality [C16] [2016]"])
+        p = self.plan(format="constructed", players=2, seats=[seat("ai", "burn"), seat("random", "burn")])
+        self.assertEqual((p["env"]["DECK_A_NAME"], p["env"]["DECK_B_NAME"]), ("Burn (A)", "Burn (B)"))
+
     def test_a_model_seat_without_a_model_is_a_problem(self):
         p = self.plan(format="constructed", players=2, seats=[seat("human"), seat("llm", model="  ")])
         self.assertTrue(any("Seat B plays a model but names none" in x for x in p["problems"]), p["problems"])

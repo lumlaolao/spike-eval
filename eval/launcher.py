@@ -317,11 +317,14 @@ def plan(choices, repo, forge_home, env):
         if fmt == "commander":
             game["GAME_FORMAT"] = "commander"
         game["PLAYERS"] = str(n)
+        # The game finds a seat by its name (MultiSeat refuses a repeat), so seats on one deck carry their letter.
+        named = [_seat_name(s) for s in seats if s["path"]]
         for s in seats:
             game["CONTROLLER_" + s["seat"]] = s["kind"]
             if s["path"]:
                 game["DECK_" + s["seat"]] = s["path"]
-                game["DECK_%s_NAME" % s["seat"]] = _seat_name(s)
+                name = _seat_name(s)
+                game["DECK_%s_NAME" % s["seat"]] = name if named.count(name) < 2 else "%s (%s)" % (name, s["seat"])
             if s["kind"] == "llm" and s["model"]:
                 game["SMART_MODEL_" + s["seat"]] = game["FAST_MODEL_" + s["seat"]] = s["model"]
         game.update(MATCH_GAMES=str(games), TRANSCRIPTS="1", EVAL_OUT=os.path.join(repo, "runs", "launcher", stamp))
