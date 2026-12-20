@@ -116,10 +116,8 @@ public class LookaheadProbeTest {
 
     /** The preview's copy must not carry the hidden identity of an opponent's face-down card (a morph on the
      *  battlefield, a foretold card in exile): a preview or the attack outlook played on it would depend on whether
-     *  the face-down 2/2 is an Exalted Angel (audit 4, item 4). KNOWN RED, disabled until fixed: determinize leaves
-     *  the real card, and GameCopier re-creates a card from its (final) paper card, so a fix must swap the card for a
-     *  neutral face-down one in the copy, not only overwrite its original state. */
-    @Test(enabled = false)
+     *  the face-down 2/2 is an Exalted Angel (audit 4, item 4). The seat's own morph keeps its identity. */
+    @Test
     public void theCopyCarriesNoHiddenIdentityOfAnOpponentsFaceDownCard() {
         Game g = SeatObservationTest.bareGame();
         forge.game.player.Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
@@ -144,6 +142,80 @@ public class LookaheadProbeTest {
                     "the copy carries the hidden identity of a face-down " + c.getZone().getZoneType() + " card: " + real);
         }
         Assert.assertEquals(faceDown, 3, "every face-down card stays face down in the copy");
+    }
+
+    /** The seat's own foretold card keeps its identity in the copy (the engine lets its owner look at it). */
+    @Test
+    public void theSeatsOwnForetoldCardKeepsItsIdentityInTheCopy() {
+        Game g = SeatObservationTest.bareGame();
+        forge.game.player.Player me = g.getPlayers().get(0);
+        forge.game.card.Card saw = SeatObservationTest.card("Saw It Coming", me, forge.game.zone.ZoneType.Exile);
+        saw.setForetold(true);
+        saw.turnFaceDown(true);
+        saw.addMayLookFaceDownExile(me);
+        forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(g);
+        Game copy = copier.makeCopy();
+        PlayerLookahead.determinize(copy, copy.getPlayers().get(0), 0, java.util.Collections.emptyMap(), copier);
+        forge.game.card.Card c = copier.find(saw);
+        Assert.assertTrue(c.isFaceDown() && c.isForetold(), "the seat's foretold card stays foretold and face down");
+        Assert.assertEquals(c.getState(forge.card.CardStateName.Original).getName(), "Saw It Coming",
+                "the seat's own foretold card is its own to know");
+    }
+
+    /** An opponent's foretold card is an unknown card in the copy: no name, no foretell cost to cast it by. */
+    @Test
+    public void anOpponentsForetoldCardIsNeutralInTheCopy() {
+        Game g = SeatObservationTest.bareGame();
+        forge.game.player.Player rival = g.getPlayers().get(1);
+        forge.game.card.Card saw = SeatObservationTest.card("Saw It Coming", rival, forge.game.zone.ZoneType.Exile);
+        saw.setForetold(true);
+        saw.turnFaceDown(true);
+        saw.addMayLookFaceDownExile(rival);
+        forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(g);
+        Game copy = copier.makeCopy();
+        PlayerLookahead.determinize(copy, copy.getPlayers().get(0), 0, java.util.Collections.emptyMap(), copier);
+        forge.game.card.Card c = copier.find(saw);
+        Assert.assertTrue(c.isFaceDown() && c.isInZone(forge.game.zone.ZoneType.Exile), "still face down in exile");
+        Assert.assertNotEquals(c.getState(forge.card.CardStateName.Original).getName(), "Saw It Coming",
+                "the copy names the opponent's foretold card");
+        Assert.assertNotEquals(c.getPaperCard().getName(), "Saw It Coming", "a nested copy would rebuild the real card");
+        for (forge.game.spellability.SpellAbility sa : c.getAllSpellAbilities())
+            Assert.assertFalse(sa.isAlternativeCost(forge.game.spellability.AlternativeCost.Foretold),
+                    "the opponent's foretold card keeps its foretell cost in the copy: " + sa);
+    }
+
+    /** The public facts of an opponent's morph survive: a face-down 2/2 creature, tapped, its counters, its
+     *  controller; it cannot be turned face up; and the simulator's own nested copy rebuilds the stand-in. */
+    @Test
+    public void anOpponentsMorphKeepsItsPublicFactsAndStaysNeutralInANestedCopy() {
+        Game g = SeatObservationTest.bareGame();
+        forge.game.player.Player rival = g.getPlayers().get(1);
+        forge.game.card.Card angel = SeatObservationTest.card("Exalted Angel", rival, forge.game.zone.ZoneType.Battlefield);
+        angel.turnFaceDown(true);
+        angel.setTapped(true);
+        angel.addCounterInternal(forge.game.card.CounterEnumType.P1P1, 1, rival, false, null, null);
+        forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(g);
+        Game copy = copier.makeCopy();
+        PlayerLookahead.determinize(copy, copy.getPlayers().get(0), 0, java.util.Collections.emptyMap(), copier);
+        forge.game.card.Card c = copier.find(angel);
+        Assert.assertTrue(c.isFaceDown() && c.isCreature() && c.isInZone(forge.game.zone.ZoneType.Battlefield));
+        Assert.assertTrue(c.isTapped(), "the morph's tapped state was lost");
+        Assert.assertEquals(c.getCounters(forge.game.card.CounterEnumType.P1P1), 1, "the morph's counter was lost");
+        Assert.assertEquals(c.getNetPower(), 3, "a face-down 2/2 with a +1/+1 counter");
+        Assert.assertEquals(c.getController(), copy.getPlayers().get(1), "the morph changed controller");
+        for (forge.game.spellability.SpellAbility sa : c.getAllSpellAbilities())
+            Assert.assertFalse(sa.isTurnFaceUp(), "the copy's opponent can still turn the morph face up: " + sa);
+        Assert.assertNotEquals(c.getState(forge.card.CardStateName.Original).getName(), "Exalted Angel");
+        Game nested = new forge.ai.simulation.GameCopier(copy).makeCopy();
+        int faceDown = 0;
+        for (forge.game.card.Card n : nested.getCardsIn(forge.game.zone.ZoneType.Battlefield)) {
+            if (!n.isFaceDown()) continue;
+            faceDown++;
+            Assert.assertNotEquals(n.getState(forge.card.CardStateName.Original).getName(), "Exalted Angel",
+                    "the simulator's nested copy rebuilt the real card");
+            Assert.assertTrue(n.isTapped() && n.isCreature(), "the nested copy lost the stand-in's public state");
+        }
+        Assert.assertEquals(faceDown, 1, "the nested copy keeps the face-down creature");
     }
 
     @Test

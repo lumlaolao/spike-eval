@@ -344,13 +344,76 @@ final class PlayerLookahead {
      * states that differ only in hidden cards give the same copy, and so the same preview.
      */
     static void determinize(Game copy, Player copySeat) {
-        determinize(copy, copySeat, 0, java.util.Collections.emptyMap());
+        determinize(copy, copySeat, 0, java.util.Collections.emptyMap(), null);
     }
 
     /** {@code knownTop}: how many cards from the top of the seat's own library it knows in order; they stay where they
      *  are and only the rest is shuffled. {@code knownHands}: by player name, cards the seat knows are in an opponent's
      *  hand; they stay in that hand and only the rest of it is re-dealt from hand plus library (critique O4: a preview
      *  threw away the top the seat had just set with Brainstorm, and re-dealt a hand Thoughtseize had shown it). */
+    static void determinize(Game copy, Player copySeat, int knownTop, java.util.Map<String, java.util.List<String>> knownHands,
+            GameCopier copier) {
+        determinize(copy, copySeat, knownTop, knownHands);
+        if (copySeat == null) return;
+        for (forge.game.card.Card c : copy.getCardsInGame()) {
+            if (!c.isFaceDown() || faceKnownToSeat(c, copySeat, copier)) continue;
+            neutralize(c);
+        }
+    }
+
+    /** Whether the seat may know this face-down card: the engine's own predicate (CardView.canFaceDownBeShownTo),
+     *  asked of the LIVE card when the copier maps it, since the copier drops look grants (the owner's look at its
+     *  foretold card); the copy's card otherwise. */
+    private static boolean faceKnownToSeat(forge.game.card.Card c, Player copySeat, GameCopier copier) {
+        if (copier != null) {
+            try {
+                Object live = copier.reverseFind(c), liveSeat = copier.reverseFind(copySeat);
+                if (live instanceof forge.game.card.Card && liveSeat instanceof Player)
+                    return faceKnown((forge.game.card.Card) live, (Player) liveSeat);
+            } catch (RuntimeException e) { Swallow.note("PlayerLookahead.faceKnownToSeat#1", e); }
+        }
+        return faceKnown(c, copySeat);
+    }
+
+    /** canFaceDownBeShownTo, also for a card whose view was not told it is face down (the copier turns a face-down
+     *  exiled card down without updating its view, which then reads face up to everyone). */
+    private static boolean faceKnown(forge.game.card.Card c, Player seat) {
+        try {
+            forge.game.card.CardView v = c.getView();
+            if (v.isFaceDown()) return v.canFaceDownBeShownTo(seat.getView());
+            return v.mayPlayerLook(seat.getView())
+                    || (c.isInZone(ZoneType.Battlefield) || c.isInZone(ZoneType.Stack)) && c.getController() == seat;
+        } catch (RuntimeException e) { Swallow.note("PlayerLookahead.faceKnown#1", e); return false; }
+    }
+
+    /** What a face-down card the seat may not look at becomes in the copy: a nameless vanilla 2/2 creature card. */
+    private static final forge.item.PaperCard UNKNOWN_CARD = new forge.item.PaperCard(forge.card.CardRules.fromScript(
+            java.util.Arrays.asList("Name:Unknown face-down card", "ManaCost:no cost", "Types:Creature", "PT:2/2", "Oracle:")),
+            "", forge.card.CardRarity.Common);
+
+    /** Turns the copy's face-down card into {@link #UNKNOWN_CARD} in place (audit 4, item 4): the same Card object, so
+     *  its zone, controller, tapped state, counters, damage, attachments, combat role and the copier's map all stay;
+     *  its states are replaced (no name, no abilities, no morph or foretell cost: nothing turns it face up or casts
+     *  it), and its paper card is swapped so the simulator's nested GameCopier copies, which rebuild every card from
+     *  its paper card, rebuild the unknown card and not the real one. */
+    static void neutralize(forge.game.card.Card c) {
+        try {
+            java.lang.reflect.Field paper = forge.game.card.Card.class.getDeclaredField("paperCard");
+            paper.setAccessible(true);
+            paper.set(c, UNKNOWN_CARD);
+        } catch (ReflectiveOperationException | RuntimeException e) { Swallow.note("PlayerLookahead.neutralize#1", e); }
+        forge.game.card.CardState original = forge.game.card.CardUtil.getFaceDownCharacteristic(c, forge.card.CardStateName.Original);
+        original.setName(UNKNOWN_CARD.getName());
+        java.util.Map<forge.card.CardStateName, forge.game.card.CardState> states = new java.util.EnumMap<>(forge.card.CardStateName.class);
+        states.put(forge.card.CardStateName.Original, original);
+        c.setStates(states);
+        c.removeCloneStates();
+        c.setManifested(null);
+        c.setCloaked(null);
+        c.setState(forge.card.CardStateName.FaceDown, false, true);   // a fresh face-down state from the new original
+        c.updateStateForView();
+    }
+
     static void determinize(Game copy, Player copySeat, int knownTop, java.util.Map<String, java.util.List<String>> knownHands) {
         for (Player p : copy.getPlayers()) {
             Zone lib = p.getZone(ZoneType.Library);
@@ -540,7 +603,7 @@ final class PlayerLookahead {
                 SeatObservation o = ((PlayerControllerLLM) seat.getController()).observer();
                 if (o != null) { knownTop = o.knownTopCount(); knownHands = o.knownInHands(); }
             }
-            determinize(simGame, (Player) sim.getGameCopier().find(seat), knownTop, knownHands);
+            determinize(simGame, (Player) sim.getGameCopier().find(seat), knownTop, knownHands, sim.getGameCopier());
             COPY_SEAT.set((Player) sim.getGameCopier().find(seat));
             StringBuilder b = new StringBuilder("if you ");
             String stopped = null, delta = "";

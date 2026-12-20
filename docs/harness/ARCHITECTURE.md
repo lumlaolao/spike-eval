@@ -1144,6 +1144,10 @@ Limits: 16 calls an ask, 1,000 a game. These are loop guards, not rationing.
 keeps the cards at the top of the seat's library that it knows in order (its library-top line) and only shuffles the
 rest, and keeps in an opponent's hand the cards KNOWN IN HIDDEN ZONES puts there, re-dealing only the rest from that
 hand plus library; every other player's hand is hidden, a teammate's too.
+A face-down card the seat may not look at (an opponent's morph, manifest or foretold card;
+`CardView.canFaceDownBeShownTo` asked of the live card) becomes an unknown vanilla 2/2 in the copy
+(`PlayerLookahead.neutralize`): same Card object, zone, controller, tapped state and counters, no
+abilities, and its paper card swapped so the simulator's nested copies rebuild the unknown card (audit 4, item 4).
 
 ## 8. Memory across decisions
 
