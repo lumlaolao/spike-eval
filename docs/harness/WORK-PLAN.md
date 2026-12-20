@@ -55,13 +55,16 @@ the new answer fields. The last paid games are the 41 Jev games of December (bra
    playable" on any exception. Only paid games or a wider card pool reach them: read `swallowed_sites` on every game
    line.
 7. **Benchmark design:** the held-out split is public with its solutions (make the mined split private); no anchor
-   set of models; the hard suites saturate at the bottom (the game model solved 0 of 5 of the hardest); the
+   set of models; the hard suites saturate at the bottom (the game model solved 0 of the 5 hardest gen2 boards, one
+   kept game each, Wilson [0, 43.4%], floor 0: every zero-model arm fails them; exploratory, not a PUZ score;
+   `runs/puzzles/frontier5`, on the machine that ran it, results on branch `results/frontier5-2026-10-26`,
+   [PUZZLE-COMPARISON.md](PUZZLE-COMPARISON.md)); the
    generated suites have 6, 7 and 4 template families, too few for a tight family interval.
    **The random baseline is stale and blind to one kind of answer** (found 2026-12-19 re-recording the built-in
    lines): the random arm splits combat damage evenly instead of drawing a split (`decideAllocation`), so it can
    never solve a puzzle whose answer is an uneven split (forge-PS_WAR1: 1/2/4), and the built-in suite's hashed
-   random rates were measured at an older harness (re-measured at epoch 111, forge-PS_STX4 is solved 9 times in
-   40, above the cut-off; AKH1 and GRND 0 in 40). Fix both together: draw the split, re-pin the random canary,
+   random rates were measured at an older harness (re-measured once at epoch 111, forge-PS_STX4 was solved 9 times
+   in 40, above the cut-off; AKH1 and GRND 0 in 40; no run kept, so not quotable: re-measure before quoting). Fix both together: draw the split, re-pin the random canary,
    re-measure every suite's free arms and freeze the suites as v2. That changes every random floor, so it is done
    once, before the first PUZ score is quoted. Until then `puzzle_score.py` refuses it (audit 11, 2026-12-20): a
    stored floor now carries the `harness_epoch` it was measured at (`puzzle_baselines.py run` stamps it), and a
