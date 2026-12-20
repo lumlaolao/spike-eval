@@ -127,7 +127,7 @@ final class SeatObservation {
     // ("[kicked]", "[cast from graveyard: flashback; exiled as it leaves the stack]") and "[copy]"; a card's
     // "other face" on inspect and in the card texts; "[ring-bearer]"; "[token copy of X]" and a TOKENS YOU HAVE
     // SEEN block; a TURN ORDER line with 3+ players; "drew N this turn" and "extra turns queued N" when not
-    // zero; "Rival put 1 card from library into hand (not revealed)" in the history.
+    // zero; "1 card went from Rival's library to Rival's hand (not revealed)" in the history.
     static final String VERSION = "observation-faithful-v54";
 
     /** The version a game is stamped with: under PROPOSE_ACTIONS the state shows no hand tags and lists the seat's
@@ -777,7 +777,9 @@ final class SeatObservation {
         for (HiddenMove m : todo) {
             Card c = null;
             try { c = game.findById(m.engineId); } catch (Exception e) { Swallow.note("SeatObservation.settleHiddenMoves#1", e); }
-            if (shown.contains(m.engineId) || c != null && m.to == ZoneType.Hand && identityKnown(c)) continue;
+            // Any destination: the seat's own Praetor's Grasp exiles Rival's card face down and lets the seat look
+            // at it (the look is granted after the move, so this is decided here, not at the event).
+            if (shown.contains(m.engineId) || c != null && identityKnown(c)) continue;
             if (run != null && run.who == m.who && run.from == m.from && run.to == m.to && run.turn == m.turn) { n++; continue; }
             if (run != null) hiddenMoveLine(run, n);
             run = m;
@@ -786,11 +788,13 @@ final class SeatObservation {
         if (run != null) hiddenMoveLine(run, n);
     }
 
+    /** Worded by what moved, not who moved it: the zone's owner is not always the actor (the seat's own Gonti
+     *  takes from Rival's library). */
     private void hiddenMoveLine(HiddenMove m, int n) {
-        String cards = n + (n == 1 ? " card" : " cards");
+        String cards = n + (n == 1 ? " card" : " cards"), whose = m.who.getName() + "'s ";
         String msg = m.to == ZoneType.Exile
-                ? m.who.getName() + " exiled " + cards + " face down from " + zoneWord(m.from) + " (not revealed)"
-                : m.who.getName() + " put " + cards + " from " + zoneWord(m.from) + " into " + zoneWord(m.to) + " (not revealed)";
+                ? cards + " went face down from " + whose + zoneWord(m.from) + " to exile (not revealed)"
+                : cards + " went from " + whose + zoneWord(m.from) + " to " + whose + zoneWord(m.to) + " (not revealed)";
         stream.add(new GameHistory.Ev(stream.size() + 1, m.turn, GameLogEntryType.INFORMATION, msg));
     }
 

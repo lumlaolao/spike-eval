@@ -265,11 +265,11 @@ public class SeatReadsTest {
         g.getStack().resolveStack();
         Assert.assertEquals(rival.getCardsIn(ZoneType.Hand).size(), 1, "fixture: the tutor found a card");
         String h = history(o);
-        Assert.assertTrue(h.contains("Rival put 1 card from library into hand (not revealed)"), h);
+        Assert.assertTrue(h.contains("1 card went from Rival's library to Rival's hand (not revealed)"), h);
         Assert.assertFalse(h.contains("Griselbrand") || h.contains("Emrakul"), h);
         rival.drawCards(1);   // a draw is a library-to-hand move too, and is not one of these
         String after = history(o);
-        Assert.assertEquals(after.split("from library into hand", -1).length, 2, after);
+        Assert.assertEquals(after.split("from Rival's library to Rival's hand", -1).length, 2, after);
     }
 
     /** A token copy of the opponent's face-down morph (an Exalted Angel) copies only the face-down 2/2 (rule
@@ -342,5 +342,25 @@ public class SeatReadsTest {
         String h = history(o);
         Assert.assertTrue(h.contains("Forest"), h);
         Assert.assertFalse(h.contains("(not revealed)"), h);
+    }
+
+    /** The seat's own Praetor's Grasp exiles a card face down from Rival's library, and the seat may look at it:
+     *  no line names Rival as the actor, and none says the card was not revealed. */
+    @Test
+    public void theSeatsOwnFaceDownExileOfARivalsCardLeavesNoUnrevealedLine() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Griselbrand", rival, ZoneType.Library);
+        card("Island", rival, ZoneType.Library);
+        SeatObservation o = SeatObservationTest.observerFor(g, 0);
+        SeatObservationTest.render(o, "");
+        Card grasp = card("Praetor's Grasp", me, ZoneType.Hand);
+        SpellAbility sa = grasp.getFirstSpellAbility();
+        sa.getTargets().add(rival);
+        cast(g, grasp, sa, me);
+        g.getStack().resolveStack();
+        Assert.assertEquals(rival.getCardsIn(ZoneType.Exile).size(), 1, "fixture: a card was exiled");
+        String h = history(o);
+        Assert.assertFalse(h.contains("(not revealed)") || h.contains("Rival exiled"), h);
     }
 }
