@@ -1166,4 +1166,56 @@ public class LookaheadProbeTest {
         Assert.assertTrue(report.contains("opponent's turn"),
                 "a PASS preview must not imply it plays out their turn: " + report);
     }
+
+    // ---- audit 5: a preview names no card that came out of a hidden zone ----------------------
+
+    /** Audit 5 item 1: Chaos Warp at the opponent's permanent reveals the top of the copy's library, which is a
+     *  sample of the opponent's real hidden pool; the entered permanent must not be named. */
+    @Test
+    public void aPreviewDoesNotNameAnOpponentsLibraryCardThatEnteredTheBattlefield() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = g.getPlayers().get(0), opp = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) SeatObservationTest.card("Mountain", me, forge.game.zone.ZoneType.Battlefield);
+        forge.game.card.Card warp = SeatObservationTest.card("Chaos Warp", me, forge.game.zone.ZoneType.Hand);
+        SeatObservationTest.card("Grizzly Bears", opp, forge.game.zone.ZoneType.Battlefield);
+        for (int i = 0; i < 12; i++) SeatObservationTest.card("Thragtusk", opp, forge.game.zone.ZoneType.Library);
+        forge.game.spellability.SpellAbility s = spellOn(warp);
+        s.setActivatingPlayer(me);
+        String report = PlayerLookahead.previewLine(g, me, java.util.Arrays.asList(s), 5L, "Grizzly Bears");
+        System.out.println("[LOOKAHEAD] chaos warp: " + report);
+        Assert.assertTrue(report.contains("left the battlefield: Grizzly Bears"), report);
+        Assert.assertFalse(report.contains("Thragtusk"), "a hidden library card is named: " + report);
+        Assert.assertTrue(report.contains("entered the battlefield: an unknown card"), report);
+    }
+
+    /** Audit 5 item 2: Collected Company puts two cards of the seat's own unknown library onto the battlefield; the
+     *  copy's library below the known top is a shuffle, so naming them is fiction. A draw spell names nothing (pin). */
+    @Test
+    public void aPreviewDoesNotNameCardsFromTheSeatsUnknownLibrary() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 4; i++) SeatObservationTest.card("Forest", me, forge.game.zone.ZoneType.Battlefield);
+        forge.game.card.Card coco = SeatObservationTest.card("Collected Company", me, forge.game.zone.ZoneType.Hand);
+        forge.game.card.Card div = SeatObservationTest.card("Divination", me, forge.game.zone.ZoneType.Hand);
+        String[] lib = {"Grizzly Bears", "Llanowar Elves", "Elvish Mystic", "Tarmogoyf", "Wild Nacatl", "Kird Ape"};
+        for (String n : lib) SeatObservationTest.card(n, me, forge.game.zone.ZoneType.Library);
+        forge.game.spellability.SpellAbility s = spellOn(coco), d = spellOn(div);
+        s.setActivatingPlayer(me);
+        d.setActivatingPlayer(me);
+        String report = PlayerLookahead.previewLine(g, me, java.util.Arrays.asList(s), 5L, null);
+        System.out.println("[LOOKAHEAD] collected company: " + report);
+        Assert.assertTrue(report.contains("board 4 -> 6"), report);
+        for (String n : lib) Assert.assertFalse(report.contains(n), "an unknown library card is named: " + report);
+        Assert.assertTrue(report.contains("entered the battlefield: 2 unknown cards"), report);
+        SeatObservationTest.card("Island", me, forge.game.zone.ZoneType.Battlefield);
+        String drawn = PlayerLookahead.previewLine(g, me, java.util.Arrays.asList(d), 5L, null);
+        System.out.println("[LOOKAHEAD] divination: " + drawn);
+        Assert.assertTrue(drawn.contains("hand 2 -> 3"), drawn);
+        for (String n : lib) Assert.assertFalse(drawn.contains(n), "a drawn card is named: " + drawn);
+        // A card the seat knows on top of its library (after its own scry) may be named; the rest may not.
+        java.util.List<forge.game.card.Card> cards = new java.util.ArrayList<>(me.getCardsIn(forge.game.zone.ZoneType.Library));
+        java.util.Set<Integer> hidden = PlayerLookahead.hiddenFromSeat(g, me, 1, java.util.Collections.emptyMap());
+        Assert.assertFalse(hidden.contains(cards.get(0).getId()), "the known top card is hidden");
+        Assert.assertTrue(hidden.contains(cards.get(1).getId()), "the card below the known top is not hidden");
+    }
 }

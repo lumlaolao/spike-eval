@@ -1161,6 +1161,10 @@ A face-down card the seat may not look at (an opponent's morph, manifest or fore
 (`PlayerLookahead.neutralize`): same Card object, zone, controller, tapped state and counters, no
 abilities, and its paper card swapped so the simulator's nested copies rebuild the unknown card (audit 4, item 4).
 If the swap fails, a nested copy would rebuild the real card, so the preview is refused instead.
+A permanent that entered the battlefield in the copy out of a zone hidden from the seat (its library below
+the known top, another player's library, sideboard or hand but the cards it knows there;
+`PlayerLookahead.hiddenFromSeat`, taken before anything resolves) is reported as "an unknown card" with its
+count, never by name: the copy's hidden cards are a sample of the real ones (audit 5, items 1 and 2).
 
 ## 8. Memory across decisions
 

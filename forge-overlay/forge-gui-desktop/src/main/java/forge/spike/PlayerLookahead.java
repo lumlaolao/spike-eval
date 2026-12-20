@@ -466,6 +466,12 @@ final class PlayerLookahead {
      *  graveyard / exile sizes. Deliberately narrow — it reports counts, never hidden identities, so it is
      *  safe to show the model. Returns "no change" when nothing moved. */
     static String publicDelta(Player before, Player after) {
+        return publicDelta(before, after, java.util.Collections.emptySet());
+    }
+
+    /** {@code hidden}: ids of the copy's cards the seat could not identify when the simulation began
+     *  ({@link #hiddenFromSeat}); such a card that entered the battlefield is "an unknown card", not its name. */
+    static String publicDelta(Player before, Player after, java.util.Set<Integer> hidden) {
         if (before == null || after == null) return "(state unavailable)";
         StringBuilder b = new StringBuilder();
         int lifeBefore = before.getLife(), lifeAfter = after.getLife();
@@ -490,7 +496,7 @@ final class PlayerLookahead {
         if (libAfter != libBefore) b.append("library ").append(libBefore).append(" -> ").append(libAfter).append("; ");
         // WHICH permanents left or arrived: the battlefield is public, and a count alone hides the
         // whole point of a sacrifice or a removal spell.
-        String left = namesOnlyIn(before, after), entered = namesOnlyIn(after, before);
+        String left = namesOnlyIn(before, after, java.util.Collections.emptySet()), entered = namesOnlyIn(after, before, hidden);
         if (!left.isEmpty()) b.append("left the battlefield: ").append(left).append("; ");
         if (!entered.isEmpty()) b.append("entered the battlefield: ").append(entered).append("; ");
         String out = b.toString().trim();
@@ -498,16 +504,40 @@ final class PlayerLookahead {
         return out.isEmpty() ? "no change" : out;
     }
 
-    /** Names (with multiplicity) of battlefield permanents {@code a} controls that {@code b} does not. */
-    private static String namesOnlyIn(Player a, Player b) {
+    /** Names (with multiplicity) of battlefield permanents {@code a} controls that {@code b} does not; one whose id is
+     *  in {@code hidden} is counted as an unknown card instead (audit 5: a Chaos Warp preview named the opponent's
+     *  library card it revealed, a Collected Company preview named two cards of the seat's own shuffled library). */
+    private static String namesOnlyIn(Player a, Player b, java.util.Set<Integer> hidden) {
         java.util.List<String> other = new java.util.ArrayList<>();
         for (forge.game.card.Card c : b.getCardsIn(ZoneType.Battlefield)) other.add(c.getName());
         java.util.List<String> out = new java.util.ArrayList<>();
+        int unknown = 0;
         for (forge.game.card.Card c : a.getCardsIn(ZoneType.Battlefield)) {
-            if (!other.remove(c.getName())) out.add(c.getName());
+            if (other.remove(c.getName())) continue;
+            if (hidden.contains(c.getId())) unknown++; else out.add(c.getName());
         }
         java.util.Collections.sort(out);
+        if (unknown > 0) out.add(unknown == 1 ? "an unknown card" : unknown + " unknown cards");
         return String.join(", ", out);
+    }
+
+    /** Ids of the copy's cards whose identity the seat cannot know, taken after {@link #determinize} and before
+     *  anything resolves: the seat's library below the {@code knownTop} cards it knows in order, every other player's
+     *  library and sideboard, and every other player's hand but the cards {@code knownHands} says the seat knows
+     *  there. A name in the preview's delta comes only from a card outside this set. */
+    static java.util.Set<Integer> hiddenFromSeat(Game copy, Player copySeat, int knownTop,
+            java.util.Map<String, java.util.List<String>> knownHands) {
+        java.util.Set<Integer> out = new java.util.HashSet<>();
+        if (copySeat == null) return out;
+        for (Player p : copy.getPlayers()) {
+            java.util.List<forge.game.card.Card> lib = new java.util.ArrayList<>(p.getCardsIn(ZoneType.Library));
+            for (int i = p == copySeat ? Math.max(0, knownTop) : 0; i < lib.size(); i++) out.add(lib.get(i).getId());
+            if (p == copySeat) continue;
+            for (forge.game.card.Card c : p.getCardsIn(ZoneType.Sideboard)) out.add(c.getId());
+            java.util.List<String> known = new java.util.ArrayList<>(knownHands.getOrDefault(p.getName(), java.util.Collections.emptyList()));
+            for (forge.game.card.Card c : p.getCardsIn(ZoneType.Hand)) if (!known.remove(c.getName())) out.add(c.getId());
+        }
+        return out;
     }
 
     /** Immediate-resolution preview of playing {@code liveOption} (a spell or an activated ability): play it on a copy,
@@ -624,6 +654,7 @@ final class PlayerLookahead {
             if (!determinize(simGame, (Player) sim.getGameCopier().find(seat), knownTop, knownHands, sim.getGameCopier()))
                 return "(preview unavailable)";   // a face-down card could not be hidden in the copy
             COPY_SEAT.set((Player) sim.getGameCopier().find(seat));
+            java.util.Set<Integer> hidden = hiddenFromSeat(simGame, COPY_SEAT.get(), knownTop, knownHands);
             StringBuilder b = new StringBuilder("if you ");
             String stopped = null, delta = "";
             boolean sacrifice = false;
@@ -687,9 +718,9 @@ final class PlayerLookahead {
                 sacrifice |= o.getPayCosts() != null && o.getPayCosts().hasSpecificCostType(forge.game.cost.CostSacrifice.class);
                 // Taken after EACH completed step: a later step that fails to be paid for can leave
                 // the copy half-changed (its card already off the hand), and that must not be reported.
-                StringBuilder d = new StringBuilder(": you ").append(publicDelta(seat, (Player) sim.getGameCopier().find(seat)));
+                StringBuilder d = new StringBuilder(": you ").append(publicDelta(seat, (Player) sim.getGameCopier().find(seat), hidden));
                 for (Player opp : seat.getOpponents())
-                    d.append("; ").append(opp.getName()).append(' ').append(publicDelta(opp, (Player) sim.getGameCopier().find(opp)));
+                    d.append("; ").append(opp.getName()).append(' ').append(publicDelta(opp, (Player) sim.getGameCopier().find(opp), hidden));
                 delta = d.toString();
             }
             b.append(delta);
