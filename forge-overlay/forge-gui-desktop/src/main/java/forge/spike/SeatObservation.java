@@ -2068,8 +2068,6 @@ final class SeatObservation {
         return b.toString();
     }
 
-    /** With three or more players in the game, the order turns pass in, from the active player (the engine's own
-     *  Game.getPlayersInTurnOrder, so a reversed direction reads reversed); "" with two (audit 8, suspect 7). */
     /** The players who have left the game (Game.onPlayerLost takes them out of getPlayers(), so they were simply
      *  unmentioned; audit 9, not checked (b)). "" while every player is in. */
     private String lostPlayersLine() {
@@ -2082,6 +2080,8 @@ final class SeatObservation {
         } catch (Exception e) { Swallow.note("SeatObservation.lostPlayersLine", e); return ""; }
     }
 
+    /** With three or more players in the game, the order turns pass in, from the active player (the engine's own
+     *  Game.getPlayersInTurnOrder, so a reversed direction reads reversed); "" with two (audit 8, suspect 7). */
     private String turnOrderLine() {
         try {
             Player active = game.getPhaseHandler().getPlayerTurn();
