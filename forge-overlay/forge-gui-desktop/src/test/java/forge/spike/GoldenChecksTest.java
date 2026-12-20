@@ -995,9 +995,10 @@ public class GoldenChecksTest {
         Assert.assertEquals(ctrl.playsNotMade(), notMade + 1, "the play is counted as not made");
     }
 
-    /** Review of 2026-12-20, item 1: the engine only skips the reduction on an empty emerge pick, so with mana for
-     *  the UNREDUCED cost (seven Islands for {5}{U}{U}) a lost pick cast the spell with no sacrifice. The cancel is
-     *  real: nothing tapped, the card still in hand, the stack empty. */
+    /** Review of 2026-12-20, item 1: with mana for the UNREDUCED cost (seven Islands for {5}{U}{U}) a lost pick
+     *  must still cancel the cast. An empty emerge pick does not cast with no sacrifice (ComputerUtilMana.payManaCost
+     *  refuses an emerge with nothing sacrificed first), so the cancel is the seat's own, checked end to end: nothing
+     *  tapped, the card still in hand, the stack empty. */
     @Test
     public void aLostEmergeSacrificeCancelsTheCastEvenWhenTheFullCostIsPayable() {
         Game g = bareGame(PhaseType.MAIN1);

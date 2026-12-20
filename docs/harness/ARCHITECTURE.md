@@ -500,13 +500,17 @@ pays a coloured symbol: a creature or artifact tapped for waterbend pays {1}, as
 bridge, a lost or unreadable answer, a hook that threw): the do-nothing option where one exists (PASS, no attack, no
 block, decline, keep on top), a play not yet made is not made (its target ask had CANCEL on the list: the window
 passes, `target(<cause>)->cancel play`; so does a lost split of its divided amount, `split(<cause>)->cancel play`, a
-lost emerge/offering sacrifice, `sacrifice(<cause>, emerge)->cancel cast` (the engine's payment also refuses an emerge
-with nothing sacrificed, even with mana for the unreduced cost), and, on a seat that offers the cost cancel, any lost
-cost pick: `sacrifice(<cause>)->cancel play`, `cards-for-effect(<cause>)->cancel play` (discard, exile, tap, reveal and
-the other card costs), `<kind>-cost(short)->cancel play`, `remove-counters-cost(lost)->cancel play` for a counter's
-kind, `<kind>-cost(lost)->not paid`: audit 7 and the review of 2026-12-20). Such a lost cost sets `costUnanswered`:
-LlmCostDecision refuses the payment, and the play routine ends the play as a lost target does (the window passes, no
-"FAILED to pay" line, the play not marked failed nor the seat told the engine refused it). The first legal option is
+lost emerge/offering sacrifice when the play routine offered the cancel, `sacrifice(<cause>, emerge)->cancel cast` (the
+engine's payment also refuses an emerge with nothing sacrificed, even with mana for the unreduced cost; with no cancel
+offered the pick is `->none` and the payment refuses), and, on a seat that offers the cost cancel, any lost cost pick:
+`sacrifice(<cause>)->cancel play`, `cards-for-effect(<cause>)->cancel play` (discard, exile, tap, reveal, the crew or
+teamwork tap by total power and the other card costs), `<kind>-cost(short)->cancel play`,
+`remove-counters-cost(lost)->cancel play` for a counter's kind, `<kind>-cost(lost)->not paid`: audit 7 and the reviews
+of 2026-12-20). Such a lost cost sets `costUnanswered`: one LOST row, the part is not asked again and not paid (no
+engine tap in its place), LlmCostDecision refuses the payment, and the play routine ends the play as a lost target does
+(the window passes, no "FAILED to pay" line, the play not marked failed nor the seat told the engine refused it). The
+play routine reads and clears the flag in a `finally` around the payment, so it never outlives the play and a later
+effect payment ("unless pays", ward) is not refused as that play's lost answer. The first legal option is
 taken only where a choice is mandatory (a split of divided damage nothing can cancel: even, `split(unanswered)->even`;
 a Phyrexian payment: its first option, mana; an edict's sacrifice: the first N, `sacrifice(unparsed)`; an effect's
 choice of cards: the first N, `cards-for-effect(unparsed)`; a lost "which way to play it" ask: the first way,
