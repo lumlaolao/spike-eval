@@ -1625,4 +1625,43 @@ public class LookaheadProbeTest {
                 "a card put second from the top: what is above it stays known");
         Assert.assertNotNull(bolt);
     }
+
+    /** A rival's effect moves the seat's known top two and leaves them in the SAME order (the second put on top,
+     *  then the new second): the ids on top match the record, so only the event rule drops it. The seat saw two
+     *  moves it did not choose; it cannot know the order was kept. */
+    @Test
+    public void aRivalsReorderThatKeepsTheOrderStillForgetsTheKnownTop() {
+        Game g = SeatObservationTest.bareGame();
+        g.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, g.getPlayers().get(0));
+        Player me = llmSeat(g, "PICKS: 1,2");
+        for (String n : new String[] {"Lightning Bolt", "Counterspell", "Island", "Forest"})
+            SeatObservationTest.card(n, me, forge.game.zone.ZoneType.Library);
+        g.getAction().scry(java.util.Arrays.asList(me), 2, null);
+        SeatObservation obs = ((PlayerControllerLLM) me.getController()).observer();
+        Assert.assertEquals(obs.ownTopText(), "  library top (known to you, top first): 1) Lightning Bolt, 2) Counterspell\n",
+                "fixture: the scry kept both");
+        java.util.List<forge.game.card.Card> before = new java.util.ArrayList<>(me.getCardsIn(forge.game.zone.ZoneType.Library));
+        g.getAction().moveToLibrary(me.getCardsIn(forge.game.zone.ZoneType.Library).get(1), 0, null);
+        g.getAction().moveToLibrary(me.getCardsIn(forge.game.zone.ZoneType.Library).get(1), 0, null);
+        Assert.assertEquals(me.getCardsIn(forge.game.zone.ZoneType.Library).subList(0, 2), before.subList(0, 2),
+                "fixture: the same two cards, in the same order");
+        Assert.assertEquals(obs.ownTopText(), "", "the seat cannot know a rival kept its order");
+        Assert.assertEquals(PlayerLookahead.knowledgeOf(me).top, 0);
+    }
+
+    /** The seat's known bottom card is exiled face down from the bottom and put back there: the bottom ids match the
+     *  record again, so only the event rule (a card left other than from the top) drops it. */
+    @Test
+    public void aCardExiledFromTheBottomDropsTheBottomRecord() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = scriedToTheBottom(g, "Island", "Mountain", "Forest", "Plains");
+        java.util.List<forge.game.card.Card> lib = new java.util.ArrayList<>(me.getCardsIn(forge.game.zone.ZoneType.Library));
+        forge.game.card.Card bottom = lib.get(lib.size() - 1);
+        forge.game.card.Card exiled = g.getAction().exile(bottom, null, null);
+        exiled.turnFaceDown(true);
+        g.getAction().moveToLibrary(exiled, -1, null);
+        lib = new java.util.ArrayList<>(me.getCardsIn(forge.game.zone.ZoneType.Library));
+        Assert.assertEquals(lib.get(lib.size() - 1).getId(), bottom.getId(), "fixture: the same card is at the bottom");
+        Assert.assertEquals(PlayerLookahead.knowledgeOf(me).bottom, 0, "the seat cannot know the same card came back");
+    }
 }
