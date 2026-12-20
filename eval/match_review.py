@@ -235,6 +235,8 @@ def review_rows(path, rows, unreadable, game, read_log=True):
                 lookup_rounds += 1
         if t == "decision":
             looked, lookup_rounds = lookup_rounds, 0
+            if r.get("declared_error"):    # the combat the seat declared could not be read back for its row
+                add("LOG", r, "%s: the declared combat could not be read (%s)" % (r.get("type"), r["declared_error"]))
             if r.get("controlled"):
                 out["counts"]["decisions on a controlled turn"] += 1
             tier = r.get("tier")
@@ -364,9 +366,24 @@ def review_rows(path, rows, unreadable, game, read_log=True):
         for site, n in sorted((game.get("swallowed_sites") or {}).items(), key=lambda kv: -kv[1]):
             out["findings"].append(("LOG", 0, None, "swallowed exception at %s x%d" % (site, n)))
             out["counts"]["LOG"] += 1
+    for field in GAME_LOG_FIELDS + GAME_NOTE_FIELDS:
+        for seat in ("a", "b"):
+            v = (game or {}).get("%s_%s" % (field, seat))
+            if v:
+                kind = "LOG" if field in GAME_LOG_FIELDS else "NOTE"
+                out["findings"].append((kind, 0, None, "game line: %s_%s=%s" % (field, seat, v)))
+                out["counts"][kind] += 1
     if read_log:
         read_game_log(out, path, game)
     return out
+
+
+# Game-line counts no other line of the sheet shows (audit 14 item 10), printed when non-zero: a circuit-breaker trip
+# is a LOG line; menu plays the payment test could not pay, untested plays tried / paid / held, and named mana sources
+# dropped are NOTE lines (read them beside the TAKEN and SKIP lines). stack_top, shadow_choice and tools_version are
+# not read: a row's context, a measurement arm's field and a version stamp, none a defect.
+GAME_LOG_FIELDS = ("circuit_breaker_trips",)
+GAME_NOTE_FIELDS = ("menu_unpayable", "untested_tried", "untested_paid", "untested_held_asks", "pay_with_dropped")
 
 
 def read_game_log(out, path, game, per_seat=1):
@@ -481,7 +498,8 @@ def render(r, label=None):
         key = (kind, re.sub(r"@?\d+", "#", text))
         grouped[key] += 1
         first.setdefault(key, (line, turn, text))
-    order = {"LOST": 0, "TAKEN": 1, "UNCLASSIFIED": 1, "SKIP": 2, "LEAK": 3, "REPORT": 4, "TOOL": 5, "LOG": 6, "SLOW": 7, "PROPOSAL": 8}
+    order = {"LOST": 0, "TAKEN": 1, "UNCLASSIFIED": 1, "SKIP": 2, "LEAK": 3, "REPORT": 4, "TOOL": 5, "LOG": 6,
+             "NOTE": 7, "SLOW": 8, "PROPOSAL": 9}
     for (kind, _), n in sorted(grouped.items(), key=lambda kv: (order.get(kv[0][0], 9), -kv[1])):
         line, turn, text = first[(kind, _)]
         where = (" line %d" % line if line else "") + (" T%s" % turn if turn is not None else "")

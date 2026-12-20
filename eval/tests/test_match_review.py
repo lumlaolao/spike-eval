@@ -84,6 +84,28 @@ class MatchReviewTest(unittest.TestCase):
         self.assertIn("swallowed exception at SeatObservation.describe#2 x2", text)
         self.assertIn("swallowed exception at LlmSpikeGui.offerable#1 x1", text)
 
+    def test_the_game_lines_harness_counts_are_printed_when_nonzero(self):
+        # Audit 14 item 10: fields the game line (LlmSpikeGui) and a combat row (declared_error) carry that no script
+        # read. stack_top, shadow_choice and tools_version stay unread on purpose.
+        game = {"t": "game", "seed": 1, "swap": False, "circuit_breaker_trips_a": 1, "circuit_breaker_trips_b": 0,
+                "menu_unpayable_a": 4, "menu_unpayable_b": 0, "untested_tried_a": 2, "untested_paid_a": 1,
+                "untested_held_asks_b": 3, "pay_with_dropped_b": 2, "pay_with_used_b": 5}
+        row = dec("attackers", "smart", declared_error="IllegalStateException")
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "game-1-0.jsonl")
+            with open(p, "w") as f:
+                f.write(json.dumps(row) + "\n" + json.dumps(game) + "\n")
+            r = mr.review(p)
+        text = mr.render(r)
+        self.assertRegex(text, r"LOG +x1 .*attackers: the declared combat could not be read \(IllegalStateException\)")
+        self.assertRegex(text, r"LOG +x1 .*circuit_breaker_trips_a=1")
+        for note in ("menu_unpayable_a=4", "untested_tried_a=2", "untested_paid_a=1", "untested_held_asks_b=3",
+                     "pay_with_dropped_b=2"):
+            self.assertRegex(text, r"NOTE +x1 .*%s" % note)
+        for quiet in ("circuit_breaker_trips_b", "menu_unpayable_b", "pay_with_used"):
+            self.assertNotIn(quiet, text)
+        self.assertEqual(r["counts"]["LOG"], 2)
+
     def test_a_decision_lost_to_the_context_limit_is_lost_and_named(self):
         row = dec("play", "auto", "play(context-limit)->PASS")
         self.assertEqual(mr.classify_auto(row), "LOST")
