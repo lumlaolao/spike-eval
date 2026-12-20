@@ -585,6 +585,22 @@ public class CombatAsksTest {
         Assert.assertEquals(sa.getTargets().size(), 0, "no target taken");
     }
 
+    /** Review of 2026-12-20 item 3: a lost mana-combination answer's row read "mana-combo(default)" with no cause;
+     *  it names the cause as the other lost rows do. */
+    @Test
+    public void aLostManaCombinationNamesItsCause() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card festival = card("Market Festival", me, ZoneType.Battlefield);
+        forge.game.spellability.SpellAbility sa = festival.getFirstSpellAbility();
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("no idea");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        String log = LineFindingProbeTest.logOf(() -> ctrl.specifyManaCombo(sa,
+                forge.card.ColorSet.fromNames("W", "U"), 3, false));
+        Assert.assertFalse(model.prompts.isEmpty(), "the combination was asked");
+        Assert.assertTrue(log.contains("mana-combo(unparsed)->first of 2 legal x3"), log);
+    }
+
     /** Audit 9, not checked (b): a player who has lost a four-player game (Game.onPlayerLost takes it out of
      *  getPlayers()): its permanents leave, it is no attack target or spell target, and the seat's state says it is
      *  out rather than leaving it unmentioned. */

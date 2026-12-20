@@ -7290,8 +7290,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
             List<String> labels = new ArrayList<>();
             for (MagicColor.Color c : present) labels.add(c.getName());
             List<Integer> picks = null;
+            boolean asked = smartOk();   // the cause on the lost row: no budget, else the reply (bridge-down, unparsed)
             try {
-                if (smartOk()) {
+                if (asked) {
                     String paying = payingForReal && payingCost != null && payingFor != null && payingFor != sa
                             ? " (you are paying " + payingCost + " for " + labelOf(payingFor) + ")" : "";
                     picks = decideRepeat(smart, "color", "Choose the colors of " + manaAmount + " mana in any "
@@ -7304,7 +7305,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 for (int i : picks) result.merge(present.get(i).getColorMask(), 1, Integer::sum);
                 return result;
             }
-            auto("mana-combo(default)->first of " + legal + " legal x" + manaAmount);
+            auto("mana-combo(" + (asked ? lostAnswerCause(picks) : "no-budget") + ")->first of " + legal + " legal x"
+                    + manaAmount);
             result.put(firstColorMask(colorSet), manaAmount);
             return result;
         }
