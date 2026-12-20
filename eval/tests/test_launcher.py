@@ -251,6 +251,19 @@ class PlanTest(unittest.TestCase):
         p = self.plan(format="commander", players=2, seats=[seat("ai", pre), seat("ai", elsewhere)])
         self.assertTrue(any("Seat B" in x for x in p["problems"]), p["problems"])
 
+    def test_a_commander_pod_with_no_person_plays_one_game_only(self):
+        # Forge continues to the next game with no person seated only for GameType.Constructed (HostedMatch), so a
+        # Commander pod of model and AI seats with games > 1 stopped after game 1 and waited for no one.
+        pod = [seat("ai", "Abzan Armor [TDC] [2025].dck"), seat("random", "Breed Lethality [C16] [2016].dck")]
+        p = self.plan(format="commander", players=2, games=3, seats=pod)
+        self.assertTrue(any("one game" in x and "Commander" in x and "Constructed" in x for x in p["problems"]),
+                        p["problems"])
+        self.assertEqual(self.plan(format="commander", players=2, games=1, seats=pod)["problems"], [])
+        with_person = [seat("human", "Abzan Armor [TDC] [2025].dck"), pod[1]]
+        self.assertEqual(self.plan(format="commander", players=2, games=3, seats=with_person)["problems"], [])
+        two = [seat("ai"), seat("random")]
+        self.assertEqual(self.plan(format="constructed", players=2, games=3, seats=two)["problems"], [])
+
     def test_human_in_seat_c_is_a_problem(self):
         a = "Abzan Armor [TDC] [2025].dck"
         p = self.plan(format="commander", players=3, seats=[seat("ai", a), seat("ai", a), seat("human", a)])

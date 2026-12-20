@@ -356,6 +356,12 @@ def plan(choices, repo, forge_home, env):
                         "setup.sh' (it installs the overlay and builds Forge)." % forge)
 
     kinds = sorted(s["kind"] for s in seats)
+    if fmt == "commander" and games > 1 and "human" not in kinds:
+        # HostedMatch continues to the next game with no person seated only for GameType.Constructed: a pod of
+        # model and AI seats would stop after game 1 with the window waiting for a click no one makes.
+        problems.append("A Commander pod with no person seated plays one game only (got %d): with no person, Forge "
+                        "goes on to the next game only in Constructed. Set games to 1, or sit at seat A or B."
+                        % games)
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     if fmt == "constructed" and n == 2 and kinds == ["human", "llm"]:
         person = seats[0] if seats[0]["kind"] == "human" else seats[1]

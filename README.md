@@ -92,8 +92,9 @@ page's token; only that URL opens the page) and opens it. Choose the format (two
 the decks, and any OpenRouter model; a model with no row in `eval/pricing/prices.json` needs its own "play anyway"
 tick. The page lists in plain words why a choice cannot start, shows the exact command, opens the game in Forge and
 shows the tail of the game's output (the model's decisions, when ticked). Commander from the page plays under Forge's
-Commander rules (command zone, 40 life, commander damage) since 2026-12-20, not yet tried on a display. Games started
-there are never scored.
+Commander rules (command zone, 40 life, commander damage) since 2026-12-20, not yet tried on a display. A Commander
+pod with no person seated plays one game only: Forge goes on to the next game unattended only in Constructed, so the
+page refuses more. Games started there are never scored.
 
 `setup.sh` clones Forge at the pinned commit into `~/code/forge` (about 1 GB; `--forge-dir` for elsewhere), adds the
 harness and builds it. `play-vs-llm.sh` finds a Forge built elsewhere by itself; the other commands here look in
