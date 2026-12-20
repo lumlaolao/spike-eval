@@ -328,3 +328,15 @@ Under the rules the spell would be cast and countered on resolution; here A is l
      cap. Check whether the turn cap should count every ask of the turn (it is one of the owner's open decisions:
      report, do not change the cap's value).
   3. X defined through `Count$`, `Remembered$`, `Sacrificed$` or a sub-ability's SVar is still priced at X=0.
+
+## 2026-12-20 23:30 UTC
+
+- wt-b9 head a905b5dd: 810c8569 (every priced spell is priced as the cast spell: a may-play cast shows and tests
+  its source's raise; Elite Spellbinder) and a905b5dd (its review's fixes: a cost static that reads the target makes
+  the play target-dependent, Mavinda; the unless-cost's own tap part in the real payment; a second failure of a
+  many-target untested play holds it back). A read-only review of a905b5dd is running.
+- EARLY ACCEPTANCE on 810c8569 (detached worktree /home/user/wt-b9x, OUT scratchpad/wt-b9x/acc): PASS 23/23, 1779
+  Java, 1928 Python, pins unchanged (floor A/108/1828, random A/55/365, commander B/51 and C/37).
+- The sweep script was stopped by me at 23:14 after fz16 (r-fz17 finished on its own, no status line). Blocks read:
+  fz9..fz16. Resume after the merge with FROM=17 on the new main's build.
+- Next: act on the review of a905b5dd, then start wt-b9/chain.sh detached (full chain, sweeps fz1..fz10).
