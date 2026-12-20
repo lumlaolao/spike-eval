@@ -49,3 +49,7 @@ Never a model spec such as `openrouter:...` in a commit message.
 ## Report (at most 25 lines)
 Commit shas; what changed; each test with "red then green"; what you ran and its result (name the acceptance OUT);
 what is left and why; your tool-call count.
+- NEVER rewrite pushed history: no `git push --force` or `--force-with-lease`, no amend or rebase of a commit that
+  is already on origin, even on a branch only you use and even to tidy a commit message or split a commit. If a
+  pushed commit is untidy, leave it and say so in your report (a worker did this on 2026-12-20; the owner's rule
+  forbids it).
