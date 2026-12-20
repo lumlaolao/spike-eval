@@ -64,20 +64,21 @@ defect lines 95/3240/18/434/15/62/15/2965 -> 1/0/0/3/5/2/3/4 (what remains is th
 replayed at epoch 112: forge-builtin 2 failed (WAR1, and GRND whose tape drifted because Lazav's {X} ability is no
 longer hidden).
 
-## In progress: fix/early-reads (worktree /home/user/wt-er, from 67cc349b = the merged head; not merged)
-Two read-only audits (reviews/early-read-audit-2026-12-20.md and -2-) of one fault class: a check reads something
-before the cast-time choice it depends on. Round one: 4 of 5 suspects real, fixed with tests (gift copy judged
-without the gift, gifted cast asked for too few targets, emerge pricing leaving a used-to-pay mark, target-dependent
-cost reductions); reviewed MEDIUM (not real, pinned) + 2 LOW (fixed). Unit-tested only: NO acceptance yet.
-A worker is testing round two's five suspects (convoke test pick, opponent's-zone may-play cards, waterbend colour,
-the untested suppression key, Phyrexian life at exactly the life total).
-To land: epoch 113 (versions.py --write and every pin), full acceptance, kw gauntlets + sweep blocks
-(scratch wt-fz/fuzz.sh with FUZZ_BUILD), puzzle replay at 113 (wt-fz/verify.sh pattern, 45 min), one review of the
-round-two fixes, PR text, fresh helper, merge.
-Then: re-record forge-PS_GRND (three hours of free search), more sweep blocks with new seeds (fz5...).
-Design notes for the owner (audit 2, items 6-7): the seat's controller extends Forge's AI controller and isAI() is
-true (the engine drops RemAIDeck cards from random pools for the seat; orderCosts takes the AI default); skips
-beyond "PASS-only or identical spot": the 30-failure loop guard, the 500-decision turn cap.
+## In progress: fix/payment-and-free-casts (worktree /home/user/wt-p3; contains fix/early-reads and the fake model)
+Head 406575fe; full acceptance 23/23 on it (scratch wt-p3/acc2). Three read-only audits (reviews/early-read-audit*)
+gave 16 suspects; 11 real and fixed test-first, 5 pinned. Harness epoch 113, observation v52. Reviews done through
+406575fe (last: LOW). PR text draft: prs/early-reads.md (placeholders ACC_SHA, ACC_COUNTS, KW_LINES, SWEEP_LINES,
+VERIFY_LINE).
+A DETACHED closing chain is running (started 05:02 UTC, about 3.6 h): scratch wt-p3/chain.sh, status in
+wt-p3/chain.status: acceptance, five-suite replay with --record (expects only forge-PS_GRND and forge-PS_WAR1
+failing), commits the records and pushes, final acceptance, three kw gauntlet arms, sweep fz1..fz8. It stops on any
+unexpected result. When it says ALL DONE: fill the PR text from wt-p3/final (summary.txt, head.txt, tier.txt) and
+chain.status, fresh helper opens the PR (head fix/payment-and-free-casts), merge by push to main.
+While the chain runs: no process with `forge.spike.LlmSpike` in its command line at the moment the final
+acceptance starts (about 55 min after the chain's start); compile and other TestNG classes are fine.
+Running too: read-only audit round four (hidden information in what the seat is shown; combat).
+Then: re-record forge-PS_GRND (three hours of free search), more sweep blocks (fz9...).
+Owner decisions waiting (audits 2-3): the seat reports itself to the engine as an AI; the 500-decision turn cap.
 
 ## What is left needs the owner
 - The two paid blocks (about $3); a paid read of the new play surface (one game, one match, one pod).
