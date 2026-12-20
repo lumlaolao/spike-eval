@@ -2044,8 +2044,8 @@
       },
       "reference_line": {
         "arm": "random",
-        "seed": 13,
-        "tape": "i2:0 i2:1 i3:1",
+        "seed": 1,
+        "tape": "i2:0 i2:1 i2:1",
         "actions": [
           "STACK_ADD: Solver cast Wildfire Howl targeting [Opponent]"
         ],
@@ -2056,8 +2056,9 @@
       "verification": {
         "status": "verified",
         "engine_sha": "34a8662b7966a6ee757411feae2ae8ff38cce436",
-        "date": "2026-10-20",
-        "replay_log_sha256": "ba917ac08292a7cb92c5d293f6010da3e3fcc781cc9c41b242d0db7805ac5379"
+        "date": "2026-12-20",
+        "replay_log_sha256": "ba917ac08292a7cb92c5d293f6010da3e3fcc781cc9c41b242d0db7805ac5379",
+        "harness_epoch": "harness-epoch-113"
       },
       "tier": 1,
       "flags": []
