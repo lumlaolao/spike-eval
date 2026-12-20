@@ -221,7 +221,11 @@ def matchup_problems(games):
     DECKLIST, PLAN_SIDECAR, PLAN_A/B) must agree: else an edited deck or a decklist arm pools under one name."""
     seen = defaultdict(lambda: defaultdict(set))
     for g in games:
-        key = (g.get("_deck_a") or g.get("deck_a"), g.get("_deck_b") or g.get("deck_b"))
+        # The decks are the run manifest's (load_games); the game line's deck_a/deck_b are the identities' names
+        # ("Identity-A"), not decks: a game with no manifest decks is not grouped (its decks are unknown).
+        key = (g.get("_deck_a"), g.get("_deck_b"))
+        if not all(key):
+            continue
         for f in MATCHUP_FIELDS:
             seen[key][f].add(g.get(f))
     problems = []
