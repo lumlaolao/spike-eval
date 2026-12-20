@@ -1350,9 +1350,16 @@ Limits: 16 calls an ask, 1,000 a game. These are loop guards, not rationing.
 keeps the cards at the top of the seat's library that it knows in order (its library-top line) and only shuffles the
 rest, and keeps in an opponent's hand the cards KNOWN IN HIDDEN ZONES puts there, re-dealing only the rest from that
 hand plus library; every other player's hand is hidden, a teammate's too. It keeps as well the cards the seat itself
-scried to the bottom of its library (`SeatObservation.learnOwnBottom`, fed by the scry router; checked against the
-library on each read, forgotten on a shuffle, never shown), so a simulated draw cannot draw one while a card is left
-above it; only the middle is shuffled (`PlayerLookahead.SeatKnowledge`, `knowledgeOf`).
+scried to the bottom of its library (`SeatObservation.learnOwnBottom`, fed by the scry router; never shown), so a
+simulated draw cannot draw one while a card is left above it; only the middle is shuffled
+(`PlayerLookahead.SeatKnowledge`, `knowledgeOf`). That record is invalidated by events, never kept by matching names
+(`SeatObservation.noteOwnLibrary`; the zone event has no position, so the card's place before and after is read): it
+survives draws, mills and exiles from the top and cards put on top, and is dropped by a shuffle, any move within the
+library but the recording scry's own (a Ponder by anyone), a card entering other than on top (hideaway's rest, a
+tuck) or one leaving other than from the top (a tutor); a read also drops it when the bottom cards are not those
+objects by card id. Before, a name check kept it when a card of the same name landed at the bottom (another Island
+put under the scried one in a random order), and the copy pinned that real card
+(`cardsPutUnderTheScriedCardDropTheBottomRecord`, `aReorderAfterTheScryDropsTheBottomRecord`).
 The top of an opponent's library the seat looked at (Orcish Spy) is NOT kept: that library is all blanks in
 the copy (`aRivalsLibraryIsAllBlanksInTheCopyEvenAfterTheSeatLookedAtItsTop`). Its owner can reorder it unseen
 (Ponder's library-to-library moves, a scry), and a record checked by card names then pinned the real card the

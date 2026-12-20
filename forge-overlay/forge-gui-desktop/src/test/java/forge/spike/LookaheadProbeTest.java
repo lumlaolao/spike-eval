@@ -1519,4 +1519,71 @@ public class LookaheadProbeTest {
                 Assert.assertEquals(c.getName(), PlayerLookahead.HIDDEN_CARD_NAME, "Rival's unseen hand");
         }
     }
+
+    /** A library for the seat, top first, then the seat's scry 1 sends the top card to the bottom. */
+    private static Player scriedToTheBottom(Game g, String... topFirst) {
+        g.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, g.getPlayers().get(0));
+        Player me = llmSeat(g, "PICKS: NONE");
+        for (String n : topFirst) SeatObservationTest.card(n, me, forge.game.zone.ZoneType.Library);
+        forge.game.card.Card scried = me.getCardsIn(forge.game.zone.ZoneType.Library).get(0);
+        g.getAction().scry(java.util.Arrays.asList(me), 1, null);
+        java.util.List<forge.game.card.Card> lib = new java.util.ArrayList<>(me.getCardsIn(forge.game.zone.ZoneType.Library));
+        Assert.assertSame(lib.get(lib.size() - 1), scried, "fixture: the scry sent it to the bottom");
+        Assert.assertEquals(PlayerLookahead.knowledgeOf(me).bottom, 1, "fixture: the seat knows its bottom card");
+        return me;
+    }
+
+    /** The names at the bottom of the seat's library in 50 fresh copies of the game. */
+    private static java.util.Set<String> copiedBottoms(Game g, Player me) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        for (int i = 0; i < 50; i++) {
+            forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(g);
+            Game copy = copier.makeCopy();
+            Player cs = copy.getPlayers().get(0);
+            Assert.assertTrue(PlayerLookahead.determinize(copy, cs, PlayerLookahead.knowledgeOf(me), copier));
+            java.util.List<forge.game.card.Card> lib = new java.util.ArrayList<>(cs.getCardsIn(forge.game.zone.ZoneType.Library));
+            out.add(lib.get(lib.size() - 1).getName());
+        }
+        return out;
+    }
+
+    /** Review BLOCKER on e21dc780: the seat scried an Island to the bottom, then a hideaway-like effect put the rest of
+     *  the cards it looked at (another Island and a Forest) under it in an order the seat did not choose. The record,
+     *  checked by names, held when the other Island landed at the bottom, and the copy pinned that real card. Now any
+     *  card entering the library other than on top drops it: the copies' bottoms vary. */
+    @Test
+    public void cardsPutUnderTheScriedCardDropTheBottomRecord() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = scriedToTheBottom(g, "Island", "Mountain", "Forest", "Island", "Plains", "Swamp");
+        java.util.List<forge.game.card.Card> lib = new java.util.ArrayList<>(me.getCardsIn(forge.game.zone.ZoneType.Library));
+        forge.game.card.Card forest = lib.get(1), island = lib.get(2);   // Mountain, Forest, Island, Plains, Swamp, Island
+        g.getAction().exile(lib.get(0), null, null);   // the hideaway card
+        g.getAction().moveToLibrary(forest, -1, null);   // the rest, "in a random order": the unlucky one
+        g.getAction().moveToLibrary(island, -1, null);
+        Assert.assertEquals(PlayerLookahead.knowledgeOf(me).bottom, 0, "cards went under the scried one: unknown order");
+        Assert.assertTrue(copiedBottoms(g, me).size() > 1, "the copy pinned the real bottom card");
+    }
+
+    /** Draws from the top keep what the seat knows of its bottom: the scried card is never drawn while another is left
+     *  above it. */
+    @Test
+    public void drawsFromTheTopKeepTheBottomRecord() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = scriedToTheBottom(g, "Island", "Mountain", "Forest", "Plains", "Swamp", "Wastes", "Desert");
+        forge.game.card.Card scried = me.getCardsIn(forge.game.zone.ZoneType.Library).get(6);
+        me.drawCards(3);
+        Assert.assertEquals(PlayerLookahead.knowledgeOf(me).bottom, 1, "three draws from the top");
+        Assert.assertEquals(copiedBottoms(g, me), java.util.Collections.singleton(scried.getName()));
+    }
+
+    /** A Ponder-like reorder of the top (library to library) after the scry drops the bottom record: it is kept only
+     *  through draws, mills and exiles from the top and cards put on top (lose knowledge rather than risk a leak). */
+    @Test
+    public void aReorderAfterTheScryDropsTheBottomRecord() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = scriedToTheBottom(g, "Island", "Mountain", "Forest", "Plains");
+        forge.game.card.Card second = me.getCardsIn(forge.game.zone.ZoneType.Library).get(1);
+        g.getAction().moveToLibrary(second, 0, null);
+        Assert.assertEquals(PlayerLookahead.knowledgeOf(me).bottom, 0);
+    }
 }

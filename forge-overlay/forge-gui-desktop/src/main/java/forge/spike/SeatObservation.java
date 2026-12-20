@@ -689,6 +689,7 @@ final class SeatObservation {
             if (!live()) return;
             if (ev == null || ev.card() == null) return;
             noteToOwnHand(ev);
+            noteOwnLibrary(ev);
             noteHiddenMove(ev);
             settleHiddenExits(ev.card().getId());   // this card's earlier moves first: events apply in order
             Tracked t = byEngineId.get(ev.card().getId());
@@ -943,28 +944,66 @@ final class SeatObservation {
     }
 
     /** A shuffle: the seat knows nothing of its library's order, top or bottom. */
-    void forgetOwnTop() { ownTop.clear(); ownBottom.clear(); }
+    void forgetOwnTop() { ownTop.clear(); ownBottom.clear(); scryMoves.clear(); snapOwnLibrary(); }
 
-    /** Names of the cards at the bottom of the seat's own library that the seat put there itself (a scry), top to
-     *  bottom: the preview's copy keeps them there (a simulated draw cannot draw a card the seat knows is at the
-     *  bottom). Checked against the library on every read, as {@link #ownTop}: a block that no longer matches loses
-     *  its highest card until it does, and a shuffle forgets it all. Kept for the copy only, not shown. */
-    private final List<String> ownBottom = new ArrayList<>();
+    /** The cards at the bottom of the seat's own library that the seat put there itself (a scry), top to bottom: the
+     *  preview's copy keeps them there (a simulated draw cannot draw a card the seat knows is at the bottom). Kept for
+     *  the copy only, not shown. Invalidated by EVENTS, never rescued by names ({@link #noteOwnLibrary}): kept through
+     *  draws, mills and exiles from the top and cards put on top; dropped by a shuffle, any move within the library
+     *  but the recording scry's own, a card entering other than on top, or one leaving other than from the top. A
+     *  read drops it as well when the bottom cards are not these objects (by card id). */
+    private final List<Card> ownBottom = new ArrayList<>();
+    /** Ids of the cards of the seat's own scry, whose next move within its library is the one the seat chose. */
+    private final Set<Integer> scryMoves = new HashSet<>();
+    /** Ids of the seat's library, top first, as of the last event that touched it (where a card left from). */
+    private final List<Integer> ownLibrarySnap = new ArrayList<>();
 
-    /** The seat just put these cards on the bottom of its library, in the order the engine moves them (each one
-     *  below the last): they go under the bottom cards it already knew. */
-    void learnOwnBottom(List<String> inOrder) { ownBottom.addAll(inOrder); }
+    /** The seat just scried: {@code toBottom} go on the bottom of its library in the order the engine moves them (each
+     *  one below the last), under the bottom cards it already knew; {@code toTop} go back on top. */
+    void learnOwnBottom(List<Card> toBottom, List<Card> toTop) {
+        snapOwnLibrary();
+        ownBottom.addAll(toBottom);
+        for (Card c : toBottom) scryMoves.add(c.getId());
+        for (Card c : toTop) scryMoves.add(c.getId());
+    }
+
+    private void snapOwnLibrary() {
+        ownLibrarySnap.clear();
+        try { for (Card c : viewer.getCardsIn(ZoneType.Library)) ownLibrarySnap.add(c.getId()); }
+        catch (Exception e) { Swallow.note("SeatObservation.snapOwnLibrary", e); }
+    }
+
+    /** A card moved into, out of or within the seat's own library: what the seat knows of the order survives only
+     *  moves that cannot have changed it unseen. The event carries no position, so the card's place before (the
+     *  snapshot) and after (the library now: the event bus delivers synchronously) is read. */
+    private void noteOwnLibrary(GameEventCardChangeZone ev) {
+        try {
+            boolean fromLib = ev.from() != null && ev.from().zoneType() == ZoneType.Library
+                    && playerFromView(ev.from().player()) == viewer;
+            boolean toLib = ev.to() != null && ev.to().zoneType() == ZoneType.Library
+                    && playerFromView(ev.to().player()) == viewer;
+            if (!fromLib && !toLib) return;
+            if (ownBottom.isEmpty() && scryMoves.isEmpty()) { ownLibrarySnap.clear(); return; }
+            int id = ev.card().getId();
+            int oldIdx = fromLib ? ownLibrarySnap.indexOf(id) : -1, newIdx = -1, i = 0;
+            if (toLib) for (Card c : viewer.getCardsIn(ZoneType.Library)) { if (c.getId() == id) newIdx = i; i++; }
+            boolean byScry = scryMoves.remove(id);
+            if (fromLib && !toLib) {   // left: from the top (a draw, mill, exile) only
+                if (oldIdx == 0) ownBottom.removeIf(c -> c.getId() == id);
+                else ownBottom.clear();
+            } else if (!byScry && (fromLib || newIdx != 0)) ownBottom.clear();   // a reorder, or under the top
+            snapOwnLibrary();
+        } catch (Exception e) { ownBottom.clear(); Swallow.note("SeatObservation.noteOwnLibrary", e); }
+    }
 
     /** How many cards at the bottom of its library the seat knows in order, for a preview. */
     int knownBottomCount() {
+        scryMoves.clear();   // a read comes after the scry's own moves
         List<Card> lib = new ArrayList<>(viewer.getCardsIn(ZoneType.Library));
-        while (!ownBottom.isEmpty()) {
-            int k = ownBottom.size(), n = lib.size();
-            boolean match = k <= n;
-            for (int i = 0; match && i < k; i++) match = ownBottom.get(i).equals(lib.get(n - k + i).getName());
-            if (match) break;
-            ownBottom.remove(0);
-        }
+        int k = ownBottom.size(), n = lib.size();
+        boolean same = k <= n;
+        for (int i = 0; same && i < k; i++) same = ownBottom.get(i).getId() == lib.get(n - k + i).getId();
+        if (!same) ownBottom.clear();
         return ownBottom.size();
     }
 
