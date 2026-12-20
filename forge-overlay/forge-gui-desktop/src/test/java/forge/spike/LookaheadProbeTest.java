@@ -1442,4 +1442,49 @@ public class LookaheadProbeTest {
         Assert.assertFalse(hidden.contains(cards.get(0).getId()), "the known top card is hidden");
         Assert.assertTrue(hidden.contains(cards.get(1).getId()), "the card below the known top is not hidden");
     }
+
+    /** A bare two-player game whose seat 0 has an LLM controller answering every pick with {@code answer}. */
+    static Player llmSeat(Game g, String answer) {
+        Player me = g.getPlayers().get(0);
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        try {
+            LineFindingProbeTest.Recorder model = new LineFindingProbeTest.Recorder(answer);
+            me.dangerouslySetController(new PlayerControllerLLM(g, me, new forge.ai.LobbyPlayerAi("Seat", null), "Seat", "",
+                    model, model, "llm"));
+        } finally { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+        return me;
+    }
+
+    /** The seat scries its top card to the bottom: no copy the preview makes may draw it while another card is left
+     *  above it (it was reshuffled into the unknown part). After a shuffle the seat knows nothing of the order, and
+     *  the copy shuffles everything again. An opponent's library the seat never saw stays blanks. */
+    @Test
+    public void aCardScriedToTheBottomStaysAtTheBottomOfTheCopy() {
+        Game g = SeatObservationTest.bareGame();
+        g.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, g.getPlayers().get(0));
+        Player me = llmSeat(g, "PICKS: NONE"), rival = g.getPlayers().get(1);
+        for (String n : new String[] {"Island", "Mountain", "Forest", "Plains"})
+            SeatObservationTest.card(n, me, forge.game.zone.ZoneType.Library);
+        for (int i = 0; i < 3; i++) SeatObservationTest.card("Thragtusk", rival, forge.game.zone.ZoneType.Library);
+        String scried = me.getCardsIn(forge.game.zone.ZoneType.Library).get(0).getName();
+        g.getAction().scry(java.util.Arrays.asList(me), 1, null);
+        java.util.List<forge.game.card.Card> lib = new java.util.ArrayList<>(me.getCardsIn(forge.game.zone.ZoneType.Library));
+        Assert.assertEquals(lib.get(lib.size() - 1).getName(), scried, "fixture: the scry sent it to the bottom");
+        for (int shuffled = 0; shuffled < 2; shuffled++) {
+            int drawnIt = 0;
+            for (int i = 0; i < 50; i++) {
+                forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(g);
+                Game copy = copier.makeCopy();
+                Player cs = copy.getPlayers().get(0);
+                Assert.assertTrue(PlayerLookahead.determinize(copy, cs, PlayerLookahead.knowledgeOf(me), copier));
+                for (forge.game.card.Card c : copy.getPlayers().get(1).getCardsIn(forge.game.zone.ZoneType.Library))
+                    Assert.assertEquals(c.getName(), PlayerLookahead.HIDDEN_CARD_NAME, "a card the seat never saw");
+                for (int d = 0; d < 3; d++)   // while another card is left above it
+                    for (forge.game.card.Card c : cs.drawCards(1)) if (c.getName().equals(scried)) drawnIt++;
+            }
+            if (shuffled == 0) Assert.assertEquals(drawnIt, 0, "a copy drew the card the seat put on the bottom");
+            else Assert.assertTrue(drawnIt > 0, "after a shuffle the copy must not keep it at the bottom");
+            me.shuffle(null);
+        }
+    }
 }

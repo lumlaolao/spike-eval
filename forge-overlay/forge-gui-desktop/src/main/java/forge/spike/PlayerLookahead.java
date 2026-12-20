@@ -430,13 +430,47 @@ final class PlayerLookahead {
         determinize(copy, copySeat, 0, java.util.Collections.emptyMap(), null);
     }
 
+    /** What the seat's observation says it knows of hidden zones, as {@link #determinize} keeps it in a copy. */
+    static final class SeatKnowledge {
+        /** How many cards from the top of the seat's own library it knows in order. */
+        final int top;
+        /** How many cards at the bottom of the seat's own library it knows in order (it put them there). */
+        final int bottom;
+        /** By player name, the cards the seat knows are in that opponent's hand. */
+        final java.util.Map<String, java.util.List<String>> hands;
+        SeatKnowledge(int top, int bottom, java.util.Map<String, java.util.List<String>> hands) {
+            this.top = top; this.bottom = bottom; this.hands = hands;
+        }
+    }
+
+    /** The live seat's knowledge, from its controller's observation; nothing known for any other controller. */
+    static SeatKnowledge knowledgeOf(Player seat) {
+        if (seat != null && seat.getController() instanceof PlayerControllerLLM) {
+            SeatObservation o = ((PlayerControllerLLM) seat.getController()).observer();
+            if (o != null) return new SeatKnowledge(o.knownTopCount(), o.knownBottomCount(), o.knownInHands());
+        }
+        return new SeatKnowledge(0, 0, java.util.Collections.emptyMap());
+    }
+
+    /** {@link #determinize(Game, Player, int, java.util.Map, GameCopier)} with what {@code known} records. */
+    static boolean determinize(Game copy, Player copySeat, SeatKnowledge known, GameCopier copier) {
+        return determinize(copy, copySeat, known.top, known.bottom, known.hands, copier);
+    }
+
     /** {@code knownTop}: how many cards from the top of the seat's own library it knows in order; they stay where they
      *  are and only the rest is shuffled. {@code knownHands}: by player name, cards the seat knows are in an opponent's
      *  hand; they stay in that hand and only the rest of it is re-dealt from hand plus library (critique O4: a preview
      *  threw away the top the seat had just set with Brainstorm, and re-dealt a hand Thoughtseize had shown it). */
     static boolean determinize(Game copy, Player copySeat, int knownTop, java.util.Map<String, java.util.List<String>> knownHands,
             GameCopier copier) {
-        determinize(copy, copySeat, knownTop, knownHands);
+        return determinize(copy, copySeat, knownTop, 0, knownHands, copier);
+    }
+
+    /** As above; {@code knownBottom}: how many cards at the bottom of the seat's own library it knows in order (a scry
+     *  sent them there); they stay there too, so a simulated draw never draws one while a card is left above it. */
+    static boolean determinize(Game copy, Player copySeat, int knownTop, int knownBottom,
+            java.util.Map<String, java.util.List<String>> knownHands, GameCopier copier) {
+        determinize(copy, copySeat, knownTop, knownBottom, knownHands);
         if (copySeat == null) return true;
         boolean ok = true;
         for (forge.game.card.Card c : copy.getCardsInGame()) {
@@ -581,6 +615,11 @@ final class PlayerLookahead {
     }
 
     static void determinize(Game copy, Player copySeat, int knownTop, java.util.Map<String, java.util.List<String>> knownHands) {
+        determinize(copy, copySeat, knownTop, 0, knownHands);
+    }
+
+    static void determinize(Game copy, Player copySeat, int knownTop, int knownBottom,
+            java.util.Map<String, java.util.List<String>> knownHands) {
         for (Player p : copy.getPlayers()) {
             Zone lib = p.getZone(ZoneType.Library);
             Zone hand = p.getZone(ZoneType.Hand);
@@ -599,12 +638,14 @@ final class PlayerLookahead {
                 lib.setCards(new java.util.ArrayList<>(pool.subList(n, pool.size())));
             } else if (lib != null && lib.size() >= 2) {
                 int keep = p == copySeat ? Math.min(Math.max(0, knownTop), lib.size()) : 0;
+                int under = p == copySeat ? Math.min(Math.max(0, knownBottom), lib.size() - keep) : 0;
                 java.util.List<forge.game.card.Card> all = new java.util.ArrayList<>(lib.getCards());
-                java.util.List<forge.game.card.Card> order = new java.util.ArrayList<>(all.subList(keep, all.size()));
+                java.util.List<forge.game.card.Card> order = new java.util.ArrayList<>(all.subList(keep, all.size() - under));
                 order.sort(java.util.Comparator.comparing(forge.game.card.Card::getName));
                 java.util.Collections.shuffle(order, MyRandom.getRandom());
                 java.util.List<forge.game.card.Card> out = new java.util.ArrayList<>(all.subList(0, keep));
                 out.addAll(order);
+                out.addAll(all.subList(all.size() - under, all.size()));
                 lib.setCards(out);
             }
         }
@@ -842,13 +883,10 @@ final class PlayerLookahead {
             copyImprints(live, sim.getGameCopier());
             boolean stackBelow = copyStack(live, simGame, sim.getGameCopier());
             // Determinize BEFORE anything resolves so the preview cannot depend on what the seat cannot see.
-            int knownTop = 0;
-            java.util.Map<String, java.util.List<String>> knownHands = java.util.Collections.emptyMap();
-            if (seat.getController() instanceof PlayerControllerLLM) {
-                SeatObservation o = ((PlayerControllerLLM) seat.getController()).observer();
-                if (o != null) { knownTop = o.knownTopCount(); knownHands = o.knownInHands(); }
-            }
-            if (!determinize(simGame, (Player) sim.getGameCopier().find(seat), knownTop, knownHands, sim.getGameCopier()))
+            SeatKnowledge known = knowledgeOf(seat);
+            int knownTop = known.top;
+            java.util.Map<String, java.util.List<String>> knownHands = known.hands;
+            if (!determinize(simGame, (Player) sim.getGameCopier().find(seat), known, sim.getGameCopier()))
                 return "(preview unavailable)";   // a face-down card could not be hidden in the copy
             COPY_SEAT.set((Player) sim.getGameCopier().find(seat));
             java.util.Set<Integer> hidden = hiddenFromSeat(simGame, COPY_SEAT.get(), knownTop, knownHands);

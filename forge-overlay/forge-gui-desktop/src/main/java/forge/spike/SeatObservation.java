@@ -942,7 +942,31 @@ final class SeatObservation {
         ownTop.addAll(below);
     }
 
-    void forgetOwnTop() { ownTop.clear(); }
+    /** A shuffle: the seat knows nothing of its library's order, top or bottom. */
+    void forgetOwnTop() { ownTop.clear(); ownBottom.clear(); }
+
+    /** Names of the cards at the bottom of the seat's own library that the seat put there itself (a scry), top to
+     *  bottom: the preview's copy keeps them there (a simulated draw cannot draw a card the seat knows is at the
+     *  bottom). Checked against the library on every read, as {@link #ownTop}: a block that no longer matches loses
+     *  its highest card until it does, and a shuffle forgets it all. Kept for the copy only, not shown. */
+    private final List<String> ownBottom = new ArrayList<>();
+
+    /** The seat just put these cards on the bottom of its library, in the order the engine moves them (each one
+     *  below the last): they go under the bottom cards it already knew. */
+    void learnOwnBottom(List<String> inOrder) { ownBottom.addAll(inOrder); }
+
+    /** How many cards at the bottom of its library the seat knows in order, for a preview. */
+    int knownBottomCount() {
+        List<Card> lib = new ArrayList<>(viewer.getCardsIn(ZoneType.Library));
+        while (!ownBottom.isEmpty()) {
+            int k = ownBottom.size(), n = lib.size();
+            boolean match = k <= n;
+            for (int i = 0; match && i < k; i++) match = ownBottom.get(i).equals(lib.get(n - k + i).getName());
+            if (match) break;
+            ownBottom.remove(0);
+        }
+        return ownBottom.size();
+    }
 
     /** The ids of the cards the seat saw when it last looked through its whole library (a search): from then on those
      *  of them still in the library are shown once, as a current line, instead of a dump of the library in the history

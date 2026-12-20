@@ -6722,6 +6722,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             for (Card c : toTop) { if (log.length() > 0) log.append(", "); log.append(c.getName()); }
             remember(verb + " revealed [" + names(opts, false, 10) + "], kept on top: " + (toTop.isEmpty() ? "(none)" : log.toString()));
             if (observer != null) observer.learnOwnTop(namesOf(toTop), true, opts.size());
+            if (observer != null && "scry".equals(verb)) observer.learnOwnBottom(namesOf(toOther));   // GameAction.scry order
             p("[ROUTER] " + verb + ": keep-on-top " + (toTop.isEmpty() ? "(none)" : log) + "; -> " + destName + " x" + toOther.size());
             return ImmutablePair.of(toTop, toOther);
         } catch (Exception e) {
