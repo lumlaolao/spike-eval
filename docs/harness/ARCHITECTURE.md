@@ -2065,7 +2065,9 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
 - `aggregate.py` splits on `n_players` (default 2) beside `game_format`, so a game of more seats never pools with a
   two-seat one; `run_batch.py` records `game_format`, `players` and seats C and D (`seats_cd`, with each deck's sha) in
   the manifest and refuses to resume a directory under another (a manifest from before the field is read by its game
-  lines' `game_format`).
+  lines' `game_format`). Its model checks read a model seat C or D off its `players` entry as they read A and B: the
+  fallback gate, the model-identity gate (`served_smart_c` and the like; a cited pod whose seat C names no served
+  model fails) and the tool accounting's seat identity.
 - `run_batch.py --players N --deck-c/-d --name-c/-d --controller-c/-d --smart-c/-d --fast-c/-d --ai-profile-c/-d`, and
   `--format commander`, are exploratory only: placement scoring is not built (the study's stage 5), and a panel is
   two-seat Constructed. A seat C or D may be a model seat (`--controller-c llm --smart-c --fast-c`): every model check

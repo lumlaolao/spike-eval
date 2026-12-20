@@ -409,6 +409,14 @@ def served_identity_status(condition):
         else:
             status = SERVED_RESOLVED
         out[f] = {"value": v, "status": status}
+    # A pod's model seats C and D (models_cd, only seats whose controller is llm): served_smart_c and the like, a
+    # served field the line lacks (written before the per-seat served models) MISSING as for A and B.
+    for seat, vals in sorted((condition.get("models_cd") or {}).items()):
+        for i, tier in ((2, "smart"), (3, "fast")):
+            v = vals[i] if len(vals) > i and vals[i] is not None else MISSING
+            status = (SERVED_MISSING if v == MISSING else SERVED_RESOLVED if _is_resolved(v)
+                      else SERVED_UNRESOLVED)
+            out["served_%s_%s" % (tier, seat)] = {"value": v, "status": status}
     return out
 
 
@@ -1178,14 +1186,23 @@ def summarize_model_identity(games, prov):
         return vals[0] if len(vals) == 1 else None
 
     llm_identities = sorted({ident for g in real for ident in ("a", "b")
-                             if g.get("controller_%s" % ident) == "llm"})
+                             if g.get("controller_%s" % ident) == "llm"} | {s for g in real for s in pod_models(g)})
 
     # Configured specs live on the game line but are not provenance fields (they
-    # are part of the arm label), so read them off the records directly.
+    # are part of the arm label), so read them off the records directly; a pod's
+    # seats C and D off its `players` entry (smart_c is that entry's "smart").
+    def value(g, field):
+        tier, ident = field.rsplit("_", 1)
+        if ident in ("c", "d"):
+            seat = [p for p in g.get("players") or [] if isinstance(p, dict) and str(p.get("seat")).lower() == ident]
+            v = seat[0].get(tier, MISSING) if seat else MISSING
+            return MISSING if v is None else v
+        return g.get(field, MISSING)
+
     def distinct(field):
         out, seen = [], set()
         for g in real:
-            v = g.get(field, MISSING)
+            v = value(g, field)
             if repr(v) not in seen:
                 seen.add(repr(v))
                 out.append(v)
@@ -1240,8 +1257,10 @@ def summarize_model_identity(games, prov):
         "disciplines": disciplines,
         "unresolved_cited_games": len(unresolved_cited),
         "configured": configured,
-        "served": {k: f.get(k, []) for k in
-                   ("served_smart_a", "served_smart_b", "served_fast_a", "served_fast_b")},
+        "served": dict({k: f.get(k, []) for k in
+                        ("served_smart_a", "served_smart_b", "served_fast_a", "served_fast_b")},
+                       **{"served_%s_%s" % (t, i): distinct("served_%s_%s" % (t, i))
+                          for i in llm_identities if i in ("c", "d") for t in ("smart", "fast")}),
         "checkpoint_sha": ckpt,
         "base_url": f.get("openrouter_base_url", []),
         "model_cfg_sha": f.get("model_cfg_sha", []),
@@ -1476,16 +1495,19 @@ def attach_context_calls(rows):
 
 
 def _seat_identity(games):
-    """seat name -> (identity letter, controller) from the game lines."""
+    """seat name -> (identity letter, controller) from the game lines: A and B from deck_x/controller_x, a pod's
+    seats C and D from their `players` entry's name and controller."""
     out = {}
     for g in games:
         if g.get("_no_game_line"):
             continue
-        for ident in ("a", "b"):
-            name = g.get("deck_%s" % ident)
+        seats = [(ident, g.get("deck_%s" % ident), g.get("controller_%s" % ident)) for ident in ("a", "b")]
+        seats += [(str(p.get("seat")).lower(), p.get("name"), p.get("controller")) for p in g.get("players") or []
+                  if isinstance(p, dict) and str(p.get("seat")).upper() in ("C", "D")]
+        for ident, name, ctrl in seats:
             if name is None:
                 continue
-            ctrl = g.get("controller_%s" % ident) or "unknown"
+            ctrl = ctrl or "unknown"
             prev = out.get(name)
             if prev and prev != (ident, ctrl):
                 out[name] = (prev[0] if prev[0] == ident else "mixed",

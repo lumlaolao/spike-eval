@@ -652,6 +652,60 @@ def test_model_identity_vacuous_without_llm_arm():
         check("vacuous identity gate does not fail", m["failed"] is False, str(m))
 
 
+def pod_identity_line(seed, swap, served_c="student-stage2-a1b2c3", ctl_ab="llm"):
+    """A cited pod line (PLAYERS=4): seats A and B in the flat fields, C (a model seat) and D (Forge's AI) only in
+    `players`, each entry with the fields MultiSeat.gameLineFields writes."""
+    g = identity_line(seed, swap, "A")
+    if ctl_ab != "llm":
+        g.update({"controller_a": ctl_ab, "controller_b": ctl_ab, "served_smart_a": "unknown",
+                  "served_fast_a": "unknown"})
+    g["n_players"] = 4
+    g["players"] = [
+        {"seat": "A", "name": "Identity-A", "controller": g["controller_a"]},
+        {"seat": "B", "name": "Identity-B", "controller": g["controller_b"]},
+        {"seat": "C", "name": "Coven", "controller": "llm", "smart": "spec-c", "fast": "spec-c",
+         "served_smart": served_c, "served_fast": served_c},
+        {"seat": "D", "name": "Dregs", "controller": "ai", "smart": "none", "fast": "none",
+         "served_smart": "unknown", "served_fast": "unknown"}]
+    return g
+
+
+def test_a_pods_model_seat_c_is_judged_by_the_model_identity_gate():
+    """The identity gate and served_identity_status read seats A and B only, so a cited pod whose model seat C was
+    served nothing it could name passed, and a pod whose only model seat is C read as vacuous. Seat D (Forge's AI)
+    has no model to name and stays out."""
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-1-1000.jsonl", [pod_identity_line(1, False, served_c="unknown")])
+        m = aggregate.build_summary(Path(d), 200, 1)["model_identity"]
+        check("a cited pod whose seat C names nothing fails", m["failed"] is True, str(m))
+        check("seat C's fields are named", set(m["unresolved_fields"]) == {"served_smart_c", "served_fast_c"},
+              str(m["unresolved_fields"]))
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-1-1000.jsonl", [pod_identity_line(1, False, ctl_ab="ai")])
+        m = aggregate.build_summary(Path(d), 200, 1)["model_identity"]
+        check("a pod whose only model seat is C is not vacuous", m["llm_identities"] == ["c"], str(m))
+        check("and is attributable", (m["attributable"], m["failed"]) == (True, False), str(m))
+        check("seat C's spec and served model are reported",
+              (m["configured"].get("smart_c"), m["served"].get("served_smart_c"))
+              == (["spec-c"], ["student-stage2-a1b2c3"]), str(m))
+    st = aggregate.served_identity_status(aggregate.game_condition(pod_identity_line(1, False, served_c="unknown")))
+    check("served_identity_status classifies seat C", st.get("served_smart_c", {}).get("status") == "unresolved",
+          str(st))
+    check("and leaves seat D (ai) out", "served_smart_d" not in st, str(st))
+    two = aggregate.served_identity_status(aggregate.game_condition(identity_line(1, False, "A")))
+    check("a two-seat line keeps its four fields", sorted(two) == sorted(aggregate.SERVED_FIELDS), str(two))
+
+
+def test_a_pods_seats_c_and_d_have_their_identity_in_the_tool_accounting():
+    """_seat_identity mapped seat names from deck_a/deck_b only, so a pod's seat C or D read as identity None and
+    controller "unknown": a Forge AI seat D was costed as a possible model seat."""
+    ident = aggregate._seat_identity([pod_identity_line(1, False)])
+    check("seat C is identity c, a model seat", ident.get("Coven") == ("c", "llm"), str(ident))
+    check("seat D is identity d, Forge's AI", ident.get("Dregs") == ("d", "ai"), str(ident))
+    two = aggregate._seat_identity([identity_line(1, False, "A")])
+    check("a two-seat line maps its two seats only", two == {"mono-red": ("mixed", "mixed")}, str(two))
+
+
 def test_mixed_checkpoint_is_mixed_provenance():
     """Two checkpoints in one directory is a batch that cannot be read as one
     result — the existing MIXED-PROVENANCE machinery now catches it."""
@@ -1457,6 +1511,8 @@ def main():
     test_model_identity_exploratory_warns_only()
     test_model_identity_legacy_not_gated()
     test_model_identity_vacuous_without_llm_arm()
+    test_a_pods_model_seat_c_is_judged_by_the_model_identity_gate()
+    test_a_pods_seats_c_and_d_have_their_identity_in_the_tool_accounting()
     test_mixed_checkpoint_is_mixed_provenance()
     test_a_fallback_rate_exactly_at_the_ceiling_passes()
     test_a_pods_model_seats_c_and_d_are_judged_by_the_fallback_gate()
