@@ -2425,8 +2425,11 @@ final class SeatObservation {
                 b.append(src == null ? "?" : shortRef(src));
                 Player who = si.getActivatingPlayer();
                 b.append(" (").append(who == null ? "?" : (who == viewer ? "you" : who.getName())).append(')');
-                if (si.isSpell() && si.getSpellAbility() != null && si.getSpellAbility().isCopied()) b.append(" [copy]");
-                else if (si.isSpell()) b.append(castMarks(si.getSpellAbility(), src));
+                // A copy has the optional costs of the spell it copies (rule 707.10: a copy of a kicked spell is
+                // kicked) but was not cast, so no cast-from mark.
+                if (si.isSpell() && si.getSpellAbility() != null && si.getSpellAbility().isCopied())
+                    b.append(" [copy]").append(castMarks(si.getSpellAbility(), src, true));
+                else if (si.isSpell()) b.append(castMarks(si.getSpellAbility(), src, false));
                 if (known) {
                     // Redacted like every engine message: "Aether Vial (4) - ..." carried the engine id 4, and
                     // the seat read it as four charge counters (runs/luna-v9/g5, T7).
@@ -2447,8 +2450,9 @@ final class SeatObservation {
      *  {@code getOptionalCosts}, as StackItemView.getOptionalCostString reads it), the alternative cost, and a
      *  zone other than the hand it was cast from, with the exile the keyword's replacement applies (flashback,
      *  harmonize, beam me up and jump-start exile it as it leaves the stack; a may-play with ReplaceGraveyard
-     *  exiles it instead of a graveyard). Empty for a spell cast from the hand for its mana cost. */
-    static String castMarks(SpellAbility sa, Card src) {
+     *  exiles it instead of a graveyard). Empty for a spell cast from the hand for its mana cost. {@code copy}: only
+     *  the optional costs, which a copy shares (rule 707.10). */
+    static String castMarks(SpellAbility sa, Card src, boolean copy) {
         if (sa == null) return "";
         StringBuilder m = new StringBuilder();
         try {
@@ -2474,6 +2478,7 @@ final class SeatObservation {
                     default: break;   // kickers above; retrace and jump-start with the zone; pip reductions
                 }
             }
+            if (copy) return m.toString();
             forge.game.spellability.AlternativeCost alt = root.getAlternativeCost();
             String how = paid.contains(forge.game.spellability.OptionalCost.Jumpstart) ? "jump-start"
                     : paid.contains(forge.game.spellability.OptionalCost.Retrace) ? "retrace"

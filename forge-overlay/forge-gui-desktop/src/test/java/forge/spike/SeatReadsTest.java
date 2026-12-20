@@ -363,4 +363,20 @@ public class SeatReadsTest {
         String h = history(o);
         Assert.assertFalse(h.contains("(not revealed)") || h.contains("Rival exiled"), h);
     }
+
+    /** A copy of a kicked spell is kicked too (rule 707.10): the copy's line says so. */
+    @Test
+    public void aCopyOfAKickedSpellIsMarkedKicked() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card bear = card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card roil = card("Into the Roil", rival, ZoneType.Hand);
+        SpellAbility sa = roil.getFirstSpellAbility();
+        sa.addOptionalCost(OptionalCost.Kicker1);
+        sa.getTargets().add(bear);
+        cast(g, roil, sa, rival);
+        g.getStack().add(forge.game.card.CardFactory.copySpellAbilityAndPossiblyHost(sa, sa, rival));
+        String st = stackLine(g);
+        Assert.assertTrue(st.matches(".*#2 spell Into the Roil @\\d+ \\(Rival\\) \\[copy\\] \\[kicked\\]: .*"), st);
+    }
 }
