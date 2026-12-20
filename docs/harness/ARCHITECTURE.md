@@ -230,7 +230,9 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   whether to pay: no player is made to activate a mana ability (CR 605.3a), and unpaid the spell is not cast. An
   optional cast the engine has just confirmed ("Do you want to play X?", suspend) is not asked a second time (epoch
   62, RP_197, RP_209; the `playConfirmed` change is in commit b0258d6, titled `data(rules-pilot)`, not in the
-  epoch-62 fix commit 343c0b6).
+  epoch-62 fix commit 343c0b6). A spell an effect lets the seat cast that has no legal target now (the menu's
+  `targetsAvailable`, modes counted; a spell with X or optional costs is still asked) is not asked: the confirm or
+  "Cast it?" is a forced decline, logged `no legal target` (Bloodbraid Elf into Disfigure; early-read audit 3).
 - Puzzles: while the board is put down, the arms take the first option and draw nothing, and the .pzl's `NamedCard`
   is set exactly afterwards (GameState adds it to the name chosen during setup; RP_207).
 - A play is on the menu only if the engine's `canPlay()` and `checkRestrictions` both allow it. `canPlay()` leaves out

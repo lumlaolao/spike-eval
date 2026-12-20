@@ -3330,6 +3330,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // offered the decline twice (suspend, rules pilot RP_209).
         boolean confirmed = playConfirmed != null && playConfirmed == tgtSA.getHostCard();
         playConfirmed = null;
+        // A spell with no legal target cannot be cast (CR 601.2c; the stack refuses it): not asked, recorded.
+        if (tgtSA.getActivatingPlayer() == null) tgtSA.setActivatingPlayer(getPlayer());
+        if (!castableForTargets(tgtSA)) {
+            auto("play-from-effect(no legal target)->not cast " + labelOf(tgtSA));
+            return false;
+        }
         if (!optional) {
             // A cast the effect makes "if able" can still cost mana (Sphere of Resistance on a free spell). No player
             // is made to activate a mana ability (CR 605.3a): left unpaid, the spell is not cast (rules pilot RP_197).
@@ -3373,6 +3379,30 @@ class PlayerControllerLLM extends PlayerControllerAi {
         boolean played = seatCheck(cast, () -> forge.ai.ComputerUtil.playStack(cast, getPlayer(), getGame()));
         if (played) playSeen(tgtSA, from); else playsNotMade++;
         return played;
+    }
+
+    /** Whether a spell cast by an effect has the targets it needs, by the menu's test ({@link #targetsAvailable}:
+     *  every required part, and for a modal spell enough modes with targets). A spell with optional costs is
+     *  not judged here (a gift can widen its targets: Into the Flood Maw), nor one with X in its cost, and an unreadable one counts as castable:
+     *  the ask is never skipped for a cast that may be possible. */
+    private boolean castableForTargets(SpellAbility spell) {
+        try {
+            if (!GameActionUtil.getOptionalCostValues(spell).isEmpty()) return true;
+            Cost cost = spell.getPayCosts();   // a target counted by X waits for X (0 only on a free cast)
+            if (cost != null && cost.hasManaCost() && cost.getTotalMana().countX() > 0) return true;
+            return targetsAvailable(spell, getPlayer());
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.castableForTargets", e); return true; }
+    }
+
+    /** Whether no spell a play effect could cast from {@code c} (its basic spells, as PlayEffect lists them) has the
+     *  targets it needs; false when it has a non-spell play (a land) or none is found. */
+    private boolean noTargetablePlay(Card c) {
+        try {
+            List<SpellAbility> spells = forge.game.ability.AbilityUtils.getBasicSpellsFromPlayEffect(c, getPlayer());
+            if (spells.isEmpty()) return false;
+            for (SpellAbility s : spells) if (!s.isSpell() || castableForTargets(s)) return false;
+            return true;
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.noTargetablePlay", e); return false; }
     }
 
     /** Where one declared attacker attacks: the player, or a planeswalker or battle it can attack.
@@ -6453,6 +6483,15 @@ class PlayerControllerLLM extends PlayerControllerAi {
             lastTopOrderSa = null;
             auto("confirm(declined-again)->YES cancel search" + srcOf(sa));
             return true;
+        }
+        // "Do you want to play X?" (PlayEffect, a single way to cast it) for a spell with no legal target: the
+        // stack would refuse it after a yes, so the decline is the only outcome (early-read audit 3, item 2).
+        if (sa != null && sa.getApi() == ApiType.Play && cardToShow != null && noTargetablePlay(cardToShow)) {
+            clearLast();
+            lastTopOrderSa = null;
+            playConfirmed = null;
+            auto("confirm(play-from-effect: no legal target)->NO " + cardToShow.getName() + srcOf(sa));
+            return false;
         }
         boolean yes = askConfirm(sa, mode, message, cardToShow, options);
         if (cancelSearch && !yes) keptSearching = sa;

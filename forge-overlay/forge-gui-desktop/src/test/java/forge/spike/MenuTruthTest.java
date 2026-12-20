@@ -1544,4 +1544,131 @@ public class MenuTruthTest {
         Assert.assertTrue(modelMenu(ctrl, me).stream().anyMatch(sa -> sa.getHostCard() == bears),
                 "the Gonti card is not on the menu: " + modelMenu(ctrl, me));
     }
+
+    /** Early-read audit 3, item 3 (free sweep fz7: 90 failed Crimestopper Sprite casts): an optional additional
+     *  cost the seat cannot pay is not offered. Crimestopper Sprite ({2}{U}, "you may collect evidence 6") with a
+     *  graveyard of total mana value 2: the plain cast is offered and made, collect evidence never asked. */
+    @Test
+    public void anUnpayableCollectEvidenceIsNotOffered() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 3; i++) card("Island", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", me, ZoneType.Graveyard);
+        card("Crimestopper Sprite", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Crimestopper Sprite"))
+                .on("optional additional costs", p -> "PICKS: 1");
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Crimestopper Sprite"), "the plain cast is hidden");
+        GoldenChecksTest.playAndResolve(ctrl, g, "Crimestopper Sprite");
+        Assert.assertTrue(model.prompts.stream().noneMatch(p -> p.contains("optional additional costs")),
+                "collect evidence offered with a graveyard of mana value 2");
+        Assert.assertTrue(GoldenChecksTest.has(me, ZoneType.Battlefield, "Crimestopper Sprite"), "not cast");
+        Assert.assertTrue(bears.isInZone(ZoneType.Graveyard), "the graveyard was touched: " + bears.getZone());
+    }
+
+    /** The same with a graveyard of total mana value 8: collect evidence is offered and, chosen, the seat is asked
+     *  which cards to exile (Serra Angel and Llanowar Elves make 6); the cast is made with those two exiled. */
+    @Test
+    public void aPayableCollectEvidenceIsOfferedAndTheSeatChoosesTheCards() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 3; i++) card("Island", me, ZoneType.Battlefield);
+        Card angel = card("Serra Angel", me, ZoneType.Graveyard);
+        Card bears = card("Grizzly Bears", me, ZoneType.Graveyard);
+        Card elves = card("Llanowar Elves", me, ZoneType.Graveyard);
+        card("Crimestopper Sprite", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Crimestopper Sprite"))
+                .on("optional additional costs", p -> "PICKS: 1")
+                .on("COLLECT EVIDENCE", GoldenChecksTest.picks("Serra Angel", "Llanowar Elves"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        GoldenChecksTest.playAndResolve(ctrl, g, "Crimestopper Sprite with evidence");
+        Assert.assertTrue(model.prompts.stream().anyMatch(p -> p.contains("COLLECT EVIDENCE")), "the cards were not asked");
+        Assert.assertTrue(GoldenChecksTest.has(me, ZoneType.Battlefield, "Crimestopper Sprite"), "not cast");
+        Assert.assertTrue(angel.isInZone(ZoneType.Exile) && elves.isInZone(ZoneType.Exile), "not the seat's cards exiled");
+        Assert.assertTrue(bears.isInZone(ZoneType.Graveyard), "the Bears were exiled too");
+    }
+
+    /** Early-read audit 3, item 1: Forge AI's payment does not tap a creature that the pump spell being paid for
+     *  targets (ComputerUtilMana.chooseManaAbility, gated on isAI()). The rules allow it: Giant Growth on Llanowar
+     *  Elves, the Elves the only mana source, is cast and paid by tapping the Elves. */
+    @Test
+    public void aPumpSpellIsPaidWithTheCreatureItTargets() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card elves = card("Llanowar Elves", me, ZoneType.Battlefield);
+        elves.setSickness(false);
+        Card growth = card("Giant Growth", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Giant Growth"))
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Llanowar Elves"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Giant Growth"), "hidden with the Elves untapped");
+        GoldenChecksTest.playAndResolve(ctrl, g, "Giant Growth on the Elves");
+        Assert.assertTrue(GoldenChecksTest.has(me, ZoneType.Graveyard, "Giant Growth"), "not resolved: "
+                + growth.getZone() + ", stack " + g.getStack().size());
+        Assert.assertTrue(elves.isTapped(), "not paid with the Elves");
+        Assert.assertEquals(elves.getNetPower(), 4, "not pumped");
+    }
+
+    /** Item 1, second board: Black Lotus as the only source for Gray Ogre ({2}{R}) is offered and paid by
+     *  sacrificing the Lotus. */
+    @Test
+    public void blackLotusAlonePaysAThreeManaSpell() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card lotus = card("Black Lotus", me, ZoneType.Battlefield);
+        card("Gray Ogre", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Gray Ogre"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Gray Ogre"), "hidden with Black Lotus");
+        GoldenChecksTest.playAndResolve(ctrl, g, "Gray Ogre off Black Lotus");
+        Assert.assertTrue(GoldenChecksTest.has(me, ZoneType.Battlefield, "Gray Ogre"), "not cast: " + model.prompts.size());
+        Assert.assertTrue(lotus.isInZone(ZoneType.Graveyard), "the Lotus was not sacrificed");
+    }
+
+    private static Game cascadeBoard(boolean withTarget) {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (String land : new String[] {"Mountain", "Mountain", "Forest", "Forest"}) card(land, me, ZoneType.Battlefield);
+        card("Disfigure", me, ZoneType.Library);
+        card("Island", rival, ZoneType.Library);
+        card("Bloodbraid Elf", me, ZoneType.Hand);
+        if (withTarget) card("Grizzly Bears", rival, ZoneType.Battlefield);
+        return g;
+    }
+
+    /** Early-read audit 3, item 2: a free cast with no legal target was asked ("Cast it?") and then refused by the
+     *  stack. Bloodbraid Elf cascades into Disfigure with no creature anywhere: the seat is not asked about
+     *  Disfigure (the decline is forced and logged) and Disfigure goes to the library bottom, uncast. */
+    @Test
+    public void aFreeCastWithNoLegalTargetIsNotAsked() {
+        Game g = cascadeBoard(false);
+        Player me = g.getPlayers().get(0);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Bloodbraid Elf"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        GoldenChecksTest.playAndResolve(ctrl, g, "Bloodbraid Elf");
+        Assert.assertTrue(model.prompts.stream().noneMatch(p -> decision(p).contains("Disfigure")),
+                "asked to cast Disfigure with no creature to target");
+        Assert.assertTrue(GoldenChecksTest.has(me, ZoneType.Library, "Disfigure"), "Disfigure is not in the library");
+        Assert.assertTrue(GoldenChecksTest.has(me, ZoneType.Battlefield, "Bloodbraid Elf"), "the Elf was lost");
+    }
+
+    /** The same with a creature to target: the seat is asked, casts Disfigure free and kills Grizzly Bears. */
+    @Test
+    public void aFreeCastWithALegalTargetIsAskedAndMade() {
+        Game g = cascadeBoard(true);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Bloodbraid Elf"))
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Grizzly Bears"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        GoldenChecksTest.playAndResolve(ctrl, g, "Bloodbraid Elf");
+        Assert.assertTrue(model.prompts.stream().anyMatch(p -> decision(p).contains("Disfigure")), "not asked");
+        Assert.assertTrue(GoldenChecksTest.has(me, ZoneType.Graveyard, "Disfigure"), "Disfigure was not cast");
+        Assert.assertTrue(GoldenChecksTest.has(rival, ZoneType.Graveyard, "Grizzly Bears"), "the Bears live");
+    }
 }
