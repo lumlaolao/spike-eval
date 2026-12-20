@@ -616,6 +616,64 @@ public class MenuTruthTest {
         Assert.assertTrue(named(modelMenu(ctrl, me), "Confront the Past"), "hidden with a planeswalker card to return");
     }
 
+    /** Early-read audit item 1: pricing Elder Deep-Fiend's emerge on the menu has the engine pick the creature to
+     *  sacrifice and mark it used to pay; a mark left behind refuses the creature's own abilities on later menus.
+     *  Prodigal Sorcerer's ping stays on two successive menus and the Sorcerer is not left marked. */
+    @Test
+    public void pricingAnEmergeLeavesTheCreatureItWouldSacrificeUsable() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 7; i++) card("Island", me, ZoneType.Battlefield);
+        Card sorcerer = card("Prodigal Sorcerer", me, ZoneType.Battlefield);
+        sorcerer.setSickness(false);
+        card("Elder Deep-Fiend", me, ZoneType.Hand);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        for (int window = 1; window <= 2; window++) {
+            List<forge.game.spellability.SpellAbility> m = modelMenu(ctrl, me);
+            Assert.assertTrue(named(m, "Elder Deep-Fiend"), "the emerge was not priced on menu " + window);
+            Assert.assertTrue(named(m, "Prodigal Sorcerer"), "the Sorcerer's ping is missing on menu " + window);
+            Assert.assertFalse(sorcerer.isUsedToPay(), "the Sorcerer is left marked used to pay after menu " + window);
+        }
+        GoldenChecksTest.Script pass = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("PASS"));
+        Assert.assertNull(seat(g, pass).chooseSpellAbilityToPlay(), "did not pass");
+        Assert.assertFalse(sorcerer.isUsedToPay(), "the Sorcerer is left marked used to pay after the priority ask");
+    }
+
+    /** The same with too little mana for the emerge (three Islands, {4} after the Sorcerer): the mana bound prices
+     *  the cast without the engine's test payment, which is what clears the mark. */
+    @Test
+    public void pricingAnUnpayableEmergeLeavesTheCreatureUsable() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 3; i++) card("Island", me, ZoneType.Battlefield);
+        Card sorcerer = card("Prodigal Sorcerer", me, ZoneType.Battlefield);
+        sorcerer.setSickness(false);
+        card("Elder Deep-Fiend", me, ZoneType.Hand);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        for (int window = 1; window <= 2; window++) {
+            List<forge.game.spellability.SpellAbility> m = modelMenu(ctrl, me);
+            Assert.assertFalse(named(m, "Elder Deep-Fiend"), "the emerge was offered with {3} for {4}");
+            Assert.assertTrue(named(m, "Prodigal Sorcerer"), "the Sorcerer's ping is missing on menu " + window);
+            Assert.assertFalse(sorcerer.isUsedToPay(), "the Sorcerer is left marked used to pay after menu " + window);
+        }
+    }
+
+    /** The same for an offering: Patron of the Nezumi priced with a Rat on the battlefield leaves the Rat unmarked. */
+    @Test
+    public void pricingAnOfferingLeavesTheCreatureItWouldSacrificeUnmarked() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 5; i++) card("Swamp", me, ZoneType.Battlefield);
+        Card rat = card("Nezumi Cutthroat", me, ZoneType.Battlefield);
+        card("Patron of the Nezumi", me, ZoneType.Hand);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        for (int window = 1; window <= 2; window++) {
+            Assert.assertTrue(named(modelMenu(ctrl, me), "Patron of the Nezumi"), "the offering was not priced");
+            Assert.assertFalse(rat.isUsedToPay(), "the Rat is left marked used to pay after menu " + window);
+        }
+    }
+
     private static boolean named(java.util.Collection<forge.game.spellability.SpellAbility> l, String name) {
         return l.stream().anyMatch(sa -> sa.getHostCard().getName().equals(name));
     }

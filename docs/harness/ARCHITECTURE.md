@@ -139,6 +139,9 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   legal only with the gift is offered (`aCastLegalOnlyWithTheGiftIsOfferedAndMade`), gifted Wear Down asks two
   targets and a target the gift makes required has no "No target" row; a part that can take no target and has no
   X still to come is not asked (`noTargetAtX`: gifted Into the Flood Maw's creature part). Early-read audit 2, 4.
+  Pricing an emerge or offering (the engine picks and marks the creature to sacrifice) puts the record and the
+  used-to-pay mark back as they were (`keepingSacrificeMarks`): the mana bound left the creature marked and its own
+  abilities off later menus (`pricingAnUnpayableEmergeLeavesTheCreatureUsable`). Early-read audit 1.
 - **The one exception is a measurement arm:** under `PROPOSE_ACTIONS=1` the play menu is built as always but not
   shown; the seat proposes its play, its attack and its blocks, and the engine checks them (section 6, "The propose
   condition"). Nothing legal is refused there either: a proposal is accepted exactly when the menu's own checks allow it.

@@ -432,7 +432,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
         PRICING_FOR_SNAPSHOT = true;
         try {
             if (sa.getActivatingPlayer() == null) sa.setActivatingPlayer(me);
-            return String.valueOf(ComputerUtilMana.calculateManaCost(cost, sa, me, true, 0, false).toManaCost());
+            return String.valueOf(keepingSacrificeMarks(sa,
+                    () -> ComputerUtilMana.calculateManaCost(cost, sa, me, true, 0, false)).toManaCost());
         } catch (Exception e) {
             Swallow.note("LlmSpikeGui.costNow", e);
             return "?";
@@ -9675,9 +9676,29 @@ class PlayerControllerLLM extends PlayerControllerAi {
     /** {@code check} with {@code sa}'s AI payment hint hidden: whether a harness seat can pay, by the rules only. */
     private static boolean seatCheck(SpellAbility sa, java.util.function.BooleanSupplier check) {
         String hint = sa == null ? null : sa.getParam(AI_PHYREXIAN_HINT);
-        if (hint == null) return check.getAsBoolean();
+        if (hint == null) return keepingSacrificeMarks(sa, check::getAsBoolean);
         sa.removeParam(AI_PHYREXIAN_HINT);
-        try { return check.getAsBoolean(); } finally { sa.putParam(AI_PHYREXIAN_HINT, hint); }
+        try { return keepingSacrificeMarks(sa, check::getAsBoolean); } finally { sa.putParam(AI_PHYREXIAN_HINT, hint); }
+    }
+
+    /** {@code price} with {@code sa}'s emerge and offering record as it was before. Pricing runs the engine's cost
+     *  adjustment, which picks the creature to sacrifice, records it on {@code sa} and marks it used to pay; only
+     *  the engine's test payment clears that, so a price read without it (the mana bound, the shown cost) left the
+     *  creature marked and its own abilities refused on later menus (early-read audit item 1). A record that was
+     *  already there (a cast in flight) is put back with its mark. */
+    static <T> T keepingSacrificeMarks(SpellAbility sa, java.util.function.Supplier<T> price) {
+        if (sa == null || !(sa.isEmerge() || sa.isOffering())) return price.get();
+        Card em = sa.getSacrificedAsEmerge(), of = sa.getSacrificedAsOffering();
+        boolean emMarked = em != null && em.isUsedToPay(), ofMarked = of != null && of.isUsedToPay();
+        try {
+            return price.get();
+        } finally {
+            Card emNow = sa.getSacrificedAsEmerge(), ofNow = sa.getSacrificedAsOffering();
+            if (emNow != null && emNow != em) emNow.setUsedToPay(false);
+            if (ofNow != null && ofNow != of) ofNow.setUsedToPay(false);
+            if (em == null) sa.resetSacrificedAsEmerge(); else { sa.setSacrificedAsEmerge(em); em.setUsedToPay(emMarked); }
+            if (of == null) sa.resetSacrificedAsOffering(); else { sa.setSacrificedAsOffering(of); of.setUsedToPay(ofMarked); }
+        }
     }
     static boolean seatCanPay(SpellAbility sa, Player p, int extra, boolean effect) {
         return seatCanPay(sa.getPayCosts(), sa, p, extra, effect);
@@ -10961,7 +10982,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
             Card own = host != null && host.isInZone(ZoneType.Battlefield)
                     && (cost.hasTapCost() || cost.hasSpecificCostType(forge.game.cost.CostUntap.class)) ? host : null;
             if (own != null) bound -= bestManaOf(own, me);
-            forge.game.mana.ManaCostBeingPaid need = ComputerUtilMana.calculateManaCost(cost, sa, me, true, 0, false);
+            forge.game.mana.ManaCostBeingPaid need = keepingSacrificeMarks(sa,
+                    () -> ComputerUtilMana.calculateManaCost(cost, sa, me, true, 0, false));
             if (harmonize) {
                 int most = 0;
                 for (Card c : me.getCreaturesInPlay()) if (c.getNetPower() > 0 && c.canTap()) most = Math.max(most, c.getNetPower());
