@@ -3,6 +3,9 @@
 Read at fix/combat-asks 6679d37e. PCL = PlayerControllerLLM.java. Nothing was run: each item needs a failing test.
 
 ## Suspects
+CORRECTION (same day): item 1 was WRONG AS AN AUDIT FINDING. The pinned engine's LondonMulligan.mulliganDraw draws
+7 and tucks at once, before the next keep ask, so the hand at the keep ask is already 7-N and "you play this hand"
+was true. The fix for it (134819de) was reverted after review.
 1. WRONG: the mulligan ask is false after the first mulligan. PCL:2787 ignores the engine's `cardsToReturn`; the
    ask (PCL:12278-12282, MultiSeat.java:206-208) says "This hand has 7 cards ... If you keep, you play this hand".
    Under London the redrawn hand is always 7 and a keep after one mulligan puts 1 on the bottom: the model judges a

@@ -134,13 +134,15 @@ fix/completeness chain at 11:04 UTC: replay as expected, records committed (d739
 three kw gauntlet arms clean, sweeps fz1 and fz2 (random) clean; the rest of 16 sweeps to go (about 12:50 UTC).
 
 ## In progress: fix/game-start-end (worktree /home/user/wt-g10; on top of fix/combat-asks; head = origin's)
-Audit 10 (reviews/audit-10-*). Fixed, each with a test seen red: the mulligan ask says how many cards go to the
-bottom after a mulligan (it said "you play this hand"; multi-opponent-v4); the damage-prevention split shows each
+Audit 10 (reviews/audit-10-*). The audit's mulligan finding was WRONG (this engine bottoms right after the redraw,
+before the keep ask; the old text was true): its fix 134819de is being reverted, multi-opponent back to v3, with a
+real-engine pin. Fixed, each with a test seen red: the damage-prevention split shows each
 target's incoming damage; the concede text is true in pods and matches; tied pod eliminations share a place; a
 drawn game's memory names every loser; the opening-hand ask says its order is used; the legend-rule ask has no
 empty bracket; same-text triggers from different sources are asked. Not defects (pinned): declining a companion
-(an older engine patch handles null). Unit-tested only; a read-only review started 11:06 UTC (main question: do
-tied places make any scorer count a drawn pod game as a win; does any change move a zero-model arm's draws).
+(an older engine patch handles null). Unit-tested only. Reviewed (BLOCKER: the mulligan text; MEDIUM: the trigger-order ask compared the moved card,
+not the trigger's host; LOWs); a worker is fixing them (started 11:12 UTC). Checked clean: no scorer reads `place`,
+a drawn pod game is never a win; only the trigger-order ask adds a random-arm draw.
 Owner decision, not changed: strict scoring counts a capped or crashed game as the model's loss.
 Plan: answer-routing, seat-reads, combat-asks and game-start-end land together (one closing chain on
 fix/game-start-end, epoch 115) after fix/completeness is merged.
