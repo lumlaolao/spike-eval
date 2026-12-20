@@ -7295,7 +7295,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
                             ? " (you are paying " + payingCost + " for " + labelOf(payingFor) + ")" : "";
                     picks = decideRepeat(smart, "color", "Choose the colors of " + manaAmount + " mana in any "
                             + "combination: exactly " + manaAmount + " picks, one per mana; the same color may repeat"
-                            + srcAsk(sa) + paying, labels, manaAmount, manaAmount, null, -1);
+                            + srcAsk(sa) + paying + ". Answer with the `options` field: each pick is a color's number "
+                            + "from the list (not a mode)", labels, manaAmount, manaAmount, null, -1);
                 }
             } catch (Exception e) { hookError = e; }   // named on the fallback row below (critique A25)
             if (picks != null && picks.size() == manaAmount) {

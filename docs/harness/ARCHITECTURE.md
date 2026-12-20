@@ -247,7 +247,8 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   (`specifyManaCombo`) is ONE ask when N > 1 and two or more colours are legal: its answer is N colour picks, the
   same colour allowed again (the repeatable-pick form of a charm's modes, `AnswerTool.Spec.repeat` with N..N); a
   wrong count is refused with the reason, a lost answer takes the first legal colour for every mana (audit 16: one
-  request per mana, Klauth's about 15). A `pay_with` colour, "different colors" and the zero-model arms keep one pick
+  request per mana, Klauth's about 15). The answer spec is the modes' one, so the ask itself says to answer with the
+  `options` field, each pick a colour's number (not a mode). A `pay_with` colour, "different colors" and the zero-model arms keep one pick
   per mana, each saying "mana i of N" and what was chosen so far.
   The prover's search arm branches over the splits. A divided spell's or ability's
   split gives each chosen target at least 1 (CR 601.2d), so it takes at most as many targets as its total; before

@@ -547,7 +547,10 @@ public class CombatAsksTest {
         Assert.assertEquals(r.values().stream().mapToInt(Integer::intValue).sum(), 2, "two mana: " + r);
         Assert.assertEquals(r.size(), 1, "both the colour the model named: " + r);
         Assert.assertEquals(model.prompts.size(), 1, "one ask for the whole combination");
-        Assert.assertFalse(decision(model, "Choose the colors of 2 mana in any combination").isEmpty());
+        String ask = decision(model, "Choose the colors of 2 mana in any combination");
+        Assert.assertFalse(ask.isEmpty());
+        // The ask reuses the modes' answer spec: the ask itself names the field and says each pick is a colour.
+        Assert.assertTrue(ask.contains("Answer with the `options` field") && ask.contains("each pick is a color"), ask);
         GoldenChecksTest.Script diff = new GoldenChecksTest.Script("CHOICE: 2");
         r = seat(g, diff, diff).specifyManaCombo(sa, forge.card.ColorSet.fromNames("W", "U", "B", "R", "G"), 2, true);
         Assert.assertEquals(r.size(), 2, "two different colours: " + r);
