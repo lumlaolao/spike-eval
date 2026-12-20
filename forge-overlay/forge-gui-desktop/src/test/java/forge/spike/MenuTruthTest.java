@@ -511,6 +511,45 @@ public class MenuTruthTest {
         Assert.assertTrue(ring.isInZone(ZoneType.Hand), "the artifact was not returned: " + ring.getZone());
     }
 
+    /** Review of item 2 (pin): the engine's StaticAbilityCantBeCast sets the card's cast spell and never resets
+     *  it, so a prompt's hand tags or a menu a tool call builds, run on the card being cast (still in hand) during
+     *  a target ask, could leave a later part's Count$PromisedGift read from another copy. They do not: canPlay()
+     *  leaves that check to checkRestrictions, which the menu (playable) asks on an LKI copy. Each target ask here
+     *  runs both. Into the Flood Maw with two creatures and an artifact: plain, the creature part alone is asked;
+     *  gifted, the nonland-permanent part alone, and the cast spell is not moved. */
+    @Test
+    public void eachGiftPartIsCountedAsCastAfterAPromptIsBuilt() {
+        for (boolean gifted : new boolean[] {false, true}) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+            card("Island", me, ZoneType.Battlefield);
+            card("Island", rival, ZoneType.Library);
+            Card maw = card("Into the Flood Maw", me, ZoneType.Hand);
+            Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+            card("Gray Ogre", rival, ZoneType.Battlefield);
+            Card ring = card("Sol Ring", rival, ZoneType.Battlefield);
+            List<String> asks = new java.util.ArrayList<>(), moved = new java.util.ArrayList<>();
+            GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                    .on("You have priority", GoldenChecksTest.choice("CAST Into the Flood Maw"))
+                    .on("optional additional costs", p -> gifted ? "PICKS: 1" : "PICKS: none")
+                    .on("Choose the TARGET", p -> {
+                        asks.add(decision(p));
+                        Object before = maw.getCastSA();
+                        PlayerControllerLLM.castTag(me, maw, PlayerControllerLLM.untappedManaTally(me));
+                        PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+                        if (maw.getCastSA() != before) moved.add(String.valueOf(maw.getCastSA()));
+                        return GoldenChecksTest.choiceWith(gifted ? "Sol Ring" : "Grizzly Bears").apply(p);
+                    });
+            PlayerControllerLLM ctrl = seat(g, model);
+            GoldenChecksTest.playAndResolve(ctrl, g, "Into the Flood Maw" + (gifted ? " with the gift" : ""));
+            String what = (gifted ? "gifted" : "plain") + ": ";
+            Assert.assertEquals(asks.size(), 1, what + "target asks: " + asks);
+            Assert.assertEquals(moved, List.of(), what + "the tags or a menu moved the cast spell");
+            Assert.assertEquals(ring.isInZone(ZoneType.Hand), gifted, what + "Sol Ring in " + ring.getZone());
+            Assert.assertEquals(bears.isInZone(ZoneType.Hand), !gifted, what + "Bears in " + bears.getZone());
+        }
+    }
+
     /** Early-read audit item 4: the target ask read its count with no cast spell set. Wear Down with the gift
      *  promised destroys two artifacts (X = PromisedGift.2.1): two targets are asked and both are destroyed. */
     @Test
