@@ -4774,7 +4774,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 if (alloc == null || alloc.size() != tp.size()
                         || alloc.stream().mapToInt(Integer::intValue).sum() != divideTotal) {
                     // A play not yet made is not made on a lost split, as on lost targets (audit 7, item 2).
-                    if (cancellable) return targetUnanswered("split", splitLostCause(alloc), tl);
+                    if (cancellable) return targetUnanswered("split", lostAnswerCause(alloc), tl);
                     alloc = evenSplit(divideTotal, tp.size());
                     auto("split(unanswered)->even " + alloc + srcOf(sa));   // never silent (critique C18)
                 }
@@ -4994,7 +4994,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                     if (alloc == null || alloc.size() != tl.size()
                             || alloc.stream().mapToInt(Integer::intValue).sum() != dt) {
                         // A play not yet made is not made on a lost split, as on lost targets (audit 7, item 2).
-                        if (cancellable) return targetUnanswered("split", splitLostCause(alloc), tl);
+                        if (cancellable) return targetUnanswered("split", lostAnswerCause(alloc), tl);
                         alloc = evenSplit(dt, tl.size());
                         auto("split(unanswered)->even " + alloc + srcOf(sa));   // never silent (critique C18)
                     }
@@ -5021,11 +5021,11 @@ class PlayerControllerLLM extends PlayerControllerAi {
     private boolean targetUnanswered;
     /** Set when the seat chose CANCEL on a multi-target ask of a play not yet made (critique C16). */
     private boolean targetCancelled;
-    /** Why a split was lost: no reply at all (the bridge) or one that could not be used. Where nothing can be
+    /** Why an answer was lost: no reply at all (the bridge) or one that could not be used. Where a split can't be
      *  cancelled (a trigger on the stack), the even split stays: the engine has no default allocation of its own
      *  (an unallocated divided target is a null portion) and an even split is fixed, not chosen. */
-    private String splitLostCause(List<Integer> alloc) {
-        return alloc == null && !answerLost() && lastReply == null ? "bridge-down" : "unparsed";
+    private String lostAnswerCause(Object answer) {
+        return answer == null && !answerLost() && lastReply == null ? "bridge-down" : "unparsed";
     }
 
     private boolean targetUnanswered(String type, String cause, List<String> labels) {
@@ -8721,9 +8721,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
             for (Card c : opts) labels.add(cardLabel(c));
             List<Integer> pick = decideCost("sacrifice", "COST: to cast " + labelOf(sa) + " you SACRIFICE one of these; the cost is"
                     + " reduced by its mana value" + (sa.isOffering() ? " (offering)" : " (emerge)") + ". Choose which.", labels, 1, 1, false);
-            Card c = pick != null && pick.size() == 1 ? opts.get(pick.get(0)) : most;
-            if (pick == null || pick.size() != 1) auto("sacrifice(unparsed, emerge)->the largest reduction");
-            return new CardCollection(c);
+            // A lost answer sacrifices nothing: without the creature the payment refuses and the cast is not made
+            // (audit 7, item 3: the largest reduction was a permanent picked by the harness).
+            if (pick == null || pick.size() != 1) {
+                auto("sacrifice(" + lostAnswerCause(pick) + ", " + (sa.isEmerge() ? "emerge" : "offering") + ")->cancel cast" + srcOf(sa));
+                return new CardCollection();
+            }
+            return new CardCollection(opts.get(pick.get(0)));
         }
         if (opts.size() <= min) return firstN(opts, min, "sacrifice(forced)" + srcOf(sa)); // whole set forced, no real choice
         try {

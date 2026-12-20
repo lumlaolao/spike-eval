@@ -967,6 +967,33 @@ public class GoldenChecksTest {
                 "the creature the seat named was sacrificed");
     }
 
+    /** Audit 7, item 3: a lost emerge sacrifice (the ask invalid twice) sacrificed the creature with the largest
+     *  reduction, a permanent picked by the harness. The cast is not made: nothing is sacrificed or paid. */
+    @Test
+    public void aLostEmergeSacrificeCancelsTheCast() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        lands(me, "Island", "Island", "Island", "Island", "Island", "Island");
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Llanowar Elves", me, ZoneType.Battlefield);
+        Card fiend = card("Elder Deep-Fiend", me, ZoneType.Hand);
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("(Emerge)"))
+                .on("you SACRIFICE one of these", p -> "PICKS: 9");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "the emerge was offered");
+        int notMade = ctrl.playsNotMade();
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertTrue(model.prompts.stream().anyMatch(q -> q.contains("you SACRIFICE one of these")), log);
+        Assert.assertFalse(log.contains("the largest reduction"), log);
+        Assert.assertTrue(log.contains("sacrifice(unparsed, emerge)->cancel cast"), log);
+        Assert.assertTrue(has(me, ZoneType.Battlefield, "Grizzly Bears") && has(me, ZoneType.Battlefield, "Llanowar Elves"),
+                "nothing was sacrificed");
+        Assert.assertTrue(fiend.isInZone(ZoneType.Hand), "the card stays in hand");
+        Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().noneMatch(Card::isTapped), "nothing was paid");
+        Assert.assertEquals(ctrl.playsNotMade(), notMade + 1, "the play is counted as not made");
+    }
+
     @Test
     public void awakenAnimatesALand() {
         Game g = bareGame(PhaseType.MAIN1);
