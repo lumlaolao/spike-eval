@@ -67,6 +67,7 @@ def opponent_only(log):
 UNTESTED_FAIL = re.compile(r"\[ROUTER\] play: untested play could not be paid: [^\n]*?(?:\(state ([0-9a-f]+)\))?$",
                            re.M)
 UNTESTED_FAIL_CEILING = 200
+TALLY = re.compile(r"(?m)^\[([^\]]+)\] (\[TALLY\][^\n]*)")
 
 BAD = re.compile(r"FALLBACK->AI|\(unparsed|TEXT-PARSE|TEXT-FORMAT-LEAK|PLACEHOLDER-ASKED|Couldn't add to stack"
                  r"|failed to target|FAILED to pay|Exception|Error\b|threw|AI looped")
@@ -139,8 +140,13 @@ def scan(root):
             findings["%s: no finished game" % tag] += 1
         elif aggregate.unscorable(game, d):    # a winner on a game the seat did not fully play (#430)
             findings["%s: unscorable game, %d decisions lost" % (tag, aggregate.lost_decisions(game, d))] += 1
-        if tally and not re.search(r"\bai=0\b", tally[-1]):
-            findings["%s: Forge AI decided for the seat (%s)" % (tag, tally[-1])] += 1
+        # Every seat's [TALLY] (one per model seat; audit 14 item 7: only the log's last one was read, so a mirror's
+        # seat A could hide behind seat B's clean line).
+        for seat, line in sorted(set(TALLY.findall(log))):
+            if not re.search(r"\bai=0\b", line):
+                findings["%s: Forge AI decided for seat %s (%s)" % (tag, seat, line[:90])] += 1
+            if re.search(r"\btextParses=[1-9]", line):
+                findings["%s: a text parse on a tool ask, seat %s (%s)" % (tag, seat, line[:90])] += 1
         states = UNTESTED_FAIL.findall(log)
         untested = len(states)
         untested_failed += untested

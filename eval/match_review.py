@@ -108,7 +108,8 @@ UNASKED_CHOICE = re.compile(r"of (\d+) legal", re.I)
 LOG_PATTERNS = (("AI fallback", r"\[FALLBACK->AI\]"), ("exception", r"Exception"), ("preview failed", r"preview failed"),
                 ("payment failed", r"FAILED to pay"), ("circuit breaker", r"CIRCUIT-BREAKER"),
                 ("provider error", r"\] HTTP [45]\d\d"), ("truncated reply", r"TRUNCATED->RETRY"),
-                ("native tools dropped", r"NATIVE-TOOLS->TEXT"))
+                ("native tools dropped", r"NATIVE-TOOLS->TEXT"), ("text parse on a tool ask", r"\[TEXT-PARSE\]"))
+TALLY = re.compile(r"(?m)^\[([^\]]+)\] \[TALLY\][^\n]*?\bai=(\d+)[^\n]*?\btextParses=(\d+)")
 
 
 def lost_as(row):
@@ -378,6 +379,12 @@ def read_game_log(out, path, game, per_seat=1):
             n = len(re.findall(pat, text))
             if n:
                 out["findings"].append(("LOG", 0, None, "%s x%d  (%s)" % (name, n, os.path.basename(log))))
+                out["counts"]["LOG"] += 1
+        # Every seat's last [TALLY] (cumulative): a Forge-AI decision or a text parse on any seat (audit 14 item 7).
+        for seat, (ai, tp) in sorted({m.group(1): (m.group(2), m.group(3)) for m in TALLY.finditer(text)}.items()):
+            if ai != "0" or tp != "0":
+                out["findings"].append(("LOG", 0, None, "seat %s: [TALLY] ai=%s textParses=%s  (%s)"
+                                        % (seat, ai, tp, os.path.basename(log))))
                 out["counts"]["LOG"] += 1
 
 

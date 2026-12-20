@@ -148,6 +148,17 @@ class MatchReviewTest(unittest.TestCase):
         self.assertIn("AI fallback x1", text)
         self.assertIn("preview failed x1", text)
 
+    def test_a_text_parse_and_a_tally_with_ai_or_text_parses_on_any_seat_are_log_lines(self):
+        # Audit 14 item 7: the sheet had no TEXT-PARSE or TALLY pattern (PCL p("[TEXT-PARSE] refused: ...") and the
+        # [TALLY] line, both through p(), which prefixes "[<seat>] ").
+        log = ("[A] [TALLY] smart=3 fast=0 auto=1 ai=1 textParses=2 avgSmart=5ms\n"
+               "[A] [TEXT-PARSE] refused: a decision tried to read CHOICE from the text of a tool ask\n"
+               "[B] [TALLY] smart=3 fast=0 auto=1 ai=0 textParses=0 avgSmart=5ms\n")
+        _, text, _ = self.review(log)
+        self.assertIn("text parse on a tool ask x1", text)
+        self.assertIn("seat A: [TALLY] ai=1 textParses=2", text)
+        self.assertNotIn("seat B: [TALLY]", text)
+
     def test_a_window_passed_with_something_usable_is_a_skip(self):
         # The play loop's shortcuts used to pass without any row, so the sheet read "nothing taken"
         # in games where the harness had declined dozens of windows for the seat.

@@ -84,6 +84,17 @@ class GauntletScanTest(unittest.TestCase):
         self.assertEqual(scan(run_dir({"kw00": (many + CLEAN, "0", "B")})), 0)
         self.assertEqual(scan(run_dir({"kw00": (many + line("ffffffff") + CLEAN, "0", "B")})), 1)
 
+    def test_a_text_parse_or_an_ai_decision_on_any_seat_fails(self):
+        # Audit 14 item 7: only the last [TALLY] was read, so seat A's could hide behind seat B's clean one (the
+        # line as PlayerControllerLLM writes it, through p(): "[<seat>] [TALLY] smart=.. ai=.. textParses=..").
+        for a in ("[kw00] [TALLY] smart=9 fast=0 auto=2 ai=0 textParses=1 avgSmart=5ms",
+                  "[kw00] [TALLY] smart=9 fast=0 auto=2 ai=1 textParses=0 avgSmart=5ms"):
+            log = CLEAN + a + "\n[B] [TALLY] smart=4 fast=0 auto=1 ai=0 textParses=0 avgSmart=5ms\n"
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(gs.scan(run_dir({"kw00": (log, "0", "B")})), 1, a)
+            self.assertIn("seat kw00", out.getvalue())
+
     def test_an_empty_run_fails(self):
         self.assertEqual(scan(tempfile.mkdtemp()), 1)
 
