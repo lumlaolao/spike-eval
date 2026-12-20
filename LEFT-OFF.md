@@ -86,11 +86,16 @@ failed payments gone; replay as expected).
 fix/launcher-commander e0a0d1fd (batches 3 and 4: request cost, the review sheet, the launcher's Commander route).
 Evidence: evidence/batch-3 (23/23, 1705 Java, 1911 Python; gauntlets 0; sweeps 0,0,0,1,0,...,0 as main).
 
-## Batch 5 closing chain: started 18:14 UTC on fix/leftovers a69cc068 (main merged in; worktree /home/user/wt-b5)
+## Batch 5+6 closing chain: restarted 18:23 UTC on fix/leftovers 58513b9c (worktree /home/user/wt-b5)
+The first run failed acceptance on one stale fixture (test_panel_score duplicate files had no decision rows; the
+stricter gate made the score NOT VALID): fixed in a55e2740. fix/backlog-6 (four small Python/shell/test fixes:
+play-vs-llm.sh keeps the price ceiling, pod seats C and D in the fallback gate, long-context lower bound in the
+cost report, a test for a triggered up-to-N ask answered with none) is merged in. A read-only review of
+a69cc068..58513b9c is running; a Python-only fix from it needs only the final acceptance re-run.
 DETACHED chain /tmp/claude-0/s/443346542116/scratchpad/wt-b5/chain.sh, status in chain.status beside it (epoch 117;
-expects only forge-PS_GRND and forge-PS_WAR1 to fail the replay). About 3.5 h. When ALL DONE: fill prs/batch-5.md,
-evidence/batch-5, helper opens the PR (head fix/leftovers), merge by push to main. If the container restarted:
-`git -C /home/user/wt-b5 checkout -- eval/suites/verified/` unless the records commit exists, then restart.
+expects only forge-PS_GRND and forge-PS_WAR1 to fail the replay). About 3.5 h. When ALL DONE: fill prs/batch-5.md
+(add the backlog items), evidence/batch-5, helper opens the PR (head fix/leftovers), merge by push to main. If the
+container restarted: `git -C /home/user/wt-b5 checkout -- eval/suites/verified/` unless the records commit exists.
 
 ## Batch 5: fix/leftovers (worktree /home/user/wt-b5; on top of fix/launcher-commander 42d9386b)
 Audit 16 (reviews/audit-16-*, the earlier audits' "not checked" lists). All eight were real, each test red first
