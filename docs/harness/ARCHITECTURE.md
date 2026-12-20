@@ -78,7 +78,9 @@ These were nested types of LlmSpikeGui.java until 2026-12-19, so dated notes cit
   Since harness-epoch-14 no reachable decision falls back to it (section 15). Since harness-epoch-40 no decision of
   any mechanic is left to it either: exert, enlist, splice onto Arcane, coin-flip calls, shield counters, dice
   (ignore, reroll, modify, swap; planar dice), stickers, contraptions, attractions, multiple starting hands and assist
-  were Forge AI's ("not in eval decks") and are the seat's, each with a golden check. *Why it mattered:* an
+  were Forge AI's ("not in eval decks") and are the seat's, each with a golden check. The shield is a damage
+  shield (Harm's Way's next 2 damage), not counters: its faithful ask (`divideShield`, audit 10) says what it
+  replaces, each target's incoming damage and the total. *Why it mattered:* an
   inherited AI method does not count on `[TALLY] ai=`, so a game that reached one showed ai=0.
 
 **A legal action is never hidden (owner, 2026-10-17: "if it's a legal action we don't disallow it, that's a model

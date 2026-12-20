@@ -1,0 +1,94 @@
+package forge.spike;
+
+import static forge.spike.LineFindingProbeTest.bareGame;
+import static forge.spike.LineFindingProbeTest.card;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.testng.Assert;
+import org.testng.ITestResult;
+import org.testng.annotations.AfterClass;
+import org.testng.annotations.AfterMethod;
+import org.testng.annotations.BeforeClass;
+import org.testng.annotations.BeforeMethod;
+import org.testng.annotations.Test;
+
+import forge.game.Game;
+import forge.game.GameEntity;
+import forge.game.card.Card;
+import forge.game.phase.PhaseType;
+import forge.game.player.Player;
+import forge.game.zone.ZoneType;
+
+/** Audit 10 (the start and the end of a game, concession, between games, rare turn asks): each test is built from
+ *  the audit's situation, written red first. */
+public class GameStartEndTest {
+
+    private final List<String> asked = new ArrayList<>();
+
+    @BeforeClass
+    public void quickRetries() { QuickRetries.on(); }
+
+    @AfterClass(alwaysRun = true)
+    public void realRetries() { QuickRetries.off(); }
+
+    @BeforeClass
+    public void init() { new LineFindingProbeTest().initializeModel(); }
+
+    @BeforeMethod
+    public void faithful() {
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        asked.clear();
+        PlayerControllerLLM.TEST_ASK_TAP = asked::add;
+    }
+
+    @AfterMethod(alwaysRun = true)
+    public void everyAskKeepsTheContract(ITestResult result) {
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        PlayerControllerLLM.TEST_ASK_TAP = null;
+        if (!result.isSuccess()) return;
+        AskContract.check(result.getName(), asked);
+    }
+
+    private static String decision(GoldenChecksTest.Script model, String needle) {
+        for (int i = model.prompts.size() - 1; i >= 0; i--) {
+            String q = model.prompts.get(i);
+            q = q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
+            if (q.contains(needle)) return q;
+        }
+        return "";
+    }
+
+    private static void noEngineId(String q) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("[A-Za-z'] \\(\\d+\\)").matcher(q);
+        Assert.assertFalse(m.find(), "no engine id in the ask:\n" + q);
+    }
+
+    /** Item 2: Harm's Way's shield (the next 2 damage) is divided between two creatures about to be dealt 3 and 2.
+     *  The ask said "divide 2 shield counters", and never showed the damage each was about to be dealt. */
+    @Test
+    public void theShieldAskSaysItDividesDamagePreventionAndShowsTheIncomingDamage() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card lions = card("Savannah Lions", me, ZoneType.Battlefield);
+        Card harm = card("Harm's Way", me, ZoneType.Graveyard);
+        Map<GameEntity, Integer> affected = new LinkedHashMap<>();
+        affected.put(bears, 3);
+        affected.put(lions, 2);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("ALLOC: 1, 1");
+        Map<GameEntity, Integer> out = LineFindingProbeTest.seat(g, model, model).divideShield(harm, affected, 2);
+        String q = decision(model, "DECISION:");
+        Assert.assertFalse(q.contains("shield counters"), "not counters:\n" + q);
+        Assert.assertTrue(q.contains("damage"), "damage is what is divided:\n" + q);
+        Assert.assertTrue(q.contains("about to be dealt 3 damage") && q.contains("about to be dealt 2 damage"),
+                "each target's incoming damage:\n" + q);
+        Assert.assertTrue(q.contains("5 damage in all"), "the total:\n" + q);
+        noEngineId(q);
+        Assert.assertEquals(out.get(bears), Integer.valueOf(1));
+        Assert.assertEquals(out.get(lions), Integer.valueOf(1));
+    }
+}

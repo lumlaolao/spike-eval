@@ -3255,7 +3255,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return c == 0;
     }
 
-    /** Shield counters an effect gives, divided among what it affects (CR 122.1c). */
+    /** A damage shield ("the next N damage ... is prevented", or dealt elsewhere: Harm's Way, Shining Shoal) divided
+     *  among the targets about to be dealt more damage than it covers (ReplacementHandler, DivideShield). The faithful
+     *  ask said "divide N shield counters" and never showed the damage each target was about to be dealt (audit 10
+     *  item 2); it now says what is divided, each target's incoming damage and the total. Legacy keeps its bytes. */
     @Override
     public Map<GameEntity, Integer> divideShield(Card effectSource, Map<GameEntity, Integer> affected, int shieldAmount) {
         clearLast();
@@ -3265,9 +3268,19 @@ class PlayerControllerLLM extends PlayerControllerAi {
         List<Integer> alloc = null;
         if (ents.size() > 1 && (smartOk() || fastOk())) {
             List<String> labels = new ArrayList<>();
-            for (GameEntity e : ents) labels.add(labelOf(e));
-            alloc = decideAllocation(bridgeFor("shield"), "SHIELD: divide " + shieldAmount + " shield counters from "
-                    + labelOf(effectSource) + " among these.", labels, shieldAmount);
+            int incoming = 0;
+            for (GameEntity e : ents) {
+                Integer d = affected.get(e);
+                incoming += d == null ? 0 : d;
+                labels.add(observer == null ? labelOf(e) : labelOf(e) + " (about to be dealt " + (d == null ? 0 : d) + " damage)");
+            }
+            String q = observer == null
+                    ? "SHIELD: divide " + shieldAmount + " shield counters from " + labelOf(effectSource) + " among these."
+                    : "DAMAGE SHIELD (" + (effectSource == null ? "an effect" : effectSource.getName()) + "): it replaces the"
+                      + " next " + shieldAmount + " damage (prevents it, or deals it elsewhere, as its text says). These are"
+                      + " about to be dealt " + incoming + " damage in all, more than it covers: divide the " + shieldAmount
+                      + " damage it replaces among them.";
+            alloc = decideAllocation(bridgeFor("shield"), q, labels, shieldAmount);
             if (alloc != null && (alloc.size() != ents.size() || alloc.stream().mapToInt(Integer::intValue).sum() != shieldAmount)) alloc = null;
             if (alloc != null) evalDec("shield", ents.size(), -1, tierOf(true), 0, null, labels);
         }

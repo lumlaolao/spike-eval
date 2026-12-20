@@ -3391,7 +3391,7 @@ public class GoldenChecksTest {
         Assert.assertTrue(has(me, ZoneType.Graveyard, "Lava Spike"), "Lava Spike was cast");
     }
 
-    /** A coin flip's call, and the result kept; shield counters divided. */
+    /** A coin flip's call, and the result kept; a damage shield divided. */
     @Test
     public void aFlipCallAndAShieldSplitAreTheSeats() {
         Game g = bareGame(PhaseType.MAIN1);
@@ -3400,7 +3400,7 @@ public class GoldenChecksTest {
         Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
         Card lions = card("Savannah Lions", me, ZoneType.Battlefield);
         Script model = new Script("CHOICE: 1").on("call it", choice("Tails")).on("result you keep", choice("Lose the flip"))
-                .on("SHIELD:", p -> "ALLOC: 0, 2");
+                .on("SHIELD", p -> "ALLOC: 0, 2");
         PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertFalse(ctrl.chooseFlipResult(clash.getFirstSpellAbility(), me, true), "called tails");
         Assert.assertFalse(ctrl.chooseFlipResult(clash.getFirstSpellAbility(), me, false), "kept the lost flip");
