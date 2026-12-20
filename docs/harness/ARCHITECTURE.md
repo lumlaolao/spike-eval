@@ -783,7 +783,11 @@ player's unrevealed move between its hidden zones or into exile face down, which
 moved, not who moved it: `1 card went from Rival's library to Rival's hand (not revealed)`. Left out: a draw, told
 apart when the event arrives (Player.doDraw on the call stack; the drawn mark is cleared at cleanup, before the next
 render), a card the engine showed the seat since the last settle (a typed tutor's reveal), and a card the seat may
-look at where it went (its own Praetor's Grasp). The play menu's spell cost is what the engine will charge now (`adjustedMana`: raises, commander tax,
+look at where it went (its own Praetor's Grasp). A move from a library or a hand into exile is held until the settle
+and told only if the card is then face down in exile and the seat may not look at it (the engine turns a hideaway or
+Praetor's Grasp card face down after the move event): `1 card went from Rival's library to exile face down (not
+revealed)`, the seat's own library too (a rival's Praetor's Grasp on it); a face-up exile is the engine's own log line.
+A card the seat knew that leaves this way is not named: as for any unseen exit, the known card "may have left". The play menu's spell cost is what the engine will charge now (`adjustedMana`: raises, commander tax,
 static reductions; a reduction picked while paying, or one that reads targets not yet chosen, shows the base cost;
 a waterbend cost shows before any tapped helper;
 unchanged, the label is byte-identical). Tests: `SeatReadsTest`.

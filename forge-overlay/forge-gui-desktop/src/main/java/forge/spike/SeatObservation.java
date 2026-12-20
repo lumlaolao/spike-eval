@@ -763,11 +763,14 @@ final class SeatObservation {
         try {
             if (ev.from() == null || ev.to() == null) return;
             Player who = playerFromView(ev.from().player());
-            if (who == null || who == viewer || playerFromView(ev.to().player()) != who) return;
+            if (who == null || playerFromView(ev.to().player()) != who) return;
             ZoneType f = ev.from().zoneType(), t = ev.to().zoneType();
             boolean between = (f == ZoneType.Library && t == ZoneType.Hand) || (f == ZoneType.Hand && t == ZoneType.Library);
-            boolean faceDown = (f == ZoneType.Library || f == ZoneType.Hand) && t == ZoneType.Exile && ev.card().isFaceDown();
-            if (!between && !faceDown) return;
+            // Into exile: the engine turns the card face down only after this event (hideaway, Praetor's Grasp), so
+            // whether it went face down is decided when the move is settled. The seat's own library counts here (an
+            // opponent's Praetor's Grasp on it); its own moves between hand and library do not (it knows them).
+            boolean toExile = (f == ZoneType.Library || f == ZoneType.Hand) && t == ZoneType.Exile;
+            if (!between && !toExile || between && who == viewer) return;
             if (zoneViewVisible(ev.from()) || (between && zoneViewVisible(ev.to()))) return;
             if (f == ZoneType.Library && t == ZoneType.Hand && drawing()) return;
             int turn = safeTurn();
@@ -797,6 +800,8 @@ final class SeatObservation {
             // Any destination: the seat's own Praetor's Grasp exiles Rival's card face down and lets the seat look
             // at it (the look is granted after the move, so this is decided here, not at the event).
             if (shown.contains(m.engineId) || c != null && identityKnown(c)) continue;
+            // A face-up exile is in the engine's own log; a card no longer in exile went on, and is told there.
+            if (m.to == ZoneType.Exile && (c == null || !c.isFaceDown() || !c.isInZone(ZoneType.Exile))) continue;
             if (run != null && run.who == m.who && run.from == m.from && run.to == m.to && run.turn == m.turn) { n++; continue; }
             if (run != null) hiddenMoveLine(run, n);
             run = m;
@@ -810,7 +815,7 @@ final class SeatObservation {
     private void hiddenMoveLine(HiddenMove m, int n) {
         String cards = n + (n == 1 ? " card" : " cards"), whose = m.who.getName() + "'s ";
         String msg = m.to == ZoneType.Exile
-                ? cards + " went face down from " + whose + zoneWord(m.from) + " to exile (not revealed)"
+                ? cards + " went from " + whose + zoneWord(m.from) + " to exile face down (not revealed)"
                 : cards + " went from " + whose + zoneWord(m.from) + " to " + whose + zoneWord(m.to) + " (not revealed)";
         stream.add(new GameHistory.Ev(stream.size() + 1, m.turn, GameLogEntryType.INFORMATION, msg));
     }
