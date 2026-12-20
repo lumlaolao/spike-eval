@@ -123,7 +123,12 @@ final class SeatObservation {
     // naming it; "hand cards revealed to you" and "library cards revealed to you" show the cards the engine lets
     // the seat look at; the seat's sideboard is listed when a card it has can fetch from it; a card the seat may
     // not identify is an `unknownRef` label with no type line.
-    static final String VERSION = "observation-faithful-v53";
+    // v54 (2026-12-20, audit 8): a stack spell's optional costs, alternative cost, zone cast from and exile
+    // ("[kicked]", "[cast from graveyard: flashback; exiled as it leaves the stack]") and "[copy]"; a card's
+    // "other face" on inspect and in the card texts; "[ring-bearer]"; "[token copy of X]" and a TOKENS YOU HAVE
+    // SEEN block; a TURN ORDER line with 3+ players; "drew N this turn" and "extra turns queued N" when not
+    // zero; "Rival put 1 card from library into hand (not revealed)" in the history.
+    static final String VERSION = "observation-faithful-v54";
 
     /** The version a game is stamped with: under PROPOSE_ACTIONS the state shows no hand tags and lists the seat's
      *  activated abilities ({@link #abilitiesBlock}), so it is its own observation (2026-11-03). */

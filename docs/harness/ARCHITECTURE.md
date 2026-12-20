@@ -703,6 +703,21 @@ hand size 5` when it is not seven; a graveyard of two or more cards reads `grave
 last): ...` (`aMaximumHandSizeOtherThanSevenIsShown`, `theGraveyardSaysWhichEndIsTheTop`). A graveyard longer
 than the profile's cap keeps its newest cards and opens `(+N older not shown; profile cap C)` (it dropped the
 top before; `aCappedGraveyardKeepsItsNewestCards`; no shipped faithful profile caps it, the legacy line is untouched).
+**How a spell was cast, other faces, tokens, turn order (2026-12-20, audit 8, observation-faithful-v54).** Each
+only when true. A spell on the stack carries the optional costs paid and its alternative cost from the engine's
+record (`castMarks`: `[kicked]`, `[multikicked 2]`, `[buyback]`, `[entwined]`, `[cast for its overload cost]`), and a
+zone other than the hand with the exile its keyword applies (`[cast from graveyard: flashback; exiled as it leaves
+the stack]`); a copied spell is `[copy]`. A transforming, modal, meld, flip or adventure card's other face, from the
+card database (`otherFace`; CardRules.getOracleText keeps the main part only): inspect's `other face:` line and
+`// other face: ...` in the deck text and the seen-cards block. `[ring-bearer]` among the statuses. A token's own
+text in a `TOKENS YOU HAVE SEEN` block (a Treasure was a name), `[token copy of X]` for a CopyPermanent token.
+With three or more players, `TURN ORDER (active player first): you, Rival, Third, Fourth` from
+Game.getPlayersInTurnOrder (reversed when the engine's is). The player line's `| drew N this turn` and `| extra
+turns queued N`. In the history, another player's unrevealed move between its hidden zones or into exile face down,
+which Forge does not log: `Rival put 1 card from library into hand (not revealed)` (a draw and a revealed card are
+left out). The play menu's spell cost is what the engine will charge now (`adjustedMana`: raises, commander tax,
+static reductions; a reduction picked while paying, or one that reads targets not yet chosen, shows the base cost;
+unchanged, the label is byte-identical). Tests: `SeatReadsTest`.
 **Every public facet of the state is shown (2026-10-16, observation-faithful-v35).** Probed facet by facet against the
 engine's state (`SeatObservationTest.everyPublicStateFacetIsShown`, `whatAPermanentRemembersIsShown`,
 `aSuspendedCardShowsItsTimeCounters`): counters, damage, attachments, loyalty, tapped, summoning sickness, face-down and
