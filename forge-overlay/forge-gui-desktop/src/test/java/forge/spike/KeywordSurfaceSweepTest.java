@@ -181,11 +181,24 @@ public class KeywordSurfaceSweepTest {
     static final class FormatAnswerer extends Recorder {
         static final Pattern RANGE = Pattern.compile("Choose between (\\d+) and (\\d+) of these");
         static final Pattern NUMBER = Pattern.compile("Every integer from (-?\\d+) through (-?\\d+)");
+        /** A divided spell's split (decideAllocation): "reply ALLOC: n numbers that sum to t". */
+        static final Pattern ALLOC = Pattern.compile("reply ALLOC: (\\d+) numbers that sum to (\\d+)");
         final List<String> unknown = new ArrayList<>();
         FormatAnswerer() { super("CHOICE: 1"); }
         @Override public String ask(String prompt) {
             prompts.add(prompt);
             String d = prompt.substring(Math.max(0, prompt.lastIndexOf("DECISION:")));
+            // A divided spell's split is answered with a legal division, 1 to each target and the rest to the
+            // last ("at least 1 each", CR 601.2d), as eval/fake_model_server.py splits with the minimum. It
+            // was answered "PICKS: 1", which never parsed; since e03330c7 a lost split cancels the play
+            // (the owner's rule), where it used to fall back to an even split and the play went through.
+            Matcher a = ALLOC.matcher(d);
+            if (a.find() && d.contains("among the chosen targets")) {
+                int k = Integer.parseInt(a.group(1)), t = Integer.parseInt(a.group(2));
+                StringBuilder b = new StringBuilder("ALLOC: ");
+                for (int i = 1; i < k; i++) b.append("1, ");
+                return b.append(t - (k - 1)).toString();
+            }
             Matcher r = RANGE.matcher(d);
             if (r.find()) {
                 int min = Integer.parseInt(r.group(1)), max = Integer.parseInt(r.group(2));
