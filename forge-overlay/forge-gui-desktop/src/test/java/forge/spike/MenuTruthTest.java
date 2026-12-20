@@ -1795,4 +1795,37 @@ public class MenuTruthTest {
             PlayerControllerLLM.TEST_UNPAYABLE = null;
         }
     }
+
+    /** Mana whose spend restriction reads the cast (Altar of the Lost: "Spend this mana only to cast spells with
+     *  flashback from a graveyard", Spell.wasCastFromGraveyard+withFlashback) is counted in the bound of the play it
+     *  will pay for: at menu time the card has no cast-from zone, so the engine's check says no though it says yes
+     *  at payment. Deep Analysis's flashback ({1}{U}) with only the Altar's two mana is within the bound and on the
+     *  untested list when the test payment says no, and offered when it is not hooked. */
+    @Test
+    public void manaRestrictedToACastFromAZoneCountsForThatCast() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card altar = card("Altar of the Lost", me, ZoneType.Battlefield);
+        altar.setTapped(false);
+        card("Island", g.getPlayers().get(1), ZoneType.Library);
+        Card deep = card("Deep Analysis", me, ZoneType.Graveyard);
+        forge.game.spellability.SpellAbility fb = deep.getAllPossibleAbilities(me, false).stream()
+                .filter(forge.game.spellability.SpellAbility::isFlashback).findFirst().get();
+        fb.setActivatingPlayer(me);
+        GoldenChecksTest.Script plain = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("PASS"));
+        seat(g, plain).chooseSpellAbilityToPlay();
+        Assert.assertTrue(menu(plain).contains("Deep Analysis"), "the flashback is not offered: " + menu(plain));
+        Assert.assertTrue(PlayerControllerLLM.withinManaBound(fb, me), "the Altar's mana did not count for the flashback");
+        PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == deep;
+        try {
+            GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                    .on("You have priority", GoldenChecksTest.choiceWith("PASS"));
+            seat(g, model).chooseSpellAbilityToPlay();
+            Assert.assertTrue(menu(model).contains("Deep Analysis"), "the flashback is not on the untested list: "
+                    + menu(model));
+        } finally {
+            PlayerControllerLLM.TEST_UNPAYABLE = null;
+        }
+    }
 }

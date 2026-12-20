@@ -9825,13 +9825,59 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return seatCanPay(sa.getPayCosts(), sa, p, extra, effect);
     }
     static boolean seatCanPay(Cost cost, SpellAbility sa, Player p, int extra, boolean effect) {
-        return seatCheck(sa, () -> ComputerUtilMana.canPayManaCost(cost, sa, p, extra, effect)
+        return seatCheck(sa, () -> castFromHereIfRead(sa, p, () -> ComputerUtilMana.canPayManaCost(cost, sa, p, extra, effect)
                 || (hasTapTypeManaSource(p)
-                    && tapTypeStep(ComputerUtilMana.calculateManaCost(cost, sa, p, true, extra, effect), sa, p, effect) != null));
+                    && tapTypeStep(ComputerUtilMana.calculateManaCost(cost, sa, p, true, extra, effect), sa, p, effect) != null)));
     }
     static boolean seatCanPay(forge.game.mana.ManaCostBeingPaid cost, SpellAbility sa, Player p, boolean effect) {
-        return seatCheck(sa, () -> ComputerUtilMana.canPayManaCost(cost, sa, p, effect)
-                || (hasTapTypeManaSource(p) && tapTypeStep(cost, sa, p, effect) != null));
+        return seatCheck(sa, () -> castFromHereIfRead(sa, p, () -> ComputerUtilMana.canPayManaCost(cost, sa, p, effect)
+                || (hasTapTypeManaSource(p) && tapTypeStep(cost, sa, p, effect) != null)));
+    }
+
+    /** A spend restriction that reads the cast itself (Spell.wasCastFromGraveyard: Altar of the Lost, Lord of the
+     *  Forsaken; CastSa, isCastFaceDown), which the engine reads from the card's cast-from zone and cast spell. */
+    static final java.util.regex.Pattern CAST_READING_RESTRICTION =
+            java.util.regex.Pattern.compile("wasCast|CastFrom|CastSa|CastFaceDown");
+
+    /** {@code read} with the spell {@code sa} judged as cast from where its card is now ({@link #asCastFromHere})
+     *  when some mana {@code p} could spend has a restriction that reads the cast; else {@code read} as it is. Before
+     *  a cast the card has no cast-from zone, so such mana was refused for the very cast it may pay (Deep Analysis's
+     *  flashback with Altar of the Lost: hidden from the tested and the untested menu alike). */
+    static boolean castFromHereIfRead(SpellAbility sa, Player p, java.util.function.BooleanSupplier read) {
+        if (p == null || !castReadingManaAround(p)) return read.getAsBoolean();
+        return asCastFromHere(sa, read::getAsBoolean);
+    }
+
+    static boolean castReadingManaAround(Player p) {
+        for (forge.game.mana.Mana m : p.getManaPool())
+            if (castReading(m.getManaAbility())) return true;
+        for (Card c : p.getCardsIn(ZoneType.Battlefield))
+            for (SpellAbility ma : c.getManaAbilities())
+                for (SpellAbility part = ma; part != null; part = part.getSubAbility())
+                    if (castReading(part.getManaPart())) return true;
+        return false;
+    }
+
+    static boolean castReading(forge.game.spellability.AbilityManaPart part) {
+        if (part == null) return false;
+        String r = part.getManaRestrictions() + "," + part.getExtraManaRestriction();
+        return CAST_READING_RESTRICTION.matcher(r).find();
+    }
+
+    /** {@code read} as {@link #asCast} reads it, the card of a spell not yet cast also given the zone it is in now
+     *  as its cast-from zone (the zone the cast will take it from); both are put back after. */
+    static <T> T asCastFromHere(SpellAbility sa, java.util.function.Supplier<T> read) {
+        SpellAbility root = sa == null ? null : sa.getRootAbility();
+        Card host = root == null ? null : root.getHostCard();
+        boolean set = host != null && root.isSpell() && !host.isInPlay() && host.getCastFrom() == null
+                && host.getZone() != null && host.getZone().getZoneType() != ZoneType.Stack;
+        if (!set) return asCast(sa, read);
+        host.setCastFrom(host.getZone());
+        try {
+            return asCast(sa, read);
+        } finally {
+            host.setCastFrom(null);
+        }
     }
 
     /** The first activation of a payment that starts with a "tap N untapped X you control" mana ability, which
@@ -11339,7 +11385,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
     static boolean mayPayFor(forge.game.spellability.AbilityManaPart part, SpellAbility sa) {
         if (part == null || sa == null) return true;
         try {
-            return part.meetsManaRestrictions(sa);
+            // Read as cast from where the card is now: a restriction on the cast (Altar of the Lost's "spells with
+            // flashback from a graveyard") was false before the cast exists though it holds at payment.
+            return castReading(part) ? asCastFromHere(sa, () -> part.meetsManaRestrictions(sa)) : part.meetsManaRestrictions(sa);
         } catch (Exception e) { Swallow.note("LlmSpikeGui.mayPayFor#1", e); return true; }
     }
 
