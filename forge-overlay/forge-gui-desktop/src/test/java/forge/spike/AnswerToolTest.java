@@ -427,6 +427,37 @@ public class AnswerToolTest {
         Assert.assertEquals(rounds[0], 1 + AnswerTool.MAX_NUDGES);
     }
 
+    /** Audit 7, item 9: a reply that called only `set_plan` got no reminder, so it burned rounds until MAX_ROUNDS and
+     *  the decision was lost with reason "rounds". It is reminded as a reply that calls nothing is, counted against
+     *  MAX_NUDGES, and the reminder says the plan was recorded. */
+    @Test
+    public void aReplyThatCallsOnlySetPlanIsRemindedToAnswer() {
+        String plan = "{\"goal\":\"Race in the air.\",\"next\":\"Cast the flyer.\"}";
+        AnswerTool.Ask ask = new AnswerTool.Ask(AnswerTool.Spec.one(3), false);
+        ask.spec.plan = true;
+        int[] rounds = {0};
+        List<String> seen = new ArrayList<>();
+        String text = AnswerTool.converse("DECISION", ask, (user, messages, tools, allow, r) -> {
+            rounds[0]++;
+            seen.add(messages);
+            return calls(new NativeTools.Call("p" + rounds[0], "set_plan", plan));
+        }, null, (req, res) -> { });
+        Assert.assertNull(text);
+        Assert.assertEquals(rounds[0], 1 + AnswerTool.MAX_NUDGES, "reminded MAX_NUDGES times, then lost");
+        Assert.assertEquals(ask.lostReason, "no-call");
+        Assert.assertTrue(seen.get(1).contains(AnswerTool.PLAN_THEN_ANSWER.replace("`", "\\u0060"))
+                || seen.get(1).contains(AnswerTool.PLAN_THEN_ANSWER), seen.get(1));
+
+        AnswerTool.Ask then = new AnswerTool.Ask(AnswerTool.Spec.one(3), false);
+        then.spec.plan = true;
+        int[] round = {0};
+        String reply = AnswerTool.converse("DECISION", then, (user, messages, tools, allow, r) ->
+                round[0]++ == 0 ? calls(new NativeTools.Call("p1", "set_plan", plan))
+                        : calls(new NativeTools.Call("a1", "answer", "{\"option\":2}")), null, (req, res) -> { });
+        Assert.assertEquals(reply, "CHOICE: 2");
+        Assert.assertEquals(then.via, "nudged");
+    }
+
     /** A play can say which mana sources stay untapped when it is paid, by handle; an empty list or no list
      *  means the seat is asked when the choice matters. */
     @Test

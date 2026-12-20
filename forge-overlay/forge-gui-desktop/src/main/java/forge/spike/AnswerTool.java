@@ -1558,6 +1558,9 @@ final class AnswerTool {
      *  a tool ask (owner, 2026-10-15: every decision goes through the tool call). */
     static final int MAX_NUDGES = 2;
     /** The reminder for a reply that called nothing. */
+    /** The reminder for a reply that called only `set_plan` (audit 7, item 9), counted as a no-call reminder. */
+    static final String PLAN_THEN_ANSWER = "The plan is recorded, but you did not call `answer`, so nothing was done. "
+            + "Call `answer` now with your choice; the decision's last line says which field it takes.";
     static final String ANSWER_BY_CALL = "You did not call `answer`, so nothing was done. Call `answer` now with your choice; "
             + "the decision's last line says which field it takes.";
 
@@ -1671,6 +1674,20 @@ final class AnswerTool {
             for (int i = 0; i < results.length; i++) {
                 messages.add(NativeTools.toolResult(turn.calls.get(i).id, results[i]));
                 if (proposalAt[i] >= 0) sent.add(proposalAt[i]);
+            }
+            // A reply that only set the plan is a reply with no `answer` call: reminded the same way, on the same count
+            // (audit 7, item 9: it got no reminder and burned rounds until MAX_ROUNDS).
+            if (!calledAnswer && turn.calls.stream().allMatch(c -> SET_PLAN.equals(c.name))) {
+                if (ask.nudges < MAX_NUDGES) {
+                    ask.nudges++;
+                    ask.nudged = true;
+                    messages.add(NativeTools.message("user", PLAN_THEN_ANSWER));
+                    audit.accept(turn.content, "NUDGE: only `set_plan` called; asked for `answer` in the same conversation.");
+                    continue;
+                }
+                audit.accept(turn.content, "LOST: only `set_plan` called after " + MAX_NUDGES + " reminders.");
+                ask.lose("no-call");
+                return null;
             }
             if (refused && !calledAnswer) {
                 if (pressed) { ask.lose("lookups-only"); return null; }
