@@ -244,3 +244,16 @@ acceptance, three gauntlet arms, sweeps fz1 and fz2; about 50 min), then helper 
   sweep.status; about 4 min a run, 48 runs, about 3 h). It skips blocks already in sweep.status, so a
   restart after a container restart is the same command.
 - Next: read every defect line of the sweeps, test-first fix in one new batch (one worker at a time).
+
+## 2026-12-20 21:55 UTC
+
+- Branch fix/known-library-cards (wt-b9): 81efdde7 (tutored top is the known top; mulligan and scry bottoms shown;
+  observation-faithful-v56), d771d8f5 (harness-epoch-118; a pick lasts one read), ec5534b6 (four edge tests).
+  Reviewed (reviews/review-batch-9-known-library-*). A worker is adding the Fishing Pole fix to the same branch:
+  `tapXType<1/OriginalHost/...>` has no case in the inherited AI cost code, so the offered ability never pays
+  (sweep fz9 first-option, g-fz09, 390 lines).
+- Its full chain is ready: /tmp/claude-0/s/443346542116/scratchpad/wt-b9/chain.sh (expects epoch 118). Start it
+  when the sweeps (sweep-main, fz9..fz32) are done or stopped: kill the sweep.sh pid first, the chain waits for
+  running games to end. Fold every seat-side defect the sweeps show into this branch before the chain.
+- After it merges: restart the sweeps from the first block not in sweep.status (FROM=N bash sweep.sh) on new main
+  (the script's build path is wt-b8/final: point it at the new final build).
