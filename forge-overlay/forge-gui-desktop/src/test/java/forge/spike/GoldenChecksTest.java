@@ -4378,6 +4378,36 @@ public class GoldenChecksTest {
         Assert.assertEquals(ctrl.playsNotMade(), notMade + 1, "the play is counted as not made");
     }
 
+    /** Review of 2026-12-20, item 2: a lost cost answer that cancels the play is no failed payment. It ended in the
+     *  "FAILED to pay" branch: the review sheet counted it twice, the gauntlet scan flagged it, and the play was
+     *  marked failed with the seat told the engine refused its payment. Now it ends as a lost target does: the LOST
+     *  row once, the window passes, and the play is offered unmarked at the next ask. */
+    @Test
+    public void aLostCostAnswerPassesTheWindowAndIsNoFailedPayment() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Goblin Bombardment", me, ZoneType.Battlefield);
+        card("Serra Angel", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Goblin Bombardment"))
+                .on("SACRIFICE", p -> "PICKS: 9");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "the activation was offered");
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertEquals(log.split("sacrifice\\(unparsed\\)->cancel play", -1).length - 1, 1, log);
+        Assert.assertFalse(log.contains("FAILED to pay"), log);
+        int asked = model.prompts.size();
+        Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "the window passes");
+        Assert.assertEquals(model.prompts.size(), asked, "no ask in the passed window");
+        List<SpellAbility> again = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(again, "offered at the next ask");
+        String menu = model.prompts.get(model.prompts.size() - 1);
+        Assert.assertTrue(menu.contains("Goblin Bombardment"), menu);
+        Assert.assertFalse(menu.contains("failed a moment ago"), menu);
+        Assert.assertFalse(menu.contains("refused its payment"), menu);
+    }
+
     /** Audit 7, item 5, pinned (not changed): a lost mandatory target where nothing can be cancelled (a trigger, an
      *  effect) takes the first candidate of a fixed card-blind order: opponents' objects, then the rest, then the
      *  seat's own. So a harmful one (Doom Blade) lands on the opponent's creature and a beneficial one (Giant Growth)

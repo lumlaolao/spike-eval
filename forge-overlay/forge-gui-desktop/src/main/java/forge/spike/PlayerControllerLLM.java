@@ -331,6 +331,19 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  clears it, and a cancel answer sets {@link #costCancelled} for the cost decision to read. */
     boolean offerCostCancel = false;
     boolean costCancelled = false;
+    /** Set where a cost answer of a play not yet made was lost and the play is cancelled for it (the LOST row is
+     *  written there): the play routine then ends it as a lost target does, no failed payment (review of
+     *  2026-12-20, item 2). */
+    boolean costUnanswered = false;
+    /** The window ({@link #cancelKey}) whose next ask passes after a lost cost answer cancelled a play in it. */
+    private String passAfterLostCost;
+
+    /** A cost answer of a cancellable play was lost: {@code what} is logged once as the lost row and the play is
+     *  not made (the caller returns its "not paid" answer). */
+    void costUnanswered(String what) {
+        auto(what);
+        costUnanswered = true;
+    }
     /** A pass the MODEL asked for (`yield` on a PASS, offered under the faithful profile): until it ends, quiet
      *  windows are passed for the seat and logged as `yield:` window rows ({@link #yieldWake} says what is not
      *  quiet). This replaces the harness's own guesses about which windows matter with the seat's. */
@@ -3922,6 +3935,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
             boolean ownMain = phh.isPlayerTurn(me) && (phh.is(PhaseType.MAIN1) || phh.is(PhaseType.MAIN2));
             String winKey = phh.getTurn() + "|" + phh.getPhase() + "|" + safeStackTop(me.getGame());
             if (!winKey.equals(cancelKey)) { cancelKey = winKey; cancels = 0; windowFailures = 0; cancelNote = null; failedInWindow.clear(); unpayableSeen.clear(); }
+            // A play whose cost answer was lost passes its window, as a lost target does (its row is written).
+            if (passAfterLostCost != null) {
+                boolean same = passAfterLostCost.equals(winKey);
+                passAfterLostCost = null;
+                if (same) return PASS;
+            }
             if (observer != null && cancels + windowFailures >= WINDOW_LOOP_GUARD) {
                 p("[ROUTER] play: loop guard: " + windowFailures + " failed and " + cancels + " cancelled plays in this window -> PASS");
                 return skipWindow("loop-guard", 0);
@@ -5452,6 +5471,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         final LlmCostDecision decision = new LlmCostDecision(ai, sa, false);
         if (observer != null && rnd == null && cancels + windowFailures < WINDOW_LOOP_GUARD) decision.offerCancel();
         costCancelled = false;
+        costUnanswered = false;
         if (pay.payComputerCosts(decision)) {
             if (untested != null) untestedPaid.merge(seat, 1, Integer::sum);
             // The stack refuses a play with no legal target left ("Couldn't add to stack, failed to target").
@@ -5483,6 +5503,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
             cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + " and then cancelled it when asked to pay its cost. Choose again.";
             actionIntent = null;
             p("[ROUTER] play: cancelled " + labelOf(sa) + " at its cost -> re-ask");
+        } else if (costUnanswered) {
+            // No answer, not the seat's cancel and not a refused payment: the window passes, as after a lost target;
+            // the play is not marked failed and the seat is not told the engine refused it (its LOST row is written).
+            playsNotMade++;
+            actionIntent = null;
+            passAfterLostCost = cancelKey;
+            p("[ROUTER] play: " + labelOf(sa) + " not made (its cost got no answer) -> PASS");
         } else {
             // An untested try may fail (the menu said so); a tested play that fails is a harness defect.
             if (untested != null) {
@@ -5508,6 +5535,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             }
         }
         costCancelled = false;
+        costUnanswered = false;
         sa.setSkip(true);
         // The engine's own rollback, not the engine routine's recovery, which moved the card back only when the zone it
         // was cast FROM was the Stack, so a failed cast from hand stayed in the Stack zone with nothing on the stack.
@@ -8738,7 +8766,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // A lost answer sacrifices nothing: without the creature the payment refuses and the cast is not made
             // (audit 7, item 3: the largest reduction was a permanent picked by the harness).
             if (pick == null || pick.size() != 1) {
-                auto("sacrifice(" + lostAnswerCause(pick) + ", " + (sa.isEmerge() ? "emerge" : "offering") + ")->cancel cast" + srcOf(sa));
+                costUnanswered("sacrifice(" + lostAnswerCause(pick) + ", " + (sa.isEmerge() ? "emerge" : "offering") + ")->cancel cast" + srcOf(sa));
                 return new CardCollection();
             }
             return new CardCollection(opts.get(pick.get(0)));
@@ -8766,7 +8794,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // A lost answer on a cost of a play not yet made cancels the play, as a lost split or emerge sacrifice
             // does: no permanent picked by the harness. An edict (nothing to cancel) keeps the fixed first-N.
             if (picks == null && canCancel) {
-                auto("sacrifice(" + lostAnswerCause(picks) + ")->cancel play" + srcOf(sa));
+                costUnanswered("sacrifice(" + lostAnswerCause(picks) + ")->cancel play" + srcOf(sa));
                 return new CardCollection();
             }
             if (picks == null) return firstN(opts, min, "sacrifice(unparsed)");
