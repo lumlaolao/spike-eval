@@ -228,12 +228,13 @@ public class PayWithTest {
     }
 
     /** Review B1: the mana is paid, then the Phyrexian life can no longer be paid (Horizon Canopy's own life cost
-     *  took the seat from 3 to 2): the mana goes back and the Plains pay_with tapped is untapped again. */
+     *  took the seat from 2 to 1, short of the 2 life; at 2 left it would be payable, CR 119.4): the mana goes back
+     *  and the Plains pay_with tapped is untapped again. */
     @Test
     public void aFailedLifePaymentUndoesTheNamedSources() {
         board("Plains", "Horizon Canopy");
         Card plains = on("Plains", 0);
-        me.setLife(3, null);
+        me.setLife(2, null);
         SpellAbility sa = spell("Porcelain Legionnaire");   // {2}{W/P}: {2} by mana, the {W/P} by 2 life
         ctrl.sayPayWith(sa, List.of(pw(plains, null)));
         boolean[] paid = new boolean[1];
