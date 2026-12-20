@@ -51,6 +51,18 @@ class EvalTest(unittest.TestCase):
             self.assertIsNotNone(r["pass@1"]["value"])          # the raw solve rate still shows
         self.assertNotIn("0.81", json.dumps(demo_eval.report()["headlines"][2]["result"]["runs"][0]["headline"]))
 
+    def test_the_raw_puz_rates_explainer_md_quotes_are_the_stored_runs(self):
+        # Review of fix/leftovers, item 5: EXPLAINER.md quotes these raw pass@1 rates with n=29, k=5 and the
+        # scorer's own 95% interval (puzzle_score.bootstrap_ci over puzzles, its default resamples and seed).
+        runs = {r["label"]: r for r in demo_eval.puz()["runs"]}
+        want = {"lookups off, epoch 66": (0.897, [0.793, 0.972]), "lookups on, epoch 66": (0.897, [0.800, 0.972]),
+                "lookups off, epoch 67": (0.821, [0.697, 0.931]), "lookups on, epoch 67": (0.876, [0.779, 0.952])}
+        for label, (rate, ci) in want.items():
+            r = runs[label]
+            self.assertEqual((r["puzzles"], r["k"]), (29, 5), label)
+            self.assertEqual(round(r["pass@1"]["value"], 3), rate, label)
+            self.assertEqual([round(x, 3) for x in r["pass@1"]["ci95"]], ci, label)
+
     def test_a_check_dir_is_scored_as_a_labelled_pilot_on_its_own_suite_and_ids(self):
         self.assertIsNone(demo_eval.puz_check(None))
         self.assertIn("no such directory", demo_eval.puz_check("/nowhere")["error"])  # a mistyped path says so

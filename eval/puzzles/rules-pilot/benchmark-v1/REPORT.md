@@ -1,5 +1,10 @@
 # Benchmark sample v1: GPT-6 Luna, lookup tools off and on (2026-10-20)
 
+> **Note (2026-12-20).** This is the record of a past run; its numbers are unchanged. The PUZ margins below (0.809,
+> 0.733, 0.788) subtract floors measured at an earlier harness (epoch 66) that carry no epoch stamp: the current
+> scorer (`eval/puzzles/puzzle_score.py`) withholds these margins until the floors are measured again
+> (`docs/harness/WORK-PLAN.md` item 7). The raw rates (attempts solved, pass@1, pass^k) stand.
+
 The owner's plan (`docs/harness/WORK-PLAN.md`, "The plan", step 2): Luna on a sample of the rules puzzles, with the
 tools off and on, to see whether the rules lookup changes the solve rate.
 
@@ -24,7 +29,7 @@ tools off and on, to see whether the rules lookup changes the solve rate.
 | | Off | On |
 |---|---|---|
 | attempts solved | 130/145 (89.7%) | 130/145 (89.7%) |
-| PUZ headline, mean(pass@1 - random rate) | 0.809 [0.709, 0.888] | 0.809 [0.717, 0.883] |
+| PUZ headline, mean(pass@1 - random rate) (withheld today: floors from an earlier harness, see the note) | 0.809 [0.709, 0.888] | 0.809 [0.717, 0.883] |
 | puzzles solved (c >= k/2) | 26/29 | 26/29 |
 | pass^k (all 5 attempts) | 0.793 | 0.793 |
 | `rules_lookup` calls | none offered | **0** in 145 attempts |
@@ -66,7 +71,7 @@ once, isolated build `runs/puzzles/builds/e67`. Results: `results-e67/off/` and 
 | | Off, epoch 66 | Off, epoch 67 | On, epoch 66 | On, epoch 67 |
 |---|---|---|---|---|
 | attempts solved | 130/145 | **119/145** | 130/145 | 127/145 |
-| PUZ headline, mean(pass@1 - random rate) | 0.809 [0.709, 0.888] | 0.733 [0.608, 0.841] | 0.809 [0.717, 0.883] | 0.788 [0.691, 0.867] |
+| PUZ headline, mean(pass@1 - random rate) (withheld today: floors from an earlier harness, see the note) | 0.809 [0.709, 0.888] | 0.733 [0.608, 0.841] | 0.809 [0.717, 0.883] | 0.788 [0.691, 0.867] |
 | puzzles solved (c >= k/2) | 26/29 | 24/29 | 26/29 | 26/29 |
 | pass^k | 0.793 | 0.690 | 0.793 | 0.724 |
 | `rules_lookup` calls | none offered | none offered | 0 | **0** |
