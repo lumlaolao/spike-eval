@@ -1446,4 +1446,38 @@ public class MenuTruthTest {
                 "the state does not say the seat may play it: " + state);
         Assert.assertTrue(bears.isInZone(ZoneType.Graveyard), "not cast: " + bears.getZone() + ", bolt " + bolt.getZone());
     }
+
+    /** Review of e85d4a28: Fires of Invention puts a may-play option on every nonland card of mana value at most
+     *  the seat's land count in every zone, with no right to look or reach the zone. The rival's hand (Lightning
+     *  Bolt) and library (Grizzly Bears, top and below) stay hidden: not named in the state, not on the menu. The
+     *  seat's own hand is the old path: Elvish Mystic is still offered. */
+    @Test
+    public void aMayPlayWithoutZonePermissionNeitherOffersNorNamesAHiddenCard() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Mountain", me, ZoneType.Battlefield);
+        card("Fires of Invention", me, ZoneType.Battlefield);
+        card("Elvish Mystic", me, ZoneType.Hand);
+        card("Island", me, ZoneType.Library);
+        card("Lightning Bolt", rival, ZoneType.Hand);
+        card("Grizzly Bears", rival, ZoneType.Library);
+        card("Grizzly Bears", rival, ZoneType.Library);
+        g.getAction().checkStaticAbilities();
+        for (Card c : PlayerControllerLLM.mayPlayElsewhere(me))
+            Assert.assertFalse(c.getName().equals("Lightning Bolt") || c.getName().equals("Grizzly Bears"),
+                    "listed elsewhere: " + c + " in " + c.getZone());
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        List<forge.game.spellability.SpellAbility> all = new java.util.ArrayList<>(po.spells);
+        all.addAll(po.mightPay);
+        Assert.assertFalse(named(all, "Lightning Bolt") || named(all, "Grizzly Bears"), "on the menu: " + all);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("PASS"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Elvish Mystic"), "the seat's own hand lost its Fires cast");
+        Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "did not pass");
+        String state = String.join("\n", model.prompts);
+        Assert.assertFalse(state.isEmpty(), "no prompt was read");
+        Assert.assertFalse(state.contains("Lightning Bolt") || state.contains("Grizzly Bears"),
+                "a hidden card is named: " + state);
+    }
 }

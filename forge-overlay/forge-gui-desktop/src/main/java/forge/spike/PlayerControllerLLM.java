@@ -9552,14 +9552,42 @@ class PlayerControllerLLM extends PlayerControllerAi {
     /** The cards whose plays the menu enumerates: the AI's list (ComputerUtilAbility.getAvailableCards: the seat's
      *  hand, graveyard and command zone, library tops, all exile, the battlefield) and {@link #mayPlayElsewhere}. */
     static CardCollection availableCards(Player me) {
-        CardCollection all = ComputerUtilAbility.getAvailableCards(me.getGame(), me);
+        CardCollection all = new CardCollection();
+        for (Card c : ComputerUtilAbility.getAvailableCards(me.getGame(), me))   // a rival's library top is listed
+            if (!hiddenElsewhere(c, me) || mayListElsewhere(c, me)) all.add(c);
         for (Card c : mayPlayElsewhere(me)) if (!all.contains(c)) all.add(c);
         return all;
     }
 
+    /** A card in another player's hand or library, or face down outside the battlefield and unseen: one the old
+     *  enumeration may hold only if {@link #mayListElsewhere} passes. The seat's own zones stay the engine's
+     *  (Fires of Invention casts from the seat's own hand without zone permission: checkZoneRestrictions). */
+    private static boolean hiddenElsewhere(Card c, Player me) {
+        forge.game.zone.Zone z = c.getZone();
+        if (z == null) return false;
+        if (c.isFaceDown() && !z.is(ZoneType.Battlefield))   // a foretold card of the seat's own: it may look
+            return c.getView() == null || !c.getView().canFaceDownBeShownTo(me.getView());
+        return z.getPlayer() != null && z.getPlayer() != me && (z.is(ZoneType.Hand) || z.is(ZoneType.Library));
+    }
+
+    /** The one visibility rule for a card outside the seat's own zones, read by the menu and the state line
+     *  (SeatObservation.mayPlayFrom): listed only when (a) a may-play option of the seat's grants zone permissions,
+     *  which the engine itself requires to cast anything not in the caster's own hand
+     *  (SpellAbilityRestriction.checkZoneRestrictions), and (b) the engine lets the seat see the card
+     *  (CardView.canBeShownTo: public zones, or a "may look at" grant such as Sen Triplets'). Fires of Invention,
+     *  Grenzo and Aluren give a may-play option on hidden cards with neither: those cards are never named. */
+    static boolean mayListElsewhere(Card c, Player me) {
+        boolean grants = false;
+        for (forge.game.card.CardPlayOption o : c.mayPlay(me)) if (o.grantsZonePermissions()) { grants = true; break; }
+        if (!grants) return false;
+        forge.game.card.CardView v = c.getView();
+        return v != null && v.canBeShownTo(me.getView()) && (!c.isFaceDown() || v.canFaceDownBeShownTo(me.getView()));
+    }
+
     /** Cards outside that list the engine lets {@code me} play now (a may-play permission for this player): an
      *  opponent's hand under Sen Triplets, an opponent's graveyard, a library card below the top. The AI's list
-     *  never read them, so they were never offered (early-read audit 2, item 2). The engine's own checks decide. */
+     *  never read them, so they were never offered (early-read audit 2, item 2). Only those {@link #mayListElsewhere}
+     *  passes: a may-play option without zone permission or sight (Fires of Invention) names nothing. */
     static List<Card> mayPlayElsewhere(Player me) {
         List<Card> out = new ArrayList<>();
         for (Player p : me.getGame().getPlayers())
@@ -9567,7 +9595,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 if (p == me && z != ZoneType.Library) continue;   // the seat's own hand, graveyard and command: listed
                 CardCollectionView cs = p.getCardsIn(z);
                 for (int i = z == ZoneType.Library && !cs.isEmpty() ? 1 : 0; i < cs.size(); i++)   // the top: listed
-                    if (!cs.get(i).mayPlay(me).isEmpty()) out.add(cs.get(i));
+                    if (mayListElsewhere(cs.get(i), me)) out.add(cs.get(i));   // never builds a failing card's plays
             }
         return out;
     }

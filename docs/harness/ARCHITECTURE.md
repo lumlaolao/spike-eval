@@ -310,7 +310,13 @@ Anything new asks again: an opponent's spell or ability, every attack and block,
 
 **The cards enumerated:** the AI's list (`ComputerUtilAbility.getAvailableCards`: own hand, graveyard and command
 zone, library tops, all exile, the battlefield) plus any card elsewhere the engine lets the seat play now
-(`mayPlayElsewhere`: a may-play permission for it, as in an opponent's hand under Sen Triplets; lands too).
+(`mayPlayElsewhere`: a may-play permission for it, as in an opponent's hand under Sen Triplets; lands too). One
+visibility rule (`mayListElsewhere`) holds both for that list and for the AI's list's entries in another player's hand
+or library or face down unseen: such a card is listed only when a may-play option of the seat's grants zone
+permissions (what `SpellAbilityRestriction` itself requires to cast from anywhere but the caster's own hand) and the
+engine lets the seat see it (`CardView.canBeShownTo`: a public zone, or a "may look at" grant). Fires of Invention,
+Grenzo and Aluren put a may-play option on hidden cards with neither, so those cards are never offered or named; the
+seat's own hand is untouched (Fires still casts from it).
 
 **A play the test payment cannot pay (2026-12-19, full-play #2):** `enumeratePlayOptions` keeps a play when
 `offerCheck` says the engine allows it now (`playable`: timing, restrictions; a legal target) and the harness's test
@@ -510,7 +516,8 @@ collapsing only repeats in a row.
   - its own hand;
   - every public zone;
   - the opponent's hand count, plus cards revealed to it, and a "you may play:" line naming any card of that player's
-    the seat may play now (Sen Triplets: that hand; `mayPlayFrom`, early-read audit 2);
+    the seat may play now and may see (Sen Triplets: that hand; `mayPlayFrom`, the same `mayListElsewhere` rule as
+    the menu: a may-play option without zone permission or sight, as under Fires of Invention, names nothing);
   - what was cast and happened since its last decision;
   - mana available, and what each hand card needs.
 - **What a player keeps track of** (as MTGA shows it): the opponent's cards cast and lands played this
