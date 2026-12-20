@@ -4,6 +4,8 @@
 Run: python3 eval/tests/test_aggregate.py
 """
 
+import contextlib
+import io
 import json
 import random
 import subprocess
@@ -645,6 +647,37 @@ def test_strict_score_counts_every_started_game():
     a = arms[aggregate.arm_label(games[0], "a")]
     check("decisive-only win rate is 1/2", approx(a["win_rate"], 0.5), str(a))
     check("strict score is (1 + 0.5) / 4", approx(a["strict_score"], 0.375), str(a))
+
+
+def test_every_rate_says_which_games_and_pairs_it_left_out_and_why():
+    """Audit 11 item 7: an unscorable game leaves both denominators and a pair with a capped game leaves the paired
+    rate, with no word beside the rate. Which games count is unchanged; the lines now say what was left out."""
+    def g(seed, swap, winner, **kw):
+        return dict(game_line(seed, swap, winner, ctrl_b="ai"), **kw)
+    games = [g(1, False, "A"), g(1, True, "B"),
+             g(2, False, "A"), g(2, True, "invalid", capped=True),
+             g(3, False, "draw"),
+             g(4, False, "invalid"), g(4, True, "A", bridge_down_decisions_a=1)]
+    arms = aggregate.summarize_arms(games)
+    a = arms[aggregate.arm_label(games[0], "a")]
+    check("the counted games are unchanged", (a["wins"], a["games"], a["started"]) == (2, 3, 6), str(a))
+    check("the arm names what it left out", a.get("left_out") == {"unscorable": 1, "draw": 1, "capped": 1,
+                                                                  "no_winner": 1, "crashed": 0}, str(a))
+    p = aggregate.summarize_paired(games, 200, 1)
+    check("one pair is used", p["n_pairs_used"] == 1, str(p))
+    check("the paired rate names its left-out pairs",
+          p.get("excluded_nondecisive_reasons") == {"capped": 1, "unscorable": 1, "draw": 0, "no_winner": 1}
+          and p.get("n_seeds_one_order") == 1, str(p))
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        aggregate.print_arms_and_paired(arms, p)
+    out = buf.getvalue()
+    check("the arm line says what it left out",
+          "left out of this rate: 1 unscorable, 1 draw, 1 capped, 1 no winner, 0 crashed" in out, out)
+    check("the paired rate line says which pairs it left out",
+          "left out: 2 pair(s) not decisive in both orders (their games: 1 capped, 1 unscorable, 0 draw, 1 no "
+          "winner), "
+          "0 config-mismatch, 1 seed(s) in one order only" in out, out)
 
 
 def test_a_concession_is_a_loss_for_the_conceder_and_counted():
@@ -1344,6 +1377,7 @@ def main():
     test_a_match_that_is_not_scored_adds_nothing_to_the_per_game_table()
     test_a_match_whose_game_lines_differ_from_its_match_line_is_not_scored()
     test_a_directory_of_single_games_has_no_match_block()
+    test_every_rate_says_which_games_and_pairs_it_left_out_and_why()
     print()
     if FAILURES:
         print("FAILED: %d check(s): %s" % (len(FAILURES), ", ".join(FAILURES)))
