@@ -71,26 +71,19 @@ no target, restricted mana, the loop guard, the turn-cap row) and the fake model
 observation v52. Full acceptance 23/23 on b8bd1c49; three kw gauntlet arms clean; 640 sweep games: defect lines
 1,0,0,3,5,2,3,4,5,0,14,2,3,92,6,9 -> 0,0,0,1,0,0,0,0,0,0,0,0,0,90,0,0.
 
-## In progress: fix/completeness (worktree /home/user/wt-c6; contains fix/hidden-info; head 3de0f201)
-Audits four, five and six (reviews/audit-4-*, audit-5-*, audit-6-*). Hidden information: a known card leaving a
-hand unseen, the own-library list, cards the engine lets the seat look at, the sideboard line, the preview's copy
-holds blanks for an opponent's unseen and face-down cards and marks a result that read one. Completeness: the seat
-chooses a copied ability's targets, plays a turn it controls (no concede, no sideboard, rows under its own seat
-with a `controlled` field), is told what it drew, sees what a permanent holds in exile, pending delayed triggers,
-emblem and effect text, restricted mana, granted abilities, owner, status marks, hand-size limit, graveyard order
-and the newest end of a long graveyard. Stamps on the branch: harness epoch 114, observation v53, seat-tools v14,
-lookahead-preview v21. Reviews done through 1d11ce27 (last: MEDIUM + 2 LOW, fixed in 1d11ce27, not re-reviewed).
-The chain's first run (07:42 UTC) stopped at its first acceptance: two full-tier contract tests found engine card
-ids ("Name (54)") in the new PENDING and "[does: ...]" lines. Fixed in fb39d825 (`engineText`; full acceptance 23/23
-on that head, scratch wt-c6/acc2; read by the orchestrator, no finding). The restarted chain's replay then found forge-MTGP_08 no longer replaying: its solver controls the opponent, and
-the controlled turn's controller built a second arm (a draw from the engine RNG mid-game; the tape read from its
-start again). Fixed in 3de0f201 (the controlled controller takes the seat's arm; MTGP_08's line re-recorded, seed 4).
-The DETACHED chain was restarted again 08:31 UTC on 3de0f201 (first restart was 08:12 UTC)
-(about 3.6 h): scratch wt-c6/chain.sh, status wt-c6/chain.status. It stops on any unexpected result (replay expects
-only forge-PS_GRND and forge-PS_WAR1 to fail). When ALL DONE: write prs/hidden-info-completeness.md, fresh helper
-opens the PR (head fix/completeness), merge by push to main.
-No process with `forge.spike.LlmSpike` in its command line while the chain's two acceptance runs start (the first
-at its start, the second about 55 min in).
+## Merged 2026-12-20 12:19 UTC: PR #507, main = de625206
+fix/completeness (hidden information + completeness, audits 4-6; epoch 114, observation v53, seat-tools v14,
+lookahead-preview v21). Evidence: evidence/hidden-info-completeness (acceptance 23/23 on d739a7b4; gauntlets clean;
+640 sweep games identical to main: only the two known defect games; replay as expected).
+
+## Batch 2 closing chain: started 12:20 UTC on fix/scoring-truth 98d72a0b (worktree /home/user/wt-s11)
+The branch contains answer-routing, seat-reads, combat-asks, game-start-end and scoring-truth (sections below),
+with main merged in. DETACHED chain: scratch wt-s11/chain.sh, status wt-s11/chain.status (about 3.6 h; expects
+replay at harness-epoch-115 with only forge-PS_GRND and forge-PS_WAR1 failing; the trigger-order ask adds a
+random-arm draw, so a tape may drift: re-record that line if so). A container restart kills it: check
+`pgrep -f wt-s11/chain.sh`. When ALL DONE: prs/batch-2.md, helper opens the PR (head fix/scoring-truth), merge.
+Batch 3 is perf/request-cost (worktree /home/user/wt-p12): five lossless request-cost changes from audit 12,
+reviewed (HIGH: eval/prefix_stability.py's record end under cache-v3; two MEDIUM); a worker is fixing them.
 
 ## In progress: fix/answer-routing (worktree /home/user/wt-a7; contains fix/completeness 3de0f201; head eb2d229a)
 Audit seven plus two reviews (reviews/audit-7-*, answer-routing-review-*). Unit-tested only, no acceptance yet (the
