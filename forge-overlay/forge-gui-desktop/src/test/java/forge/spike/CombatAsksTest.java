@@ -585,6 +585,47 @@ public class CombatAsksTest {
         Assert.assertEquals(sa.getTargets().size(), 0, "no target taken");
     }
 
+    /** A TRIGGERED "up to two target creatures" (Intrusive Packbeast's enters trigger, TargetMin$ 0, TargetMax$ 2)
+     *  answered with no target: the seat is offered 0 to 2, the trigger goes on the stack with no target and
+     *  resolves doing nothing, as for a person who picks none; no lost-answer row, no exception, no Forge-AI
+     *  fallback. */
+    @Test
+    public void aTriggeredUpToTwoTargetsAnsweredWithNoneResolvesWithNone() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card beast = card("Intrusive Packbeast", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card angel = card("Serra Angel", rival, ZoneType.Battlefield);
+        forge.game.trigger.Trigger t = beast.getTriggers().get(0);
+        forge.game.spellability.SpellAbility sa = t.ensureAbility().copy(beast, me, false);
+        sa.setActivatingPlayer(me);
+        forge.game.trigger.WrappedAbility w = new forge.game.trigger.WrappedAbility(t, sa, me);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1").on("Choose TARGETS", q -> "PICKS: none");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        java.io.StringWriter rows = new java.io.StringWriter();
+        EvalLog.closeForTest();
+        String log;
+        try {
+            EvalLog.initToWriter(rows, "trigger-up-to-none.jsonl");
+            log = LineFindingProbeTest.logOf(() -> {
+                ctrl.orderAndPlaySimultaneousSa(new ArrayList<>(List.of(w)));
+                Assert.assertEquals(g.getStack().size(), 1, "the trigger went on the stack");
+                g.getStack().resolveStack();
+            });
+        } finally {
+            EvalLog.closeForTest();
+        }
+        String ask = decision(model, "Choose TARGETS");
+        Assert.assertTrue(ask.contains("pick 0 to 2"), "zero targets were offered:\n" + ask);
+        Assert.assertEquals(sa.getTargets().size(), 0, "no target taken");
+        Assert.assertTrue(g.getStack().isEmpty(), "the trigger resolved and left the stack");
+        Assert.assertFalse(bears.isTapped() || angel.isTapped(), "nothing was tapped");
+        String row = rows.toString().replace("\\u003e", ">");
+        Assert.assertFalse(row.contains("targets(multi,") || row.contains("no-model"), "no lost answer:\n" + row);
+        Assert.assertFalse(log.contains("[FALLBACK->AI]"), "no Forge-AI fallback:\n" + log);
+        Assert.assertFalse(log.contains("has no legal target"), "not dropped as untargetable:\n" + log);
+    }
+
     /** Review of 2026-12-20 item 3: a lost mana-combination answer's row read "mana-combo(default)" with no cause;
      *  it names the cause as the other lost rows do. */
     @Test
