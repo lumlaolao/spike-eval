@@ -497,8 +497,15 @@ pays a coloured symbol: a creature or artifact tapped for waterbend pays {1}, as
 **When the model gives no usable answer:** one rule for every cause (no budget left, the turn's loop guard, a dead
 bridge, a lost or unreadable answer, a hook that threw): the do-nothing option where one exists (PASS, no attack, no
 block, decline, keep on top), a play not yet made is not made (its target ask had CANCEL on the list: the window
-passes, `target(<cause>)->cancel play`), and the first legal option only where a choice is mandatory (a split of
-divided damage: even, `split(unanswered)->even`; a Phyrexian payment: its first option, mana). Never a land drop or
+passes, `target(<cause>)->cancel play`; so does a lost split of its divided amount, `split(<cause>)->cancel play`, a
+lost emerge/offering sacrifice, `sacrifice(<cause>, emerge)->cancel cast`, and a lost "which way to play it" ask,
+`ability-to-play(<cause>)->cancel play`: audit 7), and the first legal option only where a choice is mandatory (a split
+of divided damage nothing can cancel: even, `split(unanswered)->even`; a Phyrexian payment: its first option, mana).
+A reply that calls only `set_plan` is reminded as one that calls nothing (`PLAN_THEN_ANSWER`, on the `MAX_NUDGES`
+count); a `yield` on a play answer other than PASS and a `keep_untapped` handle the seat was not shown are refused with
+a correction. The review sheet counts a row as LOST by its `lost_reason` field or by a spelling in
+`match_review.LOST_REASONS` (a test keeps that list and `NOT_LOST_REASONS` covering every spelling the Java writes).
+Never a land drop or
 an attack, never Forge's AI, never an option read out of the model's plan text (the "plan-named" fallbacks went in
 harness-epoch-30, review M2). The row's fallback names the cause and what was done (`entity(no-budget)->decline`,
 never "->first" for a decline; `noAnswer`, `noAnswerCause`). The floor and random arms keep their fixed policies (land
