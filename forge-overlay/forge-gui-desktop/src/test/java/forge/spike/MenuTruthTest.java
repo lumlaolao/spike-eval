@@ -1948,4 +1948,51 @@ public class MenuTruthTest {
         Assert.assertEquals(g.getStack().size(), 2, "the stack changed");
         Assert.assertTrue(rage.isInZone(ZoneType.Stack));
     }
+
+    /** Review of 0ac9b3f2, item 1: the same board. Aimed at the Rage (the first target offered) the Mirror's
+     *  payment fails; the failure holds back that target only, so the Mirror stays on the menu while Lava Spike
+     *  has not failed, and aimed at Lava Spike it pays (X = 2): the Mirror and both lands tapped. */
+    @Test
+    public void aFailedTargetHoldsBackOnlyThatTargetOfACostXTheTargetDefines() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card mirror = card("Reflecting Mirror", me, ZoneType.Battlefield);
+        Card m1 = card("Mountain", me, ZoneType.Battlefield), m2 = card("Mountain", me, ZoneType.Battlefield);
+        castAt(g, "Lava Spike", rival, me);
+        castAt(g, "Misguided Rage", rival, me);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Reflecting Mirror"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "passed");
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertTrue(log.contains("untested play could not be paid: ") && log.contains("aimed at Misguided Rage"), log);
+        Assert.assertFalse(mirror.isTapped() || m1.isTapped() || m2.isTapped(), "a permanent stayed tapped");
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Reflecting Mirror"),
+                "the Mirror left the menu though aimed at Lava Spike it pays");
+        model.on("arget", GoldenChecksTest.choiceWith("Lava Spike"));
+        List<forge.game.spellability.SpellAbility> r2 = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r2, "passed");
+        Assert.assertEquals(r2.get(0).getHostCard(), mirror);
+        String log2 = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r2.get(0)));
+        Assert.assertFalse(log2.contains("could not be paid") || log2.contains("FAILED to pay"), log2);
+        Assert.assertTrue(mirror.isTapped() && m1.isTapped() && m2.isTapped(), "the Mirror's payment is not made");
+        Assert.assertEquals(g.getStack().size(), 3, "the ability is not on the stack");
+    }
+
+    /** Review of 0ac9b3f2, item 3a: Builder's Bane ({X}{X}{R}, "destroy X target artifacts", up to as many as
+     *  there are) with three Mountains and two artifacts: at each single target X = 1 pays, but aimed at both
+     *  X = 2 costs five. Tested at one target it was called castable; a part of more than one target is not
+     *  tested, so the play is not castable. */
+    @Test
+    public void aCostXDefinedByUpToManyTargetsIsNotCalledCastable() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Mountain", me, ZoneType.Battlefield);
+        card("Ornithopter", rival, ZoneType.Battlefield);
+        card("Ornithopter", rival, ZoneType.Battlefield);
+        card("Builder's Bane", me, ZoneType.Hand);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        Assert.assertFalse(named(po.spells, "Builder's Bane"), "castable though aimed at both it costs five");
+    }
 }

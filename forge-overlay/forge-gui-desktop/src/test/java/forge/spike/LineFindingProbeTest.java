@@ -397,6 +397,26 @@ public class LineFindingProbeTest {
         Assert.assertEquals(me.getManaPool().totalMana(), 0);
     }
 
+    /** Review of 0ac9b3f2, item 4: an own-{T} ability paid and then refused by the stack (Royal Assassin with no
+     *  tapped creature to destroy, handed to the play path untargeted) is rolled back with its card untapped:
+     *  payComputerCosts records no paid part, so the rollback's refund untapped nothing. */
+    @Test
+    public void aPaidTapAbilityTheStackRefusesLeavesItsCardUntapped() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card assassin = card("Royal Assassin", me, ZoneType.Battlefield);
+        assassin.setSickness(false);
+        SpellAbility ab = assassin.getSpellAbilities().stream().filter(SpellAbility::isActivatedAbility)
+                .findFirst().orElseThrow();
+        ab.setActivatingPlayer(me);
+        Recorder pass = new Recorder(PLAY);
+        PlayerControllerLLM ctrl = seat(g, pass, pass);
+        String log = logOf(() -> ctrl.playChosenSpellAbility(ab));
+        Assert.assertTrue(log.contains("the stack refused it"), log);
+        Assert.assertEquals(g.getStack().size(), 0);
+        Assert.assertFalse(assassin.isTapped(), "the refused ability's card stayed tapped");
+    }
+
     /** A spliced cast that fails to pay is the splice set's failure, not the card's (#392): the plain cast stays on the
      *  menu (it was dropped for the rest of the window), and the seat's next menu says the cast was not made, once (a
      *  land drop keeps the window, and the note was repeated on every menu until it changed). The seat's first splice

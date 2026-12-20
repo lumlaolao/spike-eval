@@ -233,6 +233,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
     static final String UNTESTED_FAILED_NOTE = " It is off the menu until your mana changes. To cast it, first make"
             + " the mana yourself with a mana ability on this menu (it returns once that mana is floating), or name the"
             + " sources with pay_with when it is offered again.";
+    /** The note after such a play whose cost X its target defines failed aimed at {@code target}: only that target
+     *  is held back ({@link #untestedSuppressed}). */
+    static String untestedFailedAtNote(String target) {
+        return " Aimed at " + target + " it fails again until your mana changes; it stays on the menu while another"
+                + " legal target has not failed. Aim it at another target, or first make the mana yourself with a mana"
+                + " ability on this menu, or name the sources with pay_with when it is offered again.";
+    }
     /** The hand tag of such a card, in the same words as the menu's note. */
     static final String UNTESTED_PAY_TAG =
             "(the automatic payment could not pay this; it may work if you first make the mana with the mana abilities on the play menu)";
@@ -282,8 +289,48 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 + "|" + (mp == null || mp.getHostCard() == null ? "" : mp.getHostCard().getName())   // no id: a card's own may-play (MayFlashSac) gets a new one on rollback
                 + "#" + manaStateSig(getPlayer());
     }
+    /** A play whose cost X its target defines ({@link #costXByTarget}) fails at one target and may pay at another
+     *  (Reflecting Mirror aimed at Misguided Rage, X = 6, or at Lava Spike, X = 2), so its failure is remembered
+     *  per target ({@link #untestedTargetKey}) and it is held back only when every legal target has failed in this
+     *  mana state (review of 0ac9b3f2, item 1). A part of more than one target is never held back: a failed set
+     *  of targets says nothing of another set. */
     boolean untestedSuppressed(SpellAbility sa) {
-        return !untestedFailed.isEmpty() && untestedFailed.contains(untestedKey(sa));
+        if (untestedFailed.isEmpty()) return false;
+        String key = untestedKey(sa);
+        SpellAbility s = costXByTarget(sa) ? onlyTargetingPart(sa) : null;
+        if (s == null || !s.getTargets().isEmpty()) return untestedFailed.contains(key);
+        boolean any = false;
+        for (forge.game.GameObject o : targetCandidates(s, s.getTargetRestrictions())) {
+            if (!s.canTarget(o)) continue;
+            if (!untestedFailed.contains(key + "@" + targetId(o))) return false;
+            any = true;
+        }
+        return any ? s.getMaxTargets() <= 1 : untestedFailed.contains(key);
+    }
+    /** The failure key of an untested play: {@code key} with the chosen targets of a cost X its target defines
+     *  ({@link #untestedSuppressed}), else {@code key}. */
+    static String untestedTargetKey(String key, SpellAbility sa) {
+        SpellAbility s = costXByTarget(sa) ? onlyTargetingPart(sa) : null;
+        if (s == null || s.getTargets().isEmpty()) return key;
+        StringBuilder b = new StringBuilder(key);
+        String sep = "@";
+        for (forge.game.GameObject o : s.getTargets()) { b.append(sep).append(targetId(o)); sep = ","; }
+        return b.toString();
+    }
+    /** The names of the chosen targets of a cost X its target defines, or null ({@link #untestedTargetKey}). */
+    static String xTargetNames(SpellAbility sa) {
+        SpellAbility s = costXByTarget(sa) ? onlyTargetingPart(sa) : null;
+        if (s == null || s.getTargets().isEmpty()) return null;
+        List<String> names = new ArrayList<>();
+        for (forge.game.GameObject o : s.getTargets())
+            names.add(o instanceof SpellAbility ? ((SpellAbility) o).getHostCard().getName()
+                    : o instanceof Card ? ((Card) o).getName() : o instanceof Player ? ((Player) o).getName() : String.valueOf(o));
+        return String.join(", ", names);
+    }
+    private static String targetId(forge.game.GameObject o) {
+        return o instanceof SpellAbility ? "s" + ((SpellAbility) o).getId()
+                : o instanceof forge.game.GameEntity ? o.getClass().getSimpleName() + ((forge.game.GameEntity) o).getId()
+                : String.valueOf(o);
     }
     /** Whether {@code pl}'s controller suppresses the untested play {@code sa} (its hand tag reads as uncastable). */
     static boolean untestedSuppressedFor(Player pl, SpellAbility sa) {
@@ -5704,6 +5751,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                     cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and it had no legal target left once its "
                             + "costs were paid, so nothing was played and the play was undone.";
                 playsNotMade++;
+                untapOwnTap(tapsItself);
                 rollBack(sa, asChosen, castFrom, hzPos, pay, source);
                 return true;
             }
@@ -5732,12 +5780,16 @@ class PlayerControllerLLM extends PlayerControllerAi {
             p("[ROUTER] play: " + labelOf(sa) + " not made (its cost got no answer) -> PASS");
         } else {
             // An untested try may fail (the menu said so); a tested play that fails is a harness defect.
+            final String aimedAt = untested == null ? null : xTargetNames(sa);
             if (untested != null) {
                 // The key's short hash (the play and the mana state): the gauntlet scan fails a game that logs one
                 // twice, the suppression rule broken (review of 2026-12-19, item 5).
-                p("[ROUTER] play: untested play could not be paid: " + labelOf(sa) + " -> nothing was played (state "
-                        + String.format("%08x", untested.hashCode()) + ")");
-                untestedFailed.add(untested);
+                // A cost X its target defines fails for that target only (untestedSuppressed).
+                String failedKey = untestedTargetKey(untested, sa);
+                p("[ROUTER] play: untested play could not be paid: " + labelOf(sa)
+                        + (aimedAt == null ? "" : " aimed at " + aimedAt) + " -> nothing was played (state "
+                        + String.format("%08x", failedKey.hashCode()) + ")");
+                untestedFailed.add(failedKey);
             } else p("[ROUTER] play: FAILED to pay for " + labelOf(sa) + " -> nothing was played");
             failedPlay(chosenKey);
             playsNotMade++;
@@ -5749,6 +5801,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                         + (spliced ? " with " + names(sa.getSplicedCards(), false, 10) + " spliced onto it" : "")
                         + " and its cost could not be paid, so nothing was played." + (spliced
                         ? " The spell with no splice, or with a set you can pay for, is still on the menu."
+                        : untested != null && aimedAt != null ? untestedFailedAtNote(aimedAt)
                         : untested != null ? UNTESTED_FAILED_NOTE
                         : " It stays on the menu, marked; the engine refused its payment, so it fails again unless what"
                         + " pays for it changes.");
@@ -5757,7 +5810,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         costCancelled = false;
         costUnanswered = false;
         sa.setSkip(true);
-        if (tapsItself != null && tapsItself.isTapped()) tapsItself.setTapped(false);
+        untapOwnTap(tapsItself);
         // The engine's own rollback, not the engine routine's recovery, which moved the card back only when the zone it
         // was cast FROM was the Stack, so a failed cast from hand stayed in the Stack zone with nothing on the stack.
         // The rollback refunds the mana paid and clears the freeze but not the play it was for, so the stack is
@@ -5765,6 +5818,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
         rollBack(sa, asChosen, castFrom, hzPos, pay, source);
         if (!refreeze) game.getStack().unfreezeStack();
         return true;
+    }
+
+    /** The paid ability's own {T} undone before a rollback: payComputerCosts records no paid part, so the refund
+     *  untaps nothing (a failed payment, Reflecting Mirror, sweep fz23; the stack's refusal, review of 0ac9b3f2,
+     *  item 4). {@code tapsItself} is the card captured untapped before the payment, or null. */
+    private static void untapOwnTap(Card tapsItself) {
+        if (tapsItself != null && tapsItself.isTapped()) tapsItself.setTapped(false);
     }
 
     /** A play dropped or rolled back before it reached the stack forgets the X announced for it ({@link #announceX}),
@@ -5782,6 +5842,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
         forge.game.GameActionUtil.rollbackAbility(sa, from, pos, pay, source);
         forgetX(sa);
         forgetX(asChosen);
+        // A cost X its target defines is priced at its legal targets only with none chosen (atEveryLegalTarget): a
+        // target the rollback left on the menu's object priced it there alone, and a failed Reflecting Mirror aimed
+        // at Misguided Rage left the menu though Lava Spike pays (review of 0ac9b3f2, item 1).
+        if (costXByTarget(asChosen))
+            for (SpellAbility s : java.util.Arrays.asList(sa, asChosen))
+                for (SpellAbility part = s; part != null; part = part.getSubAbility()) part.resetTargets();
     }
 
     /** A modal play that did not happen keeps no modes, as Forge's own rollback does (GameActionUtil.rollbackAbility):
@@ -6270,7 +6336,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             boolean activated = false;
             if (plan == null) {
                 // The engine's greedy test found no payment; the one the menu's check found (#367) starts here.
-                TapTypeStep step = tapTypeStep(neededMana(toPay, sa, effect), sa, me, effect);
+                TapTypeStep step = tapTypeStep(neededMana(toPay, sa, effect), null, sa, me, effect);
                 if (step == null || said.contains(step.ability.getHostCard())) return;
                 // What the paid ability's own tap part named stays out of the Druid's pick too.
                 List<Card> ownTapPart = tapPartHolds.get(sa);
@@ -10573,11 +10639,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return seatCheck(sa, () -> castFromHereIfRead(sa, p, () ->
                 (ComputerUtilMana.canPayManaCost(cost, sa, p, extra, effect) && tapPartsPayableBeside(cost, sa, p, effect))
                 || (hasTapTypeManaSource(p)
-                    && tapTypeStep(ComputerUtilMana.calculateManaCost(cost, sa, p, true, extra, effect), sa, p, effect) != null)));
+                    && tapTypeStep(ComputerUtilMana.calculateManaCost(cost, sa, p, true, extra, effect), cost, sa, p, effect)
+                       != null)));
     }
     static boolean seatCanPay(forge.game.mana.ManaCostBeingPaid cost, SpellAbility sa, Player p, boolean effect) {
         return seatCheck(sa, () -> castFromHereIfRead(sa, p, () -> ComputerUtilMana.canPayManaCost(cost, sa, p, effect)
-                || (hasTapTypeManaSource(p) && tapTypeStep(cost, sa, p, effect) != null)));
+                || (hasTapTypeManaSource(p) && tapTypeStep(cost, null, sa, p, effect) != null)));
     }
 
     /** A spend restriction that reads the cast itself (Spell.wasCastFromGraveyard: Altar of the Lost, Lord of the
@@ -10632,8 +10699,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  tap part may take, its mana spent on {@code need} and those cards tapped while the engine's test pays the
      *  rest, up to {@link #TAP_TYPE_DEPTH} activations and {@link #TAP_TYPE_BUDGET} tests; every card is untapped
      *  again before it returns. */
-    static TapTypeStep tapTypeStep(forge.game.mana.ManaCostBeingPaid need, SpellAbility sa, Player me, boolean effect) {
-        return tapTypeSearch(need, sa, me, effect, new int[] {TAP_TYPE_BUDGET}, TAP_TYPE_DEPTH);
+    static TapTypeStep tapTypeStep(forge.game.mana.ManaCostBeingPaid need, Cost cost, SpellAbility sa, Player me,
+            boolean effect) {
+        // The cost tested is the one paid, by the payer me: an unless-cost the seat pays on an opponent's ability
+        // is not that ability's cost (review of 0ac9b3f2, item 2); null is sa's own cost.
+        return tapTypeSearch(need, cost == null ? sa.getPayCosts() : cost, sa, me, effect,
+                new int[] {TAP_TYPE_BUDGET}, TAP_TYPE_DEPTH);
     }
     static final int TAP_TYPE_DEPTH = 3, TAP_TYPE_BUDGET = 48;
 
@@ -10650,12 +10721,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 ma.getPayCosts() != null && ma.getPayCosts().hasSpecificCostType(forge.game.cost.CostTapType.class)));
     }
 
-    private static TapTypeStep tapTypeSearch(forge.game.mana.ManaCostBeingPaid need, SpellAbility sa, Player me,
-            boolean effect, int[] budget, int depth) {
+    private static TapTypeStep tapTypeSearch(forge.game.mana.ManaCostBeingPaid need, Cost cost, SpellAbility sa,
+            Player me, boolean effect, int[] budget, int depth) {
         if (depth <= 0) return null;
         // A card the paid ability taps for its own {T} is never one of them, as in the engine's
         // checkTapTypeCost (Elvish Lyrist's {G}, {T}: pr-review of #375).
-        Card ownTap = sa.getPayCosts() != null && sa.getPayCosts().hasTapCost() ? sa.getHostCard() : null;
+        Card ownTap = cost != null && cost.hasTapCost() ? sa.getHostCard() : null;
         for (Card host : new CardCollection(me.getCardsIn(ZoneType.Battlefield))) {
             for (SpellAbility ma : host.getManaAbilities()) {
                 forge.game.cost.CostTapType part = simulableTapPart(ma, sa, me, effect);
@@ -10684,16 +10755,16 @@ class PlayerControllerLLM extends PlayerControllerAi {
                             // No test pays the rest, so PAYS_TAP_COST still names an earlier try's cards, which the
                             // tap part's engine pick would avoid.
                             AiCardMemory.clearMemorySet(me, AiCardMemory.MemorySet.PAYS_TAP_COST);
-                            if (ownTapPartsPayable(sa, step.reserved, effect)) return step;
+                            if (tapPartsPayable(cost, sa, me, step.reserved, effect)) return step;
                             continue;
                         }
                         if (ComputerUtilMana.canPayManaCost(rest, sa, me, effect)) {
                             Set<Card> plan = AiCardMemory.getMemorySet(me, AiCardMemory.MemorySet.PAYS_TAP_COST);
                             if (plan != null) step.reserved.addAll(plan);
-                            if (ownTapPartsPayable(sa, step.reserved, effect)) return step;
+                            if (tapPartsPayable(cost, sa, me, step.reserved, effect)) return step;
                             step.reserved.clear();   // that plan leaves sa's own tap unpaid: look deeper
                         }
-                        TapTypeStep next = tapTypeSearch(rest, sa, me, effect, budget, depth - 1);
+                        TapTypeStep next = tapTypeSearch(rest, cost, sa, me, effect, budget, depth - 1);
                         if (next != null) {
                             step.reserved.addAll(next.reserved);
                             step.reserved.addAll(next.taps);
@@ -10708,13 +10779,6 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return null;
     }
 
-    /** Whether {@code sa}'s own tap parts can still be paid beside a payment the search found: its taps are tapped
-     *  already, and {@code restTaps} (what the rest of the payment taps) is tapped for the check. Its {T} is not
-     *  asked: the real payment pays it before the mana (Cost.sort), so the host is tapped by then (Elvish Hunter,
-     *  pr-review of #375), and the search never takes it ({@code ownTap}). */
-    private static boolean ownTapPartsPayable(SpellAbility sa, java.util.Collection<Card> restTaps, boolean effect) {
-        return tapPartsPayable(sa.getPayCosts(), sa, sa.getActivatingPlayer(), restTaps, effect);
-    }
 
     /** Whether {@code cost}'s tap parts can be paid beside the mana the test payment just planned (PAYS_TAP_COST):
      *  the real payment pays the mana first and its tap part leaves those sources out (LlmCostDecision.manaSources).
@@ -10726,6 +10790,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return tapPartsPayable(cost, sa, p, plan == null ? java.util.Collections.emptySet() : plan, effect);
     }
 
+    /** Whether {@code c}'s tap-type parts can be paid by {@code payer} beside a payment that taps {@code restTaps}
+     *  (tapped for the check). Its {T} is not asked: the real payment pays it before the mana (Cost.sort), so the
+     *  host is tapped by then (Elvish Hunter, pr-review of #375), and the tap-type search never takes it. */
     private static boolean tapPartsPayable(Cost c, SpellAbility sa, Player payer,
             java.util.Collection<Card> restTaps, boolean effect) {
         if (c == null || !c.hasSpecificCostType(forge.game.cost.CostTapType.class)) return true;
@@ -11901,13 +11968,27 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return null;
     }
 
+    /** The one part of {@code sa} that targets, or null when none or several do: which part's target a cost X
+     *  reads cannot then be told ({@link #atEveryLegalTarget}). */
+    static SpellAbility onlyTargetingPart(SpellAbility sa) {
+        SpellAbility found = null;
+        for (SpellAbility s = sa; s != null; s = s.getSubAbility())
+            if (s.usesTargeting()) {
+                if (found != null) return null;
+                found = s;
+            }
+        return found;
+    }
+
     /** Whether {@code test} holds with each legal target of {@code sa}'s untargeted part set in turn (taken off
-     *  again in finally); false when one fails or when the part takes more than one target or has more than
-     *  {@link #TARGET_SCAN} candidates (not tested: such a play goes to the untested list, not castable). */
+     *  again in finally); false (not tested: such a play goes to the untested list, not castable) when one fails,
+     *  when the part may take more than one target (Builder's Bane's "X target artifacts": X grows with the
+     *  targets), when it is not the only part that targets (X may read another part's target, so it read 0 at
+     *  each: review of 0ac9b3f2, item 3), or when it has more than {@link #TARGET_SCAN} candidates. */
     static boolean atEveryLegalTarget(SpellAbility sa, java.util.function.BooleanSupplier test) {
         SpellAbility s = untargetedPart(sa);
         if (s == null) return test.getAsBoolean();
-        if (s.getMinTargets() > 1) return false;
+        if (s != onlyTargetingPart(sa) || s.getMinTargets() > 1 || s.getMaxTargets() > 1) return false;
         List<forge.game.GameObject> legal = new ArrayList<>();
         for (forge.game.GameObject o : targetCandidates(s, s.getTargetRestrictions())) if (s.canTarget(o)) legal.add(o);
         if (legal.size() > TARGET_SCAN) return false;

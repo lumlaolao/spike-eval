@@ -321,6 +321,37 @@ public class SurfaceCostChoicesTest {
         Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
     }
 
+    /** Review of 0ac9b3f2, item 2: the seat's Heritage Druid (a tap-type mana source; Springleaf Drum's any-color
+     *  mana is not one the search tries) sends seatCanPay down the tap-type search, which tested the activating
+     *  player's (the rival's) cost, not the unless-cost the seat pays. A Conqueror cost with {1} added, the
+     *  entering Elvish Warrior the card to tap: with three Elves the Druid's mana taps the Warrior too, so it is
+     *  not payable; with a fourth Elf it is. The plain unless-cost is asked and paid. */
+    @Test
+    public void anUnlessCostsTapPartIsTestedInTheDrumsSearch() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card bears = card("Elvish Warrior", me, ZoneType.Battlefield);
+        card("Heritage Druid", me, ZoneType.Battlefield);
+        card("Elvish Visionary", me, ZoneType.Battlefield);
+        Card conqueror = card("Charismatic Conqueror", rival, ZoneType.Battlefield);
+        SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(conqueror, "TrigToken");
+        sa.setActivatingPlayer(rival);
+        sa.setTriggeringObject(forge.game.ability.AbilityKey.Card, bears);
+        forge.game.cost.Cost withMana = new forge.game.cost.Cost("1 " + sa.getParam("UnlessCost"), true);
+        Assert.assertFalse(PlayerControllerLLM.seatCanPay(withMana, sa, me, 0, true),
+                "payable though the Druid's mana taps the Warrior the cost taps");
+        card("Elvish Warrior", me, ZoneType.Battlefield);
+        Assert.assertTrue(PlayerControllerLLM.seatCanPay(withMana, sa, me, 0, true), "not payable with a fourth Elf");
+        Script model = new Script("CHOICE: 1").on("to prevent this", choice("Pay"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        boolean paid = ctrl.payCostToPreventEffect(
+                new forge.game.cost.Cost(sa.getParam("UnlessCost"), true), sa, false, null);
+        Assert.assertTrue(model.prompts.stream().anyMatch(q -> q.contains("to prevent this")),
+                "the seat was not asked: " + model.prompts);
+        Assert.assertTrue(paid && bears.isTapped(), "not paid: the Warrior untapped");
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+    }
+
     /** The same defect the other way: the rival's Reservoir Kraken ("any opponent may tap an untapped creature
      *  they control") counted itself as the creature to tap, so a seat with no untapped creature was asked to pay
      *  a cost it cannot. With one untapped creature it is asked and paying taps it. */

@@ -427,15 +427,22 @@ floating the mana first with the mana abilities on its menu, after which the tes
 untested play comes after the plays that passed and before the land plays, labelled `UNTESTED_PAY_NOTE` ("the
 automatic payment could not pay this; it may work if you first make the mana with the mana abilities on this
 menu"), and the hand tag reads `UNTESTED_PAY_TAG` (the same words) instead of "(not castable now)"; the guide and
-the snapshot legend explain it (observation-faithful-v50). A cost whose X the target defines (`costXByTarget`:
-the cost has an X the seat does not announce and the X SVar reads the target, `Targeted$`, `TargetedObjects$`,
-`AllTargeted$`: Reflecting Mirror's "{X}, {T}" with X twice the target spell's mana value) reads X = 0 before a target
-is chosen, so the test is run at each legal target in turn, taken off again in `finally` (`atEveryLegalTarget`; a part
-that takes several targets or more than `TARGET_SCAN` candidates is not tested). It is castable only when every
+the snapshot legend explain it (observation-faithful-v50). A cost whose X the target defines (`costXByTarget`: the
+cost has an X the seat does not announce and the X SVar reads the target, `Targeted$`, `TargetedObjects$`,
+`AllTargeted$`: Reflecting Mirror's "{X}, {T}" with X twice the target spell's mana value) reads X = 0 before a
+target is chosen, so the test is run at each legal target in turn, taken off again in `finally`
+(`atEveryLegalTarget`). Not tested, so never castable: a part that may take more than one target (Builder's Bane's
+"X target artifacts", X growing with the targets), a part that is not the only one that targets (X may read another
+part's target, `onlyTargetingPart`), or one with more than `TARGET_SCAN` candidates. It is castable only when every
 legal target pays; when none fits the mana bound (`cheapestAtAReducingTarget` prices the cheapest target) it is
 dropped, and otherwise it is offered untested, so a payment that fails at the target the seat picked is the untested
-path, not `FAILED to pay` (sweep fz23; `MenuTruthTest` `aCostXDefinedByTheTarget...`). A failed payment untaps a
-{T} cost's own card (`payComputerCosts` records no paid part, so the engine's refund left the Mirror tapped). A chosen one is cast
+path, not `FAILED to pay` (sweep fz23; `MenuTruthTest` `aCostXDefinedByTheTarget...`). Such a failure holds back
+that target only (`untestedTargetKey`: the key below plus the target; the log and the seat's note,
+`untestedFailedAtNote`, name it): the play stays on the menu while a legal target has not failed in this mana state,
+and the rollback clears the chosen target so the next menu prices every target again
+(`aFailedTargetHoldsBackOnlyThatTarget...`). A failed payment, and a paid play the stack refuses for want of a
+target, untaps a {T} cost's own card (`untapOwnTap`: `payComputerCosts` records no paid part, so the engine's refund
+left the Mirror tapped). A chosen one is cast
 like any play; a payment that fails rolls back, logs `[ROUTER] play: untested play could not be paid: <label>` (a
 tested play's failure keeps `FAILED to pay`, a harness defect), and the play is not offered again while the seat's
 mana state is unchanged (`untestedKey`: the card's name, alternative cost, face, effect, zone and may-play source by name, since a rollback gives
