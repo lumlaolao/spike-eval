@@ -4322,6 +4322,25 @@ public class GoldenChecksTest {
         Assert.assertTrue(ev.contains("saw Rival hand [Lightning Bolt, Counterspell], stripped Lightning Bolt"), ev);
     }
 
+    /** A strip with no reveal before it (a hook that showed nothing) still writes the hand it showed. */
+    @Test
+    public void aStripWithNoPrecedingRevealWritesTheHandItShows() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card spike = card("Mind Spike", me, ZoneType.Hand);
+        Card a = card("Lightning Bolt", rival, ZoneType.Hand);
+        Card b = card("Counterspell", rival, ZoneType.Hand);
+        Script model = new Script("PICKS: 1").on("must DISCARD", picks("Counterspell"));
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM seat;
+        try { seat = seat(g, model, model); } finally { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+        CardCollection hand = new CardCollection(Arrays.asList(a, b));
+        Assert.assertEquals(seat.chooseCardsToDiscardFrom(rival, spell(spike, me), hand, 1, 1, hand).getFirst(), b);
+        String ev = SeatObservationTest.eventsText(seat.observer());
+        Assert.assertTrue(ev.contains("saw Rival hand [Lightning Bolt, Counterspell], stripped Counterspell"), ev);
+        source(spike);
+    }
+
     /** The seat's own discard (it coached "a huge creature you can later reanimate" to every deck). */
     @Test
     public void whatTheSeatDiscardsIsTheModels() {

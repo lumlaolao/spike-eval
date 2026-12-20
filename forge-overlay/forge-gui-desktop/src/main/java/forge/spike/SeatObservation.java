@@ -128,6 +128,10 @@ final class SeatObservation {
     // "other face" on inspect and in the card texts; "[ring-bearer]"; "[token copy of X]" and a TOKENS YOU HAVE
     // SEEN block; a TURN ORDER line with 3+ players; "drew N this turn" beyond the draw step's card and "extra turns
     // queued N" when not zero; "1 card went from Rival's library to Rival's hand (not revealed)" in the history.
+    // v54, same stamp (2026-12-20, audit 12 change 4, e0c05ff9): under v4-faithful a revealed hand is one record line
+    // (the reveal hook's), no "engine presented ... for a choice" line per card nor "saw ... hand [...], stripped"
+    // line at the strip that follows; a strip with no reveal of its own still writes that line. The archive's
+    // "Earlier reveal" line is left out when the same request holds that reveal's own record event (change 3).
     static final String VERSION = "observation-faithful-v54";
 
     /** The version a game is stamped with: under PROPOSE_ACTIONS the state shows no hand tags and lists the seat's
