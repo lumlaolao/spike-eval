@@ -111,6 +111,12 @@ def question(msgs):
     return next((c for c in reversed(users) if not c.startswith(REMINDERS)), users[-1] if users else "")
 
 
+def may_repeat(msgs, arr):
+    """True when a pick list may name a row more than once: the colour ask's "the same color may repeat"
+    (PlayerControllerLLM) or the per-decision schema's "the same number may repeat" (AnswerTool)."""
+    return "may repeat" in question(msgs) or "may repeat" in str(arr.get("description", ""))
+
+
 def named_card(text, msgs, rng):
     """The `card` value: a legal type for a type ask (the listed ones on the seat's cards, else a built-in list for
     the kind named; one the harness refused is not sent again), a card of the stated kind for a name ask, else the
@@ -208,6 +214,9 @@ class Policy:
             hi = arr.get("maxItems", len(e))
             want = max(lo, 1 if first else 0)
             pick = e[:min(want, hi, len(e))]
+            if may_repeat(msgs, arr) and e:
+                # The colour ask (N mana over fewer colours): exactly N picks, so the rows are cycled.
+                pick = [e[i % len(e)] for i in range(min(want, hi))]
             # The cancel row goes alone (an exact count or a range alike): only a pick that takes it with others
             # changes, to the first rows without it; a legal pick is the one it always was.
             cancel = cancel_row(question(msgs))
@@ -287,16 +296,18 @@ class Policy:
         elif "options" in props:
             arr = props["options"]
             e, lo = arr["items"]["enum"], arr.get("minItems", 0)
-            hi = min(arr.get("maxItems", len(e)), len(e))
+            repeat = may_repeat(msgs, arr)
+            hi = arr.get("maxItems", len(e)) if repeat else min(arr.get("maxItems", len(e)), len(e))
             cancel = cancel_row(question(msgs))
             if cancel and len(e) > 1:
                 # The cancel row is not one of the N: now and then it goes alone (the cancel path), else never.
                 e = [x for x in e if x != cancel]
-                hi = min(hi, len(e))
+                hi = hi if repeat else min(hi, len(e))
                 if not correcting and rng.random() < 0.125:
                     e, lo, hi = [cancel], 1, 1
             k = lo if correcting else rng.randint(lo, max(lo, hi))
-            args["options"] = rng.sample(e, k) if k <= len(e) else [rng.choice(e) for _ in range(k)]
+            # A pick list that may repeat is drawn with replacement; any other keeps its draw (seeds replay).
+            args["options"] = rng.sample(e, k) if k <= len(e) and not repeat else [rng.choice(e) for _ in range(k)]
         elif "keep" in props:
             args["keep"] = True if correcting else rng.random() < 0.7
         elif "blocks" in props:

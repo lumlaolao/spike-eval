@@ -187,6 +187,27 @@ class FakeModelAnswerKindsTest(unittest.TestCase):
         bare = {self.ask("random", TYPE_ASK_BARE, p=p)["card"] for _ in range(30)}
         self.assertTrue(bare <= set(fms.CREATURE_TYPES), bare)
 
+    def test_a_colour_ask_whose_picks_may_repeat_gets_every_pick_and_other_asks_replay_as_before(self):
+        # Culling Ritual's three mana over two colours: "exactly 3" picks from 2 rows (PlayerControllerLLM's
+        # colour ask). The fake once sent [1, 2] (first) and the tool refused it: the answer was lost.
+        rep = ("Choose the colors of 3 mana in any combination: exactly 3 picks, one per mana; the same color may "
+               "repeat. Answer with the `options` field.\ncall `answer` with `options`.\n"
+               "`options`: the numbers you pick, exactly 3\n  1) white\n  2) black")
+        norep = ("call `answer` with `options`.\n`options`: the numbers you pick, between 0 and 3\n"
+                 "  1) a\n  2) b\n  3) c\n  4) d")
+        self.assertEqual(self.ask("first", rep)["options"], [1, 2, 1])
+        p = policy(policy="random", seed="r7", answer_tool=True, answer_invalid=0)
+        got = [self.ask("random", c, p=p)["options"] for c in (rep, norep, norep, norep, norep)]
+        self.assertEqual(len(got[0]), 3)
+        self.assertTrue(set(got[0]) <= {1, 2})
+        # Pinned on the code before the change: an ask without repeats draws the same stream (gauntlet seeds).
+        self.assertEqual(got[1:], [[], [], [], [1, 3, 2]])
+        p = policy(policy="random", seed="r8", answer_tool=True, answer_invalid=0)
+        for _ in range(20):
+            o = self.ask("random", rep, p=p)["options"]
+            self.assertTrue(len(o) == 3 and set(o) <= {1, 2}, o)
+        self.assertEqual(self.ask("first", norep)["options"], [1])
+
     def test_a_split_with_a_minimum_gives_every_target_at_least_that_much(self):
         self.assertEqual(self.ask("first", SPLIT_ASK)["amounts"], [1, 1, 1])
         five = SPLIT_ASK.replace("3 numbers", "2 numbers").replace("summing to 3", "summing to 5")
