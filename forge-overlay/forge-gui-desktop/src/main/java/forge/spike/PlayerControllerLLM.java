@@ -4935,7 +4935,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 }
                 if (sa.getMaxTargets() > 1 || sa.isDividedAsYouChoose()) {
                     List<String> many = new ArrayList<>();
-                    for (forge.game.GameObject ge : cands) many.add(copyTargetLabel(ge));
+                    for (forge.game.GameObject ge : cands) many.add(copyTargetLabel(sa, ge));
                     chooseManyTargets(sa, cands, many, sa.getMinTargets(), cancellable);
                     if (targetUnanswered || targetCancelled) return false;
                     continue;
@@ -4946,7 +4946,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 boolean noTarget = sa.getMinTargets() == 0 && copyCount(sa) <= 0;   // a copy keeps its count
                 if ((cands.size() > 1 || noTarget) && okFor("target")) {
                     List<String> labels = new ArrayList<>();
-                    for (forge.game.GameObject ge : cands) labels.add(copyTargetLabel(ge));
+                    for (forge.game.GameObject ge : cands) labels.add(copyTargetLabel(sa, ge));
                     if (cancellable) labels.add(CANCEL_LABEL);
                     // type=null here -> decideOne never logs internally (incl. its decline branch), so
                     // EVERY exit from this call, including the "optional -> no target" one below, must be
@@ -6158,7 +6158,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // CR 707.10c: a copy keeps its number of targets and the division; only WHICH objects may change. The
         // ask is for the objects alone: the count is fixed to the original's, and the split carried over.
         copyOrig = new java.util.IdentityHashMap<>();
-        copyKeepOnly = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        copyKeepOnly = new java.util.IdentityHashMap<>();
         for (SpellAbility s = copy; s != null; s = s.getSubAbility())
             if (s.usesTargeting() && !s.getTargets().isEmpty()) copyOrig.put(s, s.getTargets().clone());
         boolean ok;
@@ -6178,8 +6178,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
 
     /** While retargetCopy asks: each targeted part of the copy and its original targets (with their division). */
     private java.util.Map<SpellAbility, forge.game.spellability.TargetChoices> copyOrig;
-    /** The original targets of a copy being retargeted that are no longer legal new targets: still keepable. */
-    private java.util.Set<forge.game.GameObject> copyKeepOnly;
+    /** Per targeted part of a copy being retargeted, its original targets that are no longer legal new targets for
+     *  that part: still keepable. Per part: an object illegal for one part may be legal for another (audit 7 #10). */
+    private java.util.Map<SpellAbility, java.util.Set<forge.game.GameObject>> copyKeepOnly;
     /** A copy's candidates: the legal new targets, then each original target that is not one, which may still be
      *  kept (CR 707.10c: an unchanged target stays even if illegal; only a newly chosen one must be legal). */
     private List<forge.game.GameObject> withCopyOriginals(SpellAbility sa, List<forge.game.GameObject> cands) {
@@ -6187,13 +6188,17 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (orig == null) return cands;
         List<forge.game.GameObject> out = cands == null ? new ArrayList<>() : new ArrayList<>(cands);
         for (forge.game.GameObject o : orig)
-            if (!out.contains(o)) { out.add(o); copyKeepOnly.add(o); }
+            if (!out.contains(o)) {
+                out.add(o);
+                copyKeepOnly.computeIfAbsent(sa, k -> java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>())).add(o);
+            }
         return out;
     }
     /** A target's label, marked when it is a copy's original target kept though no longer legal. */
-    private String copyTargetLabel(forge.game.GameObject ge) {
+    private String copyTargetLabel(SpellAbility sa, forge.game.GameObject ge) {
         String l = targetLabel(ge);
-        return copyKeepOnly != null && copyKeepOnly.contains(ge) ? l + " (keep: no longer a legal target)" : l;
+        java.util.Set<forge.game.GameObject> keep = copyKeepOnly == null ? null : copyKeepOnly.get(sa);
+        return keep != null && keep.contains(ge) ? l + " (keep: no longer a legal target)" : l;
     }
     /** The original's number of targets when {@code sa} is part of a copy being retargeted, else -1. */
     private int copyCount(SpellAbility sa) {

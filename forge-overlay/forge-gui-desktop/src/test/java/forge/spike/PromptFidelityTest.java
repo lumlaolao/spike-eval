@@ -691,6 +691,40 @@ public class PromptFidelityTest {
                 "the seat could not keep the original target");
     }
 
+    /** Audit 7, item 10: the "keep: no longer a legal target" mark was one set for all of a copy's parts, so an
+     *  original target illegal for one part (Grizzly Bears as Decimate's artifact) was marked in the list of a part
+     *  it is legal for (the creature) too. Each part marks only its own originals that it cannot newly target. */
+    @Test
+    public void aCopysKeepMarkIsPerPart() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        card("Ornithopter", rival, ZoneType.Battlefield);
+        Card ench = card("Glorious Anthem", rival, ZoneType.Battlefield);
+        Card land = card("Forest", rival, ZoneType.Battlefield);
+        Card decimate = card("Decimate", me, ZoneType.Hand);
+        Recorder model = new Recorder("CHOICE: 1");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        forge.game.spellability.SpellAbility sa = decimate.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        Card[] orig = {bears, bears, ench, land};   // the artifact part's original is now illegal for it
+        int i = 0;
+        for (forge.game.spellability.SpellAbility s = sa; s != null; s = s.getSubAbility())
+            if (s.usesTargeting()) { s.clearTargets(); s.getTargets().add(orig[i++]); }
+        forge.game.spellability.SpellAbility copy = forge.game.card.CardFactory.copySpellAbilityAndPossiblyHost(sa, sa, me);
+        copy.setMayChooseNewTargets(true);
+        ctrl.orderAndPlaySimultaneousSa(new java.util.ArrayList<>(java.util.Collections.singletonList(copy)));
+        java.util.regex.Pattern marked = java.util.regex.Pattern.compile("(?m)^[^\\n]*Grizzly Bears[^\\n]*keep: no longer");
+        int asks = 0, marks = 0;
+        for (String p : model.prompts) {
+            if (!p.contains("TARGET") || !p.contains("Grizzly Bears")) continue;
+            asks++;
+            if (marked.matcher(p).find()) marks++;
+        }
+        Assert.assertTrue(asks >= 2, "the artifact and creature parts were asked:\n" + decisions(model));
+        Assert.assertEquals(marks, 1, "Grizzly Bears is marked keep-only in a part it is legal for:\n" + decisions(model));
+    }
+
     /** The same for a divided copy: with one original target now illegal and no other candidate, the copy kept a
      *  single target with 1 of Ignite Disorder's 3 (Invisible Stalker has hexproof). Kept, it sums to 3. */
     @Test
