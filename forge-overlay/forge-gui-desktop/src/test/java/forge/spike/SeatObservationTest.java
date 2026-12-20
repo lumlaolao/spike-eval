@@ -1393,7 +1393,7 @@ public class SeatObservationTest {
         Assert.assertTrue(first.text.startsWith(SeatObservation.RECORD_HEAD), first.text);
         Assert.assertTrue(record1.contains("\n  opponent's card, Griselbrand: "), record1);
         Assert.assertFalse(record1.contains("[E1]"), "the reveal is shown at this decision, recorded at the next:\n" + record1);
-        Assert.assertTrue(first.text.startsWith(record1 + "== Turn 1 "), first.text);
+        Assert.assertTrue(first.text.startsWith(record1 + "COMBAT: ") && first.text.contains("\n== Turn 1 "), first.text);
         Assert.assertEquals(o.renderedState(), first.text, "the archive lines go after the whole state");
 
         g.getPhaseHandler().devModeSet(PhaseType.MAIN1, rival, 2);
@@ -1402,7 +1402,7 @@ public class SeatObservationTest {
         GameHistory.Rendered second = o.renderCacheOrdered("seat", ContextProfile.V5_CACHE, first.watermark, null, 0);
         String record2 = o.stableText();
         Assert.assertTrue(second.text.startsWith(record1), "the first record is not a prefix of the next state:\n" + second.text);
-        Assert.assertTrue(second.text.startsWith(record2 + "== Turn 2 "), second.text);
+        Assert.assertTrue(second.text.startsWith(record2 + "COMBAT: ") && second.text.contains("\n== Turn 2 "), second.text);
         String added = record2.substring(record1.length());
         Assert.assertEquals(added, "  - [E1] [private reveal to you] saw their hand [Force of Will]\n"
                 + "  opponent's card, Orcish Bowmasters: " + added.substring(added.indexOf("Bowmasters: ") + 12), added);
@@ -1432,6 +1432,34 @@ public class SeatObservationTest {
         }
     }
 
+    /** Audit 12, change 2: the cache order prints the state's parts from the most stable to the least, so a land
+     *  played (the seat's player line, hand, lands and mana change) keeps more of the state in the shared prefix of
+     *  two consecutive requests, and the reorder loses no line: the state's lines are the same multiset. */
+    @Test
+    public void theCacheOrderPutsTheStablePartsFirst() {
+        Game g = world(new String[] {"Thoughtseize"}, new String[] {"Entomb"});
+        Player me = g.getPlayers().get(0);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, me, 3);
+        Card island = card("Island", me, ZoneType.Hand);
+        SeatObservation o = observerFor(g, 0);
+        o.recordReveal("saw their hand [Force of Will]");
+        GameHistory.Rendered first = o.renderCacheOrdered("seat", ContextProfile.V5_CACHE, -1, "hold up mana", 2);
+        GameHistory.Rendered same = o.renderCacheOrdered("seat", ContextProfile.V5_CACHE, first.watermark, "hold up mana", 2);
+        String before = same.text.substring(o.stableText().length());
+        g.getAction().moveToPlay(island, null, null);
+        me.setLandsPlayedThisTurn(1);
+        GameHistory.Rendered after = o.renderCacheOrdered("seat", ContextProfile.V5_CACHE, same.watermark, "hold up mana", 2);
+        String now = after.text.substring(o.stableText().length());
+        int common = 0;
+        while (common < Math.min(before.length(), now.length()) && before.charAt(common) == now.charAt(common)) common++;
+        // Before the reorder (cache-v2: the header, then the seat's own block, first) it was 92 of 1,473 characters.
+        Assert.assertEquals(common, 914, "common prefix of " + before.length() + ":\n" + now);
+        java.util.List<String> lines = new java.util.ArrayList<>(java.util.Arrays.asList(now.split("\n", -1)));
+        java.util.Collections.sort(lines);
+        // The sorted lines' digest, read from the cache-v2 order before the reorder: the same lines, another order.
+        Assert.assertEquals(sha12(String.join("\n", lines)), "98c28d98eebe", now);
+    }
+
     @Test
     public void theCacheOrdersGuideDescribesItsOrderAndItsVersionIsItsOwn() {
         String guide = SeatObservation.guide(ContextProfile.V5_CACHE);
@@ -1439,6 +1467,7 @@ public class SeatObservationTest {
         Assert.assertFalse(guide.contains("REVEALS TO YOU"), guide);
         Assert.assertFalse(guide.contains("OPPONENT CARDS YOU HAVE SEEN"), guide);
         Assert.assertTrue(guide.contains("Each event of the game log you were shown at a decision is added to it"), guide);
+        Assert.assertTrue(guide.contains("then the header, YOU, SPENT THIS TURN and SINCE YOUR LAST DECISION last"), guide);
         Assert.assertFalse(guide.contains("GAME HISTORY,"), guide);
         Assert.assertEquals(SeatObservation.version(ContextProfile.V5_CACHE),
                 SeatObservation.VERSION + "+" + SeatObservation.CACHE_VERSION);

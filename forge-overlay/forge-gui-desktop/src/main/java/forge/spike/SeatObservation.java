@@ -139,8 +139,11 @@ final class SeatObservation {
      *  cache-v1 (2026-11-13): an append-only record first (finished turns, card text when first seen), reveals once.
      *  cache-v2 (2026-11-13): the archive lines after the state, not between the record and the state; the record holds
      *  every event shown at an earlier decision, verbatim, not a digest line per finished turn (an unfinished turn's
-     *  digest was 35% of a message and changed at every decision, measure-1794598034). */
-    static final String CACHE_VERSION = "cache-v2";
+     *  digest was 35% of a message and changed at every decision, measure-1794598034).
+     *  cache-v3 (2026-12-20, audit 12 change 2): the state's blocks from the most stable to the least (the seat's own
+     *  block and the header after the opponents'), and the guide says so: a land played kept 92 characters of the
+     *  state in the shared prefix, 914 now (SeatObservationTest.theCacheOrderPutsTheStablePartsFirst). */
+    static final String CACHE_VERSION = "cache-v3";
 
     /** The version a game under {@code ctx} is stamped with. */
     static String version(ContextProfile ctx) {
@@ -179,7 +182,9 @@ final class SeatObservation {
          "Each message starts with THE GAME SO FAR, then the state of the game now, then the decision.\n"
             + "- THE GAME SO FAR only grows. Each event of the game log you were shown at a decision is added to it, with its [E<n>] "
             + "id, at the next one; the printed rules text of a card you see that is not in your deck is added when you first "
-            + "see it.\n"},
+            + "see it.\n"
+            + "- The state lists what changes least first: your notes, COMBAT, YOUR PLAN, STACK, ESTIMATES, NOT VISIBLE, "
+            + "KNOWN IN HIDDEN ZONES and OPP, then the header, YOU, SPENT THIS TURN and SINCE YOUR LAST DECISION last.\n"},
         {" OPPONENT CARDS YOU HAVE SEEN gives the printed rules text of their cards you have seen.\n", "\n"},
         {" REVEALS TO YOU are hidden cards you were shown.\n",
          " A hidden card you were shown is a [private reveal to you] line of these logs.\n"},
@@ -1877,6 +1882,10 @@ final class SeatObservation {
             // Day/night once it has begun (daybound, nightbound): it was nowhere in the state (surface check).
             try { if (game.isDay()) s.append(" | it is day"); else if (game.isNight()) s.append(" | it is night"); } catch (Exception ignore) { Swallow.note("SeatObservation.renderState#1", ignore); }
             s.append(") ==\n");
+            // The cache order (audit 12, change 2) prints the same blocks from the most stable to the least: the
+            // header and the seat's own block (its player line and hand change most often) after the opponents.
+            StringBuilder header = s;
+            if (cacheOrdered) s = new StringBuilder();
 
             s.append("YOU [").append(seatLabel).append("] ").append(playerLine(viewer)).append('\n');
             s.append("  hand(").append(viewer.getCardsIn(ZoneType.Hand).size()).append("): ").append(handList()).append('\n');
@@ -1897,6 +1906,8 @@ final class SeatObservation {
             if (sideboardRelevant()) s.append("  sideboard(").append(viewer.getCardsIn(ZoneType.Sideboard).size()).append("): ")
              .append(zoneList(viewer.getCardsIn(ZoneType.Sideboard), 15)).append('\n');
 
+            StringBuilder you = s;
+            if (cacheOrdered) s = new StringBuilder();
             s.append(turnOrderLine());
             s.append(lostPlayersLine());
             for (Player opp : game.getPlayers()) {
@@ -1925,18 +1936,17 @@ final class SeatObservation {
                 String landsPlayed = notInPlay(streamCastHistory(opp, true, ctx.castHistoryCap), opp);
                 if (!landsPlayed.isEmpty()) s.append("  LANDS PLAYED, NOT IN PLAY NOW: ").append(landsPlayed).append('\n');
             }
-            if (!cacheOrdered) {
-                s.append(ownNewCardText());
-                s.append(opponentCardText());
-                s.append(tokenCardText());
-            }
+            if (cacheOrdered) return cacheOrderedState(header, you, s, history, turnPlan, planTurn);
+            s.append(ownNewCardText());
+            s.append(opponentCardText());
+            s.append(tokenCardText());
 
             s.append(STACK_LINE).append(stack()).append('\n');
             s.append(pending());
             s.append("COMBAT: ").append(combat()).append('\n');
             s.append("NOT VISIBLE: ").append(notVisible()).append('\n');
             s.append(history);
-            if (!cacheOrdered && !reveals.isEmpty()) {
+            if (!reveals.isEmpty()) {
                 s.append("REVEALS TO YOU (Forge game log and the engine's notices to you, seat-local; ").append(reveals.size())
                         .append(" total, oldest first):\n");
                 for (String r : reveals) s.append("  - ").append(staleLabel(r)).append('\n');
@@ -1953,6 +1963,31 @@ final class SeatObservation {
         } catch (Exception e) {
             return PlayerControllerLLM.STATE_UNAVAILABLE + ": " + e + ") ==";
         }
+    }
+
+    /** The state's blocks under the cache order, from the most stable to the least as measured on consecutive
+     *  requests (audit 12: exile 0.94 of requests unchanged, COMBAT 0.80, the plan 0.75, STACK 0.72, ESTIMATES 0.70,
+     *  NOT VISIBLE 0.67, the opponent's line 0.65 and zones 0.62-0.64, the seat's hand 0.33 and line 0.25): the
+     *  notes the seat wrote, COMBAT, the plan, STACK, ESTIMATES, NOT VISIBLE and KNOWN IN HIDDEN ZONES, the opponents'
+     *  blocks, the header, the seat's own block, SPENT THIS TURN, then the events since the last decision. Each
+     *  player's block keeps its lines together, its line of counts first. No line differs from {@link #render}'s but
+     *  REVEALS TO YOU and the card texts, which the record holds. */
+    private String cacheOrderedState(StringBuilder header, StringBuilder you, StringBuilder others,
+                                     String history, String turnPlan, int planTurn) {
+        // Each block is built in render's order (a handle is given where an object is first printed), then placed.
+        String stack = STACK_LINE + stack() + "\n" + pending();
+        String combat = "COMBAT: " + combat() + "\n";
+        String hidden = "NOT VISIBLE: " + notVisible() + "\n";
+        String known = knownHiddenText(), spent = spentThisTurn(), estimates = facts();
+        String plan = PlayerControllerLLM.revisablePlanText(turnPlan, planWhen, planTurn, game.getPhaseHandler().getTurn());
+        StringBuilder s = new StringBuilder();
+        if (!profile.isEmpty())
+            s.append("YOUR OPPONENT PROFILE (you wrote this; unverified — revise it as you learn): ").append(profile).append('\n');
+        if (!deckLines.isEmpty())
+            s.append("YOUR CARD INTERACTIONS (you wrote this from your own decklist; unverified): ").append(deckLines).append('\n');
+        s.append(combat).append(plan).append(stack).append(estimates).append(hidden).append(known);
+        s.append(others).append(header).append(you).append(spent).append(history);
+        return s.toString();
     }
 
     /** A Commander game's facts on a player's line: each of their commanders and what its next cast from the command
