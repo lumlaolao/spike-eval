@@ -886,7 +886,7 @@ sideboarded deck's every prompt does not carry it. An opponent's sideboard is ne
 - the state;
 - the decision with its numbered options, last.
 
-**The cache order (`CONTEXT_PROFILE=v5-cache`, opt-in; observation `observation-faithful-v54+cache-v3`).**
+**The cache order (`CONTEXT_PROFILE=v5-cache`, opt-in; observation `observation-faithful-v54+cache-v4`).**
 v4-faithful's knobs and blocks, in another order, so the provider's prompt cache can read most of each decision's
 message instead of writing it again (audit G: cache writes were two thirds of a game's bill, and 72% of the message
 was text that only grows, written again on every decision because the first bytes changed).
@@ -895,7 +895,9 @@ was text that only grows, written again on every decision because the first byte
   (`GameHistory.renderSplit`), and the printed text of each card not in the seat's deck, added when first seen (the
   lines OPPONENT CARDS YOU HAVE SEEN and YOUR CARDS SINCE THE START held). No count, turn stamp or age is in it.
 - Then the state's v4-faithful blocks, with SINCE YOUR LAST DECISION and no GAME HISTORY, ordered from the most stable
-  to the least (cache-v3, audit 12 change 2, `SeatObservation.cacheOrderedState`): the seat's notes, COMBAT, YOUR
+  to the least (cache-v3, audit 12 change 2, `SeatObservation.cacheOrderedState`), opened by the fixed line
+  `THE GAME NOW:` (cache-v4, `STATE_MARK`: the header no longer follows the record, so `eval/prefix_stability.py`
+  ends the record at the mark; a log without it, at the record's last two-space-indented line): the seat's notes, COMBAT, YOUR
   PLAN, STACK, ESTIMATES, NOT VISIBLE, KNOWN IN HIDDEN ZONES, the opponents' blocks, the header, the seat's own block,
   SPENT THIS TURN, SINCE YOUR LAST DECISION. A player's block keeps its lines together, its line of counts first; the
   line multiset is unchanged. On a land played the state's shared prefix with the previous request went from 92 to

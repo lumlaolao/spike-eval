@@ -1393,7 +1393,7 @@ public class SeatObservationTest {
         Assert.assertTrue(first.text.startsWith(SeatObservation.RECORD_HEAD), first.text);
         Assert.assertTrue(record1.contains("\n  opponent's card, Griselbrand: "), record1);
         Assert.assertFalse(record1.contains("[E1]"), "the reveal is shown at this decision, recorded at the next:\n" + record1);
-        Assert.assertTrue(first.text.startsWith(record1 + "COMBAT: ") && first.text.contains("\n== Turn 1 "), first.text);
+        Assert.assertTrue(first.text.startsWith(record1 + SeatObservation.STATE_MARK + "COMBAT: ") && first.text.contains("\n== Turn 1 "), first.text);
         Assert.assertEquals(o.renderedState(), first.text, "the archive lines go after the whole state");
 
         g.getPhaseHandler().devModeSet(PhaseType.MAIN1, rival, 2);
@@ -1402,7 +1402,7 @@ public class SeatObservationTest {
         GameHistory.Rendered second = o.renderCacheOrdered("seat", ContextProfile.V5_CACHE, first.watermark, null, 0);
         String record2 = o.stableText();
         Assert.assertTrue(second.text.startsWith(record1), "the first record is not a prefix of the next state:\n" + second.text);
-        Assert.assertTrue(second.text.startsWith(record2 + "COMBAT: ") && second.text.contains("\n== Turn 2 "), second.text);
+        Assert.assertTrue(second.text.startsWith(record2 + SeatObservation.STATE_MARK + "COMBAT: ") && second.text.contains("\n== Turn 2 "), second.text);
         String added = record2.substring(record1.length());
         Assert.assertEquals(added, "  - [E1] [private reveal to you] saw their hand [Force of Will]\n"
                 + "  opponent's card, Orcish Bowmasters: " + added.substring(added.indexOf("Bowmasters: ") + 12), added);
@@ -1445,11 +1445,16 @@ public class SeatObservationTest {
         o.recordReveal("saw their hand [Force of Will]");
         GameHistory.Rendered first = o.renderCacheOrdered("seat", ContextProfile.V5_CACHE, -1, "hold up mana", 2);
         GameHistory.Rendered same = o.renderCacheOrdered("seat", ContextProfile.V5_CACHE, first.watermark, "hold up mana", 2);
-        String before = same.text.substring(o.stableText().length());
+        // The state opens with a fixed mark, so a reader of the logs finds where the record ends (prefix_stability.py):
+        // COMBAT, the plan and STACK come before the header since cache-v3.
+        String mark = "THE GAME NOW:\n";
+        Assert.assertTrue(same.text.startsWith(o.stableText() + mark), same.text);
+        String before = same.text.substring(o.stableText().length() + mark.length());
         g.getAction().moveToPlay(island, null, null);
         me.setLandsPlayedThisTurn(1);
         GameHistory.Rendered after = o.renderCacheOrdered("seat", ContextProfile.V5_CACHE, same.watermark, "hold up mana", 2);
-        String now = after.text.substring(o.stableText().length());
+        Assert.assertTrue(after.text.startsWith(o.stableText() + mark), after.text);
+        String now = after.text.substring(o.stableText().length() + mark.length());
         int common = 0;
         while (common < Math.min(before.length(), now.length()) && before.charAt(common) == now.charAt(common)) common++;
         // Before the reorder (cache-v2: the header, then the seat's own block, first) it was 92 of 1,473 characters.

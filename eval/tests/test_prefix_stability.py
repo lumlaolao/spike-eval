@@ -42,6 +42,37 @@ class PrefixStabilityTest(unittest.TestCase):
         self.assertAlmostEqual(s["median_record_share"], len(rec2) / len(msgs[1]), places=3)
         self.assertTrue(s["cache_ordered"])
 
+    def cache_v4_message(self, record, stack, archive):
+        """A message in SeatObservation.cacheOrderedState's order: the record, the state's mark, the notes the seat
+        wrote, COMBAT, the plan, STACK, ESTIMATES, NOT VISIBLE, KNOWN, the opponents, the header, YOU, SPENT, the
+        events since, then ContextMemory's archive lines and the decision."""
+        return (record + "THE GAME NOW:\n"
+                + "YOUR OPPONENT PROFILE (you wrote this; unverified): aggro\n"
+                + "COMBAT: none\n" + "YOUR PLAN (stated at T2, this turn): attack\n"
+                + "STACK (engine, top first): " + stack + "\n"
+                + "ESTIMATES: x\nNOT VISIBLE: y\nKNOWN IN HIDDEN ZONES (harness record): z\n"
+                + "OPP Rival: life 20\n== Turn 3 MAIN1 (active: Seat) ==\nYOU Seat: life 20\nSPENT THIS TURN: land\n"
+                + "<archive>\n" + archive + "\n</archive>\n\nDECISION: pick\n")
+
+    def test_the_record_ends_at_the_state_mark_and_a_changed_stack_is_not_a_break(self):
+        # cache-v3 put COMBAT, the plan, STACK, ESTIMATES, NOT VISIBLE, KNOWN and the opponents before the header:
+        # ending the record at "== Turn " swallowed them, so a spell put on the stack "broke" the record.
+        rec1 = HEAD + "  - [E1] Turn 1 (Seat)\n"
+        rec2 = rec1 + "  - [E2] Seat plays Mountain.\n"
+        msgs = [self.cache_v4_message(rec1, "(empty)", "M1"), self.cache_v4_message(rec2, "Shock (Seat)", "M2")]
+        self.assertEqual(ps.record_of(msgs[0]), rec1)
+        self.assertEqual(ps.record_of(msgs[1]), rec2)
+        with tempfile.TemporaryDirectory() as tmp:
+            seats = ps.measure(game(tmp, msgs))
+        self.assertEqual(ps.problems(seats), [])
+        self.assertAlmostEqual(seats[0]["median_record_share"], len(rec2) / len(msgs[1]), places=3)
+
+    def test_a_cache_v3_message_without_the_mark_ends_the_record_at_its_last_record_line(self):
+        # A game logged before the mark: the record's lines are each indented two spaces, the state's first is not.
+        rec = HEAD + "  - [E1] Turn 1 (Seat)\n  opponent's card, Shock: {R} | Instant\n"
+        msg = self.cache_v4_message(rec, "(empty)", "M1").replace("THE GAME NOW:\n", "")
+        self.assertEqual(ps.record_of(msg), rec)
+
     def test_a_record_rewritten_between_decisions_is_a_problem(self):
         # A turn line whose count grew ("x2" to "x3") rewrites the record: the cache misses from there.
         msgs = [HEAD + "  T1 [E1-E4]: a x2\n== Turn 2 ==\n", HEAD + "  T1 [E1-E5]: a x3\n== Turn 2 ==\n"]

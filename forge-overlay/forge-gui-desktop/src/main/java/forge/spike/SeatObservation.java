@@ -142,8 +142,14 @@ final class SeatObservation {
      *  digest was 35% of a message and changed at every decision, measure-1794598034).
      *  cache-v3 (2026-12-20, audit 12 change 2): the state's blocks from the most stable to the least (the seat's own
      *  block and the header after the opponents'), and the guide says so: a land played kept 92 characters of the
-     *  state in the shared prefix, 914 now (SeatObservationTest.theCacheOrderPutsTheStablePartsFirst). */
-    static final String CACHE_VERSION = "cache-v3";
+     *  state in the shared prefix, 914 now (SeatObservationTest.theCacheOrderPutsTheStablePartsFirst).
+     *  cache-v4 (2026-12-20, review of cache-v3): the state opens with the line {@link #STATE_MARK}, so a reader of
+     *  the logs finds where the record ends: since cache-v3 the header no longer follows it (prefix_stability.py
+     *  took COMBAT and STACK for record lines and failed a changed STACK as a rewritten record). */
+    static final String CACHE_VERSION = "cache-v4";
+
+    /** The first line of the state under the cache order, right after the record: fixed text, never rewritten. */
+    static final String STATE_MARK = "THE GAME NOW:\n";
 
     /** The version a game under {@code ctx} is stamped with. */
     static String version(ContextProfile ctx) {
@@ -1979,6 +1985,7 @@ final class SeatObservation {
     /** The state's blocks under the cache order, from the most stable to the least as measured on consecutive
      *  requests (audit 12: exile 0.94 of requests unchanged, COMBAT 0.80, the plan 0.75, STACK 0.72, ESTIMATES 0.70,
      *  NOT VISIBLE 0.67, the opponent's line 0.65 and zones 0.62-0.64, the seat's hand 0.33 and line 0.25): the
+     *  line {@link #STATE_MARK},
      *  notes the seat wrote, COMBAT, the plan, STACK, ESTIMATES, NOT VISIBLE and KNOWN IN HIDDEN ZONES, the opponents'
      *  blocks, the header, the seat's own block, SPENT THIS TURN, then the events since the last decision. Each
      *  player's block keeps its lines together, its line of counts first. No line differs from {@link #render}'s but
@@ -1991,7 +1998,7 @@ final class SeatObservation {
         String hidden = "NOT VISIBLE: " + notVisible() + "\n";
         String known = knownHiddenText(), spent = spentThisTurn(), estimates = facts();
         String plan = PlayerControllerLLM.revisablePlanText(turnPlan, planWhen, planTurn, game.getPhaseHandler().getTurn());
-        StringBuilder s = new StringBuilder();
+        StringBuilder s = new StringBuilder(STATE_MARK);
         if (!profile.isEmpty())
             s.append("YOUR OPPONENT PROFILE (you wrote this; unverified — revise it as you learn): ").append(profile).append('\n');
         if (!deckLines.isEmpty())
