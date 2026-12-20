@@ -214,6 +214,22 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   second blocker" or "lethal plus one, trample the rest" were never on offer. The legacy rules (orderCombatants true)
   keep the declared order; a single blocker's split is free under them too, so a trampler over one blocker is asked
   amounts there as well (audit 4 item 6: it was offered only "max trample" or "all to the blocker").
+  Audit 9 (2026-12-20): an accepted "divide as you choose" (Butcher Orgg; remembered from `confirmStaticApplication`)
+  is asked as free amounts over every creature the engine passes, blocking or not, and the defending player, with no
+  trample and no lethal-first rule (`assignAsYouChoose`; one creature was "one legal split"). Trample over
+  planeswalkers (Thrasta) lists the attacked planeswalker with the blockers: `lethalDamage` is its loyalty (a battle's
+  its defense) less damage already assigned, it is labelled the attacked planeswalker, not a blocker, and a split
+  that skips it is refused with that reason. An ordinary trampler's excess over a blocker goes to the attacked
+  planeswalker or battle, labelled the attacked permanent (`CombatAsksTest`).
+- The attackers ask states an attack tax for each defender that has one (`attackTaxText`, from
+  CombatUtil.getAttackCost: "Attacking Rival costs {2} per attacker"), and the blockers ask a block tax
+  (`blockTaxText`, CombatUtil.getBlockCost); the pay ask after the declaration stays (audit 9, item 4).
+- Asks that said too little (audit 9, item 6): the commander's zone-change replacement names the destination and asks
+  "command zone instead?" (`replacementQuestion`; any other replacement question is rendered by `seatText`, no engine
+  id); two piles say whether the chosen player separates the cards or picks a pile (`pilesTitle`); a counters division
+  without targets asks "put how many of the N remaining +1/+1 counters on <card> (M more cards to follow)", the cards
+  recorded from the `chooseCardsForEffect` that picked them. "Add N mana in any combination of colours"
+  (`specifyManaCombo`) is one model colour pick per mana, each saying "mana i of N" and what was chosen so far.
   The prover's search arm branches over the splits. A divided spell's or ability's
   split gives each chosen target at least 1 (CR 601.2d), so it takes at most as many targets as its total; before
   epoch 64 a model or prover split of [2 0] was taken, and Rolling Thunder for 2 could aim at three targets. "Lethal" is the rule's (CR 702.19b:
@@ -222,6 +238,10 @@ issue, not harness").** Whether something is offered is the engine's legality, n
 - A `simulate` preview copies the game with Forge's GameCopier, which threw on a card no copied zone holds (a prepared
   card's spell, Enroot), in the preview's copy and in the simulator's own internal ones. GameCopier is patched to skip
   such a card (epoch 58, ENGINE-PATCHES.md).
+- A `simulate` result whose line put anything on the copy's stack ends "Choices inside this line that you did not
+  specify, and all of the opponent's, were made by the engine's AI: a guess, not what will happen"
+  (`AI_CHOICES_NOTE`, lookahead-preview-v22; audit 9, item 3: a Diabolic Edict preview read the opponent's pick as
+  fact). Which resolutions held a choice is not known cheaply, so any resolution says it.
 - A card may pay for its own ability (Mishra's Factory tapping itself for its {1} animate): Forge AI's mana chooser
   skipped an ability's own card, and a manland already animated this turn, as a taste (epoch 59, ENGINE-PATCHES.md).
   Not when both the ability and the mana ability tap the card (Rishadan Port cannot pay its own {1}; epoch 60,
@@ -282,7 +302,10 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   candidates is paid with those, by the harness (since harness-epoch-40): left to Forge's AI, the pick could be
   refused (it declined to exile Altar of the Wretched for a craft, so the payment failed);
 - the priority menu is PASS only (nothing castable, activatable or playable), or this exact spot (turn,
-  phase, stack, board, menu) was already passed;
+  phase, stack, board, menu) was already passed; the board part (`boardDigest`) holds each permanent's id, name, face
+  (down or up), tapped state, counters, P/T, damage marked and what it is attached to, and each pool's colours, so an
+  unmorph into an equal 2/2 or an aura moved is a new spot (audit 9, item 5). The zero-model arms never read it: the
+  floor exits before it (no budget) and the skip is gated on the random arm being off;
 - a play that failed to pay, was forbidden by a static or was refused by the stack for want of a target is not
   offered again in the same window (turn, phase, top of the stack), as Forge's AI skips a failed ability: the
   seat was offered the same unpayable play 999 times. A spliced cast's failure is keyed on its splice set, so the
@@ -715,6 +738,9 @@ deck text is frozen and has none). `[ring-bearer]` among the statuses. A token's
 text in a `TOKENS YOU HAVE SEEN (... N tokens)` block (a Treasure was a name), `[token copy of X]` for a
 CopyPermanent token that shows X's face (same name, face up: a copy of a face-down morph carries the hidden card's
 paper card but copies the nameless 2/2, and names nothing).
+A player who has lost a multiplayer game is named, `OUT OF THE GAME: Third (has lost; their cards left the game)`
+(Game.getLostPlayers; it left getPlayers(), so it was simply unmentioned; audit 9). Its cards are gone and it is no
+attack or target candidate, from the engine (pinned in `CombatAsksTest`).
 With three or more players, `TURN ORDER (active player first): you, Rival, Third, Fourth` from
 Game.getPlayersInTurnOrder (reversed when the engine's is). The player line's `| drew N this turn` beyond the draw
 step's card (the active player from 2, another player from 1) and `| extra turns queued N`. In the history, another

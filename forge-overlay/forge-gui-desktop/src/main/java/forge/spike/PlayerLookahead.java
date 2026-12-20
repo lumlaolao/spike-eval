@@ -73,7 +73,9 @@ final class PlayerLookahead {
     // opponent from either seat (review D4: in a swapped game, seat B resolved it for itself).
     // v21 (2026-12-20, hidden-information audit): an opponent's unseen cards are blanks on the copy and its face-down
     // cards unknown 2/2s; a card out of a hidden zone is "an unknown card"; a result that read a blank is marked.
-    static final String VERSION = "lookahead-preview-v21";
+    // v22 (2026-12-20, audit 9): a line that resolved anything on the copy ends with a sentence that the choices in it
+    // the seat did not specify, and all of the opponent's, were made by the engine's AI: a guess.
+    static final String VERSION = "lookahead-preview-v22";
 
     private PlayerLookahead() { }
 
