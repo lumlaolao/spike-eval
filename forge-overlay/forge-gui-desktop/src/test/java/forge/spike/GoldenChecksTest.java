@@ -4249,6 +4249,26 @@ public class GoldenChecksTest {
             Assert.assertTrue(sa.getDividedValue(t) != null && sa.getDividedValue(t) >= 1, "a target got 0: " + t);
     }
 
+    /** Audit 16: Blessings of Nature ("distribute four +1/+1 counters among any number of target creatures",
+     *  TargetMin 0) may be cast with no target: the engine's isMinTargetsChosen accepts zero targets when the minimum
+     *  is 0, and the human TargetSelection lets the caster finish there. The ask forced at least one for every divided
+     *  spell, so that legal cast was hidden. */
+    @Test
+    public void aDividedSpellWithNoMinimumMayBeCastWithNoTarget() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card bn = card("Blessings of Nature", me, ZoneType.Hand);
+        card("Savannah Lions", me, ZoneType.Battlefield);
+        card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Script model = new Script("CHOICE: 1").on("Choose TARGETS", p -> "PICKS: none");
+        SpellAbility sa = spell(bn, me);
+        Assert.assertEquals(sa.getMinTargets(), 0, "the card's own minimum");
+        Assert.assertTrue(seat(g, model, model).chooseTargetsFor(sa));
+        Assert.assertTrue(model.asked("(pick 0 to "), PromptFidelityTest.decisions(model));
+        Assert.assertTrue(sa.getTargets().isEmpty(), "no target was the answer: " + sa.getTargets());
+        Assert.assertTrue(sa.isTargetNumberValid(), "the engine accepts the zero-target cast");
+    }
+
     /** Thoughtseize-style: which card the opponent discards is the model's. */
     @Test
     public void whatTheOpponentDiscardsIsTheModels() {

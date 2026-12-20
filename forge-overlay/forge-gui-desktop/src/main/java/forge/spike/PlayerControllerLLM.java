@@ -4847,7 +4847,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
                                       boolean cancellable) {
         int max = sa.getMaxTargets();
         boolean divided = sa.isDividedAsYouChoose();
-            int lo = Math.max(divided ? 1 : 0, min), hi = Math.min(Math.max(max, 1), cands.size());
+            // The card's own minimum, divided or not: TargetRestrictions.isMinTargetsChosen accepts no target when
+            // it is 0, so Blessings of Nature ("any number of target creatures") may be cast with none (audit 16).
+            int lo = Math.max(0, min), hi = Math.min(Math.max(max, 1), cands.size());
             // Each target of a divided spell gets at least 1 (CR 601.2d), so it has at most as many targets as
             // its total: Rolling Thunder for X=2 among three picks fell back to [1 1 0].
             int dividedTotal = 0;
