@@ -21,6 +21,7 @@ import forge.game.GameLogEntry;
 import forge.game.GameLogEntryType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
+import forge.game.card.CardCollectionView;
 import forge.game.combat.Combat;
 import forge.game.combat.CombatUtil;
 import forge.game.phase.PhaseType;
@@ -4406,6 +4407,92 @@ public class GoldenChecksTest {
         Assert.assertTrue(menu.contains("Goblin Bombardment"), menu);
         Assert.assertFalse(menu.contains("failed a moment ago"), menu);
         Assert.assertFalse(menu.contains("refused its payment"), menu);
+    }
+
+    /** Review of 2026-12-20, item 3: a lost cost pick of a play not yet made cancels the play (as a lost sacrifice
+     *  cost does) instead of paying the first legal cards; plays it as {@code menu}, answers {@code ask} invalidly,
+     *  and returns the log after checking the play was not made and the stack is empty. */
+    private static String lostCostPickCancels(Game g, String menu, String ask) {
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith(menu)).on(ask, p -> "PICKS: 9")
+                .on("which kind of counter", p -> "PICKS: 9");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, menu + " was offered");
+        int notMade = ctrl.playsNotMade();
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertTrue(log.contains("->cancel play"), log);
+        Assert.assertFalse(log.contains("->first") || log.contains("->default"), log);
+        Assert.assertFalse(log.contains("FAILED to pay"), log);
+        Assert.assertEquals(g.getStack().size(), 0, "nothing was played: " + log);
+        Assert.assertEquals(ctrl.playsNotMade(), notMade + 1, "the play is counted as not made: " + log);
+        return log;
+    }
+
+    @Test
+    public void aLostDiscardCostCancelsThePlay() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Wild Mongrel", me, ZoneType.Battlefield);
+        card("Ponder", me, ZoneType.Hand);
+        card("Opt", me, ZoneType.Hand);
+        String log = lostCostPickCancels(g, "Wild Mongrel", "you must DISCARD");
+        Assert.assertEquals(me.getCardsIn(ZoneType.Hand).size(), 2, "nothing discarded: " + log);
+    }
+
+    @Test
+    public void aLostExileFromGraveyardCostCancelsThePlay() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        lands(me, "Tropical Island", "Tropical Island", "Tropical Island", "Tropical Island");
+        Card uro = card("Uro, Titan of Nature's Wrath", me, ZoneType.Graveyard);
+        for (int i = 0; i < 6; i++) card("Ponder", me, ZoneType.Graveyard);
+        String log = lostCostPickCancels(g, "(Escape)", "EXILE");
+        Assert.assertEquals(me.getCardsIn(ZoneType.Exile).size(), 0, "nothing exiled: " + log);
+        Assert.assertTrue(uro.isInZone(ZoneType.Graveyard), "Uro stays in the graveyard: " + log);
+        Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().noneMatch(Card::isTapped), "nothing tapped: " + log);
+    }
+
+    @Test
+    public void aLostTapCreaturesCostCancelsThePlay() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Mothdust Changeling", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        String log = lostCostPickCancels(g, "Mothdust Changeling", "you must TAP");
+        Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().noneMatch(Card::isTapped), "nothing tapped: " + log);
+    }
+
+    @Test
+    public void aLostRemoveCounterKindCancelsThePlay() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        lands(me, "Plains", "Plains");
+        for (int i = 0; i < 3; i++) card("Plains", me, ZoneType.Library);
+        Card lam = card("Moonlit Lamenter", me, ZoneType.Battlefield);
+        lam.addCounterInternal(forge.game.card.CounterEnumType.P1P1, 1, me, false, null, null);
+        lam.addCounterInternal(forge.game.card.CounterEnumType.SHIELD, 1, me, false, null, null);
+        String log = lostCostPickCancels(g, "Moonlit Lamenter", "which kind of counter");
+        Assert.assertEquals(lam.getCounters(forge.game.card.CounterEnumType.P1P1), 1, "no counter removed: " + log);
+        Assert.assertEquals(lam.getCounters(forge.game.card.CounterEnumType.SHIELD), 1, "no counter removed: " + log);
+        Assert.assertEquals(me.getCardsIn(ZoneType.Hand).size(), 0, "nothing drawn: " + log);
+    }
+
+    /** Item 3's pin: an effect's choice of cards (nothing to cancel) keeps its fixed first-N on a lost answer. */
+    @Test
+    public void aLostEffectCardChoiceTakesTheFirstN() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card a = card("Ponder", me, ZoneType.Hand);
+        card("Opt", me, ZoneType.Hand);
+        Script model = new Script("PICKS: 9");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        CardCollectionView[] out = new CardCollectionView[1];
+        String log = LineFindingProbeTest.logOf(() -> out[0] = ctrl.chooseCardsForEffect(
+                new CardCollection(me.getCardsIn(ZoneType.Hand)), null, "Choose a card to discard", 1, 1, false, null));
+        Assert.assertEquals(out[0].size(), 1, log);
+        Assert.assertEquals(out[0].get(0), a, "the first card: " + log);
+        Assert.assertTrue(log.contains("cards-for-effect(unparsed)"), log);
+        Assert.assertFalse(log.contains("cancel play"), log);
     }
 
     /** Audit 7, item 5, pinned (not changed): a lost mandatory target where nothing can be cancelled (a trigger, an

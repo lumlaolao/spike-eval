@@ -433,7 +433,11 @@ class LostSpellingTest(unittest.TestCase):
                 dec("ability-cost", "auto", "sacrifice-cost(lost)->not paid"),
                 dec("blockers", "auto", "blockers(illegal-twice)->none"),
                 dec("sacrifice", "auto", "sacrifice(unparsed)->cancel play [Goblin Bombardment]"),
-                dec("sacrifice", "auto", "sacrifice(bridge-down)->cancel play [Goblin Bombardment]")]
+                dec("sacrifice", "auto", "sacrifice(bridge-down)->cancel play [Goblin Bombardment]"),
+                dec("cards-for-effect", "auto", "cards-for-effect(unparsed)->cancel play [Wild Mongrel]"),
+                dec("exile-cost", "auto", "exile-cost(short)->cancel play"),
+                dec("remove-counters-cost", "auto", "remove-counters-cost(lost)->cancel play"),
+                dec("remove-counters-cost", "auto", "remove-counters-cost(lost)->first kind")]
         for r in rows:
             self.assertEqual(mr.classify_auto(r), "LOST", r["fallback"])
         with tempfile.TemporaryDirectory() as d:

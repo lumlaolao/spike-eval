@@ -110,6 +110,22 @@ final class LlmCostDecision extends AiCostDecision {
 
     LlmCostDecision offerCancel() { cancellable = true; return this; }
 
+    /** A lost answer here cancels the play: a play the seat chose, not yet committed, and no mana ability's part. */
+    private boolean mayCancel() { return cancellable && manaFor == null && !isEffect(); }
+
+    /** The seat lost a cost answer of this play and cancelled it (its LOST row is written). */
+    private boolean lostCancel() {
+        PlayerControllerLLM seat = seat();
+        return seat != null && seat.costUnanswered;
+    }
+
+    /** A lost cost answer of a cancellable play: {@code what} is logged as the lost row, the part is not paid. */
+    private PaymentDecision notPaid(String what) {
+        PlayerControllerLLM seat = seat();
+        if (seat != null) seat.costUnanswered(what);
+        return null;
+    }
+
     /** The seat answered a cost ask with "cancel": the payment returns null and nothing is paid. */
     boolean cancelled() { return cancelled; }
 
@@ -723,6 +739,9 @@ final class LlmCostDecision extends AiCostDecision {
                 Integer chosen = askOption("remove-counters", "COST: to pay for " + costFor()
                         + ", which kind of counter to REMOVE from " + from.getName(), names);
                 if (cancelled) return null;
+                // A lost kind cancels a play not yet made; an effect's payment takes the first kind, recorded.
+                if (chosen == null && mayCancel()) return notPaid("remove-counters-cost(lost)->cancel play");
+                if (chosen == null && seat() != null) seat().costDecisionDefault("remove-counters-cost(lost)->first kind");
                 if (chosen != null) k = kinds.get(chosen);
             }
             left.get(from).remove(k);
@@ -751,14 +770,15 @@ final class LlmCostDecision extends AiCostDecision {
             offer();
             CardCollectionView pick = player.getController().chooseCardsForEffect(list, ability,
                     attempt == 0 ? question : question + " (" + rule + "; the cards you chose do not)", min, max, false, null);
-            if (tookCancel()) return null;
+            if (tookCancel() || lostCancel()) return null;
             if (pick != null && pick.size() >= min && ok.test(pick)) return pick;
             if (seat == null || seat.zeroModelArm()) break;
         }
         // A play not committed yet (a cast or activation the seat chose, not an effect) is not paid, as crew does: the
         // seat chooses again from the menu. An effect's cost, or a mana ability's inside a payment, takes a fixed
         // legal set (review M5).
-        CardCollection d = cancellable && manaFor == null && !isEffect() ? null : fallback.get();
+        if (mayCancel()) { notPaid(kind + "-cost(lost)->not paid"); return null; }
+        CardCollection d = fallback.get();
         if (d == null || !ok.test(d)) { if (seat != null) seat.costDecisionDefault(kind + "-cost(lost)->not paid"); return null; }
         if (seat != null) seat.costDecisionDefault(kind + "-cost(lost)->default " + d.size());
         return d;
@@ -773,10 +793,7 @@ final class LlmCostDecision extends AiCostDecision {
         if (cancelled) return null;
         if (i != null) return players.get(i);
         PlayerControllerLLM seat = seat();
-        if (cancellable && manaFor == null && !isEffect()) {
-            if (seat != null) seat.costDecisionDefault(kind + "-cost(lost)->not paid");
-            return null;
-        }
+        if (mayCancel()) { notPaid(kind + "-cost(lost)->not paid"); return null; }
         if (seat != null) seat.costDecisionDefault(kind + "-cost(lost)->first");
         return players.get(0);
     }
@@ -891,7 +908,7 @@ final class LlmCostDecision extends AiCostDecision {
                     + (manaFor == null ? "" : " (making mana for " + manaFor + ")") + " you must TAP " + amount
                     + " of these untapped permanents. A tapped creature cannot attack or block until it untaps. Choose which");
             if (pick != null) return reserve(pick);
-            if (cancelled) return null;
+            if (cancelled || lostCancel()) return null;
         } catch (Exception e) {
             if (candidates != null && candidates.size() >= need && need > 0)
                 return reserve(new CardCollection(candidates.subList(0, need)));
@@ -1029,8 +1046,10 @@ final class LlmCostDecision extends AiCostDecision {
         offer();
         CardCollectionView pick = player.getController().chooseCardsForEffect(typeList, ability, question,
                 amount, amount, false, null);
-        if (tookCancel()) return null;
+        if (tookCancel() || lostCancel()) return null;
         if (pick != null && pick.size() == amount) return pick;
+        // A short pick of a play not yet made cancels it, as a lost one does (review of 2026-12-20, item 3).
+        if (mayCancel()) { notPaid(kind + "-cost(short)->cancel play"); return null; }
         return firstLegal(typeList, amount, kind, kind + " pick of " + (pick == null ? 0 : pick.size())).cards;
     }
 

@@ -6405,6 +6405,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
             if (canCancel && picks != null && costCancelled) { p("[ROUTER] cost" + srcOf(sa) + ": CANCEL (the play is not paid for)"); return new CardCollection(); }
             // decideMany's null covers BOTH bridge-down AND still-unparseable-after-retry, and never logs
             // itself either way — the isOptional branch must not silently vanish (the C5 double-failure shape).
+            // A cost of a play not yet made (CANCEL offered) cancels the play on a lost answer: no cards picked by the
+            // harness (review of 2026-12-20, item 3). An effect's choice (nothing to cancel) keeps its fixed answer.
+            if (picks == null && canCancel) {
+                costUnanswered("cards-for-effect(" + lostAnswerCause(picks) + ")->cancel play" + srcOf(sa));
+                return new CardCollection();
+            }
             if (picks == null) {
                 if (isOptional) { auto("cards-for-effect(unparsed-or-dead)->decline"); return new CardCollection(); }
                 return firstN(opts, min, "cards-for-effect(unparsed)");
