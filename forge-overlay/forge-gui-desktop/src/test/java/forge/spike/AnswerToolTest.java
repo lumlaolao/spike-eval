@@ -250,6 +250,11 @@ public class AnswerToolTest {
         Assert.assertNull(cast.profile);
         Assert.assertEquals(AnswerTool.validate(play, String.format(filled, 3, "none")).answer.yieldUntil, null, "PASS with none");
         Assert.assertEquals(AnswerTool.validate(play, String.format(filled, 3, "end-of-turn")).answer.yieldUntil, "end-of-turn");
+        // Audit 7, item 7: a play that also says yield had its play applied and the yield dropped, while the tool result
+        // echoed "YIELD: end-of-turn". The field says "with PASS only": a yield on another option is refused.
+        AnswerTool.Result both = AnswerTool.validate(play, String.format(filled, 1, "end-of-turn"));
+        Assert.assertNull(both.answer, "a yield on a play is refused, not dropped");
+        Assert.assertTrue(both.error.contains("`yield` goes with PASS only (option 3)"), both.error);
         // The schema's first yield value is the neutral one a model that fills every field takes.
         com.google.gson.JsonArray e = new AnswerTool.Ask(play, false).definitions().get(0).getAsJsonObject()
                 .getAsJsonObject("function").getAsJsonObject("parameters").getAsJsonObject("properties")

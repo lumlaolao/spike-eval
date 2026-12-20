@@ -1109,6 +1109,11 @@ final class AnswerTool {
             if (y != null && !"none".equals(y)) {
                 if (!"end-of-turn".equals(y) && !"my-next-turn".equals(y))
                     return Result.bad("the `yield` value is none, end-of-turn or my-next-turn.");
+                // The field says "with PASS only", PASS being the play menu's last option: a yield on a play was
+                // dropped while the result echoed it (audit 7, item 7), so it is refused, never half-applied.
+                if (s.kind == Kind.ONE && out.option != null && out.option != s.n)
+                    return Result.bad("`yield` goes with PASS only (option " + s.n + "): answer again, with PASS to"
+                            + " yield, or without `yield` (or \"none\") to make your play.");
                 out.yieldUntil = y;
             }
         }
