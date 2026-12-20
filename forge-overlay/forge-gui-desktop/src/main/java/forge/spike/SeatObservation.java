@@ -959,6 +959,7 @@ final class SeatObservation {
     /** The seat now knows these cards are on top of its library, top first, above the {@code keepBelow} known
      *  cards it already had there (0 when the new cards replace the old top, as a Ponder does). */
     void learnOwnTop(List<Card> topFirst, boolean keepOld, int replaced) {
+        settleTopLeaves();
         snapOwnLibrary();
         List<Card> below = new ArrayList<>();
         if (keepOld) below.addAll(ownTop.subList(Math.min(replaced, ownTop.size()), ownTop.size()));
@@ -969,7 +970,26 @@ final class SeatObservation {
     }
 
     /** A shuffle: the seat knows nothing of its library's order, top or bottom. */
-    void forgetOwnTop() { ownTop.clear(); ownBottom.clear(); scryMoves.clear(); topMoves.clear(); snapOwnLibrary(); }
+    void forgetOwnTop() {
+        ownTop.clear(); ownBottom.clear(); scryMoves.clear(); topMoves.clear(); topLeaves.clear(); snapOwnLibrary();
+    }
+
+    /** A known top card that left the library, and the ids of the known cards that were below it then. */
+    private record TopLeave(int id, List<Integer> below) {}
+    private final List<TopLeave> topLeaves = new ArrayList<>();
+
+    /** Audit item 4: a known card that left the run by a move whose identity is hidden from the seat (a rival's
+     *  face-down exile, a rival's hand) takes the known cards below it with it: the seat knows a card left but not
+     *  which, and the names still shown would say which. A visible leave (a draw, a face-up exile, a mill) keeps
+     *  the rest. Settled at a read, not at the event: the engine turns an exiled card face down after the move. */
+    private void settleTopLeaves() {
+        for (TopLeave l : topLeaves) {
+            Card c = null;
+            try { c = game.findById(l.id()); } catch (Exception e) { Swallow.note("SeatObservation.settleTopLeaves", e); }
+            if (c == null || !identityKnown(c)) ownTop.removeIf(x -> l.below().contains(x.getId()));
+        }
+        topLeaves.clear();
+    }
 
     /** Every shuffle of the viewer's library, by the engine's own event (Player.shuffle fires it after setCards, which
      *  fires no zone event). The controller's cheatShuffle is no hook for it: while another player controls the seat
@@ -1029,7 +1049,16 @@ final class SeatObservation {
             int oldIdx = fromLib ? ownLibrarySnap.indexOf(id) : -1, newIdx = -1, i = 0;
             if (toLib) for (Card c : viewer.getCardsIn(ZoneType.Library)) { if (c.getId() == id) newIdx = i; i++; }
             boolean byScry = scryMoves.remove(id), bySeat = topMoves.remove(id);
-            if (fromLib && !toLib) ownTop.removeIf(c -> c.getId() == id);   // a known card left: the rest keep order
+            if (fromLib && !toLib) {   // a known card left: the rest keep order if the seat sees which (next read)
+                for (int k = 0; k < ownTop.size(); k++) {
+                    if (ownTop.get(k).getId() != id) continue;
+                    List<Integer> below = new ArrayList<>();
+                    for (Card c : ownTop.subList(k + 1, ownTop.size())) below.add(c.getId());
+                    topLeaves.add(new TopLeave(id, below));
+                    ownTop.remove(k);
+                    break;
+                }
+            }
             else if (!bySeat) {   // known: only the cards above every place this move touched
                 int keep = toLib && newIdx >= 0 ? newIdx : 0;
                 if (fromLib) keep = oldIdx < 0 ? 0 : Math.min(keep, oldIdx);
@@ -1117,6 +1146,7 @@ final class SeatObservation {
 
     /** The line under the seat's hand, or "" when it knows nothing about its library's order. */
     String ownTopText() {
+        settleTopLeaves();
         if (ownTop.isEmpty()) return "";
         topMoves.clear();   // a read comes after the seat's own moves
         List<Card> lib = new ArrayList<>(viewer.getCardsIn(ZoneType.Library));

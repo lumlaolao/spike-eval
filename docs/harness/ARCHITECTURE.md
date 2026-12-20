@@ -670,7 +670,10 @@ collapsing only repeats in a row.
     known cards from the front until a name matched, so after an opponent's unseen reorder of two known cards
     (a fateseal) it named the card the opponent chose to leave on top (`anUnseenReorderOfTheSeatsKnownTopForgetsIt`). An order
     the seat chooses is learned only for cards of its own library: a Portent aimed at Rival orders Rival's cards
-    (`orderingARivalsLibraryKeepsTheSeatsOwnKnownTop`).
+    (`orderingARivalsLibraryKeepsTheSeatsOwnKnownTop`). A known card that leaves by a move the seat cannot identify
+    (a rival's face-down exile, a rival's hand) takes the known cards below it too, settled at the next read
+    (`settleTopLeaves`): the names left would say which card went; a visible leave (a draw, a face-up exile)
+    keeps the rest (`aKnownTopCardExiledFaceDownForgetsTheRunBelowIt`).
   - *Why a move out of a hidden zone waits for the next read* (`settleHiddenExits`, audit 4 item 1): a card
     that leaves an opponent's hand face down (foretold, cast as a morph, put back by Brainstorm) is not named: no
     trail line on its handle, and the zone's known cards learned before it read "1 card left unseen ... since you

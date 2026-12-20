@@ -1664,4 +1664,38 @@ public class LookaheadProbeTest {
         Assert.assertEquals(lib.get(lib.size() - 1).getId(), bottom.getId(), "fixture: the same card is at the bottom");
         Assert.assertEquals(PlayerLookahead.knowledgeOf(me).bottom, 0, "the seat cannot know the same card came back");
     }
+
+    /** Audit item 4: a rival exiles the middle card of the seat's known top three face down (a card the seat cannot
+     *  identify): the remaining names would say which card left, so the run from that place down is forgotten. */
+    @Test
+    public void aKnownTopCardExiledFaceDownForgetsTheRunBelowIt() {
+        Game g = SeatObservationTest.bareGame();
+        g.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, g.getPlayers().get(0));
+        Player me = llmSeat(g, "PICKS: 1,2,3");
+        for (String n : new String[] {"Lightning Bolt", "Counterspell", "Island", "Forest"})
+            SeatObservationTest.card(n, me, forge.game.zone.ZoneType.Library);
+        g.getAction().scry(java.util.Arrays.asList(me), 3, null);
+        SeatObservation obs = ((PlayerControllerLLM) me.getController()).observer();
+        Assert.assertEquals(obs.ownTopText(),
+                "  library top (known to you, top first): 1) Lightning Bolt, 2) Counterspell, 3) Island\n", "fixture");
+        forge.game.card.Card exiled = g.getAction().exile(me.getCardsIn(forge.game.zone.ZoneType.Library).get(1), null, null);
+        exiled.turnFaceDown(true);   // the engine turns it face down after the move, as Gonti's exile does
+        Assert.assertEquals(obs.ownTopText(), "  library top (known to you, top first): 1) Lightning Bolt\n",
+                "a card the seat cannot identify left the run: it does not know which, so the rest is gone");
+    }
+
+    /** The same exile face up: the seat sees which card left, and the rest of the run keeps its order. */
+    @Test
+    public void aKnownTopCardExiledFaceUpKeepsTheRestOfTheRun() {
+        Game g = SeatObservationTest.bareGame();
+        g.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, g.getPlayers().get(0));
+        Player me = llmSeat(g, "PICKS: 1,2,3");
+        for (String n : new String[] {"Lightning Bolt", "Counterspell", "Island", "Forest"})
+            SeatObservationTest.card(n, me, forge.game.zone.ZoneType.Library);
+        g.getAction().scry(java.util.Arrays.asList(me), 3, null);
+        SeatObservation obs = ((PlayerControllerLLM) me.getController()).observer();
+        obs.ownTopText();
+        g.getAction().exile(me.getCardsIn(forge.game.zone.ZoneType.Library).get(1), null, null);
+        Assert.assertEquals(obs.ownTopText(), "  library top (known to you, top first): 1) Lightning Bolt, 2) Island\n");
+    }
 }
