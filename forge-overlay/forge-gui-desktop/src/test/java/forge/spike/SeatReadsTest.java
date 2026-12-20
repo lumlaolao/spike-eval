@@ -226,13 +226,15 @@ public class SeatReadsTest {
         Assert.assertFalse(render(bareGame(PhaseType.MAIN1)).contains("TURN ORDER"));
     }
 
-    /** A queued extra turn and the cards a player drew this turn are on the player's line, only when not zero. */
+    /** A queued extra turn and the cards a player drew this turn beyond the draw step's are on the player's line. */
     @Test
     public void extraTurnsAndDrawsAreShownWhenNotZero() {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Island", me, ZoneType.Library);
+        me.drawCards(1);   // the active player's draw step: not news
         String quiet = render(g);
-        Assert.assertFalse(quiet.contains("extra turn") || quiet.contains("drawn this turn"), quiet);
+        Assert.assertFalse(quiet.contains("extra turn") || quiet.contains("drew"), quiet);
         card("Island", rival, ZoneType.Library);
         card("Island", rival, ZoneType.Library);
         rival.drawCards(2);
@@ -395,5 +397,22 @@ public class SeatReadsTest {
             String faithful = LlmSpikeGui.withDecklist("plan", d);
             Assert.assertTrue(faithful.contains(" // other face: Insectile Aberration"), faithful);
         } finally { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+    }
+
+    /** The draw step's one card is not news: the active player's line says "drew" from 2, another player's from 1,
+     *  so a plain state stays as it was. */
+    @Test
+    public void onlyADrawBeyondTheNormalOneIsShown() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) { card("Island", me, ZoneType.Library); card("Island", rival, ZoneType.Library); }
+        me.drawCards(1);
+        String r = render(g);
+        Assert.assertFalse(r.contains("drew"), r);
+        me.drawCards(1);
+        rival.drawCards(1);
+        r = render(g);
+        Assert.assertTrue(line(r, "YOU").contains(" | drew 2 this turn"), r);
+        Assert.assertTrue(line(r, "OPP [Rival]").contains(" | drew 1 this turn"), r);
     }
 }

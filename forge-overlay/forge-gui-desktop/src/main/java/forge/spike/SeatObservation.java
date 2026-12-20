@@ -126,8 +126,8 @@ final class SeatObservation {
     // v54 (2026-12-20, audit 8): a stack spell's optional costs, alternative cost, zone cast from and exile
     // ("[kicked]", "[cast from graveyard: flashback; exiled as it leaves the stack]") and "[copy]"; a card's
     // "other face" on inspect and in the card texts; "[ring-bearer]"; "[token copy of X]" and a TOKENS YOU HAVE
-    // SEEN block; a TURN ORDER line with 3+ players; "drew N this turn" and "extra turns queued N" when not
-    // zero; "1 card went from Rival's library to Rival's hand (not revealed)" in the history.
+    // SEEN block; a TURN ORDER line with 3+ players; "drew N this turn" beyond the draw step's card and "extra turns
+    // queued N" when not zero; "1 card went from Rival's library to Rival's hand (not revealed)" in the history.
     static final String VERSION = "observation-faithful-v54";
 
     /** The version a game is stamped with: under PROPOSE_ACTIONS the state shows no hand tags and lists the seat's
@@ -2116,7 +2116,12 @@ final class SeatObservation {
         b.append(" | mana pool ").append(manaPool(p));
         try { b.append(" | spells cast this turn ").append(p.getSpellsCastThisTurn()); } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#4", ignore); }
         // Audit 8, suspect 8: public, and absent; shown only when not zero (every line is paid for at every ask).
-        try { int d = p.getNumDrawnThisTurn(); if (d > 0) b.append(" | drew ").append(d).append(" this turn"); } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#8", ignore); }
+        // Only when it says more than the draw step: the active player from 2, another player from 1. "drew 1" on
+        // nearly every ask cost every ask and changed a plain state.
+        try {
+            int d = p.getNumDrawnThisTurn();
+            if (d >= (game.getPhaseHandler().isPlayerTurn(p) ? 2 : 1)) b.append(" | drew ").append(d).append(" this turn");
+        } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#8", ignore); }
         try { int x = p.getExtraTurnCount(); if (x > 0) b.append(" | extra turns queued ").append(x); } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#9", ignore); }
         try { if (p.isMonarch()) b.append(" | monarch"); } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#5", ignore); }
         b.append(commanderFacts(p));
