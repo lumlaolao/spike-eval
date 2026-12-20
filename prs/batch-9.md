@@ -1,4 +1,4 @@
-fix(seat): known library cards are shown, granting-card costs pay, and the blockers ask states a requirement
+fix(seat): known library cards are shown, and what the menu calls castable is what the payment pays
 
 ## What
 
@@ -28,21 +28,37 @@ Paid now (nothing the model sees changes):
   hid a legal choice; with no other creature the AI code indexed an empty list and the game thread died. The filter
   is gone; a throw from the inherited pick now ends as "not paid" and is recorded as a swallow (a defect line),
   never as a crash.
-WARLORD_ITEM
+The menu and the payment agree now (a play tagged castable pays; one that cannot be paid is not offered; one that
+pays at some targets only is offered as untested):
+- **Mana beside a "tap N" cost** (Warlord's Elite: {2}{W} and tap two permanents). The menu tested the mana and
+  the tap part separately, so both counted the same lands. The test now takes the mana plan's sources away before
+  it checks the tap part, and the mana bound subtracts the least mana the tap part must cost, so a cast that
+  another plan can pay stays offered. The tap part is tested against the payer, not the ability's controller
+  (Charismatic Conqueror's unless-cost was forced to decline), in the real payment too.
+- **A cost the target defines** (Reflecting Mirror: X is twice the targeted spell's mana value) and **a cost a
+  target raises or reduces** (Mavinda's "{8} more unless it targets your creature", Icefall Regent, Ajani's
+  Response; 72 scripts): castable only if payable at every legal target, untested if at some, dropped only if at
+  none. A failure is remembered per target: the play leaves the menu only when every legal target has failed in
+  this mana state, and a many-target play never leaves it. The seat's note names the target that failed.
+- **A may-play cast is priced as the cast it will be** (Elite Spellbinder: "costs {2} more"; the seat was shown
+  `cost: {4}{B}` and charged {6}{B}). Every priced spell is now priced with itself as the cast spell, which is what
+  the engine's cost statics read; the cost text the seat reads is the cost charged.
+- **A failed or refused payment untaps the card its own {T} tapped** (it stayed tapped on main).
 
 ## Why
 
 The owner's rules: every choice is the model's, a legal action is never hidden, no heuristic decides for the
 model, and the seat sees what a player would know. The known-library gap came from an audit's "not checked" list;
-the rest from reading every defect line of sweep blocks fz9 to fz12 on main (`sweep-main`, 40 random decks a
+the rest from reading every defect line of sweep blocks fz9 to fz16 on main (`sweep-main`, 40 random decks a
 block, random and first-option policies).
 
 ## Evidence
 
 - acceptance @ HEAD_SHA: OUT=evidence/batch-9 TIER=full 23/23 stages PASS, JAVA_N Java, PY_N Python
 - every pin unchanged: seed 42 floor A/108/1828, random A/55/365; commander seed 5 B/51 and C/37
-- each fix has a test seen red first (PromptFidelityTest, SurfaceCostChoicesTest, CombatAsksTest, RepeatTest,
-  GoldenChecksTest); the two legacy cases were seen red by removing their guards
+- each fix has a test seen red first (PromptFidelityTest, SurfaceCostChoicesTest, MenuTruthTest, CombatAsksTest,
+  RepeatTest, GoldenChecksTest, LineFindingProbeTest); the two legacy cases were seen red by removing their guards
+- an early acceptance on 810c8569 passed 23/23 with every pin unchanged
 - the keyword gauntlet, three arms of 29 games: KW_LINE
 - the sweep, 10 blocks of 40 decks (seeds fz1 to fz10), random then first-option policy, 800 games:
   SWEEP_LINE
@@ -64,11 +80,24 @@ path only). Games before and after cannot pool. No JSONL field changed.
   doc cited a legacy test that did not exist), four LOW; fixed in 4b0b56d3
   (`reviews/review-batch-9-sweep-items-*`)
 - 1c476309 and 4b0b56d3 were read by the author's session only
-REVIEW_EXTRA
+- review @ f95eed56 (mana beside a tap part): HIGH (the tap part was tested against the wrong player), MEDIUM;
+  fixed in 596222f7 (`reviews/review-batch-9-tap-beside-*`)
+- review @ 0ac9b3f2 (the payer fix, the target-defined X): HIGH (a play that failed at one target was hidden
+  though another target pays), three MEDIUM; fixed in d1e725e0 (`reviews/review-batch-9-payer-targetx-*`)
+- review @ 810c8569 (pricing as the cast spell): HIGH (a raise a target switches off hid the cheap cast), two
+  MEDIUM; fixed in a905b5dd (`reviews/review-batch-9-cast-pricing-*`)
+- review @ a905b5dd: two MEDIUM (a second-failure rule hid a payable many-target play; a note that was not true),
+  LOW; the rule is removed and the notes asserted in FINAL_FIX (`reviews/review-batch-9-target-statics-*`)
+- FINAL_FIX was read by the author's session only
 
 ## Not done
 
 - A multi-card search into the library is not recorded as known (only the single-card pick is).
+- A failed or stack-refused payment refunds only mana: a sacrifice, discard, exile or life paid before the failure
+  stays paid (older than this change; recorded with a real example, Bone Splinters aimed at the sacrificed creature).
+- A cost X defined through a count, a remembered or sacrificed card, or a sub-ability is still priced at X = 0.
+- The per-target tests are not cached per menu build (about a hundred test payments with a target-reading static
+  and a full board).
 - The exploratory `PROPOSE_ACTIONS` block proposal does not carry the REQUIRED line.
 - A legacy seat has no loop guard for a play whose payment keeps failing (the faithful seat's 30-failure guard).
 - Forge's own AI opponent crashes on Turtles Forever (sweep fz11); it is the engine's, listed apart by the scan.
