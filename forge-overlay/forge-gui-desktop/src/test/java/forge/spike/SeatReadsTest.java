@@ -243,4 +243,32 @@ public class SeatReadsTest {
         Assert.assertTrue(opp.contains(" | extra turns queued 1"), opp);
         Assert.assertFalse(line(r, "YOU").contains("drew"), r);
     }
+
+    static String history(SeatObservation o) {
+        o.capture();
+        return GameHistory.renderEvents(o.events(), ContextProfile.V4_FAITHFUL, -1).text;
+    }
+
+    /** The opponent's Demonic Tutor moves a card from its library to its hand: the table sees that a card went,
+     *  not which. The seat's history must say so, without a name. */
+    @Test
+    public void anOpponentsTutorLeavesAHistoryLine() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player rival = g.getPlayers().get(1);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, rival);
+        card("Griselbrand", rival, ZoneType.Library);
+        card("Emrakul, the Aeons Torn", rival, ZoneType.Library);
+        SeatObservation o = SeatObservationTest.observerFor(g, 0);
+        render(g);
+        Card tutor = card("Demonic Tutor", rival, ZoneType.Hand);
+        cast(g, tutor, tutor.getFirstSpellAbility(), rival);
+        g.getStack().resolveStack();
+        Assert.assertEquals(rival.getCardsIn(ZoneType.Hand).size(), 1, "fixture: the tutor found a card");
+        String h = history(o);
+        Assert.assertTrue(h.contains("Rival put 1 card from library into hand (not revealed)"), h);
+        Assert.assertFalse(h.contains("Griselbrand") || h.contains("Emrakul"), h);
+        rival.drawCards(1);   // a draw is a library-to-hand move too, and is not one of these
+        String after = history(o);
+        Assert.assertEquals(after.split("from library into hand", -1).length, 2, after);
+    }
 }
