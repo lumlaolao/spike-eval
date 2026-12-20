@@ -402,6 +402,64 @@ public class MenuTruthTest {
         Assert.assertEquals(giant.getController(), me, "control not gained");
     }
 
+    /** Re-review of f48aa9c2: X announced for a play that is then dropped before the engine has it (X=0 leaves
+     *  Entrancing Melody no target) must not stay set, or the next menu reads the stale X, finds no target and hides
+     *  the cast although X=3 has one. Nothing is paid by the drop; the re-ask offers Melody; X=3 takes the Ogre. */
+    @Test
+    public void aDroppedCastForgetsItsXSoTheNextMenuStillOffersIt() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 5; i++) card("Island", me, ZoneType.Battlefield);
+        Card melody = card("Entrancing Melody", me, ZoneType.Hand);
+        Card giant = card("Gray Ogre", rival, ZoneType.Battlefield);
+        int[] asks = {0, 0};
+        List<String> seen = new java.util.ArrayList<>();
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", p -> {
+                    if (asks[0]++ == 1) {
+                        long untapped = me.getCardsIn(ZoneType.Battlefield).stream().filter(c -> !c.isTapped()).count();
+                        seen.add("untapped=" + untapped + " inHand=" + melody.isInZone(ZoneType.Hand));
+                        String d = p.substring(Math.max(0, p.lastIndexOf("DECISION:")));
+                        seen.add("offered=" + d.contains("CAST Entrancing Melody"));
+                        if (!d.contains("CAST Entrancing Melody")) return "CHOICE: 1";
+                    }
+                    return "CHOICE: " + GoldenChecksTest.opt(p, "CAST Entrancing Melody");
+                })
+                .on("Choose X", p -> {
+                    String x = asks[1]++ == 0 ? "0" : "3";
+                    return p.contains("Every integer") ? "NUMBER: " + x : "CHOICE: " + GoldenChecksTest.opt(p, x);
+                })
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Gray Ogre"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Entrancing Melody"), "hidden with a creature of mana value 3");
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertEquals(seen, List.of("untapped=5 inHand=true", "offered=true"), "after the dropped X=0 cast");
+        Assert.assertEquals(asks[1], 2, "X asked " + asks[1] + " times: the X=0 play was not dropped and re-asked");
+        Assert.assertNotNull(r, "Melody at X=3 not cast");
+        GoldenChecksTest.playMade(ctrl, r.get(0), "Entrancing Melody, X=3");
+        GoldenChecksTest.resolveAll(g);
+        Assert.assertEquals(giant.getController(), me, "control not gained");
+    }
+
+    /** Review of f48aa9c2: an X play is priced at the least X that has a target, on the tested menu (offerCheck)
+     *  and on the untested list's bound (withinManaBound) alike. Entrancing Melody with four Islands and only a
+     *  mana-value-3 creature to take costs {3}{U}{U}: neither offered nor on the untested list; with five, offered. */
+    @Test
+    public void anXPlayIsPricedAtTheLeastXThatHasATarget() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 4; i++) card("Island", me, ZoneType.Battlefield);
+        card("Entrancing Melody", me, ZoneType.Hand);
+        card("Gray Ogre", rival, ZoneType.Battlefield);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        Assert.assertFalse(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Entrancing Melody"),
+                "a tested offer with four Islands (priced at X=0)");
+        Assert.assertFalse(named(modelMenu(ctrl, me), "Entrancing Melody"), "on the untested list with four Islands");
+        card("Island", me, ZoneType.Battlefield);
+        Assert.assertTrue(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Entrancing Melody"),
+                "not a tested offer with five Islands");
+    }
+
     /** The same for a mode: Confront the Past's "return target planeswalker card with mana value X or less from your
      *  graveyard" with six lands and a five-mana planeswalker card there (no opposing planeswalker for the other
      *  mode) was hidden; with no planeswalker anywhere it is not offered at any X. */

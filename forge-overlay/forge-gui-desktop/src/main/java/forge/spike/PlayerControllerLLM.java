@@ -3362,6 +3362,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // From here the seat has chosen to cast it: a cast that then does not happen is counted (playsNotMade).
         if (tgtSA.getApi() == ApiType.Charm && !forge.game.ability.effects.CharmEffect.makeChoices(tgtSA)) {
             playsNotMade++;
+            forgetX(tgtSA);
             return false;
         }
         ensureTargetsSet(tgtSA);
@@ -4246,6 +4247,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (chosen.getApi() == ApiType.Charm) {
             if (!forge.game.ability.effects.CharmEffect.makeChoices(chosen)) {
                 p("[ROUTER] play: no legal mode set for " + labelOf(chosen) + " -> PASS");
+                forgetX(chosen);
                 playsNotMade++;
                 return null;
             }
@@ -4260,6 +4262,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (!ensureTargetsSet(chosen, observer != null && rnd == null && cancels + windowFailures < WINDOW_LOOP_GUARD, true)) {
             for (SpellAbility s = chosen; s != null; s = s.getSubAbility()) s.resetTargets();
             dropModes(chosen);
+            forgetX(chosen);
             if (targetUnanswered) {   // no answer, not the seat's cancel: the window passes (its row is written)
                 targetUnanswered = false;
                 actionIntent = null;
@@ -4280,6 +4283,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (unmet != null) {
             for (SpellAbility s = chosen; s != null; s = s.getSubAbility()) s.resetTargets();
             dropModes(chosen);
+            forgetX(chosen);
             p("[ROUTER] play: " + labelOf(chosen) + " has no legal target for " + labelOf(unmet)
                     + " -> not made, nothing paid");
             failedPlay(failedPlayKey(chosen));
@@ -5175,6 +5179,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         }
 
         String chosenKey = failedPlayKey(sa);
+        final SpellAbility asChosen = sa;
         // An untested play (the test payment missed it): its key in this mana state, before the play changes anything.
         final String untested = untestedOnMenu.contains(sa) ? untestedKey(sa) : null;
         if (untested != null) untestedTried.merge(seat, 1, Integer::sum);
@@ -5214,14 +5219,14 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and a continuous effect forbids it right now, so "
                         + "nothing was played.";
             playsNotMade++;
-            forge.game.GameActionUtil.rollbackAbility(sa, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
+            rollBack(sa, asChosen, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
             return true;
         }
         if (sa.getApi() == ApiType.Charm && !modesChosen && !forge.game.ability.effects.CharmEffect.makeChoices(sa)) {
             p("[ROUTER] play: " + labelOf(sa) + " has no mode chosen -> nothing was played");
             playsNotMade++;
             // Off the stack again, as the branches around it do (critique A26: the card stayed in the stack zone).
-            forge.game.GameActionUtil.rollbackAbility(sa, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
+            rollBack(sa, asChosen, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
             if (observer != null) cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and no mode could be chosen for it, so nothing was played.";
             return true;
         }
@@ -5229,7 +5234,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             p("[ROUTER] play: " + labelOf(sa) + " -> the player who chooses its target had none -> nothing was played");
             failedPlay(chosenKey);
             playsNotMade++;
-            forge.game.GameActionUtil.rollbackAbility(sa, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
+            rollBack(sa, asChosen, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
             if (observer != null) cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and the player who chooses its "
                     + "target had no legal choice, so nothing was played.";
             return true;
@@ -5255,7 +5260,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                     cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and it had no legal target left once its "
                             + "costs were paid, so nothing was played and the play was undone.";
                 playsNotMade++;
-                forge.game.GameActionUtil.rollbackAbility(sa, castFrom, hzPos, pay, source);
+                rollBack(sa, asChosen, castFrom, hzPos, pay, source);
                 return true;
             }
             playSeen(sa, hz);
@@ -5302,7 +5307,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // was cast FROM was the Stack, so a failed cast from hand stayed in the Stack zone with nothing on the stack.
         // The rollback refunds the mana paid and clears the freeze but not the play it was for, so the stack is
         // unfrozen here as PlaySpellAbility.playAbility does; else the next play would stay frozen.
-        forge.game.GameActionUtil.rollbackAbility(sa, castFrom, hzPos, pay, source);
+        rollBack(sa, asChosen, castFrom, hzPos, pay, source);
         if (!refreeze) game.getStack().unfreezeStack();
         return true;
     }
@@ -5310,6 +5315,23 @@ class PlayerControllerLLM extends PlayerControllerAi {
     /** A modal play that did not happen keeps no modes, as Forge's own rollback does (GameActionUtil.rollbackAbility):
      *  a spree spell cancelled at its target kept both modes' chain with no targets, and the next preview of it
      *  failed to target (keyword gauntlet with lookups on, Explosive Derailment). */
+    /** A play dropped or rolled back before it reached the stack forgets the X announced for it ({@link #announceX}),
+     *  as the engine's rollback does for a cast from a zone (not for an ability): a stale X made the next menu read
+     *  Entrancing Melody's "creature with mana value X" at the dropped X=0 and hide the cast (re-review of f48aa9c2).
+     *  The menu's object is the one announced on, so it is cleared down its chain. */
+    static void forgetX(SpellAbility sa) {
+        for (SpellAbility s = sa; s != null; s = s.getSubAbility()) s.setXManaCostPaid(null);
+    }
+
+    /** {@link forge.game.GameActionUtil#rollbackAbility}, then the play (and the menu's object it came from) forgets
+     *  its X ({@link #forgetX}). */
+    private static void rollBack(SpellAbility sa, SpellAbility asChosen, forge.game.zone.Zone from, int pos,
+            CostPayment pay, Card source) {
+        forge.game.GameActionUtil.rollbackAbility(sa, from, pos, pay, source);
+        forgetX(sa);
+        forgetX(asChosen);
+    }
+
     private void dropModes(SpellAbility sa) {
         if (sa != null && sa.getApi() == ApiType.Charm) {
             sa.setSubAbility(null);
@@ -10871,6 +10893,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
         PRICING_FOR_SNAPSHOT = true;
         Integer x = sa.getXManaCostPaid();
         try {
+            // A target that depends on X (Entrancing Melody's "creature with mana value X"): the least X with a
+            // target, as offerCheck prices it; read before X is set below. Null (none found) narrows nothing here.
+            Integer tx = x == null && (cost.hasXInAnyCostPart() || seatAnnouncesNonManaX(sa)) ? targetedX(sa, me) : null;
             if (cost.hasXInAnyCostPart()) {
                 forge.game.cost.CostPartMana cm = cost.getCostMana();
                 sa.setXManaCostPaid(cm == null ? 0 : Math.max(0, cm.getXMin()));
@@ -10888,6 +10913,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
             if (!harmonize && (cost.hasXInAnyCostPart() || seatAnnouncesNonManaX(sa))) {
                 Integer k = firstPayableX(sa);
                 if (k == null) return false;
+                // At the least X that has a target when that is more (only narrows: Melody with four Islands and
+                // only a mana-value-3 creature is not on the untested list; review of f48aa9c2).
+                if (tx != null && tx > k) k = tx;
                 sa.setXManaCostPaid(k);
             } else if (!harmonize && !forge.game.cost.CostPayment.canPayAdditionalCosts(cost, sa, false)) return false;
             int bound = manaUpperBound(me);

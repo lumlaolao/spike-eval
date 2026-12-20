@@ -123,7 +123,10 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   made at each X the rest of the cost pays (`targetedX`), not at X read as 0, and the least X that gives the targets
   must be one the mana pays: Entrancing Melody's "creature with mana value X" and Confront the Past's "planeswalker
   card with mana value X or less" were hidden (review of d70ba909;
-  `aTargetThatDependsOnXDoesNotHideTheCastBeforeXIsChosen`, `aModeWhoseTargetDependsOnXIsCountedAtSomeX`).
+  `aTargetThatDependsOnXDoesNotHideTheCastBeforeXIsChosen`, `aModeWhoseTargetDependsOnXIsCountedAtSomeX`). The
+  untested list's bound (`withinManaBound`) prices the same least X (`anXPlayIsPricedAtTheLeastXThatHasATarget`). A
+  play dropped, cancelled or rolled back before the stack forgets its announced X (`forgetX`), or the next menu read
+  the stale X and hid the cast (`aDroppedCastForgetsItsXSoTheNextMenuStillOffersIt`; review of f48aa9c2).
   The mode ask runs after X is announced, so it counts at that X (a mode is a child of the Charm, whose X
   `Count$xPaid` reads). After the targets are set and before any cost is paid, `carryOut` checks every part's
   target count (`unmetTargetPart`, the stack's own test) and drops the
