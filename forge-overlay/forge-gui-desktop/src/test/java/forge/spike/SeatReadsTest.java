@@ -212,4 +212,17 @@ public class SeatReadsTest {
         Assert.assertTrue(st.contains("#2 spell Lightning Bolt") && st.matches(".*#2 spell Lightning Bolt @\\d+ \\(you\\) \\[copy\\].*"), st);
         Assert.assertFalse(st.matches(".*#1 spell Lightning Bolt @\\d+ \\(you\\) \\[copy\\].*"), st);
     }
+
+    /** With four players the turn order is shown once, from the active player; reversed, it reads reversed. Two
+     *  players: no line. */
+    @Test
+    public void multiplayerShowsTheTurnOrder() {
+        Game g = bareGame(PhaseType.MAIN1, 4);
+        String r = render(g);
+        Assert.assertEquals(line(r, "TURN ORDER"), "TURN ORDER (active player first): you, Rival, Third, Fourth");
+        g.reverseTurnOrder();
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, g.getPlayers().get(2));
+        Assert.assertEquals(line(render(g), "TURN ORDER"), "TURN ORDER (active player first): Third, Rival, you, Fourth");
+        Assert.assertFalse(render(bareGame(PhaseType.MAIN1)).contains("TURN ORDER"));
+    }
 }

@@ -1812,6 +1812,7 @@ final class SeatObservation {
             if (sideboardRelevant()) s.append("  sideboard(").append(viewer.getCardsIn(ZoneType.Sideboard).size()).append("): ")
              .append(zoneList(viewer.getCardsIn(ZoneType.Sideboard), 15)).append('\n');
 
+            s.append(turnOrderLine());
             for (Player opp : game.getPlayers()) {
                 if (opp == viewer) continue;
                 boolean isOpp = viewer.isOpponentOf(opp);
@@ -1979,6 +1980,20 @@ final class SeatObservation {
             if (c.isRingBearer()) b.append(" [ring-bearer]");
         } catch (RuntimeException e) { Swallow.note("SeatObservation.statusMarks#1", e); }
         return b.toString();
+    }
+
+    /** With three or more players in the game, the order turns pass in, from the active player (the engine's own
+     *  Game.getPlayersInTurnOrder, so a reversed direction reads reversed); "" with two (audit 8, suspect 7). */
+    private String turnOrderLine() {
+        try {
+            Player active = game.getPhaseHandler().getPlayerTurn();
+            if (active == null) return "";
+            List<Player> order = game.getPlayersInTurnOrder(active);
+            if (order.size() < 3) return "";
+            List<String> names = new ArrayList<>();
+            for (Player p : order) names.add(p == viewer ? "you" : p.getName());
+            return "TURN ORDER (active player first): " + String.join(", ", names) + "\n";
+        } catch (Exception e) { Swallow.note("SeatObservation.turnOrderLine", e); return ""; }
     }
 
     /** The graveyard's count, and once it holds two or more cards which end is its top: the engine keeps it oldest
