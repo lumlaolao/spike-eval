@@ -340,3 +340,20 @@ Under the rules the spell would be cast and countered on resolution; here A is l
 - The sweep script was stopped by me at 23:14 after fz16 (r-fz17 finished on its own, no status line). Blocks read:
   fz9..fz16. Resume after the merge with FROM=17 on the new main's build.
 - Next: act on the review of a905b5dd, then start wt-b9/chain.sh detached (full chain, sweeps fz1..fz10).
+
+## 2026-12-20 23:40 UTC
+
+- wt-b9 head 39f6a1e6 (the second-failure hold-back removed: a many-target play is never held back; the three
+  notes after a failed untested payment are asserted). All reviews recorded under reviews/review-batch-9-*.
+- THE CHAIN IS RUNNING: started 23:37 UTC, pid 25997, script and status in
+  /tmp/claude-0/s/443346542116/scratchpad/wt-b9 (chain.sh, chain.status). Stages: acceptance, five-suite replay
+  at epoch 118 (expects only forge-PS_GRND and forge-PS_WAR1 failed), records commit + push, final acceptance,
+  three gauntlet arms, sweeps fz1..fz10 random then first. About 4 h (end about 03:40 UTC).
+- The sweep counts will differ from main (the fake model now repeats picks; Station; menu changes): read every
+  defect line. fz9 first must not show Fishing Pole (390 on main); fz10 first must not show the Station crash;
+  known not-the-harness lines: g-fz29 no finished game (fz2 first), Forge AI's own crashes, policy loops.
+- When ALL DONE: fill prs/batch-9.md (HEAD_SHA, JAVA_N, PY_N, KW_LINE, SWEEP_LINE, REPLAY_LINE), evidence/batch-9,
+  pr_format check, helper session opens the PR (head fix/known-library-cards), merge by push to main. Then restart
+  the sweeps: copy sweep-main/sweep.sh with B pointing at wt-b9/final and cwd /home/user/wt-b9, FROM=17.
+- If the chain is gone without ALL DONE (container restart): `git -C /home/user/wt-b9 checkout --
+  eval/suites/verified/` unless the records commit exists, then restart chain.sh detached.

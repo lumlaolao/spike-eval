@@ -87,8 +87,8 @@ path only). Games before and after cannot pool. No JSONL field changed.
 - review @ 810c8569 (pricing as the cast spell): HIGH (a raise a target switches off hid the cheap cast), two
   MEDIUM; fixed in a905b5dd (`reviews/review-batch-9-cast-pricing-*`)
 - review @ a905b5dd: two MEDIUM (a second-failure rule hid a payable many-target play; a note that was not true),
-  LOW; the rule is removed and the notes asserted in FINAL_FIX (`reviews/review-batch-9-target-statics-*`)
-- FINAL_FIX was read by the author's session only
+  LOW; the rule is removed and the notes asserted in 39f6a1e6 (`reviews/review-batch-9-target-statics-*`)
+- 39f6a1e6 was read by the author's session only
 
 ## Not done
 
