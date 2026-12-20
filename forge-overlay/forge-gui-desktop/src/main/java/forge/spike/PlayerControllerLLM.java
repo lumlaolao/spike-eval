@@ -2049,6 +2049,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  than `min` parseable picks, so the caller can take its deterministic legal default. */
     private List<Integer> decideModesRepeat(LLMBridge b, String question, List<String> options, int min, int num,
                                             int[] pawCost, int paw) {
+        return decideRepeat(b, "modes", question, options, min, num, pawCost, paw);
+    }
+
+    /** decideModesRepeat under another decision type (the mana-combination ask logs as "color"). */
+    private List<Integer> decideRepeat(LLMBridge b, String type, String question, List<String> options, int min, int num,
+                                       int[] pawCost, int paw) {
         clearLast();
         long t0 = System.currentTimeMillis();
         if (rnd != null) {                       // an arm: picks WITH replacement (PuzzleArms.repeatModes)
@@ -2098,7 +2104,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             }
             if (out.size() >= min) {
                 lastPicks = out;
-                evalDec("modes", options.size(), out.size(), tierOf(b == smart), 0, null, options);
+                evalDec(type, options.size(), out.size(), tierOf(b == smart), 0, null, options);
                 return out;
             }
         }
@@ -7256,6 +7262,34 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // as the inherited method did, but each ask says which mana of how many and what is chosen so far: it read only
         // "Choose a color" (audit 9, not checked (a)).
         Map<Byte, Integer> result = new java.util.LinkedHashMap<>();
+        // N > 1 of two or more colours, repetition allowed: ONE ask whose answer is N colour picks (the repeatable
+        // pick form of a charm's modes), not N asks (audit 16: Klauth's about 15). The tool validates the count; a
+        // lost answer takes what the per-mana path takes, the first legal colour for every mana. A `pay_with` colour,
+        // "different colors" and the seats that never ask a model keep the per-mana path (and its random draws).
+        int legal = colorSet == null ? 0 : colorSet.countColors();
+        if (manaAmount > 1 && !different && legal >= 2 && payWithColor == 0 && rnd == null && !zeroModelArm()) {
+            List<MagicColor.Color> present = new ArrayList<>();
+            for (MagicColor.Color c : colorSet) present.add(c);
+            List<String> labels = new ArrayList<>();
+            for (MagicColor.Color c : present) labels.add(c.getName());
+            List<Integer> picks = null;
+            try {
+                if (smartOk()) {
+                    String paying = payingForReal && payingCost != null && payingFor != null && payingFor != sa
+                            ? " (you are paying " + payingCost + " for " + labelOf(payingFor) + ")" : "";
+                    picks = decideRepeat(smart, "color", "Choose the colors of " + manaAmount + " mana in any "
+                            + "combination: exactly " + manaAmount + " picks, one per mana; the same color may repeat"
+                            + srcAsk(sa) + paying, labels, manaAmount, manaAmount, null, -1);
+                }
+            } catch (Exception e) { hookError = e; }   // named on the fallback row below (critique A25)
+            if (picks != null && picks.size() == manaAmount) {
+                for (int i : picks) result.merge(present.get(i).getColorMask(), 1, Integer::sum);
+                return result;
+            }
+            auto("mana-combo(default)->first of " + legal + " legal x" + manaAmount);
+            result.put(firstColorMask(colorSet), manaAmount);
+            return result;
+        }
         List<String> so = new ArrayList<>();
         for (int i = 0; i < manaAmount; i++) {
             String msg = "mana " + (i + 1) + " of " + manaAmount + " in any combination" + (different ? " of different colors" : "")

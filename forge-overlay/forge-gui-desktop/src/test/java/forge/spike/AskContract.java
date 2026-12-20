@@ -140,7 +140,8 @@ final class AskContract {
             int lo = Integer.parseInt(r.group(1)), hi = Integer.parseInt(r.group(2));
             // A repeatable-mode ask ("you may choose the same mode more than once") may pick more than it lists: the
             // Seasons choose up to five of three modes (#415).
-            boolean repeats = decision.contains("the same mode more than once");
+            // So may the mana-combination ask (one pick per mana, a colour again: audit 16).
+            boolean repeats = decision.contains("the same mode more than once") || decision.contains("the same color may repeat");
             Assert.assertTrue(0 <= lo && lo <= hi && (hi <= labels.size() || repeats),
                     test + ": the subset range " + lo + ".." + hi + " does not fit " + labels.size() + " options: " + decision);
         }

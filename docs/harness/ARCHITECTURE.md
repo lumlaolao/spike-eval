@@ -244,7 +244,11 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   id); two piles say whether the chosen player separates the cards or picks a pile (`pilesTitle`); a counters division
   without targets asks "put how many of the N remaining +1/+1 counters on <card> (M more cards to follow)", the cards
   recorded from the `chooseCardsForEffect` that picked them. "Add N mana in any combination of colours"
-  (`specifyManaCombo`) is one model colour pick per mana, each saying "mana i of N" and what was chosen so far.
+  (`specifyManaCombo`) is ONE ask when N > 1 and two or more colours are legal: its answer is N colour picks, the
+  same colour allowed again (the repeatable-pick form of a charm's modes, `AnswerTool.Spec.repeat` with N..N); a
+  wrong count is refused with the reason, a lost answer takes the first legal colour for every mana (audit 16: one
+  request per mana, Klauth's about 15). A `pay_with` colour, "different colors" and the zero-model arms keep one pick
+  per mana, each saying "mana i of N" and what was chosen so far.
   The prover's search arm branches over the splits. A divided spell's or ability's
   split gives each chosen target at least 1 (CR 601.2d), so it takes at most as many targets as its total; before
   epoch 64 a model or prover split of [2 0] was taken, and Rolling Thunder for 2 could aim at three targets. "Lethal" is the rule's (CR 702.19b:

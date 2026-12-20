@@ -4269,6 +4269,45 @@ public class GoldenChecksTest {
         Assert.assertTrue(sa.isTargetNumberValid(), "the engine accepts the zero-target cast");
     }
 
+    /** Audit 16: "add N mana in any combination of colours" was one request per mana (Klauth: about 15). It is one
+     *  ask whose answer is N colour picks, the same colour allowed again (the repeatable-pick form). */
+    @Test
+    public void manaInAnyCombinationIsOneAskForTheWholeCombination() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card src = card("Grizzly Bears", me, ZoneType.Hand);
+        Script model = new Script("CHOICE: 1").on("any combination",
+                p -> "PICKS: " + opt(p, "white") + ", " + opt(p, "white") + ", " + opt(p, "green"));
+        Map<Byte, Integer> got = seat(g, model, model).specifyManaCombo(spell(src, me),
+                ColorSet.fromMask(MagicColor.WHITE | MagicColor.GREEN), 3, false);
+        int asks = 0;
+        for (String q : model.prompts) if (q.contains("any combination")) asks++;
+        Assert.assertEquals(asks, 1, PromptFidelityTest.decisions(model));
+        Assert.assertEquals(got.get(MagicColor.WHITE), Integer.valueOf(2), got.toString());
+        Assert.assertEquals(got.get(MagicColor.GREEN), Integer.valueOf(1), got.toString());
+    }
+
+    /** The whole combination in one answer: a count other than N is refused with the reason, and asked again. */
+    @Test
+    public void aManaCombinationOfTheWrongCountIsRefusedWithTheReason() {
+        boolean was = LineFindingProbeTest.TOOL_MODE;
+        LineFindingProbeTest.TOOL_MODE = true;
+        try {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0);
+            Card src = card("Grizzly Bears", me, ZoneType.Hand);
+            Script model = new Script("CHOICE: 1").on("any combination",
+                    p -> p.contains("you picked 2") ? "PICKS: " + String.join(", ", java.util.Collections.nCopies(3,
+                            String.valueOf(opt(p, "green")))) : "PICKS: 1, 2");
+            Map<Byte, Integer> got = seat(g, model, model).specifyManaCombo(spell(src, me),
+                    ColorSet.fromMask(MagicColor.WHITE | MagicColor.GREEN), 3, false);
+            Assert.assertTrue(model.asked("you picked 2"), "the refusal names the count: " + model.prompts);
+            Assert.assertEquals(got, Map.of(MagicColor.GREEN, 3), got.toString());
+        } finally {
+            LineFindingProbeTest.TOOL_MODE = was;
+        }
+    }
+
     /** Thoughtseize-style: which card the opponent discards is the model's. */
     @Test
     public void whatTheOpponentDiscardsIsTheModels() {

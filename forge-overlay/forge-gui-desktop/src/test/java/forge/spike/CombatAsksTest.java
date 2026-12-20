@@ -534,19 +534,25 @@ public class CombatAsksTest {
     /** Audit 9, "not checked" (a): "add two mana in any combination of colours" (Market Festival, ManaEffect's
      *  specifyManaCombo). Not overridden, the inherited AI method asked chooseColor per mana, which the seat answers,
      *  so the model chose; but each ask read only "Choose a color", with no word that it was one of two. Each ask now
-     *  says which mana of how many and what was chosen so far. */
+     *  says which mana of how many and what was chosen so far. Audit 16: the whole combination is now ONE ask (N
+     *  picks, a colour again allowed); "different colors" keeps one ask per mana. */
     @Test
     public void aManaCombinationIsTheSeatsPickByPick() {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0);
         Card festival = card("Market Festival", me, ZoneType.Battlefield);
         forge.game.spellability.SpellAbility sa = festival.getFirstSpellAbility();
-        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 2");
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 2").on("in any combination", p -> "PICKS: 2, 2");
         Map<Byte, Integer> r = seat(g, model, model).specifyManaCombo(sa, forge.card.ColorSet.fromNames("W", "U", "B", "R", "G"), 2, false);
         Assert.assertEquals(r.values().stream().mapToInt(Integer::intValue).sum(), 2, "two mana: " + r);
         Assert.assertEquals(r.size(), 1, "both the colour the model named: " + r);
-        String q1 = decision(model, "mana 1 of 2"), q2 = decision(model, "mana 2 of 2");
-        Assert.assertFalse(q1.isEmpty() || q2.isEmpty(), "each ask says which mana of how many: " + model.prompts.size());
+        Assert.assertEquals(model.prompts.size(), 1, "one ask for the whole combination");
+        Assert.assertFalse(decision(model, "Choose the colors of 2 mana in any combination").isEmpty());
+        GoldenChecksTest.Script diff = new GoldenChecksTest.Script("CHOICE: 2");
+        r = seat(g, diff, diff).specifyManaCombo(sa, forge.card.ColorSet.fromNames("W", "U", "B", "R", "G"), 2, true);
+        Assert.assertEquals(r.size(), 2, "two different colours: " + r);
+        String q1 = decision(diff, "mana 1 of 2"), q2 = decision(diff, "mana 2 of 2");
+        Assert.assertFalse(q1.isEmpty() || q2.isEmpty(), "each ask says which mana of how many: " + diff.prompts.size());
     }
     /** Audit 9, not checked (b): a player who has lost a four-player game (Game.onPlayerLost takes it out of
      *  getPlayers()): its permanents leave, it is no attack target or spell target, and the seat's state says it is
