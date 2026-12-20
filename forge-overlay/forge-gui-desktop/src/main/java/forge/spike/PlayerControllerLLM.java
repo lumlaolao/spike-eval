@@ -3924,6 +3924,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 // calls passes like one whose bridge is down: no answer is never a land drop (critique A3).
                 if (haveLand && zeroModelArm()) { auto("play(" + why + "): land " + landCards.get(0).getName()); return Lists.newArrayList(landPlays.get(0)); }
                 auto("play(" + why + ")->PASS");
+                // The cap passes a window the seat had plays in: a window row, as the loop guard writes, so the
+                // window ledger counts it (it was only an [AUTO-LEGAL] line).
+                if ("turn-cap".equals(why)) return skipWindow("turn-cap", options.size() + landPlays.size());
                 return PASS;
             }
 

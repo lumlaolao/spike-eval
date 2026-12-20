@@ -452,7 +452,9 @@ that failed (unpaid, forbidden, no target left) stays on the menu labelled for t
 fails, and CANCEL stays offered (harness-epoch-107, item 7: it left after a second failure, and CANCEL after two
 cancels); a loop guard of 30 failed or cancelled plays in one window ends it as a logged `loop-guard` window
 (`WINDOW_LOOP_GUARD`; the count starts again whenever a play is made, since the window key of an own main phase
-with an empty stack does not change as spells resolve), and the seat is told why each kind failed; a pile split's single card is asked
+with an empty stack does not change as spells resolve), and the seat is told why each kind failed; the per-turn
+cap (`MAX_PLAY_DECISIONS_PER_TURN_FAITHFUL`, 500) passes each later window of the turn with a `turn-cap` window
+row (a SKIP on `match_review.py`'s sheet) besides its `[AUTO-LEGAL]` line; a pile split's single card is asked
 (`chooseCardsForEffect` forced only when every card must be taken); X is searched by doubling and halving with no cap
 at 99; convoke symbols are matched to the most picks. The menu's affordability test matches over every untapped
 creature, not the first ones in battlefield order (wrong-coloured creatures first hid Stoke the Flames); only convoke

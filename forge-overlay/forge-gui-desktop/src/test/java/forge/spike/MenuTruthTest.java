@@ -1732,4 +1732,35 @@ public class MenuTruthTest {
         Assert.assertTrue(rows.toString().contains("\"t\":\"window\"") && rows.toString().contains("\"reason\":\"loop-guard\""),
                 "no window row for the loop guard: " + rows);
     }
+
+    /** The turn cap (MAX_PLAY_DECISIONS_PER_TURN_FAITHFUL) passes the window and writes a `t:"window"` row with
+     *  reason turn-cap, as the loop guard does, so the window ledger shows it (before: only [AUTO-LEGAL]). */
+    @Test
+    public void theTurnCapPassesWithAWindowRow() throws Exception {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Mountain", me, ZoneType.Battlefield);
+        card("Shock", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Shock"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        for (String[] fv : new String[][] {{"lastPlayTurn", String.valueOf(g.getPhaseHandler().getTurn())},
+                {"playDecisionsThisTurn", String.valueOf(PlayerControllerLLM.MAX_PLAY_DECISIONS_PER_TURN_FAITHFUL)}}) {
+            java.lang.reflect.Field f = PlayerControllerLLM.class.getDeclaredField(fv[0]);
+            f.setAccessible(true);
+            f.setInt(ctrl, Integer.parseInt(fv[1]));
+        }
+        java.io.StringWriter rows = new java.io.StringWriter();
+        EvalLog.closeForTest();
+        List<forge.game.spellability.SpellAbility> r;
+        try {
+            EvalLog.initToWriter(rows, "turn-cap.jsonl");
+            r = ctrl.chooseSpellAbilityToPlay();
+        } finally {
+            EvalLog.closeForTest();
+        }
+        Assert.assertNull(r, "the cap did not pass");
+        Assert.assertEquals(ctrl.windowSkips.get("turn-cap"), Integer.valueOf(1), "the cap's skip was not counted");
+        Assert.assertTrue(rows.toString().contains("\"reason\":\"turn-cap\""), "no window row for the turn cap: " + rows);
+    }
 }
