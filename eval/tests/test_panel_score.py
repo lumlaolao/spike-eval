@@ -52,7 +52,7 @@ def write_block(d, deck_sha, results, controller_a="llm", smart_a=PILOT, control
                  "fast_a": smart_a if controller_a == "llm" else None,
                  "deck_sha": deck_sha, "engine_sha": ENGINE, "overlay_sha": "o" * 12,
                  "context_profile": "v4-faithful", "context_sha": "c" * 12, "harness_epoch": "harness-epoch-5",
-                 "plan_execute": False}
+                 "plan_execute": False, "discipline": "cited"}
             if controller_a == "llm":
                 g.update(DOC["pilot_condition"]["fields"])
             g.update(kw)
@@ -319,6 +319,23 @@ class TestMirrorPanel(unittest.TestCase):
             ps.print_human(r)
         self.assertIn("exploratory (discipline=exploratory) blocks: burn", out.getvalue())
         self.assertIn("no random baseline in: ", out.getvalue())
+
+    def test_a_game_line_with_no_discipline_stamp_is_not_valid(self):
+        """run_batch always stamps discipline; a game line with none came from another launcher, so it read as not
+        exploratory and the panel could score VALID."""
+        panel_run(self.root, "mirror", sanity=ZERO_ARMS)
+        for f in (self.root / "burn").glob("game-*.jsonl"):
+            g = json.loads(f.read_text())
+            g.pop("discipline")
+            f.write_text(json.dumps(g) + "\n")
+        r = self.score()
+        self.assertFalse(r["valid"])
+        self.assertEqual((r["status"], r["unstamped_blocks"]), ("UNSTAMPED", ["burn"]))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ps.print_human(r)
+        self.assertIn("UNSTAMPED", out.getvalue().splitlines()[-1])
+        self.assertIn("no discipline stamp", out.getvalue())
 
     def test_the_headline_lines_carry_the_strict_score_and_every_arms_invalid_games(self):
         """Audit 11 item 3 (the headline mode is the owner's decision): the decisive score drops capped games, so

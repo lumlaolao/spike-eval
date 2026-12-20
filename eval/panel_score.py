@@ -39,7 +39,8 @@ game lines carry the cell's pinned deck_sha; an llm pilot must have played under
 settings in every cell (rating.check_conditions); aggregate.py's fallback and harness-decided gates
 must pass per cell; no game may have two files with different results (each is named); the sanity arms (sanity_arms.py) must not beat the floor in any cell; and every
 game read must belong to one benchmark version (benchmark_version.py), which the report carries. The verdict
-(`status`) is NOT VALID for any of these; else EXPLORATORY when a block's games are stamped discipline=exploratory
+(`status`) is NOT VALID for any of these; else UNSTAMPED when a game line carries no `discipline` stamp (run_batch.py
+always stamps it: another launcher played it); else EXPLORATORY when a block's games are stamped discipline=exploratory
 (run_batch.py --exploratory, the panel's smoke test); else INCOMPLETE when a cell is missing, a played seed has one seat order, or
 the played cells hold different seeds (the pool is then not seed-paired), or a played cell has no score; else NOT A
 PREFIX when the played seeds are not a prefix of the published list (pilot or control); else NO RANDOM BASELINE when the random sanity arm is not on the pilot's seeds in both orders in every cell (no baseline for
@@ -433,6 +434,12 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
                           if b is not None and any(g.get("discipline") == "exploratory" for g in b["games"])}
                          | {Path(b["dir"]).name for b in arm_dirs_read if b is not None
                             and any(g.get("discipline") == "exploratory" for g in b["games"])})
+    # run_batch stamps every game line it launches; a line with no `discipline` came from another launcher, whose
+    # provenance nothing checked: never a score.
+    unstamped = sorted({Path(b["dir"]).name for roles in cells.values() for b in roles.values()
+                        if b is not None and any(g.get("discipline") is None for g in b["games"])}
+                       | {Path(b["dir"]).name for b in arm_dirs_read if b is not None
+                          and any(g.get("discipline") is None for g in b["games"])})
     duplicate_notes = []
     for cid, roles in cells.items():
         for role, b in roles.items():
@@ -584,6 +591,8 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
     random_baseline = wr_random is not None and all(random_ok.values())
     if problems or sanity_violations or gate_failures or mixing:
         status = "NOT VALID"
+    elif unstamped:
+        status = "UNSTAMPED"
     elif exploratory:
         status = "EXPLORATORY"
     elif not complete:
@@ -617,6 +626,7 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
         "problems": problems,
         "duplicate_notes": duplicate_notes,
         "exploratory_blocks": exploratory,
+        "unstamped_blocks": unstamped,
         "missing": missing,
         "incomplete": incomplete,
         "games_played": played,
@@ -639,6 +649,8 @@ VERDICT_TEXT = {
     "INCOMPLETE": "INCOMPLETE: a cell is missing or unscored, or the cells are not seed-paired in both seat orders",
     "NO RANDOM BASELINE": "NO RANDOM BASELINE: the random sanity arm is not on the pilot's seeds in every cell, so "
                           "STR_norm has no baseline; not a headline score",
+    "UNSTAMPED": "UNSTAMPED: game lines with no discipline stamp (not launched by run_batch.py) are never a "
+                 "score",
     "EXPLORATORY": "EXPLORATORY: games stamped discipline=exploratory (run_batch.py --exploratory, the panel's smoke "
                    "test) are never a score",
     "NOT A PREFIX": "NOT A PREFIX: the cells hold a common subset of the published seeds that is not a prefix of the "
@@ -715,6 +727,8 @@ def print_human(r):
         print("  - " + x)
     if r.get("exploratory_blocks"):
         print("exploratory (discipline=exploratory) blocks: %s" % ", ".join(r["exploratory_blocks"]))
+    if r.get("unstamped_blocks"):
+        print("no discipline stamp (not launched by run_batch.py) in blocks: %s" % ", ".join(r["unstamped_blocks"]))
     for x in r.get("duplicate_notes") or []:
         print("  - note: duplicate " + x)
     if r["missing"]:

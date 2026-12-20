@@ -122,7 +122,9 @@ or by a crash its log names, see "Started games"), the played cells or the contr
 equal-weight pool or the margin is then not seed-paired), or a played cell has no score (no decisive game); `NO
 RANDOM BASELINE` when the random sanity arm is not on the pilot's own seeds in both orders in every cell, so STR_norm
 has no baseline (a score without its floor is not a score; the `floor` arm is a sanity check, not this baseline);
-`EXPLORATORY` (after `NOT VALID`, before `INCOMPLETE`) when any block's games are stamped `discipline=exploratory`
+`UNSTAMPED` (after `NOT VALID`) when a game line carries no `discipline` stamp (run_batch.py always stamps it, so
+another launcher played it; `unstamped_blocks` in `--json`); `EXPLORATORY` (after `UNSTAMPED`, before `INCOMPLETE`)
+when any block's games are stamped `discipline=exploratory`
 (`exploratory_blocks` in `--json`); `NOT A PREFIX` (after `INCOMPLETE`, before `NO RANDOM BASELINE`) when the cells (or the controls) hold a common subset of the published seeds that is not a prefix of
 the published list in its order (the verdict line names the skipped seeds; `seeds_not_prefix` in `--json`); else
 `VALID`. Every played cell holding the same prefix of the published seeds in both orders is `VALID`, and the
