@@ -5985,18 +5985,23 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  targets and modes. The inherited version set them with {@code brains.doTrigger}, so Forge's
      *  AI chose every trigger target: Orcish Bowmasters' ping, Snapcaster Mage's card, Fury's
      *  damage, and whether an "up to one" trigger (Solitude, Skyclave Apparition) targets at all.
-     *  A copy that may take new targets (storm, Twincast) gets them from the seat too: the engine path let Forge's AI
-     *  pick them ({@code brains.doTrigger}), so it chose where every Tendrils, Grapeshot or Brain Freeze copy went. */
+     *  A copy that may take new targets (storm, Twincast; a copied ability: Strionic Resonator) gets them from the
+     *  seat too: the engine path let Forge's AI pick them ({@code brains.doTrigger}), so it chose where every Tendrils, Grapeshot or Brain Freeze copy went. */
     @Override
     public void orderAndPlaySimultaneousSa(List<SpellAbility> activePlayerSAs) {
         for (final SpellAbility sa : orderSimultaneousSa(activePlayerSAs)) {
             if (sa.isTrigger() && !sa.isCopied()) {
                 if (prepareTrigger(sa)) seatCheck(sa, () -> forge.ai.ComputerUtil.playStack(sa, getPlayer(), getGame()));
                 else p("[ROUTER] trigger: " + safeName(sa.getHostCard()) + " has no legal target -> not put on the stack");
-            } else if (sa.isCopied() && sa.isSpell() && sa.isMayChooseNewTargets()
+            } else if (sa.isCopied() && sa.isMayChooseNewTargets()
                     && seatTargetsCopies("llm".equals(mode) && rnd == null, rnd) && !sa.hasParam("TargetingPlayer")) {
-                if (!sa.getHostCard().isInZone(ZoneType.Stack)) sa.setHostCard(getGame().getAction().moveToStack(sa.getHostCard(), sa));
-                else getGame().getStackZone().add(sa.getHostCard());
+                // A copied ABILITY (Strionic Resonator, Lithoform Engine) too: the inherited path's
+                // chooseNewTargetsForCopy let Forge's AI pick its targets (audit 6, item 3). A copy with
+                // TargetingPlayer keeps the engine path: setupTargets asks the targeting player's controller.
+                if (sa.isSpell()) {
+                    if (!sa.getHostCard().isInZone(ZoneType.Stack)) sa.setHostCard(getGame().getAction().moveToStack(sa.getHostCard(), sa));
+                    else getGame().getStackZone().add(sa.getHostCard());
+                }
                 retargetCopy(sa);
                 getGame().getStack().add(sa);
             } else {

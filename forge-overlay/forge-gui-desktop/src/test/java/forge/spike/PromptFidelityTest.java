@@ -458,6 +458,45 @@ public class PromptFidelityTest {
         Assert.assertTrue(top.getTargets().contains(lions), "the seat's target was used: " + top.getTargets());
     }
 
+    /** Strionic Resonator copies the seat's Flametongue Kavu trigger; the copy "may choose new targets". The copy
+     *  of an ABILITY fell to the inherited path, whose chooseNewTargetsForCopy let Forge's AI (doTrigger) pick the
+     *  copy's target for the seat (audit 6, item 3). The seat must be asked, and its choice used. */
+    @Test
+    public void aCopiedAbilitysNewTargetIsTheSeatsChoice() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card lions = card("Savannah Lions", rival, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card ftk = card("Flametongue Kavu", me, ZoneType.Hand);
+        Card resonator = card("Strionic Resonator", me, ZoneType.Battlefield);
+        final int[] asks = {0};
+        Recorder model = new Recorder("CHOICE: 1") {
+            @Override public String ask(String prompt) {
+                prompts.add(prompt);
+                if (!prompt.contains("DECISION: Choose the TARGET")) return "CHOICE: 1";
+                String want = asks[0]++ == 0 ? "Savannah Lions" : "Grizzly Bears";
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^\\s*(\\d+)\\) " + want).matcher(prompt);
+                return m.find() ? "CHOICE: " + m.group(1) : "CHOICE: 1";
+            }
+        };
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        g.getAction().moveToPlay(ftk, null, null);
+        g.getTriggerHandler().runWaitingTriggers();
+        g.getStack().addAllTriggeredAbilitiesToStack();
+        forge.game.spellability.SpellAbility trig = g.getStack().peekAbility();
+        Assert.assertTrue(trig.getTargets().contains(lions), "the trigger targets the Lions: " + trig.getTargets());
+        forge.game.spellability.SpellAbility copy = forge.game.card.CardFactory.copySpellAbilityAndPossiblyHost(
+                resonator.getSpellAbilities().get(0), trig, me);
+        copy.setMayChooseNewTargets(true);
+        int before = model.prompts.size();
+        ctrl.orderAndPlaySimultaneousSa(new java.util.ArrayList<>(java.util.Collections.singletonList(copy)));
+        Assert.assertTrue(model.prompts.size() > before && asks[0] >= 2,
+                "the seat was not asked the copy's targets (Forge's AI chose them)\n" + decisions(model));
+        forge.game.spellability.SpellAbility top = g.getStack().peekAbility();
+        Assert.assertTrue(top.isCopied(), "the copy is on the stack: " + top);
+        Assert.assertTrue(top.getTargets().contains(bears), "the seat's new target was used: " + top.getTargets());
+    }
+
     /** Every attacker went at the first defending player; a planeswalker could never be attacked. */
     @Test
     public void anAttackerCanAttackAPlaneswalker() {

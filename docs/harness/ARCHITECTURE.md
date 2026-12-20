@@ -393,6 +393,9 @@ every repeat, and each storm copy's target are asked. Golden checks play each li
 `tendrilsStormCopiesResolveAndTheirTargetsAreTheSeats`, `lionsEyeDiamondCanBeCrackedInResponseToInfernalTutor`,
 `ritualThenPetalThenAdNauseamIsPaid`). The puzzle prover targets a copy that may take new targets (Twincast, storm) the
 same way; under the search arm Forge's AI picked it, so the prover never tried another target (epoch 66, authored z_4).
+A copied ABILITY that may take new targets (Strionic Resonator, Lithoform Engine) is retargeted by the seat the same
+way (`retargetCopy`); the inherited path let Forge's AI pick it (2026-12-20, audit 6 item 3,
+`aCopiedAbilitysNewTargetIsTheSeatsChoice`). Only a copy with `TargetingPlayer` keeps the engine's `setupTargets`.
 The stack says what each item is and does: a spell or ability "not yet resolved", a copy effect with the number of
 copies the engine will make ("trigger of Tendrils of Agony: Storm (...) -> makes 9 copies"), and none of Forge's debug
 notes. Identical items (a batch of storm copies, whose targets come after) have no order to choose and are not asked
