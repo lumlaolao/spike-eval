@@ -955,7 +955,8 @@ one game exactly as before: no new field on any line (`MatchTest.aSingleGameWrit
   index, `gameError`). The JSONL and the log stay one file per match; the log marks each game's start with
   `[MATCH] game N of 3 starts (match <match_id>)` (never in a single game), by which `eval/defect_analyzer.py`
   reconciles the log's asks with each game's rows.
-- *What carries on purpose* (`MatchMemory`): each earlier game's result (who won, on which turn, how the loser lost)
+- *What carries on purpose* (`MatchMemory`): each earlier game's result (who won, on which turn, how the loser lost; after a draw
+  every player who lost and why, under the faithful profile: audit 10)
   and the opponent cards each seat saw (`SeatObservation.seenOpponentNames`: only what that seat could identify, by
   owner, so its own card the opponent stole is not one and a face-down permanent is not named).
   From game 2 the seat's deck framing opens with `MATCH SO FAR`; nothing else carries.

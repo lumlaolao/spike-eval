@@ -116,4 +116,25 @@ public class GameStartEndTest {
         Assert.assertEquals(companionAsk("CHOICE: 2"), "Sideboard", "an explicit decline");
         Assert.assertEquals(companionAsk("CHOICE: 1"), "Command", "a reveal");
     }
+
+    /** Item 6: a drawn game of a match (both players at 0 life in one check) named one loser in the match memory, the
+     *  last one the loop saw, so the seat read that only one player lost. Every loser is named, with its reason. */
+    @Test
+    public void aDrawnGameNamesEveryLoserInTheMatchMemory() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        me.loseConditionMet(forge.game.player.GameLossReason.LifeReachedZero, null);
+        rival.loseConditionMet(forge.game.player.GameLossReason.Milled, null);
+        MatchMemory.clear();
+        try {
+            MatchMemory.recordGame(g);
+            String name = me.getLobbyPlayer() == null ? me.getName() : me.getLobbyPlayer().getName();
+            String t = MatchMemory.text(name);
+            Assert.assertTrue(t.contains("a draw"), t);
+            Assert.assertTrue(t.contains("you: life reached 0") && t.contains("your opponent: had to draw from an empty library"),
+                    "both losers named:\n" + t);
+        } finally {
+            MatchMemory.clear();
+        }
+    }
 }

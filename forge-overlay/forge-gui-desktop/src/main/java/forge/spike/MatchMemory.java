@@ -60,7 +60,8 @@ final class MatchMemory {
     }
     /** After a game: its result, and the opponent cards each model seat's observation saw. */
     static void recordGame(Game g) {
-        String winner = null, loser = null, how = null; int turn = -1;
+        String winner = null; int turn = -1;
+        List<String> lost = new ArrayList<>();   // name, reason, for every player who lost (a draw has several)
         try {
             if (g.getOutcome() != null) {
                 turn = g.getOutcome().getLastTurnNumber();
@@ -70,8 +71,8 @@ final class MatchMemory {
             for (Player pl : g.getRegisteredPlayers()) {
                 String name = pl.getLobbyPlayer() == null ? pl.getName() : pl.getLobbyPlayer().getName();
                 if (pl.getOutcome() != null && pl.getOutcome().lossState != null) {
-                    loser = name;
-                    how = lossWords(pl.getOutcome().lossState);
+                    lost.add(name);
+                    lost.add(lossWords(pl.getOutcome().lossState));
                 }
                 if (pl.getController() instanceof PlayerControllerLLM) {
                     SeatObservation o = ((PlayerControllerLLM) pl.getController()).observer();
@@ -79,7 +80,9 @@ final class MatchMemory {
                 }
             }
         } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.MatchMemory.recordGame#1", e); }
-        results.add(new String[] {winner, String.valueOf(turn), loser, how});
+        List<String> row = new ArrayList<>(java.util.Arrays.asList(winner, String.valueOf(turn)));
+        row.addAll(lost);
+        results.add(row.toArray(new String[0]));
     }
     static String lossWords(forge.game.player.GameLossReason r) {
         switch (r) {
@@ -99,6 +102,7 @@ final class MatchMemory {
         if (rs.isEmpty()) return "";
         StringBuilder b = new StringBuilder("MATCH SO FAR (best of three: the first player to win two games wins the match):\n");
         int mine = 0, theirs = 0;
+        boolean faithful = PlayerControllerLLM.profile().faithfulObservation;
         for (int i = 0; i < rs.size(); i++) {
             String[] r = rs.get(i);
             b.append("  Game ").append(i + 1).append(": ");
@@ -106,7 +110,13 @@ final class MatchMemory {
             else if (r[0].equals(seat)) { b.append("you won"); mine++; }
             else { b.append("your opponent won"); theirs++; }
             b.append(" on turn ").append(r[1]);
-            if (r[2] != null && r[3] != null) b.append(" (").append(r[2].equals(seat) ? "you" : "your opponent").append(": ").append(r[3]).append(')');
+            // Each loser with its reason: a draw has several (audit 10 item 6: it named the last one only). The
+            // legacy profiles keep their bytes: the last loser alone.
+            List<String> who = new ArrayList<>();
+            for (int k = 2; k + 1 < r.length; k += 2)
+                who.add((r[k].equals(seat) ? "you" : "your opponent") + ": " + r[k + 1]);
+            if (!who.isEmpty() && !faithful) who = who.subList(who.size() - 1, who.size());
+            if (!who.isEmpty()) b.append(" (").append(String.join("; ", who)).append(')');
             b.append(".\n");
         }
         b.append("  Games won: you ").append(mine).append(", your opponent ").append(theirs).append(".\n");
