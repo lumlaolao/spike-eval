@@ -660,8 +660,10 @@ collapsing only repeats in a row.
   into an opponent's hidden zone (KNOWN IN HIDDEN ZONES), and the top of the seat's own library that it
   put or saw there (scry, surveil, Ponder, Brainstorm), top first.
   - *Why the library top is checked on every render:* it is the seat's knowledge, not engine truth, so
-    it may never claim more than the seat knows. Drawn cards drop off, a shuffle (the controller's
-    `cheatShuffle` hook, delegated unchanged) forgets it. It is invalidated by events, never kept by matching
+    it may never claim more than the seat knows. Drawn cards drop off, a shuffle forgets it, by the engine's
+    shuffle event (`SeatObservation.onShuffle`): the controller's `cheatShuffle` hook alone missed a shuffle
+    while another player controls the seat (Player.shuffle asks that player's controller), and when chance left
+    the same card on top the id check passed (`aShuffleWhileRivalControlsTheSeatForgetsItsKnownTop`). It is invalidated by events, never kept by matching
     names (`SeatObservation.noteOwnLibrary`): a move within the library or a card entering it keeps only the
     known cards above every place it touched, except the seat's own scry, surveil, Ponder or Brainstorm; a
     read forgets it when the top cards are not the recorded objects by card id. The old name check dropped

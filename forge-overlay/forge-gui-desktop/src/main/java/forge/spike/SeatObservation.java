@@ -29,6 +29,7 @@ import forge.game.card.CounterType;
 import forge.game.combat.Combat;
 import forge.game.event.GameEventCardChangeZone;
 import forge.game.event.GameEventLandPlayed;
+import forge.game.event.GameEventShuffle;
 import forge.game.event.GameEventSpellAbilityCast;
 import forge.game.keyword.Keyword;
 import forge.game.keyword.KeywordInterface;
@@ -948,7 +949,7 @@ final class SeatObservation {
      *  Brainstorm), top first, as a player keeps track of them (MTGA shows the same). Invalidated by EVENTS
      *  ({@link #noteOwnLibrary}), never kept by matching names: a card leaving drops off (a draw, a mill), a move
      *  within the library or a card entering it keeps only the known cards above both places it touched (the seat's
-     *  own ordering excepted), and a shuffle forgets it all ({@link #forgetOwnTop}). A read also forgets it when the
+     *  own ordering excepted), and a shuffle forgets it all ({@link #onShuffle}). A read also forgets it when the
      *  top cards are not these objects by card id, so it never claims more than the seat knows. */
     private final List<Card> ownTop = new ArrayList<>();
     /** Ids of the cards the seat itself just ordered onto its library (scry, surveil, Ponder, Brainstorm): their next
@@ -969,6 +970,19 @@ final class SeatObservation {
 
     /** A shuffle: the seat knows nothing of its library's order, top or bottom. */
     void forgetOwnTop() { ownTop.clear(); ownBottom.clear(); scryMoves.clear(); topMoves.clear(); snapOwnLibrary(); }
+
+    /** Every shuffle of the viewer's library, by the engine's own event (Player.shuffle fires it after setCards, which
+     *  fires no zone event). The controller's cheatShuffle is no hook for it: while another player controls the seat
+     *  (Mindslaver) Player.shuffle asks THAT player's controller, and the seat's record outlived the shuffle; with
+     *  the same card left on top by chance, the read-time id check passed. The viewer is the only player whose
+     *  library order this observer records. */
+    @Subscribe
+    public void onShuffle(GameEventShuffle ev) {
+        try {
+            if (!live() || ev == null || ev.player() == null) return;
+            if (playerFromView(ev.player()) == viewer) forgetOwnTop();
+        } catch (Exception e) { forgetOwnTop(); Swallow.note("SeatObservation.onShuffle", e); }
+    }
 
     /** The cards at the bottom of the seat's own library that the seat put there itself (a scry), top to bottom: the
      *  preview's copy keeps them there (a simulated draw cannot draw a card the seat knows is at the bottom). Kept for

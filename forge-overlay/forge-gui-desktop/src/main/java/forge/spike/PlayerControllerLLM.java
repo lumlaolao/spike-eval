@@ -6731,8 +6731,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
         }
     }
 
-    /** Every shuffle of this seat's library asks its controller (Player.shuffle); what the seat knew of the
-     *  order is gone. The shuffle itself is the inherited one, unchanged. */
+    /** A shuffle this controller runs (Player.shuffle asks it): what the seat knew of the order is gone. The
+     *  observer also forgets on the engine's shuffle event (SeatObservation.onShuffle), which covers a shuffle of
+     *  the seat's library while another player's controller is in charge of it (Mindslaver); this keeps an
+     *  observer that follows no events right. The shuffle itself is the inherited one, unchanged. */
     @Override
     public CardCollectionView cheatShuffle(CardCollectionView list) {
         if (observer != null) observer.forgetOwnTop();
