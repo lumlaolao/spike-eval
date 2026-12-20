@@ -652,6 +652,140 @@ def test_model_identity_vacuous_without_llm_arm():
         check("vacuous identity gate does not fail", m["failed"] is False, str(m))
 
 
+def pod_identity_line(seed, swap, served_c="student-stage2-a1b2c3", ctl_ab="llm"):
+    """A cited pod line (PLAYERS=4): seats A and B in the flat fields, C (a model seat) and D (Forge's AI) only in
+    `players`, each entry with the fields MultiSeat.gameLineFields writes."""
+    g = identity_line(seed, swap, "A")
+    if ctl_ab != "llm":
+        g.update({"controller_a": ctl_ab, "controller_b": ctl_ab, "served_smart_a": "unknown",
+                  "served_fast_a": "unknown"})
+    g["n_players"] = 4
+    g["players"] = [
+        {"seat": "A", "name": "Identity-A", "controller": g["controller_a"]},
+        {"seat": "B", "name": "Identity-B", "controller": g["controller_b"]},
+        {"seat": "C", "name": "Coven", "controller": "llm", "smart": "spec-c", "fast": "spec-c",
+         "served_smart": served_c, "served_fast": served_c},
+        {"seat": "D", "name": "Dregs", "controller": "ai", "smart": "none", "fast": "none",
+         "served_smart": "unknown", "served_fast": "unknown"}]
+    return g
+
+
+def test_a_pods_model_seat_c_is_judged_by_the_model_identity_gate():
+    """The identity gate and served_identity_status read seats A and B only, so a cited pod whose model seat C was
+    served nothing it could name passed, and a pod whose only model seat is C read as vacuous. Seat D (Forge's AI)
+    has no model to name and stays out."""
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-1-1000.jsonl", [pod_identity_line(1, False, served_c="unknown")])
+        m = aggregate.build_summary(Path(d), 200, 1)["model_identity"]
+        check("a cited pod whose seat C names nothing fails", m["failed"] is True, str(m))
+        check("seat C's fields are named", set(m["unresolved_fields"]) == {"served_smart_c", "served_fast_c"},
+              str(m["unresolved_fields"]))
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-1-1000.jsonl", [pod_identity_line(1, False, ctl_ab="ai")])
+        m = aggregate.build_summary(Path(d), 200, 1)["model_identity"]
+        check("a pod whose only model seat is C is not vacuous", m["llm_identities"] == ["c"], str(m))
+        check("and is attributable", (m["attributable"], m["failed"]) == (True, False), str(m))
+        check("seat C's spec and served model are reported",
+              (m["configured"].get("smart_c"), m["served"].get("served_smart_c"))
+              == (["spec-c"], ["student-stage2-a1b2c3"]), str(m))
+    st = aggregate.served_identity_status(aggregate.game_condition(pod_identity_line(1, False, served_c="unknown")))
+    check("served_identity_status classifies seat C", st.get("served_smart_c", {}).get("status") == "unresolved",
+          str(st))
+    check("and leaves seat D (ai) out", "served_smart_d" not in st, str(st))
+    two = aggregate.served_identity_status(aggregate.game_condition(identity_line(1, False, "A")))
+    check("a two-seat line keeps its four fields", sorted(two) == sorted(aggregate.SERVED_FIELDS), str(two))
+
+
+def test_a_served_model_other_than_the_one_asked_is_noted_not_failed():
+    """Nothing compared the model a seat was served with the one it asked for. A served id that neither equals the
+    asked id (lane prefix removed) nor starts with it (a dated snapshot) is now listed per seat and tier with its
+    game count, and printed; never a gate failure. Lanes whose spec is no provider id are exempt."""
+    def line(seed, smart_a, served_smart_a, fast_a=None, served_fast_a=None, **kw):
+        g = identity_line(seed, False, "A", **kw)
+        g.update({"smart_a": smart_a, "served_smart_a": served_smart_a,
+                  "fast_a": fast_a or smart_a, "served_fast_a": served_fast_a or served_smart_a})
+        return g
+    ident = lambda games: aggregate.summarize_model_identity(games, aggregate.summarize_provenance(games))
+    same = [line(1, "openrouter:vendor/model", "vendor/model"),
+            line(2, "openrouter:vendor/model", "vendor/model-2026-01-01"),
+            line(3, "openrouter:vendor/model:free", "vendor/model"),
+            line(4, "jev:fake/decisions-model", "fake/decisions-model"),
+            line(5, "claude-cli:opus", "claude-opus-5-5"),
+            line(6, "replay:/runs/x", "something-else"),
+            line(7, "script:relaxed:/runs/y", "something-else"),
+            line(8, "openrouter:vendor/model", "unknown")]
+    m = ident(same)
+    check("no note when served is the asked model, a snapshot of it, or an exempt lane",
+          "served_differs_from_asked" not in m, str(m.get("served_differs_from_asked")))
+    differ = [line(1, "openrouter:vendor/alias", "other/name", fast_a="openrouter:vendor/fast",
+                   served_fast_a="vendor/fast"),
+              line(2, "openrouter:vendor/alias", "other/name", fast_a="openrouter:vendor/fast",
+                   served_fast_a="vendor/fast")]
+    pod = dict(pod_identity_line(3, False), smart_a="openrouter:vendor/alias", served_smart_a="other/name",
+               fast_a="openrouter:vendor/fast", served_fast_a="vendor/fast")
+    m = ident(differ + [pod])
+    check("a differing served model is listed per seat and tier with its games",
+          m.get("served_differs_from_asked") == [
+              {"seat": "a", "tier": "smart", "asked": "openrouter:vendor/alias", "served": "other/name", "games": 3},
+              {"seat": "c", "tier": "fast", "asked": "spec-c", "served": "student-stage2-a1b2c3", "games": 1},
+              {"seat": "c", "tier": "smart", "asked": "spec-c", "served": "student-stage2-a1b2c3", "games": 1}],
+          str(m.get("served_differs_from_asked")))
+    check("and the gate does not fail on it", m["failed"] is False, str(m))
+    with tempfile.TemporaryDirectory() as d:
+        for i, g in enumerate(differ):
+            write_jsonl(d, "game-%d-%d.jsonl" % (g["seed"], 1000 + i), [g])
+        s = aggregate.build_summary(Path(d), 200, 1)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            aggregate.print_model_identity(s)
+        out = buf.getvalue()
+        check("the report prints one note line per pair",
+              out.count("note: served") == 1 and "note: served model differs from the one asked: identity A smart "
+              "asked openrouter:vendor/alias, served other/name (2 game(s))" in out, out)
+
+
+def test_a_seat_served_more_than_one_model_in_a_game_is_noted_not_failed():
+    """served_* keeps a seat's last served model, so a provider switching models partway through a game left no trace.
+    The game line now names every id a seat and tier saw when there were more than one (served_seen_smart_a, a pod
+    entry's served_seen_smart); the identity summary lists each case with its games and prints a note, never a gate
+    failure (a provider may alternate between an alias and its dated snapshot name)."""
+    ident = lambda games: aggregate.summarize_model_identity(games, aggregate.summarize_provenance(games))
+    plain = [identity_line(1, False, "A"), pod_identity_line(2, False)]
+    check("no key when no game saw two served ids", "served_changed_within_game" not in ident(plain),
+          str(ident(plain).get("served_changed_within_game")))
+    two = [dict(identity_line(s, False, "A"), served_seen_smart_a=["m/one", "m/one-2026"]) for s in (1, 2)]
+    pod = pod_identity_line(3, False)
+    pod["players"][2] = dict(pod["players"][2], served_seen_fast=["c/x", "c/y", "c/z"])
+    m = ident(two + [pod])
+    check("each seat, tier and id list is listed with its games",
+          m.get("served_changed_within_game") == [
+              {"seat": "a", "tier": "smart", "ids": ["m/one", "m/one-2026"], "games": 2},
+              {"seat": "c", "tier": "fast", "ids": ["c/x", "c/y", "c/z"], "games": 1}],
+          str(m.get("served_changed_within_game")))
+    check("and the gate does not fail on it", m["failed"] is False, str(m))
+    with tempfile.TemporaryDirectory() as d:
+        for i, g in enumerate(two):
+            write_jsonl(d, "game-%d-%d.jsonl" % (g["seed"], 1000 + i), [g])
+        s = aggregate.build_summary(Path(d), 200, 1)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            aggregate.print_model_identity(s)
+        out = buf.getvalue()
+        check("the report prints one note line per case",
+              out.count("note: served model changed") == 1 and "note: served model changed within a game: identity A "
+              "smart was served m/one, m/one-2026 (2 game(s))" in out, out)
+
+
+def test_a_pods_seats_c_and_d_have_their_identity_in_the_tool_accounting():
+    """_seat_identity mapped seat names from deck_a/deck_b only, so a pod's seat C or D read as identity None and
+    controller "unknown": a Forge AI seat D was costed as a possible model seat."""
+    ident = aggregate._seat_identity([pod_identity_line(1, False)])
+    check("seat C is identity c, a model seat", ident.get("Coven") == ("c", "llm"), str(ident))
+    check("seat D is identity d, Forge's AI", ident.get("Dregs") == ("d", "ai"), str(ident))
+    two = aggregate._seat_identity([identity_line(1, False, "A")])
+    check("a two-seat line maps its two seats only", two == {"mono-red": ("mixed", "mixed")}, str(two))
+
+
 def test_mixed_checkpoint_is_mixed_provenance():
     """Two checkpoints in one directory is a batch that cannot be read as one
     result — the existing MIXED-PROVENANCE machinery now catches it."""
@@ -756,6 +890,64 @@ def test_every_rate_says_which_games_and_pairs_it_left_out_and_why():
           "left out: 2 pair(s) not decisive in both orders (their games: 1 capped, 1 unscorable, 0 draw, 1 no "
           "winner), "
           "0 config-mismatch, 1 seed(s) in one order only" in out, out)
+
+
+def test_a_pods_games_are_left_out_of_the_two_player_win_rates():
+    """A pod (three or four players) was scored as seat A against seat B: a game seat C or D won fell into
+    `no_winner`, so A's win rate was its wins over the games A or B won, printed without a word. Placement is not
+    scored; a pod's games are now in no A-versus-B rate, and the result and the report say how many and why."""
+    def pod(seed, swap, winner):
+        g = dict(pod_identity_line(seed, swap), winner=winner)
+        return g
+    pods = [pod(1, False, "A"), pod(1, True, "C"), pod(2, False, "B"), pod(2, True, "D")]
+    check("a pod's games make no arm", aggregate.summarize_arms(pods) == {}, str(aggregate.summarize_arms(pods)))
+    p = aggregate.summarize_paired(pods, 200, 1)
+    check("nor a pair", (p["n_pairs_complete"], p.get("pod_games_left_out")) == (0, 4), str(p))
+    two = [game_line(5, False, "A"), game_line(5, True, "B")]
+    check("a two-seat game beside them is scored alone",
+          [(a["wins"], a["games"]) for a in aggregate.summarize_arms(two + pods).values()]
+          == [(a["wins"], a["games"]) for a in aggregate.summarize_arms(two).values()])
+    g = aggregate.summarize_games(pods)
+    check("the games block reads no pod winner", (g.get("decisive", 0), g.get("invalid", 0), g.get("pod"))
+          == (0, 0, 4), str(g))
+    check("a two-seat run's results carry no pod key",
+          "pod_games_left_out" not in aggregate.summarize_paired(two, 200, 1)
+          and "pod" not in aggregate.summarize_games(two))
+    # Review of 546b757d: a pod's dead bridge must stay in the games block, and a seat C or D count (kept only in its
+    # `players` entry) must reach the one reader the analyzer and the launcher share.
+    dead = dict(pods[0], bridge_down_decisions_a=3)
+    g = aggregate.summarize_games([dead])
+    check("a pod's dead bridge is still counted", (g.get("pod"), g.get("bridge_down")) == (1, 1), str(g))
+    seat_c = dict(pods[0], players=[dict(e, bridge_down_decisions=2, context_limit_decisions=1) if e["seat"] == "C"
+                                    else e for e in pods[0]["players"]])
+    check("seat C's lost decisions are the game's",
+          (aggregate.bridge_down_decisions(seat_c), aggregate.context_limit_decisions(seat_c)) == (2, 1),
+          str((aggregate.bridge_down_decisions(seat_c), aggregate.context_limit_decisions(seat_c))))
+    seat_a = dict(pods[0], bridge_down_decisions_a=1, bridge_down_decisions_b=0,
+                  players=[dict(e, bridge_down_decisions=1) if e["seat"] == "A" else e for e in pods[0]["players"]])
+    check("a seat A count is not read twice", aggregate.bridge_down_decisions(seat_a) == 1,
+          str(aggregate.bridge_down_decisions(seat_a)))
+    check("a pod is a pod whatever type n_players has",
+          aggregate.is_pod({"n_players": "4", "players": pods[0]["players"]})
+          and not aggregate.is_pod({"n_players": "4"}) and not aggregate.is_pod({"n_players": 2}))
+    sd = aggregate.served_differs
+    check("a shorter asked id does not hide another model", sd("openrouter:vendor/name-6", "vendor/name-6-other"))
+    check("a dated snapshot and a change of case are the model asked",
+          not sd("openrouter:vendor/name-6", "vendor/name-6-2026-11-01")
+          and not sd("openrouter:vendor/name-6", "vendor/name-6-20261101")
+          and not sd("openrouter:Vendor/Name-6", "vendor/name-6") and not sd("openrouter:", "vendor/name-6"))
+    with tempfile.TemporaryDirectory() as d:
+        for i, x in enumerate(pods):
+            write_jsonl(d, "game-%d-%d.jsonl" % (x["seed"], 1000 + i), [x])
+        s = aggregate.build_summary(Path(d), 200, 1)
+        check("the summary says how many pod games it left out", s.get("pod_games_left_out") == 4, str(s.keys()))
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            aggregate.print_human(s)
+        out = buf.getvalue()
+        check("the report says so in one line", out.count("pod game(s)") == 2
+              and "4 pod game(s) of 3 or 4 players left out of every A-versus-B rate" in out, out)
+        check("and prints no A-versus-B win rate", "Wilson95" not in out and "focal win rate" not in out, out)
 
 
 def test_a_concession_is_a_loss_for_the_conceder_and_counted():
@@ -1457,6 +1649,8 @@ def main():
     test_model_identity_exploratory_warns_only()
     test_model_identity_legacy_not_gated()
     test_model_identity_vacuous_without_llm_arm()
+    test_a_pods_model_seat_c_is_judged_by_the_model_identity_gate()
+    test_a_pods_seats_c_and_d_have_their_identity_in_the_tool_accounting()
     test_mixed_checkpoint_is_mixed_provenance()
     test_a_fallback_rate_exactly_at_the_ceiling_passes()
     test_a_pods_model_seats_c_and_d_are_judged_by_the_fallback_gate()
@@ -1476,6 +1670,9 @@ def main():
     test_a_match_whose_game_lines_differ_from_its_match_line_is_not_scored()
     test_a_directory_of_single_games_has_no_match_block()
     test_every_rate_says_which_games_and_pairs_it_left_out_and_why()
+    test_a_pods_games_are_left_out_of_the_two_player_win_rates()
+    test_a_served_model_other_than_the_one_asked_is_noted_not_failed()
+    test_a_seat_served_more_than_one_model_in_a_game_is_noted_not_failed()
     print()
     if FAILURES:
         print("FAILED: %d check(s): %s" % (len(FAILURES), ", ".join(FAILURES)))

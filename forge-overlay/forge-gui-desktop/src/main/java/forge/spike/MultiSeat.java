@@ -101,6 +101,9 @@ final class MultiSeat {
         return path == null ? "Seat " + id : new File(path).getName().replaceFirst("\\.(dck|txt)$", "");
     }
 
+    /** Seats C and D's plans by id, as extraSeats built them (the game line's per-seat {@code plan}). */
+    static final Map<String, String> plans = new java.util.concurrent.ConcurrentHashMap<>();
+
     /** Seats C and D (PLAYERS=3, 4), each from its own DECK_X, CONTROLLER_X (default ai), SMART_MODEL_X / FAST_MODEL_X,
      *  AI_PROFILE_X and PLAN_X, as seats A and B are built. {@code taken}: the names already seated, which a name must
      *  not repeat (the game line finds a seat by its name). */
@@ -137,6 +140,7 @@ final class MultiSeat {
                         + "YOUR DECKLIST (you know your own deck's contents; only the draw order is hidden): " + list;
                 if (!text.isEmpty()) plan += "\nYOUR CARDS (what each card in your deck does):\n" + text;
             }
+            plans.put(id, plan);
             out.add(registered(deck, commander).setPlayer(LlmSpikeGui.seatFor(ctl, name, plan, smart, fast,
                     LlmSpikeGui.aiProfile(env.get("AI_PROFILE_" + id)))));
             System.out.println("[SEATS] " + id + "=" + name + "(" + ctl + "," + LlmSpikeGui.seatModel(ctl, smart) + ")");
@@ -293,11 +297,10 @@ final class MultiSeat {
                 reason = p.getOutcome() == null || p.getOutcome().lossState == null ? "lost" : String.valueOf(p.getOutcome().lossState);
             } else reason = error != null ? "error" : capped ? "capped" : "draw";
             String deck = env.get("DECK_" + id);
-            String ctl = env.getOrDefault("CONTROLLER_" + id, i < 2 ? "llm" : "ai");
             // The seat's models as extraSeats builds them; a seat that is not a model seat names none.
+            String[] models = seatModels(env, i);
+            String ctl = models[0], smart = models[1], fast = models[2];
             boolean model = "llm".equals(ctl);
-            String smart = model ? env.getOrDefault("SMART_MODEL_" + id, env.getOrDefault("SMART_MODEL", "none")) : "none";
-            String fast = model ? env.getOrDefault("FAST_MODEL_" + id, env.getOrDefault("FAST_MODEL", "none")) : "none";
             b.append(i == 0 ? "" : ",").append("{\"seat\":\"").append(id).append("\"")
                     .append(",\"name\":\"").append(LlmSpikeGui.jsonEscape(name)).append("\"")
                     .append(",\"controller\":\"").append(LlmSpikeGui.jsonEscape(ctl)).append("\"")
@@ -311,11 +314,51 @@ final class MultiSeat {
                     .append(field("fast", fast))
                     .append(field("served_smart", LlmSpikeGui.servedModels.getOrDefault(name + "/smart", "unknown")))
                     .append(field("served_fast", LlmSpikeGui.servedModels.getOrDefault(name + "/fast", "unknown")))
+                    .append(LlmSpikeGui.servedSeenField("served_seen_smart", name + "/smart"))
+                    .append(LlmSpikeGui.servedSeenField("served_seen_fast", name + "/fast"))
                     .append(field("reasoning_effort", LlmSpikeGui.resolvedReasoningEffort(model ? smart : null)))
                     .append(field("temperature", LlmSpikeGui.resolvedTemperature(model ? smart : null)))
+                    // As the flat _a/_b fields: the AI profile, only on its lane the Decisions bridge's condition
+                    // and the development-lane label, and the plan (last: it is long and may hold card text).
+                    .append(field("ai_profile", LlmSpikeGui.aiProfile(env.get("AI_PROFILE_" + id))))
+                    .append(DecisionsBridge.isSpec(smart) || DecisionsBridge.isSpec(fast)
+                            ? field("decisions_bridge_version", DecisionsBridge.condition()) : "")
+                    .append(LlmSpikeGui.devLane(ctl, smart, fast) ? field("dev_lane", ClaudeCliBridge.DEV_LANE) : "")
+                    .append(field("plan", plan(i)))
                     .append("}");
         }
         return b.append("]").toString();
+    }
+
+    /** Whether seat {@code i} plays on the development lane ({@link LlmSpikeGui#devLane}), its controller and models
+     *  read as the game line reads them. */
+    static boolean devLane(Map<String, String> env, int i) {
+        String[] m = seatModels(env, i);
+        return LlmSpikeGui.devLane(m[0], m[1], m[2]);
+    }
+
+    /** The game line's `dev_lane` (the panel and score refusals' key): any seat of the game on the development lane,
+     *  a pod's seat C or D as well as A and B. */
+    static boolean anyDevLane(Map<String, String> env) {
+        for (int i = 0; i < players(env); i++) if (devLane(env, i)) return true;
+        return false;
+    }
+
+    /** Seat {@code i}'s controller (A and B default llm, C and D ai) and its smart and fast models as extraSeats builds
+     *  them (SMART_MODEL_X, else SMART_MODEL); "none" for a seat that is not a model seat. */
+    static String[] seatModels(Map<String, String> env, int i) {
+        String id = IDS[i];
+        String ctl = env.getOrDefault("CONTROLLER_" + id, i < 2 ? "llm" : "ai");
+        boolean model = "llm".equals(ctl);
+        String smart = model ? env.getOrDefault("SMART_MODEL_" + id, env.getOrDefault("SMART_MODEL", "none")) : "none";
+        String fast = model ? env.getOrDefault("FAST_MODEL_" + id, env.getOrDefault("FAST_MODEL", "none")) : "none";
+        return new String[] {ctl, smart, fast};
+    }
+
+    /** Seat {@code i}'s plan as framed this game: A and B's are LlmSpikeGui.lastPlanA / lastPlanB (the game line's
+     *  plan_a / plan_b), C and D's as extraSeats last built them ("" before). */
+    static String plan(int i) {
+        return i == 0 ? LlmSpikeGui.lastPlanA : i == 1 ? LlmSpikeGui.lastPlanB : plans.getOrDefault(IDS[i], "");
     }
 
     /** {@code ,"key":"value"}, the value escaped. */

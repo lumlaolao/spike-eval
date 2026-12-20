@@ -2058,17 +2058,28 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   after the loss: the engine records the order of losses, not their turns), `reason` (`won`, the engine's
   `GameLossReason`, or `draw` / `capped` / `error`), `bridge_down_decisions` and the seat's models as the two-player
   line has them per seat (`smart`, `fast`, `served_smart`, `served_fast`, `reasoning_effort`, `temperature`; `none`
-  and `n/a` for a seat that is not a model seat). `cost_report.py` prices a seat C or D's calls by its own entry (or
+  and `n/a` for a seat that is not a model seat), and as the flat `_a`/`_b` fields per seat its `plan` (A and B's
+  are `plan_a` / `plan_b`; C and D's as `extraSeats` framed them), `ai_profile`, and only on that lane
+  `decisions_bridge_version` (a `jev:` model seat; the flat `_a`/`_b` key follows the spec alone, whatever the
+  seat's controller) and `dev_lane` (a `claude-cli:` model seat). The line-level `dev_lane`,
+  which the panel and score refusals key on, is stamped for a dev-lane seat C or D too (`MultiSeat.anyDevLane`).
+  `cost_report.py` prices a seat C or D's calls by its own entry (or
   the manifest's `seats_cd`), and `aggregate.py` keys a model seat C or D's models into the condition (`models_cd`,
   absent when there is none, so a zero-model pod keeps its experiment id). `winner` is the winning seat's id. A
   two-seat Constructed game is built and recorded as before, its line without these fields.
 - `aggregate.py` splits on `n_players` (default 2) beside `game_format`, so a game of more seats never pools with a
   two-seat one; `run_batch.py` records `game_format`, `players` and seats C and D (`seats_cd`, with each deck's sha) in
   the manifest and refuses to resume a directory under another (a manifest from before the field is read by its game
-  lines' `game_format`).
+  lines' `game_format`). Its model checks read a model seat C or D off its `players` entry as they read A and B: the
+  fallback gate, the model-identity gate (`served_smart_c` and the like; a cited pod whose seat C names no served
+  model fails) and the tool accounting's seat identity.
+  Its two-player rates leave a pod out (`is_pod`: the per-arm and paired win rates, the games block's decisive and
+  seat-bias counts), since its winner may be seat C or D, and say how many (`pod_games_left_out`, one report line);
+  placement scoring is not built.
 - `run_batch.py --players N --deck-c/-d --name-c/-d --controller-c/-d --smart-c/-d --fast-c/-d --ai-profile-c/-d`, and
   `--format commander`, are exploratory only: placement scoring is not built (the study's stage 5), and a panel is
-  two-seat Constructed. A seat C or D may be a model seat (`--controller-c llm --smart-c --fast-c`): every model check
+  two-seat Constructed (`rating.py` and `panel_score.py` refuse a pod's games, `rating.pod_problems`). A seat C or D
+  may be a model seat (`--controller-c llm --smart-c --fast-c`): every model check
   of the batch (pinned tiers, prices, the budget's paid-seat test, egress, reasoning effort, the Claude-CLI opt-in)
   loops over the model seats in play (`run_batch.llm_seats`), so four model seats cost about four games. So do
   the answer tool and the native lookups (`ANSWER_TOOL`, `NATIVE_TOOLS`): a pod whose only model seat is C turns
@@ -2140,7 +2151,15 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
 - **`aggregate.py`** reports win rates with confidence intervals, kept apart per condition. A file with no game line
   is a started game (0 in the strict score) only for a (seed, seat order) that holds no game line, and only in a
   directory of one condition; in a mixed one it is counted and charged to none (`docs/eval/SCORING.md`, "Started
-  games"). **`defect_analyzer.py`** is the run oracle: its four hard invariants (`docs/STANDARDS.md` section 4) hold, or the
+  games"). Its model-identity block notes, never gates, a model seat whose resolved served id neither equals the
+  asked id (lane prefix removed) nor starts with it (`served_differs_from_asked`: seat, tier, asked, served, games);
+  `claude-cli:`, `replay:` and `script:` specs name no provider id and are not compared. `served_smart_a` and the
+  like keep a seat's LAST served model; every bridge records it through `LlmSpikeGui.noteServed`, which also keeps
+  each label's distinct ids in order (reset per game with `servedModels`), and a seat and tier served more than one
+  id in a game adds `served_seen_smart_a` (and the like; `served_seen_smart` / `served_seen_fast` in a pod's
+  `players` entry), a list absent otherwise. The identity summary notes each case (`served_changed_within_game`:
+  seat, tier, ids, games), never a gate failure: a provider may alternate between an alias and its snapshot name.
+  **`defect_analyzer.py`** is the run oracle: its four hard invariants (`docs/STANDARDS.md` section 4) hold, or the
   run fails. Its crash check gives every log of the
   directory exactly one owner: the game file its `[EVAL] jsonl` line names when that file is in the directory, else
   the file `pair_dir` paired it with (seat order, one claim per log), else none; a file's crash is the crash its owned
@@ -2161,7 +2180,8 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
     in a row), 0 when nothing was lost. A tripped breaker makes one attempt per decision, no retries, until a reply
     comes back (harness-epoch-102, critique A8): each retry would wait out its own deadline.
   - `aggregate.bridge_down_decisions` is the one reader (`aggregate.py`, `defect_analyzer.py`, `run_batch.py`): the
-    game line's count, or on a line from before the fields the transport failures in its log (`aggregate.paired_log`:
+    game line's count (with a pod's seats C and D, whose counts are in their `players` entries; the same for
+    `context_limit_decisions`), or on a line from before the fields the transport failures in its log (`aggregate.paired_log`:
     the log whose `[EVAL] jsonl` names the game file, else `game-<seed>-<0|1>.log` unless that names another game
     file; every caller passes the game's own file, so they all pair alike). `aggregate.log_bridge_down` counts an ask
     whose last attempt, the outcome line after `[BRIDGE <label>] no reply (attempt N/N)` and before that seat's next

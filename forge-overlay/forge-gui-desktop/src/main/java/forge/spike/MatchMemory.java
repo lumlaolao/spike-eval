@@ -146,6 +146,7 @@ final class MatchMemory {
     static void resetForNextGame() {
         Swallow.reset();
         servedModels.clear();
+        LlmSpikeGui.servedSeen.clear();
         bridgeDown.clear();
         breakerTrips.clear();
         contextLimits.clear();

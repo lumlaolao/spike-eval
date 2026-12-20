@@ -295,8 +295,9 @@ def bridge_down_decisions(game, log_dir=None):
     """Decisions this game lost to a dead model bridge: the game line's count when it carries one, else the transport
     failures its paired log in `log_dir` shows (paired_log, log_bridge_down; parse_dir_full keeps the result as
     `_bridge_down_log`). The one reader aggregate.py, defect_analyzer.py and run_batch.py share."""
-    if any(f in game for f in BRIDGE_DOWN_FIELDS):
-        return sum(v for v in (game.get(f) for f in BRIDGE_DOWN_FIELDS)
+    pod = _pod_seat_counts(game, "bridge_down_decisions")
+    if any(f in game for f in BRIDGE_DOWN_FIELDS) or any(v is not None for v in pod):
+        return sum(v for v in [game.get(f) for f in BRIDGE_DOWN_FIELDS] + pod
                    if isinstance(v, int) and not isinstance(v, bool) and v > 0)
     if "_bridge_down_log" in game:
         return game["_bridge_down_log"]
@@ -311,8 +312,8 @@ def bridge_down_decisions(game, log_dir=None):
 
 def context_limit_decisions(game):
     """Decisions this game line or puzzle row lost to a context-length refusal (CONTEXT_LIMIT_FIELDS), 0 without them."""
-    return sum(v for v in (game.get(f) for f in CONTEXT_LIMIT_FIELDS)
-               if isinstance(v, int) and not isinstance(v, bool) and v > 0)
+    counts = [game.get(f) for f in CONTEXT_LIMIT_FIELDS] + _pod_seat_counts(game, "context_limit_decisions")
+    return sum(v for v in counts if isinstance(v, int) and not isinstance(v, bool) and v > 0)
 
 
 def log_write_failed(game):
@@ -334,6 +335,24 @@ def unscorable(rec, log_dir=None):
     """A game or puzzle attempt no score is taken over: the model did not fully play it (lost_decisions). Its recorded
     winner is kept on the line."""
     return lost_decisions(rec, log_dir) > 0
+
+
+def is_pod(game):
+    """A game of three or four players (PLAYERS, MultiSeat.java): `n_players` above 2 or a `players` list of more
+    than two seats. Its winner may be seat C or D, so it is a placement, never an A-versus-B result: the two-player
+    rates (summarize_arms, summarize_paired, summarize_games' decisive and seat-bias counts) leave it out and say how
+    many they left out. Placement scoring is not built. The gates (identity, fallback, tool accounting) judge it."""
+    n, players = game.get("n_players"), game.get("players")
+    return ((isinstance(n, int) and not isinstance(n, bool) and n > 2)
+            or (isinstance(players, list) and len(players) > 2))
+
+
+def _pod_seat_counts(game, field):
+    """The counts a pod's seats C and D carry in their `players` entries (MultiSeat.gameLineFields); seats A and B
+    are the line's flat `_a`/`_b` fields and are not read here a second time."""
+    players = game.get("players")
+    return [e.get(field) for e in players if isinstance(e, dict) and e.get("seat") in ("C", "D")] \
+        if isinstance(players, list) else []
 
 
 def scored_winner(game):
@@ -409,6 +428,14 @@ def served_identity_status(condition):
         else:
             status = SERVED_RESOLVED
         out[f] = {"value": v, "status": status}
+    # A pod's model seats C and D (models_cd, only seats whose controller is llm): served_smart_c and the like, a
+    # served field the line lacks (written before the per-seat served models) MISSING as for A and B.
+    for seat, vals in sorted((condition.get("models_cd") or {}).items()):
+        for i, tier in ((2, "smart"), (3, "fast")):
+            v = vals[i] if len(vals) > i and vals[i] is not None else MISSING
+            status = (SERVED_MISSING if v == MISSING else SERVED_RESOLVED if _is_resolved(v)
+                      else SERVED_UNRESOLVED)
+            out["served_%s_%s" % (tier, seat)] = {"value": v, "status": status}
     return out
 
 
@@ -845,13 +872,16 @@ def p90(values):
 def summarize_games(games):
     counts = Counter()
     for g in games:
-        w = scored_winner(g)
         if bridge_down_decisions(g):
             counts["bridge_down"] += 1  # invalid: a decision was the bridge's fallback, not the model's
         if context_limit_decisions(g):
             counts["context_limit"] += 1  # invalid the same way, under its own reason: the model's context window
         if log_write_failed(g):
             counts["log_write_failed"] += 1  # invalid: its log may be cut (issue #427)
+        if is_pod(g):
+            counts["pod"] += 1      # a placement: neither decisive nor invalid as A versus B (is_pod); the three
+            continue                # counts above still name its dead bridge, context limit or cut log
+        w = scored_winner(g)
         if w in ("A", "B"):
             counts["decisive"] += 1
             # Seat-bias diagnostic. winner is identity-keyed, so seat 1
@@ -947,6 +977,8 @@ def summarize_arms(games, crashed=(), log_dir=None):
                                 "unscorable": 0, "capped": 0, "no_winner": 0})
     pairs = set()
     for g in games:
+        if is_pod(g):
+            continue                # a placement, in no A-versus-B count (is_pod; summarize_paired counts it)
         w = g.get("winner")
         la, lb = arm_label(g, "a"), arm_label(g, "b")
         if unscorable(g):
@@ -1008,7 +1040,10 @@ def summarize_paired(games, resamples, bootstrap_seed):
     delta deliberately averages out."""
     by_seed = defaultdict(dict)
     dup = 0
+    pods = sum(1 for g in games if is_pod(g))
     for g in games:
+        if is_pod(g):
+            continue                # a placement, never a pair (is_pod)
         seed = g.get("seed")
         if seed is None:
             continue
@@ -1054,11 +1089,13 @@ def summarize_paired(games, resamples, bootstrap_seed):
         tallies["WW" if x1 + x2 == 2 else "LL" if x1 + x2 == 0 else "split"] += 1
 
     one_order = sum(1 for pair in by_seed.values() if len(pair) < 2)
+    # The pod games no A-versus-B rate of this result counts (is_pod): a key only when there are any.
+    pod_key = {"pod_games_left_out": pods} if pods else {}
     if not outcomes:
-        return {"n_pairs_complete": n_pairs, "n_pairs_used": 0,
-                "note": "no seed has both swap variants decisive",
-                "n_pairs_excluded_nondecisive": n_excluded_nondecisive,
-                "excluded_nondecisive_reasons": dict(reasons), "n_seeds_one_order": one_order}
+        return dict({"n_pairs_complete": n_pairs, "n_pairs_used": 0,
+                     "note": "no seed has both swap variants decisive",
+                     "n_pairs_excluded_nondecisive": n_excluded_nondecisive,
+                     "excluded_nondecisive_reasons": dict(reasons), "n_seeds_one_order": one_order}, **pod_key)
 
     rng = random.Random(bootstrap_seed)
     delta, lo, hi = paired_bootstrap(outcomes, resamples, rng)
@@ -1091,6 +1128,7 @@ def summarize_paired(games, resamples, bootstrap_seed):
         "resamples": resamples,
         "bootstrap_seed": bootstrap_seed,
     }
+    result.update(pod_key)
     return result
 
 
@@ -1153,6 +1191,32 @@ def summarize_provenance(games):
     }
 
 
+# Lanes whose spec names no provider model id, so a served id is never compared with it (served_differs_from_asked):
+# claude-cli: asks the Claude Code CLI for an alias ("opus") and stamps the id its reply's modelUsage names, which
+# never equals or starts with the alias; replay: and script: name a recording or a file, not a model (neither bridge
+# stamps a served model). jev: (DecisionsBridge) and openrouter: (fake model included) ask a provider id and stamp the
+# reply's `model`, so they are compared.
+SERVED_COMPARE_EXEMPT_LANES = ("claude-cli:", "replay:", "script:")
+
+
+def served_differs(asked, served):
+    """True when a resolved served id neither equals the asked id (its lane prefix, the text up to the first colon,
+    removed, and an OpenRouter variant suffix such as ":free" after the vendor/name) nor is that id followed by a
+    dated snapshot's "-<digit>..." (so asking a shorter id never hides a longer model's name). Letter case is not a
+    difference. False for an exempt lane, an unresolved served id, an empty asked id or a spec that is not text."""
+    if not isinstance(asked, str) or not isinstance(served, str) or not _is_resolved(served) \
+            or asked.startswith(SERVED_COMPARE_EXEMPT_LANES):
+        return False
+    ident = asked.split(":", 1)[1] if ":" in asked else asked
+    if "/" in ident and ":" in ident.rsplit("/", 1)[1]:
+        ident = ident.rsplit(":", 1)[0]
+    ident, got = ident.strip().casefold(), served.strip().casefold()
+    if not ident or got == ident:
+        return False
+    rest = got[len(ident):] if got.startswith(ident) else ""
+    return not (len(rest) > 1 and rest[0] == "-" and rest[1].isdigit())
+
+
 def summarize_model_identity(games, prov):
     """Can this directory's numbers be attributed to a specific model?
 
@@ -1178,14 +1242,23 @@ def summarize_model_identity(games, prov):
         return vals[0] if len(vals) == 1 else None
 
     llm_identities = sorted({ident for g in real for ident in ("a", "b")
-                             if g.get("controller_%s" % ident) == "llm"})
+                             if g.get("controller_%s" % ident) == "llm"} | {s for g in real for s in pod_models(g)})
 
     # Configured specs live on the game line but are not provenance fields (they
-    # are part of the arm label), so read them off the records directly.
+    # are part of the arm label), so read them off the records directly; a pod's
+    # seats C and D off its `players` entry (smart_c is that entry's "smart").
+    def value(g, field):
+        tier, ident = field.rsplit("_", 1)
+        if ident in ("c", "d"):
+            seat = [p for p in g.get("players") or [] if isinstance(p, dict) and str(p.get("seat")).lower() == ident]
+            v = seat[0].get(tier, MISSING) if seat else MISSING
+            return MISSING if v is None else v
+        return g.get(field, MISSING)
+
     def distinct(field):
         out, seen = [], set()
         for g in real:
-            v = g.get(field, MISSING)
+            v = value(g, field)
             if repr(v) not in seen:
                 seen.add(repr(v))
                 out.append(v)
@@ -1221,6 +1294,40 @@ def summarize_model_identity(games, prov):
     # to it are stamped, and whatever their endpoints happened to name. A
     # pre-provenance game (fields absent) is excused because nothing was asked
     # of it; a game that HAS the fields and left them empty is not.
+    # A NOTE, never a failure: a provider may answer with an alias or a dated snapshot name, and three pairs on
+    # record are too few to gate on. Per (seat, tier, asked, served), the games in which that llm seat was served a
+    # model other than the one it asked for (served_differs).
+    differs = Counter()
+    for g in real:
+        seats = [i for i in ("a", "b") if g.get("controller_%s" % i) == "llm"] + sorted(pod_models(g))
+        for ident in seats:
+            for tier in ("smart", "fast"):
+                asked, served = value(g, "%s_%s" % (tier, ident)), value(g, "served_%s_%s" % (tier, ident))
+                if served_differs(asked, served):
+                    differs[(ident, tier, asked, served)] += 1
+    differs_key = {"served_differs_from_asked": [
+        {"seat": i, "tier": t, "asked": a, "served": v, "games": n}
+        for (i, t, a, v), n in sorted(differs.items())]} if differs else {}
+
+    # A NOTE, never a failure: served_* is a seat's LAST served model, so the game line adds every id a seat and tier
+    # was served when it saw more than one in that game (served_seen_smart_a; served_seen_smart in a pod's C or D
+    # entry). A provider may alternate between an alias and its dated snapshot name, which is no model change.
+    changed = Counter()
+    for g in real:
+        for ident in ("a", "b", "c", "d"):
+            for tier in ("smart", "fast"):
+                if ident in ("a", "b"):
+                    ids = g.get("served_seen_%s_%s" % (tier, ident))
+                else:
+                    seat = [p for p in g.get("players") or [] if isinstance(p, dict)
+                            and str(p.get("seat")).lower() == ident]
+                    ids = seat[0].get("served_seen_" + tier) if seat else None
+                if isinstance(ids, list) and len(ids) > 1:
+                    changed[(ident, tier, tuple(str(x) for x in ids))] += 1
+    changed_key = {"served_changed_within_game": [
+        {"seat": i, "tier": t, "ids": list(ids), "games": n}
+        for (i, t, ids), n in sorted(changed.items())]} if changed else {}
+
     unresolved_cited = []
     for g in real:
         if g.get("discipline") != "cited":
@@ -1229,7 +1336,7 @@ def summarize_model_identity(games, prov):
         if any(x["status"] == SERVED_UNRESOLVED for x in status.values()):
             unresolved_cited.append(g.get("_file"))
 
-    return {
+    return dict({
         "llm_identities": llm_identities,
         "vacuous": vacuous,
         "legacy": legacy,
@@ -1240,8 +1347,10 @@ def summarize_model_identity(games, prov):
         "disciplines": disciplines,
         "unresolved_cited_games": len(unresolved_cited),
         "configured": configured,
-        "served": {k: f.get(k, []) for k in
-                   ("served_smart_a", "served_smart_b", "served_fast_a", "served_fast_b")},
+        "served": dict({k: f.get(k, []) for k in
+                        ("served_smart_a", "served_smart_b", "served_fast_a", "served_fast_b")},
+                       **{"served_%s_%s" % (t, i): distinct("served_%s_%s" % (t, i))
+                          for i in llm_identities if i in ("c", "d") for t in ("smart", "fast")}),
         "checkpoint_sha": ckpt,
         "base_url": f.get("openrouter_base_url", []),
         "model_cfg_sha": f.get("model_cfg_sha", []),
@@ -1250,7 +1359,7 @@ def summarize_model_identity(games, prov):
         # Cited numbers must be attributable; exploratory ones only warn. A game
         # that predates the fields is excused either way -- see MISSING.
         "failed": bool(unresolved_cited),
-    }
+    }, **differs_key, **changed_key)
 
 
 def _llm_seat_names(g):
@@ -1476,16 +1585,19 @@ def attach_context_calls(rows):
 
 
 def _seat_identity(games):
-    """seat name -> (identity letter, controller) from the game lines."""
+    """seat name -> (identity letter, controller) from the game lines: A and B from deck_x/controller_x, a pod's
+    seats C and D from their `players` entry's name and controller."""
     out = {}
     for g in games:
         if g.get("_no_game_line"):
             continue
-        for ident in ("a", "b"):
-            name = g.get("deck_%s" % ident)
+        seats = [(ident, g.get("deck_%s" % ident), g.get("controller_%s" % ident)) for ident in ("a", "b")]
+        seats += [(str(p.get("seat")).lower(), p.get("name"), p.get("controller")) for p in g.get("players") or []
+                  if isinstance(p, dict) and str(p.get("seat")).upper() in ("C", "D")]
+        for ident, name, ctrl in seats:
             if name is None:
                 continue
-            ctrl = g.get("controller_%s" % ident) or "unknown"
+            ctrl = ctrl or "unknown"
             prev = out.get(name)
             if prev and prev != (ident, ctrl):
                 out[name] = (prev[0] if prev[0] == ident else "mixed",
@@ -1704,6 +1816,13 @@ def describe_match_games(arms, paired):
             {"n_pairs_complete": 0, "n_pairs_used": 0, "match_description": True, "note": MATCH_PAIRED_NOTE})
 
 
+def _pod_key(games):
+    """{"pod_games_left_out": n} for the pod games (is_pod) no A-versus-B rate counts, {} when there are none (a
+    two-seat run's result is unchanged)."""
+    n = sum(1 for g in games if is_pod(g))
+    return {"pod_games_left_out": n} if n else {}
+
+
 def summarize_experiment(exp, label, parsed, resamples, bootstrap_seed, max_fallback_rate):
     games = exp["games"]
     crashed = own_crashes(parsed)
@@ -1714,7 +1833,7 @@ def summarize_experiment(exp, label, parsed, resamples, bootstrap_seed, max_fall
     paired = summarize_paired(games, resamples, bootstrap_seed)
     if exp["condition"].get("match"):
         arms, paired = describe_match_games(arms, paired)
-    return {
+    return dict({
         "id": exp["id"],
         "label": label,
         "condition": exp["condition"],
@@ -1734,7 +1853,7 @@ def summarize_experiment(exp, label, parsed, resamples, bootstrap_seed, max_fall
         "fallback_gate": summarize_fallback_gate(games, decisions, max_fallback_rate),
         "tool_accounting": summarize_tool_accounting(games, parsed["rows_by_file"]),
         "matches": summarize_matches(exp, parsed, log_dir),
-    }
+    }, **_pod_key(games))
 
 
 # Why a finished match is not scored, in the order the reasons are read: a game the model did not fully play (the
@@ -1894,7 +2013,7 @@ def build_summary(path, resamples, bootstrap_seed,
                                           for s in exp_summaries),
                   "n_pairs_used": 0, "pooled_refused": True, "note": REFUSED_NOTE}
 
-    return {
+    return dict({
         "dir": str(path),
         "games": games_summary,
         "arms": arms,
@@ -1919,7 +2038,7 @@ def build_summary(path, resamples, bootstrap_seed,
         # The match block of a one-experiment directory of match games (per experiment under experiments.by_id).
         "matches": exp_summaries[0]["matches"] if single and exp_summaries else None,
         "warnings": warnings,
-    }
+    }, **_pod_key(lines))
 
 
 # --------------------------------------------------------------- output
@@ -1994,6 +2113,14 @@ def print_model_identity(s):
         print("ineligible experiment(s): %s — cited games whose endpoint never named "
               "the model; kept apart from every resolved experiment, never merged."
               % ", ".join(m["failed_experiments"]))
+    for x in m.get("served_differs_from_asked") or []:
+        print("note: served model differs from the one asked: identity %s %s asked %s, served %s (%d game(s)); "
+              "not gated (a provider may name an alias or a snapshot)"
+              % (x["seat"].upper(), x["tier"], x["asked"], x["served"], x["games"]))
+    for x in m.get("served_changed_within_game") or []:
+        print("note: served model changed within a game: identity %s %s was served %s (%d game(s)); not gated (a "
+              "provider may alternate between an alias and its snapshot)"
+              % (x["seat"].upper(), x["tier"], ", ".join(x["ids"]), x["games"]))
 
 
 def print_fallback_gate(s):
@@ -2026,7 +2153,8 @@ def print_games_block(g, indent=""):
           "decisions to a dead model bridge, %d to the model's context limit, %d with a log that failed to write)"
           % (indent, g.get("total", 0), g.get("decisive", 0), g.get("draw", 0),
              g.get("invalid", 0), g.get("no_game_line", 0), g.get("bridge_down", 0), g.get("context_limit", 0),
-             g.get("log_write_failed", 0)))
+             g.get("log_write_failed", 0))
+          + ("   (%d pod game(s): in none of these counts)" % g["pod"] if g.get("pod") else ""))
     if g.get("decisive") and g.get("seat1_wins") is not None:
         # Seat 1 = first player. Computed identity-aware: wins-by-A among
         # swap=false games plus wins-by-B among swap=true games. In a
@@ -2059,6 +2187,9 @@ def print_arms_and_paired(arms, p, indent="", matches=None):
         print_match_games(arms, matches, indent)
         return
     print("%s--- per-arm win rates (unpaired, decisive games only) ---" % indent)
+    if p.get("pod_games_left_out"):
+        print("%s%d pod game(s) of 3 or 4 players left out of every A-versus-B rate: a pod is a placement, "
+              "which is not scored" % (indent, p["pod_games_left_out"]))
     if not arms:
         print("%s(no decisive games)" % indent)
     for label, a in arms.items():

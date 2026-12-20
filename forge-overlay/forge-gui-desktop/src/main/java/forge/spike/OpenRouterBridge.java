@@ -544,7 +544,7 @@ final class OpenRouterBridge implements ChatSessionBridge.MessagesBridge {
             return null;
         }
         String served = extractServedModel(resp.body());
-        if (served != null) servedModels.put(label, served);
+        if (served != null) LlmSpikeGui.noteServed(label, served);
         lastProvider = extractServedProvider(resp.body());
 
         String content = extractJsonString(resp.body(), "\"content\":\"");

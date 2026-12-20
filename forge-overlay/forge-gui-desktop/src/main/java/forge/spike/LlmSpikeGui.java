@@ -573,6 +573,27 @@ public final class LlmSpikeGui {
     // in the response's own `model` field — so that is what we record, alongside the spec we asked for.
     static final Map<String, String> servedModels = new ConcurrentHashMap<>();
 
+    // Every distinct id each label was served this game, in order of first appearance: servedModels keeps only the
+    // last, so a provider that switched models partway through a game would leave no trace. Reset with servedModels.
+    static final Map<String, java.util.concurrent.CopyOnWriteArrayList<String>> servedSeen = new ConcurrentHashMap<>();
+
+    /** The one place a bridge records the model that answered {@code label}: the last value (served_*) and the
+     *  ordered set of every id seen (served_seen_*). */
+    static void noteServed(String label, String served) {
+        servedModels.put(label, served);
+        servedSeen.computeIfAbsent(label, k -> new java.util.concurrent.CopyOnWriteArrayList<>()).addIfAbsent(served);
+    }
+
+    /** {@code ,"key":[ids]} when {@code label} was served more than one distinct id this game, else "" (additive: a
+     *  game whose model never changed writes the line it always did). */
+    static String servedSeenField(String key, String label) {
+        List<String> ids = servedSeen.get(label);
+        if (ids == null || ids.size() < 2) return "";
+        StringBuilder b = new StringBuilder(",\"" + key + "\":[");
+        for (int i = 0; i < ids.size(); i++) b.append(i == 0 ? "\"" : ",\"").append(jsonEscape(ids.get(i))).append("\"");
+        return b.append("]").toString();
+    }
+
     // Issue #369: per deck identity (the seat's name, as above), the decisions whose model ask failed in transport after
     // every retry (LLMBridge.lastFailureWasTransport: a 402 when the credits ran out, a 401, an outage), and the trips of
     // the circuit breaker. Each took a fixed legal fallback, so the game is not the model's: aggregate.py counts it
@@ -1632,6 +1653,11 @@ public final class LlmSpikeGui {
                 + ",\"served_smart_b\":\"" + jsonEscape(servedModels.getOrDefault(nameB + "/smart", "unknown")) + "\""
                 + ",\"served_fast_a\":\"" + jsonEscape(servedModels.getOrDefault(nameA + "/fast", "unknown")) + "\""
                 + ",\"served_fast_b\":\"" + jsonEscape(servedModels.getOrDefault(nameB + "/fast", "unknown")) + "\""
+                // Every id a seat and tier was served, only when it saw more than one this game.
+                + servedSeenField("served_seen_smart_a", nameA + "/smart")
+                + servedSeenField("served_seen_smart_b", nameB + "/smart")
+                + servedSeenField("served_seen_fast_a", nameA + "/fast")
+                + servedSeenField("served_seen_fast_b", nameB + "/fast")
                 + ",\"openrouter_base_url\":\"" + jsonEscape(baseUrl) + "\""
                 + ",\"checkpoint_sha\":\"" + jsonEscape(System.getenv().getOrDefault("CHECKPOINT_SHA", "unknown")) + "\""
                 + ",\"model_cfg_sha\":\"" + jsonEscape(modelCfgSha()) + "\""
@@ -1670,8 +1696,7 @@ public final class LlmSpikeGui {
                         + ",\"claude_cli_thinking_tokens_a\":\"" + ClaudeCliBridge.thinkingStamp() + "\"" : "")
                 + (cliB ? ",\"claude_cli_bridge_version_b\":\"" + ClaudeCliBridge.VERSION + "\""
                         + ",\"claude_cli_thinking_tokens_b\":\"" + ClaudeCliBridge.thinkingStamp() + "\"" : "")
-                + (devLane(System.getenv().getOrDefault("CONTROLLER_A", "llm"), smartASpec, fastASpec)
-                        || devLane(System.getenv().getOrDefault("CONTROLLER_B", "llm"), smartBSpec, fastBSpec)
+                + (MultiSeat.anyDevLane(System.getenv())
                         ? ",\"dev_lane\":\"" + ClaudeCliBridge.DEV_LANE + "\"" : "")
                 + ",\"harness_epoch\":\"" + HARNESS_EPOCH + "\""
                 + ",\"lookahead\":" + PlayerControllerLLM.lookaheadEnabled()

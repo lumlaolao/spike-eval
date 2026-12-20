@@ -526,7 +526,7 @@ final class ClaudeCliBridge implements LLMBridge {
                 int o = mu.get(k).isJsonObject() ? intOf(mu.getAsJsonObject(k), "outputTokens") : -1;
                 if (o > most) { most = o; best = k; }
             }
-            if (best != null) LlmSpikeGui.servedModels.put(label, best);
+            if (best != null) LlmSpikeGui.noteServed(label, best);
         }
     }
 

@@ -116,6 +116,22 @@ def match_problems(games):
     return [MATCH_REFUSAL % (n, ", ".join(kinds))] if n else []
 
 
+POD_REFUSAL = ("%d game(s) of %s players (n_players/players: a pod, run_batch.py --players 3|4); a rating and a panel "
+               "score two-player results, and a pod's outcome is no result between A and B (seat C or D may have won; "
+               "placement scoring is not built), so it is never rated or scored on a panel")
+
+
+def _n_players(g):
+    n = g.get("n_players")
+    return n if isinstance(n, int) and not isinstance(n, bool) else len(g.get("players") or []) or 2
+
+
+def pod_problems(games):
+    """[the refusal] when any game has more than two players (`n_players`, or its `players` list), else []."""
+    pods = [max(_n_players(g), len(g.get("players") or [])) for g in games if aggregate.is_pod(g)]
+    return [POD_REFUSAL % (len(pods), " or ".join(str(n) for n in sorted(set(pods))))] if pods else []
+
+
 def bridge_down_problems(games):
     """One refusal per game that lost a decision to a dead model bridge (aggregate.bridge_down_decisions): those
     decisions were the bridge's fixed fallbacks, not the model's. A sanity arm on the fake model counts none: its
@@ -610,9 +626,10 @@ def rate(dirs, resamples=DEFAULT_RESAMPLES, bootstrap_seed=DEFAULT_BOOTSTRAP_SEE
          allow_mixed=False, panels_path=None, games=None):
     """The full rating report as a dict. Raises MixedConditionError (or benchmark_version.VersionError)
     when the games are not one measurement and allow_mixed is false, and InvalidGameError, whatever allow_mixed, when
-    a game lost a decision to a dead model bridge or is a best-of-three match's (match_problems)."""
+    a game lost a decision to a dead model bridge, is a best-of-three match's (match_problems) or a pod's (more than
+    two players, pod_problems)."""
     games = load_games(dirs) if games is None else games
-    lost = match_problems(games) + bridge_down_problems(games)
+    lost = match_problems(games) + pod_problems(games) + bridge_down_problems(games)
     if lost:
         raise InvalidGameError("; ".join(lost))
     problems = check_conditions(games)

@@ -410,5 +410,35 @@ class TestMatchGamesRefused(unittest.TestCase):
             self.assertIn("no match score is frozen", str(cm.exception))
 
 
+class TestPodGamesRefused(unittest.TestCase):
+    """A game of three or four seats (a pod, run_batch.py --players 3|4) has no two-player result: its A-versus-B
+    outcome ignores seats C and D (who may have won), and its per-player settings check reads A and B only. It is
+    refused, never rated as a game between A and B, whatever --allow-mixed says."""
+
+    def test_pod_games_are_refused_with_a_plain_message(self):
+        pod = [{"seat": "A", "name": "Identity-A", "controller": "llm"}, {"seat": "B", "name": "Identity-B", "controller": "ai"},
+       {"seat": "C", "name": "Coven", "controller": "ai"}, {"seat": "D", "name": "Dregs", "controller": "ai"}]
+        for players in (3, 4):
+            games = [game(s, w, "llm:m", "ai", "A", n_players=players, players=pod[:players])
+                     for s in range(1, 5) for w in (False, True)]
+            for mixed in (False, True):
+                with self.subTest(players=players, mixed=mixed), self.assertRaises(rating.InvalidGameError) as cm:
+                    rating.rate([], resamples=0, games=games, allow_mixed=mixed)
+                self.assertIn("%d players" % players, str(cm.exception))
+                self.assertIn("two-player", str(cm.exception))
+
+    def test_a_line_with_only_a_players_list_is_a_pod(self):
+        g = game(1, False, "llm:m", "ai", "A", players=[{"seat": x} for x in "ABC"])
+        self.assertEqual(len(rating.pod_problems([g])), 1)
+        self.assertEqual(rating.pod_problems([game(1, False, "llm:m", "ai", "A", n_players=2)]), [])
+
+    def test_the_rating_and_the_aggregate_agree_on_what_a_pod_is(self):
+        """Review of 546b757d: two definitions disagreed on a line whose n_players says 2 beside three seats."""
+        three = [{"seat": s, "name": "P" + s, "controller": "ai"} for s in "ABC"]
+        g = game(1, False, "llm:m", "ai", "A", n_players=2, players=three)
+        self.assertTrue(aggregate.is_pod(g))
+        self.assertEqual(len(rating.pod_problems([g])), 1)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
