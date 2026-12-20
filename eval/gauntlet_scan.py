@@ -70,7 +70,12 @@ UNTESTED_FAIL_CEILING = 200
 TALLY = re.compile(r"(?m)^\[([^\]]+)\] (\[TALLY\][^\n]*)")
 
 BAD = re.compile(r"FALLBACK->AI|\(unparsed|TEXT-PARSE|TEXT-FORMAT-LEAK|PLACEHOLDER-ASKED|Couldn't add to stack"
-                 r"|failed to target|FAILED to pay|Exception|Error\b|threw|AI looped")
+                 r"|failed to target|FAILED to pay|Exception|Error\b|threw|AI looped"
+                 # audit 14 item 8: a play offered the stack refused, an illegal second block set that stood, a state
+                 # that did not render, named mana sources dropped, a failed play hidden for its window. (An engine-
+                 # refused attack is the model's answer re-asked, not a defect.)
+                 r"|paid but has no legal target -> the stack refused it|second block set was not legal either"
+                 r"|the state did not render: not asked|\[ROUTER\] pay_with: dropped|in this window is not offered again")
 
 # A Java trace: a line and the "at ..." / "Caused by:" / "... N more" lines under it.
 TRACE_LINE = re.compile(r"^\s+at |^Caused by: |^\s+\.\.\. \d+ more")

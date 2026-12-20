@@ -159,6 +159,24 @@ class MatchReviewTest(unittest.TestCase):
         self.assertIn("seat A: [TALLY] ai=1 textParses=2", text)
         self.assertNotIn("seat B: [TALLY]", text)
 
+    def test_harness_log_lines_are_on_the_sheet_in_their_class(self):
+        # Audit 14 item 8, each line as PlayerControllerLLM's p() writes it.
+        log = ("[A] [ROUTER] play: cast Lightning Bolt @12 paid but has no legal target -> the stack refused it\n"
+               "[A] [BLOCK-INVALID] the second block set was not legal either (Grizzly Bears must block)\n"
+               "[BRIDGE A/smart] the state did not render: not asked; the decision takes its fixed legal option\n"
+               "[A] [ROUTER] pay_with: dropped Forest is tapped\n"
+               "[A] [ROUTER] play: a play that failed to pay in this window is not offered again\n"
+               "[A] [ROUTER] attackers: refused by the engine: Grizzly Bears\n")
+        r, text, _ = self.review(log)
+        for kind, what in (("LOG", "a play offered with no legal target"), ("LOST", "second block set illegal"),
+                           ("LOG", "state did not render"), ("TAKEN", "named mana sources dropped"),
+                           ("SKIP", "a failed play hidden for the window"),
+                           ("SLOW", "attackers refused by the engine and re-asked")):
+            self.assertRegex(text, r"(?m)^   %s +x1 .*%s" % (kind, re.escape(what)), what)
+        base, _, _ = self.review("")
+        for kind in ("LOG", "LOST", "TAKEN", "SKIP", "SLOW"):
+            self.assertEqual(r["counts"][kind] - base["counts"][kind], 2 if kind == "LOG" else 1, kind)
+
     def test_a_window_passed_with_something_usable_is_a_skip(self):
         # The play loop's shortcuts used to pass without any row, so the sheet read "nothing taken"
         # in games where the harness had declined dozens of windows for the seat.

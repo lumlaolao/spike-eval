@@ -109,6 +109,17 @@ LOG_PATTERNS = (("AI fallback", r"\[FALLBACK->AI\]"), ("exception", r"Exception"
                 ("payment failed", r"FAILED to pay"), ("circuit breaker", r"CIRCUIT-BREAKER"),
                 ("provider error", r"\] HTTP [45]\d\d"), ("truncated reply", r"TRUNCATED->RETRY"),
                 ("native tools dropped", r"NATIVE-TOOLS->TEXT"), ("text parse on a tool ask", r"\[TEXT-PARSE\]"))
+# Harness log lines that are a decision taken, lost or hidden, or a retry (audit 14 item 8): (class, name, pattern).
+# A play offered that the stack then refused and a state that did not render are LOG (the harness broke); an engine
+# refusal of the seat's attack is the model's illegal answer, refused with a reason and re-asked: SLOW, never a defect.
+LOG_CLASSED = (("LOG", "a play offered with no legal target (paid, then the stack refused it)",
+                r"paid but has no legal target -> the stack refused it"),
+               ("LOST", "second block set illegal: the fallback blocks stood",
+                r"\[BLOCK-INVALID\] the second block set was not legal either"),
+               ("LOG", "state did not render: the seat was not asked", r"the state did not render: not asked"),
+               ("TAKEN", "named mana sources dropped: the engine paid the rest", r"\[ROUTER\] pay_with: dropped"),
+               ("SKIP", "a failed play hidden for the window", r"in this window is not offered again"),
+               ("SLOW", "attackers refused by the engine and re-asked", r"\[ROUTER\] attackers: refused by the engine"))
 TALLY = re.compile(r"(?m)^\[([^\]]+)\] \[TALLY\][^\n]*?\bai=(\d+)[^\n]*?\btextParses=(\d+)")
 
 
@@ -380,6 +391,11 @@ def read_game_log(out, path, game, per_seat=1):
             if n:
                 out["findings"].append(("LOG", 0, None, "%s x%d  (%s)" % (name, n, os.path.basename(log))))
                 out["counts"]["LOG"] += 1
+        for kind, name, pat in LOG_CLASSED:
+            n = len(re.findall(pat, text))
+            if n:
+                out["findings"].append((kind, 0, None, "%s x%d  (%s)" % (name, n, os.path.basename(log))))
+                out["counts"][kind] += 1
         # Every seat's last [TALLY] (cumulative): a Forge-AI decision or a text parse on any seat (audit 14 item 7).
         for seat, (ai, tp) in sorted({m.group(1): (m.group(2), m.group(3)) for m in TALLY.finditer(text)}.items()):
             if ai != "0" or tp != "0":

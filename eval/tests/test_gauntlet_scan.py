@@ -95,6 +95,17 @@ class GauntletScanTest(unittest.TestCase):
                 self.assertEqual(gs.scan(run_dir({"kw00": (log, "0", "B")})), 1, a)
             self.assertIn("seat kw00", out.getvalue())
 
+    def test_harness_log_lines_are_defects_and_an_engine_refused_attack_is_not(self):
+        # Audit 14 item 8, each line as PlayerControllerLLM's p() writes it.
+        for bad in ("[kw00] [ROUTER] play: cast Lightning Bolt @12 paid but has no legal target -> the stack refused it",
+                    "[kw00] [BLOCK-INVALID] the second block set was not legal either (Grizzly Bears must block)",
+                    "[BRIDGE kw00/smart] the state did not render: not asked; the decision takes its fixed legal option",
+                    "[kw00] [ROUTER] pay_with: dropped Forest is tapped",
+                    "[kw00] [ROUTER] play: a play that failed to pay in this window is not offered again"):
+            self.assertEqual(scan(run_dir({"kw00": (bad + "\n" + CLEAN, "0", "B")})), 1, bad)
+        ok = "[kw00] [ROUTER] attackers: refused by the engine: Grizzly Bears\n" + CLEAN
+        self.assertEqual(scan(run_dir({"kw00": (ok, "0", "B")})), 0)
+
     def test_an_empty_run_fails(self):
         self.assertEqual(scan(tempfile.mkdtemp()), 1)
 
