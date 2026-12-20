@@ -700,6 +700,67 @@ class LostSpellingTest(unittest.TestCase):
         for reason in mr.LOST_REASONS:
             self.assertEqual(mr.classify_auto(dec("x", "auto", "x(%s)->y" % reason)), "LOST", reason)
 
+    # NOT_FALLBACKS skips `kind + "(" + why` (noteAi's tier-ai row, LOST whatever its reason), so a new reason passed
+    # to the methods that build it went unpinned. Their call sites' reason arguments are pinned here instead: an
+    # exception's class, or a card's name before a fixed phrase. A new spelling fails until it is listed (review
+    # item 7). The methods: (name, index of the reason argument); `fellBack` forwards to costDecisionFellBack.
+    REASON_ARGUMENT_METHODS = (("costDecisionFellBack", 1), ("fellBack", 1))
+    AI_FALLBACK_REASONS = frozenset({"<Exception>", "<name> was activated by the engine's payment",
+                                     "<name> cannot be activated first", "<name> also chooses a color",
+                                     "<name> payment refused"})
+
+    def reason_spelling(self, arg):
+        """A call site's reason argument as a pinned spelling: literals kept, a name "<name>", an exception's class
+        "<Exception>", anything else "<?>" (never listed); None when it only forwards a parameter."""
+        arg = " ".join(arg.split())
+        if re.fullmatch(r"\w+\.getClass\(\)\.getSimpleName\(\)", arg):
+            return "<Exception>"
+        if re.fullmatch(r"[a-z]\w*", arg):
+            return None
+        out = []
+        for piece in self._split(arg, "+"):
+            piece = piece.strip()
+            if re.fullmatch(r'"(?:[^"\\]|\\.)*"', piece):
+                out.append(piece[1:-1])
+            else:
+                out.append("<name>" if re.fullmatch(r"\w+\.getName\(\)", piece) else "<?>")
+        return "".join(out)
+
+    def reason_arguments(self, src):
+        """{spelling: [call sites]} of the reason arguments passed to REASON_ARGUMENT_METHODS in src."""
+        found = {}
+        for name, idx in self.REASON_ARGUMENT_METHODS:
+            for c in re.finditer(r"(?<![\w.])%s\(" % name, src):
+                if re.search(r"\bvoid\s+$", src[max(0, c.start() - 12):c.start()]):
+                    continue    # the declaration
+                depth, i = 1, c.end()
+                while depth and i < len(src):
+                    depth += {"(": 1, ")": -1}.get(src[i], 0)
+                    i += 1
+                args = self._split(src[c.end():i - 1], ",")
+                spelled = self.reason_spelling(args[idx]) if len(args) > idx else "<?>"
+                if spelled is not None:
+                    found.setdefault(spelled, []).append("%s(%s)" % (name, " ".join(src[c.end():i - 1].split())))
+        return found
+
+    def java_sources(self):
+        spike = os.path.join(str(evalpath.REPO), "forge-overlay", "forge-gui-desktop", "src", "main", "java",
+                             "forge", "spike")
+        texts = []
+        for name in sorted(os.listdir(spike)):
+            if name.endswith(".java"):
+                with open(os.path.join(spike, name), encoding="utf-8") as f:
+                    texts.append(f.read())
+        return "\n".join(texts)
+
+    def test_every_reason_passed_to_a_skipped_site_is_classified(self):
+        found = self.reason_arguments(self.java_sources())
+        self.assertTrue(found, "no call site found: the scan no longer sees the methods")
+        unknown = {k: v for k, v in found.items() if k not in self.AI_FALLBACK_REASONS}
+        self.assertEqual(unknown, {}, "a reason passed to a skipped fallback site is not classified: list it in "
+                         "AI_FALLBACK_REASONS (a tier-ai row, LOST whatever its reason)")
+        self.assertEqual(sorted(self.AI_FALLBACK_REASONS - set(found)), [], "a listed reason no call site passes")
+
 
 class AuditFourteenSpellingTest(unittest.TestCase):
     """Audit 14 items 1-5: spellings PlayerControllerLLM writes that fell into "other" (the rows are as the Java writes
