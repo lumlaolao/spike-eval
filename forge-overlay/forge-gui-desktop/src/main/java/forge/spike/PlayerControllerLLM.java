@@ -2939,11 +2939,11 @@ class PlayerControllerLLM extends PlayerControllerAi {
                     : c.getName() + " (" + c.getNetPower() + "/" + c.getNetToughness() + ")");
             if (!proposesCombat()) p("[ROUTER] attackers: " + legal.size() + " can attack -> " + routeLabel(smart.getModel(), rnd != null));
             if (proposesCombat()) {   // no outlook: it names which attackers could be blocked by what
-                proposeAttackers(attacker, combat, legal, labels, attackersQuestion(combat, legal, false));
+                proposeAttackers(attacker, combat, legal, labels, attackersQuestion(combat, legal, false, taxName()));
                 return;
             }
             // Shared question template (single source; the ai-teacher seat rebuilds byte-identically).
-            String question = attackersQuestion(combat, legal, true);
+            String question = attackersQuestion(combat, legal, true, taxName());
             // The engine re-asks until the declaration is legal (PhaseHandler: validateAttackers), so a set it
             // refuses (Silent Arbiter's one attacker, a creature that must attack) looped for a seat that kept
             // its answer (authored puzzles x_0, x_15, x_18 searched for hours). Asked once more with the reason;
@@ -12309,7 +12309,19 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  numbers, byte for byte. Against more it names every opponent's life and poison (each attacker's target
      *  is asked after, as "Where does ... attack?") and gives the engine outlook against each, from the
      *  attackers that may attack that one. {@code outlook} adds the lookahead outlook where the seat shows it. */
+    /** A creature as an attack-tax line names it: its name and the handle the attackers menu shows. */
+    private java.util.function.Function<Card, String> taxName() {
+        return observer == null ? Card::getName : c -> c.getName() + " @" + observer.handleOf(c);
+    }
+
     static String attackersQuestion(Combat combat, CardCollection legal, boolean outlook) {
+        return attackersQuestion(combat, legal, outlook, Card::getName);
+    }
+
+    /** {@link #attackersQuestion(Combat, CardCollection, boolean)}, naming a creature that pays an attack tax with
+     *  {@code name} (the seat's handle where it has an observer). */
+    static String attackersQuestion(Combat combat, CardCollection legal, boolean outlook,
+            java.util.function.Function<Card, String> name) {
         List<Player> defenders = new ArrayList<>(combat.getDefendingPlayers());
         boolean anyInfect = false;
         for (Card c : legal)
@@ -12318,7 +12330,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             Player d = defenders.get(0);
             // Poison-aware lethal: a life-total-only hint actively misleads an infect/poison deck (SF-1).
             return buildAttackersQuestion(d.getName(), d.getLife(), poisonOf(d), anyInfect,
-                    outlook ? attackersCeiling(legal, d, combat) : "") + attackTaxText(combat, legal);
+                    outlook ? attackersCeiling(legal, d, combat) : "") + attackTaxText(combat, legal, name);
         }
         StringBuilder b = new StringBuilder("COMBAT: declare attackers. You may attack any of " + defenders.size()
                 + " opponents: ");
@@ -12331,7 +12343,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
          .append(profile().faithfulObservation ? " next. An opponent at 0 life or 10 poison loses"
                  : " next. LETHAL: an opponent at 0 life or 10 poison loses")   // legacy bytes kept
          .append(anyInfect ? " (infect attackers deal poison, not life loss)" : "").append(".");
-        b.append(attackTaxText(combat, legal));
+        b.append(attackTaxText(combat, legal, name));
         // The engine outlook against each opponent, from the attackers that may attack that one.
         if (outlook) {
             for (Player d : defenders) {
@@ -12347,23 +12359,27 @@ class PlayerControllerLLM extends PlayerControllerAi {
 
     /** The attack tax (Propaganda, Ghostly Prison, Sphere of Safety) for each defender that has one, from the engine's
      *  own computation (CombatUtil.getAttackCost, per attacker): " Attacking Rival costs {2} per attacker." The pay ask
-     *  after the declaration stays; the declaration was asked without the cost (audit 9, item 4). Empty with no tax. */
-    static String attackTaxText(Combat combat, CardCollection legal) {
+     *  after the declaration stays; the declaration was asked without the cost (audit 9, item 4). Empty with no tax.
+     *  "Per attacker" only when every creature that may attack that defender pays the one cost; otherwise the creatures
+     *  that pay are named by {@code name} (Brainwash on one of three: " costs {3} for Grizzly Bears @2."). */
+    static String attackTaxText(Combat combat, CardCollection legal, java.util.function.Function<Card, String> name) {
         StringBuilder b = new StringBuilder();
         try {
             forge.game.Game game = combat.getAttackingPlayer().getGame();
             for (forge.game.GameEntity d : combat.getDefenders()) {
                 java.util.LinkedHashMap<String, List<String>> byCost = new java.util.LinkedHashMap<>();
+                int n = 0;
                 for (Card c : legal) {
                     if (!CombatUtil.canAttack(c, d)) continue;
+                    n++;
                     forge.game.cost.Cost cost = CombatUtil.getAttackCost(game, c, d);
                     if (cost == null || cost.isOnlyManaCost() && cost.getTotalMana().isZero()) continue;
-                    byCost.computeIfAbsent(cost.toSimpleString(), k -> new ArrayList<>()).add(c.getName());
+                    byCost.computeIfAbsent(cost.toSimpleString(), k -> new ArrayList<>()).add(name.apply(c));
                 }
                 if (byCost.isEmpty()) continue;
                 String who = d instanceof Card ? ((Card) d).getName() : d.getName();
                 b.append(" Attacking ").append(who).append(" costs ");
-                if (byCost.size() == 1) b.append(byCost.keySet().iterator().next()).append(" per attacker.");
+                if (byCost.size() == 1 && byCost.values().iterator().next().size() == n) b.append(byCost.keySet().iterator().next()).append(" per attacker.");
                 else b.append(byCost.entrySet().stream().map(e -> e.getKey() + " for " + String.join(", ", e.getValue()))
                         .collect(java.util.stream.Collectors.joining("; "))).append('.');
             }

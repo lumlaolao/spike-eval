@@ -204,6 +204,31 @@ public class CombatAsksTest {
         Assert.assertTrue(q.contains("Attacking Third costs {2} per attacker"), "Third's tax is stated:\n" + q);
         Assert.assertFalse(q.contains("Attacking Rival costs"), "Rival has none:\n" + q);
     }
+    /** Brainwash on one of three attackers: only that one pays, so the tax is not "per attacker"; the creature that
+     *  pays is named by its handle (review of audit 9: the line read "costs {3} per attacker"). */
+    @Test
+    public void anAttackTaxOnSomeAttackersNamesThem() {
+        Game g = bareGame(PhaseType.COMBAT_DECLARE_ATTACKERS);
+        Player me = g.getPlayers().get(0);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Savannah Lions", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        for (int i = 0; i < 3; i++) card("Forest", me, ZoneType.Battlefield);
+        Card brainwash = card("Brainwash", g.getPlayers().get(1), ZoneType.Battlefield);
+        brainwash.attachToEntity(bears, null);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1").on("declare attackers", p -> "PICKS: none");
+        PlayerControllerLLM seat = seat(g, model, model);
+        seat.declareAttackers(me, new forge.game.combat.Combat(me));
+        String q = model.prompts.stream().filter(x -> x.contains("declare attackers")).findFirst().orElse("");
+        q = q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
+        Assert.assertFalse(q.contains("per attacker"), "one of three pays, not every attacker:\n" + q);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("Attacking Rival costs \\{3\\} for Grizzly Bears @(\\d+)\\.")
+                .matcher(q);
+        Assert.assertTrue(m.find(), "the creature that pays is named by its handle:\n" + q);
+        Assert.assertTrue(java.util.regex.Pattern.compile("attached: Brainwash @\\d+\\] @" + m.group(1) + "\\b").matcher(q).find(),
+                "the handle is the enchanted Bears' in the menu:\n" + q);
+    }
+
     /** The engine has a block tax too (Qal Sisma Behemoth: "can't block unless you pay {2}"): the blockers ask states
      *  it, as the attackers ask states an attack tax. */
     @Test

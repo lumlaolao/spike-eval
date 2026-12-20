@@ -223,7 +223,10 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   planeswalker or battle, labelled the attacked permanent (`CombatAsksTest`).
 - The attackers ask states an attack tax for each defender that has one (`attackTaxText`, from
   CombatUtil.getAttackCost: "Attacking Rival costs {2} per attacker"), and the blockers ask a block tax
-  (`blockTaxText`, CombatUtil.getBlockCost); the pay ask after the declaration stays (audit 9, item 4).
+  (`blockTaxText`, CombatUtil.getBlockCost); the pay ask after the declaration stays (audit 9, item 4). "Per
+  attacker" only when every creature that may attack that defender pays the one cost; otherwise the line names the
+  creatures that pay by handle (Brainwash on one of three: "costs {3} for Grizzly Bears @1"; the ai-teacher's rebuild,
+  with no observer, names them by name).
 - Asks that said too little (audit 9, item 6): the commander's zone-change replacement names the destination and asks
   "command zone instead?" (`replacementQuestion`; any other replacement question is rendered by `seatText`, no engine
   id); two piles say whether the chosen player separates the cards or picks a pile (`pilesTitle`); a counters division
