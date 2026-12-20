@@ -391,7 +391,11 @@ exists (a filter land or Signet that must be fed first, a sacrifice outlet, a re
 everything but the payment and lies within the mana bound below is never dropped silently: the seat logs `[ROUTER]
 menu: unpayable by test: <label>` once per play per priority window and counts it on the game line
 (`menu_unpayable_a/_b`); a play the seat simply cannot afford is neither logged nor counted (review A2), so the count
-is the test payment's misses only. On the model seat's menu
+is the test payment's misses only. A cost with a "tap N untapped X" part (Warlord's Elite) passes the test only when
+that part can still be paid with the sources the mana plan taps tapped (`tapPartsPayableBeside`), as the real payment
+leaves them out (`LlmCostDecision.manaSources`); the bound below drops the N candidates that make the least mana
+(`leastManaTappedByTapPart`). Tested apart, the Elite was offered on two lands and failed to pay (sweep fz21).
+On the model seat's menu
 (harness-epoch-109) such a play is offered when it might be payable: its non-mana costs pass the engine's own test
 and its mana cost (after the engine's reductions, counted at their most under pricing; X at the least) is within
 `manaUpperBound` (`ComputerUtilMana.getAvailableManaEstimate` plus the pool, unbounded where that estimate can

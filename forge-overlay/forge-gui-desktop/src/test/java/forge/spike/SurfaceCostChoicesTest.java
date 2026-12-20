@@ -242,6 +242,47 @@ public class SurfaceCostChoicesTest {
         Assert.assertTrue(asked.stream().noneMatch(p -> p.contains("you must TAP")), "no tap ask: nothing to choose");
     }
 
+    /** Warlord's Elite ({2}{W}, and tap two untapped artifacts, creatures and/or lands) on sweep fz21's board: Plains
+     *  and Mountain untapped, G floating, every other permanent tapped. The mana takes both lands, so nothing is left
+     *  for the tap part; the menu tested the two parts apart, offered the cast, and the payment failed. With a Swamp
+     *  and a creature more it pays: the menu and the payment must agree either way. */
+    @Test
+    public void warlordsEliteIsOfferedOnlyWhenTheManaLeavesTwoToTap() {
+        Assert.assertFalse(eliteOfferedAndPaid(false), "with nothing left to tap the cast is not offered");
+        Assert.assertTrue(eliteOfferedAndPaid(true), "with a Swamp and Grizzly Bears more it is offered and pays");
+    }
+
+    /** Whether the menu offered Warlord's Elite; asserts that an offered cast paid. */
+    private boolean eliteOfferedAndPaid(boolean more) {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (String land : new String[] {"Island", "Forest", "Forest"})
+            card(land, me, ZoneType.Battlefield).setTapped(true);
+        card("Puppet Strings", me, ZoneType.Battlefield).setTapped(true);
+        card("Plains", me, ZoneType.Battlefield);
+        Card mountain = card("Mountain", me, ZoneType.Battlefield);
+        if (more) {
+            card("Swamp", me, ZoneType.Battlefield);
+            card("Grizzly Bears", me, ZoneType.Battlefield).setSickness(false);
+        }
+        me.getManaPool().addManaNoEvent(new forge.game.mana.Mana(forge.card.MagicColor.GREEN, mountain, null, me));
+        Card elite = card("Warlord's Elite", me, ZoneType.Hand);
+        Script model = new Script("CHOICE: 1").on("You have priority", choice("CAST Warlord's Elite"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        boolean offered = model.prompts.stream().anyMatch(q -> q.contains("CAST Warlord's Elite"));
+        if (!offered) return false;
+        Assert.assertNotNull(r, "the offered cast was chosen");
+        Assert.assertSame(r.get(0).getHostCard(), elite, "the Elite was chosen");
+        boolean played = ctrl.playChosenSpellAbility(r.get(0));
+        Assert.assertTrue(played && elite.isInZone(ZoneType.Stack),
+                "the offered cast paid (more=" + more + "): played=" + played + ", Elite in " + elite.getZone());
+        long untapped = me.getCardsIn(ZoneType.Battlefield).stream().filter(c -> !c.isTapped()).count();
+        Assert.assertEquals(untapped, 0L, "the mana and the two taps took every untapped permanent");
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+        return true;
+    }
+
     /** Station with only a 0-power creature (sweep fz10, g-fz12): tapping Kiln Walker is legal and adds no
      *  counters. The seat's candidates had Forge AI's power-above-0 filter, so the list was empty, the payment
      *  fell to Forge's AI, which indexed an empty list, and a second call outside the catch killed the game. */

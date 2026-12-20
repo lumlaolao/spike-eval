@@ -10565,7 +10565,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return seatCanPay(sa.getPayCosts(), sa, p, extra, effect);
     }
     static boolean seatCanPay(Cost cost, SpellAbility sa, Player p, int extra, boolean effect) {
-        return seatCheck(sa, () -> castFromHereIfRead(sa, p, () -> ComputerUtilMana.canPayManaCost(cost, sa, p, extra, effect)
+        return seatCheck(sa, () -> castFromHereIfRead(sa, p, () ->
+                (ComputerUtilMana.canPayManaCost(cost, sa, p, extra, effect) && tapPartsPayableBeside(cost, sa, p, effect))
                 || (hasTapTypeManaSource(p)
                     && tapTypeStep(ComputerUtilMana.calculateManaCost(cost, sa, p, true, extra, effect), sa, p, effect) != null)));
     }
@@ -10707,7 +10708,21 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  asked: the real payment pays it before the mana (Cost.sort), so the host is tapped by then (Elvish Hunter,
      *  pr-review of #375), and the search never takes it ({@code ownTap}). */
     private static boolean ownTapPartsPayable(SpellAbility sa, java.util.Collection<Card> restTaps, boolean effect) {
-        Cost c = sa.getPayCosts();
+        return tapPartsPayable(sa.getPayCosts(), sa, restTaps, effect);
+    }
+
+    /** Whether {@code cost}'s tap parts can be paid beside the mana the test payment just planned (PAYS_TAP_COST):
+     *  the real payment pays the mana first and its tap part leaves those sources out (LlmCostDecision.manaSources).
+     *  Tested apart, Warlord's Elite's "tap two" counted the two lands its {2}{W} taps and failed to pay
+     *  (sweep fz21). */
+    private static boolean tapPartsPayableBeside(Cost cost, SpellAbility sa, Player p, boolean effect) {
+        if (cost == null || !cost.hasSpecificCostType(forge.game.cost.CostTapType.class)) return true;
+        Set<Card> plan = AiCardMemory.getMemorySet(p, AiCardMemory.MemorySet.PAYS_TAP_COST);
+        return tapPartsPayable(cost, sa, plan == null ? java.util.Collections.emptySet() : plan, effect);
+    }
+
+    private static boolean tapPartsPayable(Cost c, SpellAbility sa, java.util.Collection<Card> restTaps,
+            boolean effect) {
         if (c == null || !c.hasSpecificCostType(forge.game.cost.CostTapType.class)) return true;
         List<Card> tapped = new ArrayList<>();
         for (Card card : restTaps) if (!card.isTapped()) { card.setTapped(true); tapped.add(card); }
@@ -11931,6 +11946,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             Card own = host != null && host.isInZone(ZoneType.Battlefield)
                     && (cost.hasTapCost() || cost.hasSpecificCostType(forge.game.cost.CostUntap.class)) ? host : null;
             if (own != null) bound -= bestManaOf(own, me);
+            bound -= leastManaTappedByTapPart(cost, sa, me, own);
             // A reduction that reads the spell's target (Ajani's Response, {3} less at a tapped creature) has no
             // target to read on the menu: priced at the legal target that costs least, then the target is taken off.
             forge.game.mana.ManaCostBeingPaid need = cheapestAtAReducingTarget(sa, () ->
@@ -12162,6 +12178,30 @@ class PlayerControllerLLM extends PlayerControllerAi {
     }
 
     /** What {@code getAvailableManaEstimate} counts for one source: its best playable mana ability. */
+    /** The least mana the cost's first "tap N untapped X" part takes from the bound: the N candidates that make the
+     *  least ({@link #bestManaOf}), since a tapped one makes no mana for the cast (Warlord's Elite, sweep fz21). Zero
+     *  for crewing and type-sharing shapes, whose pick is not by count. */
+    static int leastManaTappedByTapPart(Cost cost, SpellAbility sa, Player me, Card own) {
+        for (forge.game.cost.CostPart part : cost.getCostParts()) {
+            if (!(part instanceof forge.game.cost.CostTapType)) continue;
+            forge.game.cost.CostTapType t = (forge.game.cost.CostTapType) part;
+            String type = t.getType();
+            if (type.contains("+withTotalPowerGE") || type.contains("sharesCreatureTypeWith")) return 0;
+            Card host = sa.getHostCard();
+            CardCollection cands = CardLists.filter(CardLists.getValidCards(me.getCardsIn(ZoneType.Battlefield),
+                    type.split(";"), me, host, sa), CardPredicates.CAN_TAP);
+            if (!t.canTapSource) cands.remove(host);
+            if (own != null) cands.remove(own);
+            List<Integer> made = new ArrayList<>();
+            for (Card c : cands) made.add(bestManaOf(c, me));
+            java.util.Collections.sort(made);
+            int least = 0;
+            for (int i = 0; i < t.getAbilityAmount(sa) && i < made.size(); i++) least += made.get(i);
+            return least;
+        }
+        return 0;
+    }
+
     static int bestManaOf(Card src, Player me) {
         int best = 0;
         for (SpellAbility ma : src.getManaAbilities()) {
