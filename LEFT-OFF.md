@@ -374,3 +374,21 @@ Under the rules the spell would be cast and countered on resolution; here A is l
   10,000 smart + 10,000 fast calls a seat and the wall-clock cap. The per-turn cap counts play decisions only, so
   a model that keeps saying yes inside one resolving spell (Chain of Smog's copy loop with Forge's AI) is bounded
   only by those. Details: reviews/review-batch-10-rollback-2026-12-20.md.
+
+## 2026-12-21 00:05 UTC
+
+- THE BATCH 9 CHAIN WAS STOPPED BY ME (00:00 UTC): acceptance on 39f6a1e6 passed (496 s), rules-sample replayed
+  36/0, but forge-builtin had 3 failed: forge-PS_ZNR2 is new. Its first menu lost a play: `menu: unpayable by
+  test: Agadeem's Awakening {X}{B}{B}{B}` (5 castable on main, 4 on the branch). A legal X spell hidden by this
+  branch's pricing changes. eval/suites/verified/ was restored with `git checkout`. Logs: scratchpad/wt-b9/
+  znr2-old and znr2-new; one-puzzle suite scratchpad/wt-b9/znr2-suite.json.
+- A worker is reproducing it test-first, fixing the cause and checking what else the cause hid. Then: a read-only
+  review of that commit, restart wt-b9/chain.sh detached (unchanged script).
+- Next batch (wt-b10, fix/payment-rollback): b0d2acec (review fixes; a real splice test reaches the backstop).
+  Analysis of 215 failed untested tries in sweeps fz9..fz17: about 210 come from `manaUpperBound` returning
+  "unlimited" (so the colour check is never reached): B1 a mana ability with a mana cost and no tap (Urn of
+  Godfire) 143; B2 an extra-mana Aura trigger anywhere, even the opponent's (Wolfwillow Haven) 28; B3 a
+  mana-costed source that is tapped, with mana in the pool (Signets) about 32; B4 counter-spending sources 6;
+  colour proper 4. True bounds proposed for B1, B2, B3 and colour (about 60 lines together). To implement
+  test-first on wt-b10 after batch 9 is back in its chain. Also noted: the untested note says "make the mana
+  with the mana abilities on this menu" when the seat has none.
