@@ -85,6 +85,66 @@ HTTP_ERRORS = {402: "This request would exceed your available credits. Add more 
 OPTION_LINE = re.compile(r"^\s*(\d+)[.)]\s", re.M)
 
 
+# Four ask kinds a fixed answer cannot meet (the free sweeps lost them to the fake, not to the harness): a type
+# named with `card`, a split with a minimum each, a pick with a cancel row, a card name of a stated kind.
+CREATURE_TYPES = ["Human", "Elf", "Goblin", "Zombie", "Wizard", "Soldier", "Dragon", "Spirit"]
+TYPE_LISTS = {"creature": CREATURE_TYPES, "basic land": ["Plains", "Island", "Swamp", "Mountain", "Forest"],
+              "land": ["Plains", "Island", "Swamp", "Mountain", "Forest"],
+              "card": ["Creature", "Artifact", "Enchantment", "Instant", "Sorcery", "Land", "Planeswalker"]}
+CARD_NAMES = {"artifact": ["Sol Ring", "Ornithopter", "Wurmcoil Engine"], "creature": ["Tarmogoyf", "Grizzly Bears"],
+              "nonland": ["Lightning Bolt", "Force of Will", "Tarmogoyf"], "land": ["Island", "Forest"],
+              "noncreature": ["Lightning Bolt", "Force of Will"], "enchantment": ["Pacifism"],
+              "instant": ["Lightning Bolt"], "sorcery": ["Wrath of God"]}
+FIXED_NAMES = ["Lightning Bolt", "Force of Will", "Island", "Tarmogoyf"]
+
+
+# The harness's reminders in an ask's conversation (AnswerTool.CALL_ANSWER, CALL_AS_FUNCTION, ANSWER_BY_CALL): they
+# follow the ask and are not it.
+REMINDERS = ("No lookups are available for this decision", "A tool request must be a function call",
+             "You did not call `answer`")
+
+
+def question(msgs):
+    """The ask being answered: the newest user message that is not a reminder (never an older ask's text, which a
+    search for the newest one naming the `answer` field could return when the current ask names none)."""
+    users = [str(m.get("content", "")) for m in msgs if m.get("role") == "user"]
+    return next((c for c in reversed(users) if not c.startswith(REMINDERS)), users[-1] if users else "")
+
+
+def named_card(text, msgs, rng):
+    """The `card` value: a legal type for a type ask (the listed ones on the seat's cards, else a built-in list for
+    the kind named; one the harness refused is not sent again), a card of the stated kind for a name ask, else the
+    fixed names as before. rng None: the first."""
+    kind = re.search(r"DECISION: Name an? ([\w ]+?) type\b", text)
+    if kind or "a type, not a card name" in text:
+        own = re.search(r"the ones on your own cards: ([^.\n]*)", text)
+        pool = [t.strip() for t in own.group(1).split(",") if t.strip()] if own else \
+            TYPE_LISTS.get(kind.group(1).lower() if kind else "creature", CREATURE_TYPES)
+        refused = set(re.findall(r'"([^"\n]+)" is not a legal', "\n".join(str(m.get("content", "")) for m in msgs)))
+        pool = [t for t in pool if t not in refused] or pool
+        return pool[0] if rng is None else rng.choice(pool)
+    kind = re.search(r"Name an? ([\w-]+) card\.", text)
+    pool = CARD_NAMES.get(kind.group(1).lower()) if kind else None
+    if pool:
+        return pool[0] if rng is None else rng.choice(pool)
+    return FIXED_NAMES[0] if rng is None else rng.choice(FIXED_NAMES)
+
+
+def min_each(text):
+    m = re.search(r"at least (\d+) each", text[text.rfind("DECISION:"):])   # the ask, not a card text
+    return int(m.group(1)) if m else None
+
+
+def even_split(total, k):
+    base, extra = divmod(total, k)
+    return [base + 1] * extra + [base] * (k - extra)
+
+
+def cancel_row(text):
+    m = re.search(r"none of them (\d+); or \1 alone", text)
+    return int(m.group(1)) if m else None
+
+
 class Policy:
     def __init__(self, args):
         self.args = args
@@ -147,7 +207,14 @@ class Policy:
             e, lo = arr["items"]["enum"], arr.get("minItems", 0)
             hi = arr.get("maxItems", len(e))
             want = max(lo, 1 if first else 0)
-            args["options"] = e[:min(want, hi, len(e))]
+            pick = e[:min(want, hi, len(e))]
+            # The cancel row goes alone (an exact count or a range alike): only a pick that takes it with others
+            # changes, to the first rows without it; a legal pick is the one it always was.
+            cancel = cancel_row(question(msgs))
+            if cancel in pick and len(pick) > 1:
+                rest = [x for x in e if x != cancel]
+                pick = rest[:min(want, hi, len(rest))]
+            args["options"] = pick
         elif "keep" in props:
             args["keep"] = True
         elif "blocks" in props:
@@ -157,9 +224,10 @@ class Policy:
         elif "amounts" in props:
             k = props["amounts"].get("minItems", 1)
             total = int(re.search(r"summing to (-?\d+)", props["amounts"].get("description", "")).group(1))
-            args["amounts"] = [total] + [0] * (k - 1)
+            least = min_each(question(msgs))
+            args["amounts"] = even_split(total, k) if least and k * least <= total else [total] + [0] * (k - 1)
         elif "card" in props:
-            args["card"] = "Lightning Bolt"
+            args["card"] = named_card(question(msgs), msgs, None)
         if "profile" in props:
             args["profile"] = "fake read: an unknown deck"
         if "lines" in props:
@@ -220,6 +288,13 @@ class Policy:
             arr = props["options"]
             e, lo = arr["items"]["enum"], arr.get("minItems", 0)
             hi = min(arr.get("maxItems", len(e)), len(e))
+            cancel = cancel_row(question(msgs))
+            if cancel and len(e) > 1:
+                # The cancel row is not one of the N: now and then it goes alone (the cancel path), else never.
+                e = [x for x in e if x != cancel]
+                hi = min(hi, len(e))
+                if not correcting and rng.random() < 0.125:
+                    e, lo, hi = [cancel], 1, 1
             k = lo if correcting else rng.randint(lo, max(lo, hi))
             args["options"] = rng.sample(e, k) if k <= len(e) else [rng.choice(e) for _ in range(k)]
         elif "keep" in props:
@@ -236,13 +311,19 @@ class Policy:
         elif "amounts" in props:
             k = props["amounts"].get("minItems", 1)
             total = int(re.search(r"summing to (-?\d+)", props["amounts"].get("description", "")).group(1))
-            if total > 0 and k > 1 and not correcting:
+            least = min_each(question(msgs))
+            if least and k * least <= total:
+                spare = total - k * least
+                cuts = sorted(rng.randint(0, spare) for _ in range(k - 1))
+                args["amounts"] = even_split(total, k) if correcting else [
+                    b - a + least for a, b in zip([0] + cuts, cuts + [spare])]
+            elif total > 0 and k > 1 and not correcting:
                 cuts = sorted(rng.randint(0, total) for _ in range(k - 1))
                 args["amounts"] = [b - a for a, b in zip([0] + cuts, cuts + [total])]
             else:
                 args["amounts"] = [total] + [0] * (k - 1)
         elif "card" in props:
-            args["card"] = rng.choice(["Lightning Bolt", "Force of Will", "Island", "Tarmogoyf"])
+            args["card"] = named_card(question(msgs), msgs, rng)
         out = [call("answer", args)]
         if "set_plan" in offered and n <= 3 and not correcting:
             out.insert(0, call("set_plan", {"goal": "fake goal %d" % n, "next": "anything"}))

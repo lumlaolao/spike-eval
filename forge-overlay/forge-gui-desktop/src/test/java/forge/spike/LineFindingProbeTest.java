@@ -328,17 +328,17 @@ public class LineFindingProbeTest {
         Assert.assertEquals(me.getCardsIn(ZoneType.Battlefield).stream().filter(Card::isTapped).count(), 0L, "lands tapped");
     }
 
-    /** Phyrexian life is paid after the mana (pr-review of #277): Dismember at 5 life with Horizon Canopy ("{T}, Pay 1
-     *  life") as the only land. Paid first, the 4 life left 1, the AI's source filter then refused the Canopy (it keeps
-     *  1 life), and the cast failed with the life gone. Mana first, the Canopy pays at 5; the 4 life would then leave
-     *  0 (the AI's own payment stops there too), so it is not paid and the mana is refunded (pr-review of #277). */
+    /** Phyrexian life is paid after the mana (pr-review of #277): Dismember at 4 life with Horizon Canopy ("{T}, Pay 1
+     *  life") as the only land. Paid first, the 4 life would leave 0 and the Canopy could not pay its own 1 life, so
+     *  the cast would fail with the life gone. Mana first, the Canopy pays at 4 and leaves 3, short of the 4 life
+     *  (life equal to the total would be payable, CR 119.4), so the life is not paid and the mana is refunded. */
     @Test
     public void phyrexianLifeIsPaidAfterTheManaSoAFailedCastCostsNoLife() {
         Game g = bareGame(PhaseType.MAIN1);
         Player me = g.getPlayers().get(0);
-        PlayerControllerLLM ctrl = canopyDismember(g, 5);
+        PlayerControllerLLM ctrl = canopyDismember(g, 4);
         Assert.assertEquals(g.getStack().size(), 0, "cast at " + me.getLife() + " life");
-        Assert.assertEquals(me.getLife(), 4, "only the Canopy's own life is gone");
+        Assert.assertEquals(me.getLife(), 3, "only the Canopy's own life is gone");
         Assert.assertEquals(me.getManaPool().totalMana(), 1, "the Canopy's mana was refunded to the pool");
         Assert.assertEquals(ctrl.playsNotMade(), 1);
     }

@@ -221,6 +221,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  offered the same unpayable craft 999 times in one window. */
     private final java.util.Set<String> failedInWindow = new java.util.HashSet<>();
     private void failedPlay(String key) { windowFailures++; failedInWindow.add(key); }
+    /** A play was made (a land played, a spell or ability put on the stack): the window made progress, so the loop
+     *  guard's count starts again. The window key (turn, phase, stack top) is the same in an own main phase with an
+     *  empty stack before and after a spell resolves; the guard is for a window with no progress (audit 3, item 4). */
+    private void playMade() { cancels = 0; windowFailures = 0; }
     /** The note on a play the harness's test payment could not pay but the seat's mana might (full-play #2). */
     static final String UNTESTED_PAY_NOTE =
             " (the automatic payment could not pay this; it may work if you first make the mana with the mana abilities on this menu)";
@@ -432,7 +436,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
         PRICING_FOR_SNAPSHOT = true;
         try {
             if (sa.getActivatingPlayer() == null) sa.setActivatingPlayer(me);
-            return String.valueOf(ComputerUtilMana.calculateManaCost(cost, sa, me, true, 0, false).toManaCost());
+            return String.valueOf(keepingSacrificeMarks(sa,
+                    () -> ComputerUtilMana.calculateManaCost(cost, sa, me, true, 0, false)).toManaCost());
         } catch (Exception e) {
             Swallow.note("LlmSpikeGui.costNow", e);
             return "?";
@@ -3329,6 +3334,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // offered the decline twice (suspend, rules pilot RP_209).
         boolean confirmed = playConfirmed != null && playConfirmed == tgtSA.getHostCard();
         playConfirmed = null;
+        // A spell with no legal target cannot be cast (CR 601.2c; the stack refuses it): not asked, recorded.
+        if (tgtSA.getActivatingPlayer() == null) tgtSA.setActivatingPlayer(getPlayer());
+        if (!castableForTargets(tgtSA)) {
+            auto("play-from-effect(no legal target)->not cast " + labelOf(tgtSA));
+            return false;
+        }
         if (!optional) {
             // A cast the effect makes "if able" can still cost mana (Sphere of Resistance on a free spell). No player
             // is made to activate a mana ability (CR 605.3a): left unpaid, the spell is not cast (rules pilot RP_197).
@@ -3370,8 +3381,37 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // hint: hidden, as for every check a harness seat asks (pr-review of #277: an effect-cast Gitaxian Probe).
         final SpellAbility cast = tgtSA;
         boolean played = seatCheck(cast, () -> forge.ai.ComputerUtil.playStack(cast, getPlayer(), getGame()));
-        if (played) playSeen(tgtSA, from); else playsNotMade++;
+        if (played) { playSeen(tgtSA, from); playMade(); } else playsNotMade++;
         return played;
+    }
+
+    /** Whether a spell cast by an effect has the targets it needs, by the menu's test ({@link #targetsAvailable}:
+     *  every required part, and for a modal spell enough modes with targets). A spell with optional costs is
+     *  not judged here (a gift can widen its targets: Into the Flood Maw), nor one with X in its cost, and an unreadable one counts as castable:
+     *  the ask is never skipped for a cast that may be possible. */
+    private boolean castableForTargets(SpellAbility spell) {
+        try {
+            if (!GameActionUtil.getOptionalCostValues(spell).isEmpty()) return true;
+            Cost cost = spell.getPayCosts();   // a target counted by X waits for X (0 only on a free cast)
+            if (cost != null && cost.hasManaCost() && cost.getTotalMana().countX() > 0) return true;
+            return targetsAvailable(spell, getPlayer());
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.castableForTargets", e); return true; }
+    }
+
+    /** Whether no spell play effect {@code play} could cast from {@code c} has the targets it needs; false when it
+     *  has a non-spell play (a land) or none is found. The spells are listed as PlayEffect lists them (alternative
+     *  costs such as Overload unless the play is free or has its own cost; ValidSA not applied, so a superset);
+     *  false for a CastTransformed play, whose back face is cast (the seat is asked: generous). */
+    private boolean noTargetablePlay(Card c, SpellAbility play) {
+        try {
+            if (play.hasParam("CastTransformed")) return false;
+            boolean altCost = play.hasParam("WithoutManaCost") || play.hasParam("PlayCost");
+            List<SpellAbility> spells = forge.game.ability.AbilityUtils.getSpellsFromPlayEffect(c, getPlayer(),
+                    forge.card.CardStateName.Original, !altCost, null);
+            if (spells.isEmpty()) return false;
+            for (SpellAbility s : spells) if (!s.isSpell() || castableForTargets(s)) return false;
+            return true;
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.noTargetablePlay", e); return false; }
     }
 
     /** Where one declared attacker attacks: the player, or a planeswalker or battle it can attack.
@@ -3889,6 +3929,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 // calls passes like one whose bridge is down: no answer is never a land drop (critique A3).
                 if (haveLand && zeroModelArm()) { auto("play(" + why + "): land " + landCards.get(0).getName()); return Lists.newArrayList(landPlays.get(0)); }
                 auto("play(" + why + ")->PASS");
+                // The cap passes a window the seat had plays in: a window row, as the loop guard writes, so the
+                // window ledger counts it (it was only an [AUTO-LEGAL] line).
+                if ("turn-cap".equals(why)) return skipWindow("turn-cap", options.size() + landPlays.size());
                 return PASS;
             }
 
@@ -4643,9 +4686,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
 
     /** Whether {@code sa}, part of {@code root}, takes no target at the X announced: "X target creatures" at X=0
      *  (Rot-Curse Rakshasa's renew; a target set anyway made the stack refuse the paid play, issue #380). An
-     *  unannounced X is not read, and a fixed count of targets (Banefire's one) is kept at any X. */
+     *  unannounced X is not read, and a fixed count of targets (Banefire's one) is kept at any X. A play with no X
+     *  to announce is read as it stands: gifted Into the Flood Maw's "target creature" counts 0 (X =
+     *  Count$PromisedGift.0.1), and asking it offered the creatures and a "No target" row (early-read audit 2). */
     static boolean noTargetAtX(SpellAbility root, SpellAbility sa) {
-        return root.getXManaCostPaid() != null && sa.getMaxTargets() < 1;
+        boolean xToCome = root.getXManaCostPaid() == null && ((root.getPayCosts() != null
+                && root.getPayCosts().hasXInAnyCostPart()) || seatAnnouncesNonManaX(root));
+        return !xToCome && sa.getMaxTargets() < 1;
     }
 
     /** The `simulate` call of a target choice: the play ({@code root}) previewed with {@code sa} aimed at the
@@ -4699,6 +4746,11 @@ class PlayerControllerLLM extends PlayerControllerAi {
     /** {@code play}: a play from the seat's priority menu, which a target preview can replay on a copy (a
      *  trigger cannot: runs/loop/g04 T5 previewed a cycling trigger's target and got "unavailable"). */
     private boolean ensureTargetsSet(SpellAbility root, boolean cancellable, boolean play) {
+        // Asked as cast (asCast): gifted Wear Down asked for one target, not two, and the cast was dropped.
+        return asCast(root, () -> ensureTargetsSetAsCast(root, cancellable, play));
+    }
+
+    private boolean ensureTargetsSetAsCast(SpellAbility root, boolean cancellable, boolean play) {
         // A proposed target is for the play it was checked with, consumed here whatever path the loop takes: left
         // pending, a later trigger's or copy's target would be set from it unasked (pr-review #342). Off the play
         // path it is dropped, and a target ask with its list follows instead.
@@ -5174,7 +5226,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // The inherited routine returns true whatever happened: read what it did from the game.
             boolean happened = sa.isLandAbility() ? sa.getHostCard() != null && sa.getHostCard().getZone() != from
                     : getGame().getStack().size() > stackBefore;
-            if (happened) playSeen(sa, from); else playsNotMade++;
+            if (happened) { playSeen(sa, from); playMade(); } else playsNotMade++;
             return played;
         }
 
@@ -5264,6 +5316,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 return true;
             }
             playSeen(sa, hz);
+            // A mana ability floats mana and changes nothing the guard counts: cancel, float, cancel stays bounded.
+            if (!sa.isManaAbility()) playMade();
             repeatCastOk = true;   // a repeat's iteration happened (repeatNext reads it)
             if (hasSplices(sa))
                 game.getAction().reveal(sa.getSplicedCards(), ai, true, getPlayer().getName() + " reveals spliced cards from ");
@@ -5312,9 +5366,6 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return true;
     }
 
-    /** A modal play that did not happen keeps no modes, as Forge's own rollback does (GameActionUtil.rollbackAbility):
-     *  a spree spell cancelled at its target kept both modes' chain with no targets, and the next preview of it
-     *  failed to target (keyword gauntlet with lookups on, Explosive Derailment). */
     /** A play dropped or rolled back before it reached the stack forgets the X announced for it ({@link #announceX}),
      *  as the engine's rollback does for a cast from a zone (not for an ability): a stale X made the next menu read
      *  Entrancing Melody's "creature with mana value X" at the dropped X=0 and hide the cast (re-review of f48aa9c2).
@@ -5332,6 +5383,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
         forgetX(asChosen);
     }
 
+    /** A modal play that did not happen keeps no modes, as Forge's own rollback does (GameActionUtil.rollbackAbility):
+     *  a spree spell cancelled at its target kept both modes' chain with no targets, and the next preview of it
+     *  failed to target (keyword gauntlet with lookups on, Explosive Derailment). */
     private void dropModes(SpellAbility sa) {
         if (sa != null && sa.getApi() == ApiType.Charm) {
             sa.setSubAbility(null);
@@ -5599,9 +5653,11 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return ma.getHostCard().getName() + " (" + flat(ma.getDescription()) + ")";
     }
 
-    /** 2n life the seat may pay for Phyrexian symbols: payable, and never to 0 unless it cannot lose for it. */
+    /** 2n life the seat may pay for Phyrexian symbols: whatever the rules allow (Player.canPayLife: enough life and
+     *  no "can't pay life" effect), down to 0 (CR 119.4); losing for it is the seat's choice (early-read audit 2,
+     *  item 5: life equal to 2n was refused). */
     private static boolean lifePayable(Player me, int n, boolean effect, SpellAbility sa) {
-        return me.canPayLife(2 * n, effect, sa) && (me.getLife() > 2 * n || me.cantLoseForZeroOrLessLife());
+        return me.canPayLife(2 * n, effect, sa);
     }
 
     /** Phyrexian mana is the seat's: how many Phyrexian symbols it pays with 2 life each. Forge's
@@ -6441,6 +6497,15 @@ class PlayerControllerLLM extends PlayerControllerAi {
             lastTopOrderSa = null;
             auto("confirm(declined-again)->YES cancel search" + srcOf(sa));
             return true;
+        }
+        // "Do you want to play X?" (PlayEffect, a single way to cast it) for a spell with no legal target: the
+        // stack would refuse it after a yes, so the decline is the only outcome (early-read audit 3, item 2).
+        if (sa != null && sa.getApi() == ApiType.Play && cardToShow != null && noTargetablePlay(cardToShow, sa)) {
+            clearLast();
+            lastTopOrderSa = null;
+            playConfirmed = null;
+            auto("confirm(play-from-effect: no legal target)->NO " + cardToShow.getName() + srcOf(sa));
+            return false;
         }
         boolean yes = askConfirm(sa, mode, message, cardToShow, options);
         if (cancelSearch && !yes) keptSearching = sa;
@@ -7842,6 +7907,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
         List<Card> opts = new ArrayList<>();
         for (Card c : untappedCards) if ((artifacts && c.isArtifact()) || (creatures && c.isCreature())) opts.add(c);
         if (opts.isEmpty()) return out;
+        // Only convoke pays a coloured symbol; a creature or artifact tapped for waterbend (both flags) pays {1}, as
+        // in the engine (ComputerUtilMana.getConvokeOrImproviseFromList; early-read audit 2, item 3).
+        boolean colour = creatures && !artifacts;
         // The symbols still to pay, coloured first: each chosen card takes the first one it can pay.
         List<forge.card.mana.ManaCostShard> shards = new ArrayList<>();
         for (forge.card.mana.ManaCostShard sh : manaCost) if (!sh.isGeneric()) shards.add(sh);
@@ -7853,8 +7921,15 @@ class PlayerControllerLLM extends PlayerControllerAi {
         List<Integer> picks;
         // A nested call (the ask's own snapshot tests affordability, which calls this again) is a probe too.
         if (PRICING_FOR_SNAPSHOT || !payingForReal || askingConvoke) {
+            // A matching over every helper, not the first `max` in battlefield order: four white creatures ahead of
+            // two red ones paid {2} and nothing of {R}{R}, so Stoke the Flames was hidden (early-read audit 2, item
+            // 1). Capped at `max` (waterbend's limit), coloured symbols kept first.
+            List<Integer> all = new ArrayList<>();
+            for (int i = 0; i < opts.size(); i++) all.add(i);
+            List<Map.Entry<Card, forge.card.mana.ManaCostShard>> paid = new ArrayList<>(assignConvoke(opts, all, shards, colour).entrySet());
+            paid.sort(java.util.Comparator.comparing(e -> e.getValue().isGeneric()));
             picks = new ArrayList<>();
-            for (int i = 0; i < max; i++) picks.add(i);
+            for (Map.Entry<Card, forge.card.mana.ManaCostShard> e : paid) if (picks.size() < max) picks.add(opts.indexOf(e.getKey()));
         } else {
         String how = creatures && artifacts ? "creatures or artifacts" : creatures ? "creatures (convoke)" : "artifacts (improvise)";
             askingConvoke = true;
@@ -7866,13 +7941,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 // The rest must stay payable with the sources left (what this payment holds untapped is not
                 // among them): the keyword gauntlet's Angel of Salvation kept a land on the strength of its
                 // convokers, then convoked fewer, and the payment failed. Asked again once, then all convoke.
-                for (int attempt = 0; !restPayable(sa, assignConvoke(opts, picks, shards, creatures), shards); attempt++) {
+                for (int attempt = 0; !restPayable(sa, assignConvoke(opts, picks, shards, colour), shards); attempt++) {
                     if (attempt == 1) {
                         // The seat's own picks, then others in order until the rest is payable (critique A22: it
                         // tapped the first `max` in engine order, the creatures the seat meant to attack with too).
                         List<Integer> filled = new ArrayList<>(zeroModelArm() ? List.<Integer>of() : picks);
                         for (int i = 0; i < max && filled.size() < max
-                                && (zeroModelArm() || !restPayable(sa, assignConvoke(opts, filled, shards, creatures), shards)); i++)
+                                && (zeroModelArm() || !restPayable(sa, assignConvoke(opts, filled, shards, colour), shards)); i++)
                             if (!filled.contains(i)) filled.add(i);   // the floor and random arms: all, as the canary pins
                         auto("convoke(rest unpayable)->yours plus " + (filled.size() - picks.size()) + ", " + filled.size() + " in all");
                         picks = filled;
@@ -7885,7 +7960,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 askingConvoke = false;
             }
         }
-        return assignConvoke(opts, picks, shards, creatures);
+        return assignConvoke(opts, picks, shards, colour);
     }
 
     /** Each picked card pays the first symbol it can (a creature: generic or its colour; an artifact: generic). */
@@ -9527,6 +9602,57 @@ class PlayerControllerLLM extends PlayerControllerAi {
     /** {@code everyLand}: offer every distinct playable land, not the first 4 (the faithful seat;
      *  a five-land-type hand had its fifth land unofferable). The legacy and teacher menus keep
      *  the cap so their bytes, and the zero-model canaries, do not move. */
+    /** The cards whose plays the menu enumerates: the AI's list (ComputerUtilAbility.getAvailableCards: the seat's
+     *  hand, graveyard and command zone, library tops, all exile, the battlefield) and {@link #mayPlayElsewhere}. */
+    static CardCollection availableCards(Player me) {
+        CardCollection all = new CardCollection();
+        for (Card c : ComputerUtilAbility.getAvailableCards(me.getGame(), me))   // a rival's library top is listed
+            if (!hiddenElsewhere(c, me) || mayListElsewhere(c, me)) all.add(c);
+        for (Card c : mayPlayElsewhere(me)) if (!all.contains(c)) all.add(c);
+        return all;
+    }
+
+    /** A card in another player's hand or library, or face down outside the battlefield and unseen: one the old
+     *  enumeration may hold only if {@link #mayListElsewhere} passes. The seat's own zones stay the engine's
+     *  (Fires of Invention casts from the seat's own hand without zone permission: checkZoneRestrictions). */
+    private static boolean hiddenElsewhere(Card c, Player me) {
+        forge.game.zone.Zone z = c.getZone();
+        if (z == null) return false;
+        if (c.isFaceDown() && !z.is(ZoneType.Battlefield))   // a foretold card of the seat's own: it may look
+            return c.getView() == null || !c.getView().canFaceDownBeShownTo(me.getView());
+        return z.getPlayer() != null && z.getPlayer() != me && (z.is(ZoneType.Hand) || z.is(ZoneType.Library));
+    }
+
+    /** The one visibility rule for a card outside the seat's own zones, read by the menu and the state line
+     *  (SeatObservation.mayPlayFrom): listed only when (a) a may-play option of the seat's grants zone permissions,
+     *  which the engine itself requires to cast anything not in the caster's own hand
+     *  (SpellAbilityRestriction.checkZoneRestrictions), and (b) the engine lets the seat see the card
+     *  (CardView.canBeShownTo: public zones, or a "may look at" grant such as Sen Triplets'). Fires of Invention,
+     *  Grenzo and Aluren give a may-play option on hidden cards with neither: those cards are never named. */
+    static boolean mayListElsewhere(Card c, Player me) {
+        boolean grants = false;
+        for (forge.game.card.CardPlayOption o : c.mayPlay(me)) if (o.grantsZonePermissions()) { grants = true; break; }
+        if (!grants) return false;
+        forge.game.card.CardView v = c.getView();
+        return v != null && v.canBeShownTo(me.getView()) && (!c.isFaceDown() || v.canFaceDownBeShownTo(me.getView()));
+    }
+
+    /** Cards outside that list the engine lets {@code me} play now (a may-play permission for this player): an
+     *  opponent's hand under Sen Triplets, an opponent's graveyard, a library card below the top. The AI's list
+     *  never read them, so they were never offered (early-read audit 2, item 2). Only those {@link #mayListElsewhere}
+     *  passes: a may-play option without zone permission or sight (Fires of Invention) names nothing. */
+    static List<Card> mayPlayElsewhere(Player me) {
+        List<Card> out = new ArrayList<>();
+        for (Player p : me.getGame().getPlayers())
+            for (ZoneType z : new ZoneType[] {ZoneType.Hand, ZoneType.Graveyard, ZoneType.Library, ZoneType.Command}) {
+                if (p == me && z != ZoneType.Library) continue;   // the seat's own hand, graveyard and command: listed
+                CardCollectionView cs = p.getCardsIn(z);
+                for (int i = z == ZoneType.Library && !cs.isEmpty() ? 1 : 0; i < cs.size(); i++)   // the top: listed
+                    if (mayListElsewhere(cs.get(i), me)) out.add(cs.get(i));   // never builds a failing card's plays
+            }
+        return out;
+    }
+
     static PlayOptions enumeratePlayOptions(Player me, boolean ownMain, boolean everyLand) {
         List<SpellAbility> options = new ArrayList<>();
         // getSpellAbilities drops a spell's alternative costs whenever the spell is also castable
@@ -9535,8 +9661,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // (runs/loop/g08: Unmask in hand beside four black cards, never on the menu). Expand here.
         List<SpellAbility> candidates = new ArrayList<>();
         java.util.Set<SpellAbility> altCosts = new java.util.HashSet<>();
-        for (SpellAbility sa : ComputerUtilAbility.getSpellAbilities(
-                ComputerUtilAbility.getAvailableCards(me.getGame(), me), me)) {
+        for (SpellAbility sa : ComputerUtilAbility.getSpellAbilities(availableCards(me), me)) {
             candidates.add(sa);
             // An activated ability has alternative costs too (Forge Anew: equip for {0}, rules pilot RP_026).
             if ((!sa.isSpell() && !sa.isActivatedAbility()) || sa.isManaAbility() || sa.getAlternativeCost() != null) continue;
@@ -9583,8 +9708,11 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (ownMain) {
             CardCollection lands = ComputerUtilAbility.getAvailableLandsToPlay(me.getGame(), me);
             if (lands != null) {
+                for (Card c : mayPlayElsewhere(me))
+                    if (c.hasPlayableLandFace() && !lands.contains(c)) lands.add(c);
                 java.util.HashSet<String> seen = new java.util.HashSet<>();
                 for (Card lc : lands) {
+                    if (hiddenElsewhere(lc, me) && !mayListElsewhere(lc, me)) continue;   // the card list's rule
                     // Copies are one option only where a player cannot tell them apart: same name, same zone.
                     if (!seen.add(lc.getName() + "|" + lc.getZone())) continue;
                     // One option per land face (review D5): a Pathway's back face is a second land ability.
@@ -9666,21 +9794,96 @@ class PlayerControllerLLM extends PlayerControllerAi {
     /** {@code check} with {@code sa}'s AI payment hint hidden: whether a harness seat can pay, by the rules only. */
     private static boolean seatCheck(SpellAbility sa, java.util.function.BooleanSupplier check) {
         String hint = sa == null ? null : sa.getParam(AI_PHYREXIAN_HINT);
-        if (hint == null) return check.getAsBoolean();
+        if (hint == null) return keepingSacrificeMarks(sa, check::getAsBoolean);
         sa.removeParam(AI_PHYREXIAN_HINT);
-        try { return check.getAsBoolean(); } finally { sa.putParam(AI_PHYREXIAN_HINT, hint); }
+        try { return keepingSacrificeMarks(sa, check::getAsBoolean); } finally { sa.putParam(AI_PHYREXIAN_HINT, hint); }
+    }
+
+    /** {@code price} with {@code sa}'s emerge and offering record as it was before. Pricing runs the engine's cost
+     *  adjustment, which picks the creature to sacrifice, records it on {@code sa} and marks it used to pay; only
+     *  the engine's test payment clears that, so a price read without it (the mana bound, the shown cost) left the
+     *  creature marked and its own abilities refused on later menus (early-read audit item 1). A record that was
+     *  already there (a cast in flight) is put back, and every mark on the battlefield is put back exactly as it
+     *  was: clearing only the creature pricing picked unmarked one a payment in flight had marked (review of
+     *  4f055be0). */
+    static <T> T keepingSacrificeMarks(SpellAbility sa, java.util.function.Supplier<T> price) {
+        if (sa == null || !(sa.isEmerge() || sa.isOffering())) return price.get();
+        Card em = sa.getSacrificedAsEmerge(), of = sa.getSacrificedAsOffering();
+        Card host = sa.getHostCard();
+        java.util.Map<Card, Boolean> marks = new java.util.IdentityHashMap<>();
+        if (host != null && host.getGame() != null)
+            for (Card c : host.getGame().getCardsIn(ZoneType.Battlefield)) marks.put(c, c.isUsedToPay());
+        if (em != null) marks.put(em, em.isUsedToPay());
+        if (of != null) marks.put(of, of.isUsedToPay());
+        try {
+            return price.get();
+        } finally {
+            Card emNow = sa.getSacrificedAsEmerge(), ofNow = sa.getSacrificedAsOffering();
+            if (emNow != null && !marks.containsKey(emNow)) emNow.setUsedToPay(false);
+            if (ofNow != null && !marks.containsKey(ofNow)) ofNow.setUsedToPay(false);
+            for (java.util.Map.Entry<Card, Boolean> m : marks.entrySet())
+                if (m.getKey().isUsedToPay() != m.getValue()) m.getKey().setUsedToPay(m.getValue());
+            if (em == null) sa.resetSacrificedAsEmerge(); else sa.setSacrificedAsEmerge(em);
+            if (of == null) sa.resetSacrificedAsOffering(); else sa.setSacrificedAsOffering(of);
+        }
     }
     static boolean seatCanPay(SpellAbility sa, Player p, int extra, boolean effect) {
         return seatCanPay(sa.getPayCosts(), sa, p, extra, effect);
     }
     static boolean seatCanPay(Cost cost, SpellAbility sa, Player p, int extra, boolean effect) {
-        return seatCheck(sa, () -> ComputerUtilMana.canPayManaCost(cost, sa, p, extra, effect)
+        return seatCheck(sa, () -> castFromHereIfRead(sa, p, () -> ComputerUtilMana.canPayManaCost(cost, sa, p, extra, effect)
                 || (hasTapTypeManaSource(p)
-                    && tapTypeStep(ComputerUtilMana.calculateManaCost(cost, sa, p, true, extra, effect), sa, p, effect) != null));
+                    && tapTypeStep(ComputerUtilMana.calculateManaCost(cost, sa, p, true, extra, effect), sa, p, effect) != null)));
     }
     static boolean seatCanPay(forge.game.mana.ManaCostBeingPaid cost, SpellAbility sa, Player p, boolean effect) {
-        return seatCheck(sa, () -> ComputerUtilMana.canPayManaCost(cost, sa, p, effect)
-                || (hasTapTypeManaSource(p) && tapTypeStep(cost, sa, p, effect) != null));
+        return seatCheck(sa, () -> castFromHereIfRead(sa, p, () -> ComputerUtilMana.canPayManaCost(cost, sa, p, effect)
+                || (hasTapTypeManaSource(p) && tapTypeStep(cost, sa, p, effect) != null)));
+    }
+
+    /** A spend restriction that reads the cast itself (Spell.wasCastFromGraveyard: Altar of the Lost, Lord of the
+     *  Forsaken; CastSa, isCastFaceDown), which the engine reads from the card's cast-from zone and cast spell. */
+    static final java.util.regex.Pattern CAST_READING_RESTRICTION =
+            java.util.regex.Pattern.compile("wasCast|CastFrom|CastSa|CastFaceDown");
+
+    /** {@code read} with the spell {@code sa} judged as cast from where its card is now ({@link #asCastFromHere})
+     *  when some mana {@code p} could spend has a restriction that reads the cast; else {@code read} as it is. Before
+     *  a cast the card has no cast-from zone, so such mana was refused for the very cast it may pay (Deep Analysis's
+     *  flashback with Altar of the Lost: hidden from the tested and the untested menu alike). */
+    static boolean castFromHereIfRead(SpellAbility sa, Player p, java.util.function.BooleanSupplier read) {
+        if (p == null || !castReadingManaAround(p)) return read.getAsBoolean();
+        return asCastFromHere(sa, read::getAsBoolean);
+    }
+
+    static boolean castReadingManaAround(Player p) {
+        for (forge.game.mana.Mana m : p.getManaPool())
+            if (castReading(m.getManaAbility())) return true;
+        for (Card c : p.getCardsIn(ZoneType.Battlefield))
+            for (SpellAbility ma : c.getManaAbilities())
+                for (SpellAbility part = ma; part != null; part = part.getSubAbility())
+                    if (castReading(part.getManaPart())) return true;
+        return false;
+    }
+
+    static boolean castReading(forge.game.spellability.AbilityManaPart part) {
+        if (part == null) return false;
+        String r = part.getManaRestrictions() + "," + part.getExtraManaRestriction();
+        return CAST_READING_RESTRICTION.matcher(r).find();
+    }
+
+    /** {@code read} as {@link #asCast} reads it, the card of a spell not yet cast also given the zone it is in now
+     *  as its cast-from zone (the zone the cast will take it from); both are put back after. */
+    static <T> T asCastFromHere(SpellAbility sa, java.util.function.Supplier<T> read) {
+        SpellAbility root = sa == null ? null : sa.getRootAbility();
+        Card host = root == null ? null : root.getHostCard();
+        boolean set = host != null && root.isSpell() && !host.isInPlay() && host.getCastFrom() == null
+                && host.getZone() != null && host.getZone().getZoneType() != ZoneType.Stack;
+        if (!set) return asCast(sa, read);
+        host.setCastFrom(host.getZone());
+        try {
+            return asCast(sa, read);
+        } finally {
+            host.setCastFrom(null);
+        }
     }
 
     /** The first activation of a payment that starts with a "tap N untapped X you control" mana ability, which
@@ -10815,6 +11018,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  be counted before that target is chosen and is left to the cast (pr-review of #343). Another player's
      *  choice (Evangelize) needs a player with a legal target (review R2). */
     static boolean requiredTargetsAvailable(SpellAbility first, Player me) {
+        return asCast(first, () -> requiredTargetsAvailableAsCast(first, me));
+    }
+
+    private static boolean requiredTargetsAvailableAsCast(SpellAbility first, Player me) {
         for (SpellAbility part = first; part != null; part = part.getSubAbility()) {
             if (!part.usesTargeting()) continue;
             if (part.hasParam("TargetingPlayer")) {
@@ -10835,15 +11042,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  (MagicStack.hasLegalTargeting's test); null when every such part is ready. Left out: another player's choice
      *  (asked as the play is made) and a divided part the engine targets once X is known (#124). */
     static SpellAbility unmetTargetPart(SpellAbility root) {
-        // Only a minimum not met is refused (a legal cast is never dropped), counted on the spell being cast as the
-        // engine counts it once the card is on its way to the stack: a minimum read from the card's cast spell
-        // (Wildfire Howl's TargetMin$ X, X = Count$PromisedGift.1.0) was read with none set, X = 0 and at most 0
-        // targets, and the gifted cast with the opponent chosen was dropped as untargeted (puzzle rules-RP_475).
-        Card host = root.getHostCard();
-        SpellAbility cast = host == null ? null : host.getCastSA();
-        boolean asCast = host != null && root.isSpell() && !host.isInPlay();
-        try {
-            if (asCast) host.setCastSA(root);
+        // Only a minimum not met is refused (a legal cast is never dropped), counted as cast (asCast): Wildfire
+        // Howl's TargetMin$ X (X = Count$PromisedGift.1.0) read with no cast spell set was 0, and the gifted cast
+        // with the opponent chosen was dropped as untargeted (puzzle rules-RP_475).
+        return asCast(root, () -> {
             for (SpellAbility part = root; part != null; part = part.getSubAbility()) {
                 if (!part.usesTargeting() || part.hasParam("TargetingPlayer")) continue;
                 if (part.isDividedAsYouChoose() && (part.getTargets() == null || part.getTargets().isEmpty())) continue;
@@ -10852,8 +11054,24 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.unmetTargetPart", e); }
             }
             return null;
+        });
+    }
+
+    /** {@code read} counted as the engine counts it once the card is on its way to the stack: the card's cast spell
+     *  is the spell {@code sa} belongs to for the read, and its previous value is restored after. A count read from
+     *  the cast spell (Count$PromisedGift: Wear Down's two targets, Into the Flood Maw's nonland permanent) read with
+     *  none set, or with another, ignored the optional costs of the play being judged (early-read audit 2, 4). A
+     *  permanent's ability or a trigger is read as it stands. */
+    static <T> T asCast(SpellAbility sa, java.util.function.Supplier<T> read) {
+        SpellAbility root = sa == null ? null : sa.getRootAbility();
+        Card host = root == null ? null : root.getHostCard();
+        boolean set = host != null && root.isSpell() && !host.isInPlay();
+        SpellAbility was = set ? host.getCastSA() : null;
+        try {
+            if (set) host.setCastSA(root);
+            return read.get();
         } finally {
-            if (asCast) host.setCastSA(cast);
+            if (set) host.setCastSA(was);
         }
     }
 
@@ -10898,6 +11116,48 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return null;
     }
 
+    /** For the mana bound only: {@code price} at the cheapest legal target when a cost-reduction static reads the
+     *  spell's targets ("ReduceCost" with ValidTarget, not UnlessValidTarget): the menu has no target to read, so
+     *  each candidate a reducer's ValidTarget names is set on its untargeted part in turn, priced, and taken off
+     *  again (early-read audit item 3). Every candidate is priced, not the first that matches: a reducer that does
+     *  not apply to this spell (another card's equip discount at Fervent Champion) aimed the price at a target
+     *  that gives nothing and hid the one that does (review of f750ab4c). */
+    static forge.game.mana.ManaCostBeingPaid cheapestAtAReducingTarget(SpellAbility sa,
+            java.util.function.Supplier<forge.game.mana.ManaCostBeingPaid> price) {
+        forge.game.mana.ManaCostBeingPaid best = price.get();
+        Card host = sa.getHostCard();
+        if (host == null || host.getGame() == null || !sa.isSpell()) return best;
+        List<forge.game.staticability.StaticAbility> reducers = new ArrayList<>();
+        CardCollection where = new CardCollection(host.getGame().getCardsIn(
+                java.util.Arrays.asList(ZoneType.Battlefield, ZoneType.Stack, ZoneType.Command)));
+        if (!where.contains(host)) where.add(host);
+        for (Card c : where)
+            for (forge.game.staticability.StaticAbility st : c.getStaticAbilities())
+                if ("ReduceCost".equals(st.getParam("Mode")) && st.hasParam("ValidTarget") && !st.hasParam("UnlessValidTarget"))
+                    reducers.add(st);
+        if (reducers.isEmpty()) return best;
+        for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
+            if (!s.usesTargeting() || !s.getTargets().isEmpty()) continue;
+            for (forge.game.GameObject o : targetCandidates(s, s.getTargetRestrictions())) {
+                if (!s.canTarget(o)) continue;
+                boolean named = false;
+                for (forge.game.staticability.StaticAbility st : reducers) {
+                    Card src = st.getHostCard();
+                    named |= o.isValid(st.getParam("ValidTarget").split(","), src.getController(), src, s);
+                }
+                if (!named) continue;
+                s.getTargets().add(o);
+                try {
+                    forge.game.mana.ManaCostBeingPaid at = price.get();
+                    if (manaNeeded(at) < manaNeeded(best)) best = at;
+                } finally {
+                    s.resetTargets();
+                }
+            }
+        }
+        return best;
+    }
+
     static boolean withinManaBound(SpellAbility sa, Player me) {
         Cost cost = sa.getPayCosts();
         if (cost == null) return true;
@@ -10937,7 +11197,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
             Card own = host != null && host.isInZone(ZoneType.Battlefield)
                     && (cost.hasTapCost() || cost.hasSpecificCostType(forge.game.cost.CostUntap.class)) ? host : null;
             if (own != null) bound -= bestManaOf(own, me);
-            forge.game.mana.ManaCostBeingPaid need = ComputerUtilMana.calculateManaCost(cost, sa, me, true, 0, false);
+            // A reduction that reads the spell's target (Ajani's Response, {3} less at a tapped creature) has no
+            // target to read on the menu: priced at the legal target that costs least, then the target is taken off.
+            forge.game.mana.ManaCostBeingPaid need = cheapestAtAReducingTarget(sa, () ->
+                    keepingSacrificeMarks(sa, () -> ComputerUtilMana.calculateManaCost(cost, sa, me, true, 0, false)));
             if (harmonize) {
                 int most = 0;
                 for (Card c : me.getCreaturesInPlay()) if (c.getNetPower() > 0 && c.canTap()) most = Math.max(most, c.getNetPower());
@@ -10974,7 +11237,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (mayPlaySpendsAnyMana(sa) || sa.hasParam("TapCreaturesForMana") || sa.hasParam("ManaConversion")
                 || (sa.getGrantorStatic() != null && sa.getGrantorStatic().hasParam("ManaConversion"))
                 || (host != null && host.hasKeyword(forge.game.keyword.Keyword.CONVOKE))) return true;
-        List<int[]> units = manaUnits(me, exclude);
+        List<int[]> units = manaUnits(me, exclude, sa);
         if (units == null) return true;
         byte[] conv = manaConversion(sa, me);
         if (conv != null) {
@@ -11095,15 +11358,17 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  Exotic Orchard, Reflecting Pool) counts any colour and {@link #GENEROUS} units. Null (no bound) where a
      *  replacement could change the mana made (a ProduceMana replacement on a card in a zone where the engine runs
      *  them, battlefield, graveyard, exile, command or stack: not a library or hand). A static that lets mana be
-     *  spent as another colour is {@link #manaConversion}, per cast. {@code exclude} contributes nothing. */
-    static List<int[]> manaUnits(Player me, Card exclude) {
+     *  spent as another colour is {@link #manaConversion}, per cast. {@code exclude} contributes nothing. Mana that
+     *  may be spent only on some things (RestrictValid$: Omen Hawker's "only to activate abilities") counts only
+     *  when the engine says it may pay for {@code forSa} ({@link #mayPayFor}). */
+    static List<int[]> manaUnits(Player me, Card exclude, SpellAbility forSa) {
         for (Card c : me.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
             for (forge.game.replacement.ReplacementEffect re : c.getReplacementEffects())
                 if (re.getMode() == forge.game.replacement.ReplacementType.ProduceMana) return null;
         }
         List<int[]> out = new ArrayList<>();
         for (forge.game.mana.Mana m : me.getManaPool())
-            out.add(new int[] {m.isColorless() ? C_BIT : (m.getColor() & forge.card.MagicColor.ALL_COLORS), 1});
+            if (mayPayFor(m.getManaAbility(), forSa)) out.add(new int[] {m.isColorless() ? C_BIT : (m.getColor() & forge.card.MagicColor.ALL_COLORS), 1});
         for (Card c : me.getCardsIn(ZoneType.Battlefield)) {
             if (c == exclude) continue;
             int mask = 0, count = 0;
@@ -11111,6 +11376,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 ma.setActivatingPlayer(me);
                 // One paid with mana (a filter land) counts even when no mana is up for it yet: over, not under.
                 if (!ma.canPlay() && (ma.getPayCosts() == null || ma.getPayCosts().getCostMana() == null)) continue;
+                if (!mayPayFor(ma.getManaPart(), forSa)) continue;
                 int[] u = unitsOf(c, ma);
                 mask |= u[0];
                 count = Math.max(count, u[1]);
@@ -11118,6 +11384,17 @@ class PlayerControllerLLM extends PlayerControllerAi {
             if (count > 0) out.add(new int[] {mask, count});
         }
         return out;
+    }
+
+    /** Whether mana from {@code part} may be spent on {@code sa} by its spend restrictions (the engine's
+     *  AbilityManaPart.meetsManaRestrictions); true when there is no part or the check cannot be made (generous). */
+    static boolean mayPayFor(forge.game.spellability.AbilityManaPart part, SpellAbility sa) {
+        if (part == null || sa == null) return true;
+        try {
+            // Read as cast from where the card is now: a restriction on the cast (Altar of the Lost's "spells with
+            // flashback from a graveyard") was false before the cast exists though it holds at payment.
+            return castReading(part) ? asCastFromHere(sa, () -> part.meetsManaRestrictions(sa)) : part.meetsManaRestrictions(sa);
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.mayPayFor#1", e); return true; }
     }
 
     /** The {mask, count} of one activation of mana ability {@code ma} of {@code src}, its mana sub-abilities included. */

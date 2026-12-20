@@ -467,6 +467,160 @@ public class MenuTruthTest {
         Assert.assertEquals(giant.getController(), me, "control not gained");
     }
 
+    /** Early-read audit item 2: the gift version of a cast was judged with no gift promised (the engine reads
+     *  Count$PromisedGift from the card's cast spell, set only on the way to the stack). Into the Flood Maw with the
+     *  opponent controlling only an artifact: plain, it needs a creature (X = PromisedGift.0.1); gifted, a nonland
+     *  permanent. The gifted cast is offered and, the gift promised and the artifact chosen, returns it to hand. */
+    @Test
+    public void aCastLegalOnlyWithTheGiftIsOfferedAndMade() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Island", me, ZoneType.Battlefield);
+        card("Island", rival, ZoneType.Library);
+        card("Into the Flood Maw", me, ZoneType.Hand);
+        Card ring = card("Sol Ring", rival, ZoneType.Battlefield);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Into the Flood Maw"))
+                .on("optional additional costs", p -> "PICKS: 1")
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Sol Ring"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Into the Flood Maw"), "hidden: legal with the gift promised");
+        GoldenChecksTest.playAndResolve(ctrl, g, "Into the Flood Maw with the gift");
+        Assert.assertTrue(ring.isInZone(ZoneType.Hand), "the artifact was not returned: " + ring.getZone());
+    }
+
+    /** The same spell when its plain cast is legal too (a creature and an artifact): the gift stays the seat's
+     *  choice, asked after the pick, and promised it lets the seat return the artifact. */
+    @Test
+    public void theGiftIsStillAskedWhenThePlainCastIsLegal() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Island", me, ZoneType.Battlefield);
+        card("Island", rival, ZoneType.Library);
+        card("Into the Flood Maw", me, ZoneType.Hand);
+        card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card ring = card("Sol Ring", rival, ZoneType.Battlefield);
+        int[] gift = {0};
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Into the Flood Maw"))
+                .on("optional additional costs", p -> { gift[0]++; return "PICKS: 1"; })
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Sol Ring"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        GoldenChecksTest.playAndResolve(ctrl, g, "Into the Flood Maw");
+        Assert.assertEquals(gift[0], 1, "the gift was not asked");
+        Assert.assertTrue(ring.isInZone(ZoneType.Hand), "the artifact was not returned: " + ring.getZone());
+    }
+
+    /** Review of item 2 (pin): the engine's StaticAbilityCantBeCast sets the card's cast spell and never resets
+     *  it, so a prompt's hand tags or a menu a tool call builds, run on the card being cast (still in hand) during
+     *  a target ask, could leave a later part's Count$PromisedGift read from another copy. They do not: canPlay()
+     *  leaves that check to checkRestrictions, which the menu (playable) asks on an LKI copy. Each target ask here
+     *  runs both. Into the Flood Maw with two creatures and an artifact: plain, the creature part alone is asked;
+     *  gifted, the nonland-permanent part alone, and the cast spell is not moved. */
+    @Test
+    public void eachGiftPartIsCountedAsCastAfterAPromptIsBuilt() {
+        for (boolean gifted : new boolean[] {false, true}) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+            card("Island", me, ZoneType.Battlefield);
+            card("Island", rival, ZoneType.Library);
+            Card maw = card("Into the Flood Maw", me, ZoneType.Hand);
+            Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+            card("Gray Ogre", rival, ZoneType.Battlefield);
+            Card ring = card("Sol Ring", rival, ZoneType.Battlefield);
+            List<String> asks = new java.util.ArrayList<>(), moved = new java.util.ArrayList<>();
+            GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                    .on("You have priority", GoldenChecksTest.choice("CAST Into the Flood Maw"))
+                    .on("optional additional costs", p -> gifted ? "PICKS: 1" : "PICKS: none")
+                    .on("Choose the TARGET", p -> {
+                        asks.add(decision(p));
+                        Object before = maw.getCastSA();
+                        PlayerControllerLLM.castTag(me, maw, PlayerControllerLLM.untappedManaTally(me));
+                        PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+                        if (maw.getCastSA() != before) moved.add(String.valueOf(maw.getCastSA()));
+                        return GoldenChecksTest.choiceWith(gifted ? "Sol Ring" : "Grizzly Bears").apply(p);
+                    });
+            PlayerControllerLLM ctrl = seat(g, model);
+            GoldenChecksTest.playAndResolve(ctrl, g, "Into the Flood Maw" + (gifted ? " with the gift" : ""));
+            String what = (gifted ? "gifted" : "plain") + ": ";
+            Assert.assertEquals(asks.size(), 1, what + "target asks: " + asks);
+            Assert.assertEquals(moved, List.of(), what + "the tags or a menu moved the cast spell");
+            Assert.assertEquals(ring.isInZone(ZoneType.Hand), gifted, what + "Sol Ring in " + ring.getZone());
+            Assert.assertEquals(bears.isInZone(ZoneType.Hand), !gifted, what + "Bears in " + bears.getZone());
+        }
+    }
+
+    /** Early-read audit item 4: the target ask read its count with no cast spell set. Wear Down with the gift
+     *  promised destroys two artifacts (X = PromisedGift.2.1): two targets are asked and both are destroyed. */
+    @Test
+    public void aGiftedCastAsksForTheTargetsTheGiftAdds() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 2; i++) card("Forest", me, ZoneType.Battlefield);
+        card("Forest", rival, ZoneType.Library);
+        card("Wear Down", me, ZoneType.Hand);
+        Card ring = card("Sol Ring", rival, ZoneType.Battlefield);
+        Card stone = card("Mind Stone", rival, ZoneType.Battlefield);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Wear Down"))
+                .on("optional additional costs", p -> "PICKS: 1")
+                .on("Choose TARGETS", p -> "PICKS: 1, 2");
+        PlayerControllerLLM ctrl = seat(g, model);
+        GoldenChecksTest.playAndResolve(ctrl, g, "Wear Down with the gift");
+        Assert.assertTrue(ring.isInZone(ZoneType.Graveyard) && stone.isInZone(ZoneType.Graveyard),
+                "not both destroyed: " + ring.getZone() + ", " + stone.getZone());
+    }
+
+    /** The same read on a single target: gifted Wildfire Howl's "any target" is required (min 1 once the gift is
+     *  promised), so its target ask has no "No target" row. */
+    @Test
+    public void aTargetTheGiftMakesRequiredHasNoNoTargetRow() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Mountain", me, ZoneType.Battlefield);
+        card("Mountain", rival, ZoneType.Library);
+        card("Wildfire Howl", me, ZoneType.Hand);
+        List<String> asks = new java.util.ArrayList<>();
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Wildfire Howl"))
+                .on("optional additional costs", p -> "PICKS: 1")
+                .on("Choose the TARGET", p -> { asks.add(decision(p)); return GoldenChecksTest.choiceWith("Rival").apply(p); });
+        PlayerControllerLLM ctrl = seat(g, model);
+        GoldenChecksTest.playAndResolve(ctrl, g, "Wildfire Howl with the gift");
+        Assert.assertEquals(asks.size(), 1, "target asks: " + asks);
+        Assert.assertFalse(asks.get(0).contains("No target"), "a No target row on a required target: " + asks.get(0));
+        Assert.assertEquals(rival.getLife(), 20 - 1, "the gift's 1 damage to the opponent");
+    }
+
+    /** Early-read audit item 5: an X left on the spell after a successful cast must not hide a recast. Entrancing
+     *  Melody cast at X=2 takes a mana-value-2 creature; returned to hand with only a mana-value-3 creature to take,
+     *  it is offered again and, cast at X=3, takes that one. */
+    @Test
+    public void aSpellCastAtXIsOfferedAgainAtAnotherX() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 5; i++) card("Island", me, ZoneType.Battlefield);
+        Card melody = card("Entrancing Melody", me, ZoneType.Hand);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        String[] x = {"2"}, want = {"Grizzly Bears"};
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Entrancing Melody"))
+                .on("Choose X", p -> p.contains("Every integer") ? "NUMBER: " + x[0] : "CHOICE: " + GoldenChecksTest.opt(p, x[0]))
+                .on("Choose the TARGET", p -> GoldenChecksTest.choiceWith(want[0]).apply(p));
+        PlayerControllerLLM ctrl = seat(g, model);
+        GoldenChecksTest.playAndResolve(ctrl, g, "Entrancing Melody, X=2");
+        Assert.assertEquals(bears.getController(), me, "control of the Bears not gained");
+        g.getAction().moveToGraveyard(bears, null);
+        Card back = g.getAction().moveToHand(g.getCardState(melody), null);
+        for (Card c : me.getCardsIn(ZoneType.Battlefield)) c.setTapped(false);
+        Card ogre = card("Gray Ogre", rival, ZoneType.Battlefield);
+        x[0] = "3"; want[0] = "Gray Ogre";
+        Assert.assertTrue(back.isInZone(ZoneType.Hand), "Melody not back in hand");
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Entrancing Melody"), "the recast is hidden");
+        GoldenChecksTest.playAndResolve(ctrl, g, "Entrancing Melody, X=3");
+        Assert.assertEquals(ogre.getController(), me, "control of the Ogre not gained");
+    }
+
     /** Review of f48aa9c2: an X play is priced at the least X that has a target, on the tested menu (offerCheck)
      *  and on the untested list's bound (withinManaBound) alike. Entrancing Melody with four Islands and only a
      *  mana-value-3 creature to take costs {3}{U}{U}: neither offered nor on the untested list; with five, offered. */
@@ -499,6 +653,181 @@ public class MenuTruthTest {
         Assert.assertFalse(named(modelMenu(ctrl, me), "Confront the Past"), "offered with no planeswalker anywhere");
         card("Gideon Jura", me, ZoneType.Graveyard);
         Assert.assertTrue(named(modelMenu(ctrl, me), "Confront the Past"), "hidden with a planeswalker card to return");
+    }
+
+    /** Early-read audit item 1: pricing Elder Deep-Fiend's emerge on the menu has the engine pick the creature to
+     *  sacrifice and mark it used to pay; a mark left behind refuses the creature's own abilities on later menus.
+     *  Prodigal Sorcerer's ping stays on two successive menus and the Sorcerer is not left marked. */
+    @Test
+    public void pricingAnEmergeLeavesTheCreatureItWouldSacrificeUsable() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 7; i++) card("Island", me, ZoneType.Battlefield);
+        Card sorcerer = card("Prodigal Sorcerer", me, ZoneType.Battlefield);
+        sorcerer.setSickness(false);
+        card("Elder Deep-Fiend", me, ZoneType.Hand);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        for (int window = 1; window <= 2; window++) {
+            List<forge.game.spellability.SpellAbility> m = modelMenu(ctrl, me);
+            Assert.assertTrue(named(m, "Elder Deep-Fiend"), "the emerge was not priced on menu " + window);
+            Assert.assertTrue(named(m, "Prodigal Sorcerer"), "the Sorcerer's ping is missing on menu " + window);
+            Assert.assertFalse(sorcerer.isUsedToPay(), "the Sorcerer is left marked used to pay after menu " + window);
+        }
+        GoldenChecksTest.Script pass = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("PASS"));
+        Assert.assertNull(seat(g, pass).chooseSpellAbilityToPlay(), "did not pass");
+        Assert.assertFalse(sorcerer.isUsedToPay(), "the Sorcerer is left marked used to pay after the priority ask");
+    }
+
+    /** The same with too little mana for the emerge (three Islands, {4} after the Sorcerer): the mana bound prices
+     *  the cast without the engine's test payment, which is what clears the mark. */
+    @Test
+    public void pricingAnUnpayableEmergeLeavesTheCreatureUsable() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 3; i++) card("Island", me, ZoneType.Battlefield);
+        Card sorcerer = card("Prodigal Sorcerer", me, ZoneType.Battlefield);
+        sorcerer.setSickness(false);
+        card("Elder Deep-Fiend", me, ZoneType.Hand);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        for (int window = 1; window <= 2; window++) {
+            List<forge.game.spellability.SpellAbility> m = modelMenu(ctrl, me);
+            Assert.assertFalse(named(m, "Elder Deep-Fiend"), "the emerge was offered with {3} for {4}");
+            Assert.assertTrue(named(m, "Prodigal Sorcerer"), "the Sorcerer's ping is missing on menu " + window);
+            Assert.assertFalse(sorcerer.isUsedToPay(), "the Sorcerer is left marked used to pay after menu " + window);
+        }
+    }
+
+    /** The same for an offering: Patron of the Nezumi priced with a Rat on the battlefield leaves the Rat unmarked. */
+    @Test
+    public void pricingAnOfferingLeavesTheCreatureItWouldSacrificeUnmarked() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 5; i++) card("Swamp", me, ZoneType.Battlefield);
+        Card rat = card("Nezumi Cutthroat", me, ZoneType.Battlefield);
+        card("Patron of the Nezumi", me, ZoneType.Hand);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        for (int window = 1; window <= 2; window++) {
+            Assert.assertTrue(named(modelMenu(ctrl, me), "Patron of the Nezumi"), "the offering was not priced");
+            Assert.assertFalse(rat.isUsedToPay(), "the Rat is left marked used to pay after menu " + window);
+        }
+    }
+
+    /** Review of item 1: a mark another payment in flight set (here by hand) is left as it was when pricing an
+     *  emerge picks the marked creature; restoring only the record's own creature cleared it. */
+    @Test
+    public void pricingAnEmergeKeepsAMarkSetBeforeIt() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 7; i++) card("Island", me, ZoneType.Battlefield);
+        Card sorcerer = card("Prodigal Sorcerer", me, ZoneType.Battlefield);
+        sorcerer.setUsedToPay(true);
+        card("Elder Deep-Fiend", me, ZoneType.Hand);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        modelMenu(ctrl, me);
+        Assert.assertTrue(sorcerer.isUsedToPay(), "a mark set before pricing was cleared by it");
+        sorcerer.setUsedToPay(false);
+    }
+
+    /** Review of item 3: a reducer on another card that reads the target but does not apply to this spell (the
+     *  opponent's Fervent Champion: equip abilities that target it) must not aim the price at it. Champion listed
+     *  before the tapped Angel: Ajani's Response is still within the bound and offered. */
+    @Test
+    public void aReducerThatDoesNotApplyDoesNotAimThePrice() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Fervent Champion", rival, ZoneType.Battlefield);
+        card("Serra Angel", rival, ZoneType.Battlefield).setTapped(true);
+        card("Ajani's Response", me, ZoneType.Hand);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        Assert.assertTrue(named(po.mightPay, "Ajani's Response"), "not within the mana bound at the tapped target");
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Ajani's Response"), "hidden: {1}{W} with a tapped target");
+    }
+
+    /** Early-read audit item 3: Ajani's Response ({4}{W}) costs {3} less if it targets a tapped creature. With two
+     *  Plains and a tapped opposing creature it is offered, and cast at that creature it is paid and destroys it. */
+    @Test
+    public void aCostReductionFromTheTargetIsCountedOnTheMenu() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Plains", me, ZoneType.Battlefield);
+        Card angel = card("Serra Angel", rival, ZoneType.Battlefield);
+        angel.setTapped(true);
+        card("Ajani's Response", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Ajani's Response"))
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Serra Angel"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        Assert.assertTrue(named(po.mightPay, "Ajani's Response"), "not within the mana bound at the tapped target");
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Ajani's Response"), "hidden: {1}{W} with a tapped target");
+        GoldenChecksTest.playAndResolve(ctrl, g, "Ajani's Response at the tapped Angel");
+        Assert.assertTrue(angel.isInZone(ZoneType.Graveyard), "not destroyed: " + angel.getZone());
+        Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().allMatch(Card::isTapped), "not paid with both");
+    }
+
+    /** The same board with an untapped creature too: aimed at it the spell costs {4}{W}, which two Plains cannot
+     *  pay, so the play is dropped with the card in hand and nothing spent. */
+    @Test
+    public void aTargetWithoutTheReductionDropsThePlayCleanly() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Serra Angel", rival, ZoneType.Battlefield).setTapped(true);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card response = card("Ajani's Response", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Ajani's Response"))
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Grizzly Bears"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        if (r != null) ctrl.playChosenSpellAbility(r.get(0));
+        Assert.assertTrue(response.isInZone(ZoneType.Hand), "not dropped: " + response.getZone());
+        Assert.assertTrue(bears.isInZone(ZoneType.Battlefield), "the Bears died: " + bears.getZone());
+        Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().noneMatch(Card::isTapped), "a Plains was spent");
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+    }
+
+    /** The same spell with only an untapped opposing creature and two Plains cannot be paid: not a tested offer. */
+    @Test
+    public void aCostReductionNoTargetGivesIsNotATestedOffer() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Serra Angel", rival, ZoneType.Battlefield);
+        card("Ajani's Response", me, ZoneType.Hand);
+        Assert.assertFalse(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Ajani's Response"),
+                "a tested offer with no tapped creature to target");
+    }
+
+    /** Strive: Ajani's Presence ({W}, {2}{W} more for each target beyond the first) with a Plains and Llanowar
+     *  Elves is offered; the target ask caps at the one target the mana pays for ("pick 0 to 1"), and an answer
+     *  naming two is refused, so the play is dropped with the card in hand and the Plains untapped. */
+    @Test
+    public void aStriveTargetAskCapsAtTheTargetsTheManaPaysFor() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card plains = card("Plains", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Llanowar Elves", me, ZoneType.Battlefield).setSickness(false);
+        Card presence = card("Ajani's Presence", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Ajani's Presence"))
+                .on("Choose TARGETS", p -> "PICKS: 1, 2");
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Ajani's Presence"), "hidden with mana for one target");
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        if (r != null) ctrl.playChosenSpellAbility(r.get(0));
+        String ask = model.prompts.stream().filter(p -> p.contains("Choose TARGETS")).findFirst().orElse("none");
+        Assert.assertTrue(decision(ask).contains("pick 0 to 1"), decision(ask));
+        Assert.assertTrue(presence.isInZone(ZoneType.Hand), "not dropped: " + presence.getZone());
+        Assert.assertFalse(plains.isTapped(), "dropped with the Plains spent");
     }
 
     private static boolean named(java.util.Collection<forge.game.spellability.SpellAbility> l, String name) {
@@ -987,5 +1316,563 @@ public class MenuTruthTest {
             if (ok) return true;
         }
         return false;
+    }
+
+    /** Early-read audit 2, item 1: the menu's test of a convoke spell tapped the first creatures in battlefield
+     *  order. Stoke the Flames ({2}{R}{R}) with no land, four white creatures that entered first and two red ones:
+     *  two white pay {2}, the red pay {R}{R}. It is offered, and the seat's picks cast it at the Hill Giant. */
+    @Test
+    public void aConvokeSpellIsOfferedWhenTheFirstCreaturesAreTheWrongColour() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (String w : new String[] {"Savannah Lions", "Elite Vanguard", "White Knight", "Serra Angel"})
+            card(w, me, ZoneType.Battlefield);
+        Card goblin = card("Raging Goblin", me, ZoneType.Battlefield), piker = card("Goblin Piker", me, ZoneType.Battlefield);
+        Card giant = card("Hill Giant", rival, ZoneType.Battlefield);
+        card("Stoke the Flames", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Stoke the Flames"))
+                .on("CONVOKE", GoldenChecksTest.picks("Savannah Lions", "Elite Vanguard", "Raging Goblin", "Goblin Piker"))
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Hill Giant"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Stoke the Flames"), "hidden: two white and two red pay it");
+        GoldenChecksTest.playAndResolve(ctrl, g, "Stoke the Flames convoked");
+        Assert.assertTrue(giant.isInZone(ZoneType.Graveyard), "not dealt 4: " + giant.getZone());
+        Assert.assertTrue(goblin.isTapped() && piker.isTapped(), "the red creatures did not pay");
+        Assert.assertEquals(me.getCardsIn(ZoneType.Battlefield).stream().filter(Card::isTapped).count(), 4L);
+    }
+
+    /** Item 3: a creature tapped for waterbend pays {1}, never a coloured symbol (the engine colours convoke only).
+     *  Water Whip ({U}{U}, waterbend {5}) with an Island, a Plains and six blue creatures cannot be cast: eight
+     *  sources for seven mana, but only one makes {U}. */
+    @Test
+    public void waterbendPaysNoColouredSymbol() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Island", me, ZoneType.Battlefield);
+        card("Plains", me, ZoneType.Battlefield);
+        for (int i = 0; i < 6; i++) card("Merfolk Looter", me, ZoneType.Battlefield);
+        card("Water Whip", me, ZoneType.Hand);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        Assert.assertFalse(named(modelMenu(ctrl, me), "Water Whip"), "offered: a creature paid {U}");
+    }
+
+    /** The positive control: a second Island pays {U}{U}, the Plains and the six creatures pay waterbend {5}. */
+    @Test
+    public void waterbendPaysTheGenericPart() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Island", me, ZoneType.Battlefield);
+        card("Island", me, ZoneType.Battlefield);
+        card("Plains", me, ZoneType.Battlefield);
+        for (int i = 0; i < 6; i++) card("Merfolk Looter", me, ZoneType.Battlefield);
+        card("Water Whip", me, ZoneType.Hand);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Water Whip"), "hidden: lands pay {U}{U}, creatures {5}");
+    }
+
+    /** Item 4: the untested-play suppression held a failed play after a change that is not the seat's mana. The
+     *  Looter fails on Plains + Exotic Orchard + floating {W}; the rival's Island then lets the Orchard make {U}. */
+    @Test
+    public void aFailedUntestedPlayReturnsWhenTheBoardChanges() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card p1 = card("Plains", me, ZoneType.Battlefield);
+        card("Exotic Orchard", me, ZoneType.Battlefield);
+        card("Merfolk Looter", me, ZoneType.Hand);
+        me.getManaPool().addManaNoEvent(new forge.game.mana.Mana(forge.card.MagicColor.WHITE, p1, null, me));
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 99")
+                .on("You have priority", GoldenChecksTest.choiceWith("Merfolk Looter"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "passed");
+        ctrl.playChosenSpellAbility(r.get(0));
+        Assert.assertFalse(named(modelMenu(ctrl, me), "Merfolk Looter"), "offered again in the same state");
+        card("Island", rival, ZoneType.Battlefield);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Merfolk Looter"), "held after the rival's Island arrived");
+    }
+
+    /** Item 4 as the audit put it: Ajani's Response aimed at the untapped Bears fails (no reduction), then the
+     *  Bears become tapped, the seat's two Plains unchanged: aimed at either tapped creature it costs {1}{W}. */
+    @Test
+    public void aFailedTargetReducedPlayReturnsWhenATargetBecomesTapped() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Serra Angel", rival, ZoneType.Battlefield).setTapped(true);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card response = card("Ajani's Response", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Ajani's Response"))
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Grizzly Bears"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "passed");
+        ctrl.playChosenSpellAbility(r.get(0));
+        Assert.assertTrue(response.isInZone(ZoneType.Hand), "not dropped: " + response.getZone());
+        bears.setTapped(true);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Ajani's Response"), "held after the Bears became tapped");
+    }
+
+    /** Item 5: Phyrexian mana may be paid with life equal to the life total (CR 119.4, 119.5). Gitaxian Probe at
+     *  2 life with no blue source is offered and cast for 2 life; the seat is at 0 (its choice). */
+    @Test
+    public void phyrexianManaIsPayableWithAllTheLifeLeft() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        me.setLife(2, null);
+        card("Island", g.getPlayers().get(1), ZoneType.Library);
+        card("Island", me, ZoneType.Library);
+        Card probe = card("Gitaxian Probe", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Gitaxian Probe"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Gitaxian Probe"), "hidden: 2 life pays {U/P}");
+        GoldenChecksTest.playAndResolve(ctrl, g, "Gitaxian Probe for 2 life");
+        Assert.assertFalse(probe.isInZone(ZoneType.Hand), "not cast: " + probe.getZone());
+        Assert.assertEquals(me.getLife(), 0);
+    }
+
+    /** Item 2: a card the seat may play from an opponent's hand was never listed (the enumeration read the seat's
+     *  own zones). Sen Triplets' trigger resolved at the rival, who holds Lightning Bolt; the seat has a Mountain. */
+    @Test
+    public void aCardTheSeatMayPlayFromAnOpponentsHandIsOfferedAndCast() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Mountain", me, ZoneType.Battlefield);
+        Card triplets = card("Sen Triplets", me, ZoneType.Battlefield);
+        Card bolt = card("Lightning Bolt", rival, ZoneType.Hand);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        forge.game.spellability.SpellAbility trig = triplets.getTriggers().iterator().next().ensureAbility();
+        trig.setActivatingPlayer(me);
+        trig.getTargets().add(rival);
+        forge.game.ability.AbilityUtils.resolve(trig);
+        g.getAction().checkStaticAbilities();
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Lightning Bolt"))
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Grizzly Bears"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Lightning Bolt"), "hidden: the seat may cast it from the rival's hand");
+        GoldenChecksTest.playAndResolve(ctrl, g, "Lightning Bolt from the rival's hand");
+        String state = model.prompts.stream().filter(p -> p.contains("You have priority")).findFirst().orElse("");
+        Assert.assertTrue(java.util.regex.Pattern.compile("you may play: Lightning Bolt[^\n]*\\(in their hand\\)").matcher(state).find(),
+                "the state does not say the seat may play it: " + state);
+        Assert.assertTrue(bears.isInZone(ZoneType.Graveyard), "not cast: " + bears.getZone() + ", bolt " + bolt.getZone());
+    }
+
+    /** Review of e85d4a28: Fires of Invention puts a may-play option on every nonland card of mana value at most
+     *  the seat's land count in every zone, with no right to look or reach the zone. The rival's hand (Lightning
+     *  Bolt) and library (Grizzly Bears, top and below) stay hidden: not named in the state, not on the menu. The
+     *  seat's own hand is the old path: Elvish Mystic is still offered. */
+    @Test
+    public void aMayPlayWithoutZonePermissionNeitherOffersNorNamesAHiddenCard() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Mountain", me, ZoneType.Battlefield);
+        card("Fires of Invention", me, ZoneType.Battlefield);
+        card("Grenzo, Crooked Jailer", me, ZoneType.Battlefield);   // may play, no zone permission, no look
+        Card forest = card("Forest", rival, ZoneType.Exile);
+        forest.turnFaceDown(true);                                    // the engine's land list reads all exile
+        card("Elvish Mystic", me, ZoneType.Hand);
+        card("Island", me, ZoneType.Library);
+        card("Lightning Bolt", rival, ZoneType.Hand);
+        card("Grizzly Bears", rival, ZoneType.Library);
+        card("Grizzly Bears", rival, ZoneType.Library);
+        g.getAction().checkStaticAbilities();
+        for (Card c : PlayerControllerLLM.mayPlayElsewhere(me))
+            Assert.assertFalse(c.getName().equals("Lightning Bolt") || c.getName().equals("Grizzly Bears"),
+                    "listed elsewhere: " + c + " in " + c.getZone());
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        List<forge.game.spellability.SpellAbility> all = new java.util.ArrayList<>(po.spells);
+        all.addAll(po.mightPay);
+        Assert.assertFalse(named(all, "Lightning Bolt") || named(all, "Grizzly Bears"), "on the menu: " + all);
+        Assert.assertFalse(po.landCards.contains(forest), "a face-down land the seat may not see: " + po.landPlays);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("PASS"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Elvish Mystic"), "the seat's own hand lost its Fires cast");
+        Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "did not pass");
+        String state = String.join("\n", model.prompts);
+        Assert.assertFalse(state.isEmpty(), "no prompt was read");
+        Assert.assertFalse(state.contains("Lightning Bolt") || state.contains("Grizzly Bears"),
+                "a hidden card is named: " + state);
+    }
+
+    /** The positive side of the rule above: a face-down exiled card the seat may look at and play stays on the
+     *  menu. Augury Raven foretold by the seat (exiled face down, its owner may look), cast on a later turn. */
+    @Test
+    public void aForetoldCardOfTheSeatsOwnStaysOnTheMenu() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        GoldenChecksTest.lands(me, "Island", "Island");
+        card("Augury Raven", me, ZoneType.Hand);
+        GoldenChecksTest.Script fore = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Augury Raven"));
+        GoldenChecksTest.playAndResolve(seat(g, fore), g, "foretelling Augury Raven");
+        Card raven = me.getCardsIn(ZoneType.Exile).stream().filter(Card::isForetold).findFirst().orElse(null);
+        Assert.assertNotNull(raven, "not foretold: " + me.getCardsIn(ZoneType.Exile));
+        for (Card l : me.getCardsIn(ZoneType.Battlefield)) l.setTapped(false);
+        raven.setTurnInZone(g.getPhaseHandler().getTurn() - 1);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("PASS"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(modelMenu(ctrl, me).stream().anyMatch(sa -> sa.getHostCard() == raven),
+                "the foretold Raven is not on the menu: " + modelMenu(ctrl, me));
+        Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "did not pass");
+        String menu = decision(model.prompts.get(model.prompts.size() - 1));
+        Assert.assertTrue(menu.contains("Augury Raven") && menu.contains("(Foretold)"), "not offered: " + menu);
+    }
+
+    /** Gonti, Lord of Luxury exiles the rival's top card face down with a look grant and a cast permission: that
+     *  card is offered to the seat. */
+    @Test
+    public void aCardGontiExiledFaceDownIsOfferedToTheSeat() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        GoldenChecksTest.lands(me, "Swamp", "Swamp", "Swamp", "Swamp", "Swamp", "Swamp");
+        card("Gonti, Lord of Luxury", me, ZoneType.Hand);
+        card("Grizzly Bears", rival, ZoneType.Library);
+        GoldenChecksTest.Script cast = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Gonti"));
+        GoldenChecksTest.playAndResolve(seat(g, cast), g, "Gonti");
+        Card bears = rival.getCardsIn(ZoneType.Exile).stream().findFirst().orElse(null);   // a new object
+        Assert.assertTrue(bears != null && bears.isFaceDown(), "not exiled face down: " + bears);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("PASS"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(modelMenu(ctrl, me).stream().anyMatch(sa -> sa.getHostCard() == bears),
+                "the Gonti card is not on the menu: " + modelMenu(ctrl, me));
+    }
+
+    /** Early-read audit 3, item 3 (free sweep fz7: 90 failed Crimestopper Sprite casts): an optional additional
+     *  cost the seat cannot pay is not offered. Crimestopper Sprite ({2}{U}, "you may collect evidence 6") with a
+     *  graveyard of total mana value 2: the plain cast is offered and made, collect evidence never asked. */
+    @Test
+    public void anUnpayableCollectEvidenceIsNotOffered() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 3; i++) card("Island", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", me, ZoneType.Graveyard);
+        card("Crimestopper Sprite", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Crimestopper Sprite"))
+                .on("optional additional costs", p -> "PICKS: 1");
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Crimestopper Sprite"), "the plain cast is hidden");
+        GoldenChecksTest.playAndResolve(ctrl, g, "Crimestopper Sprite");
+        Assert.assertTrue(model.prompts.stream().noneMatch(p -> p.contains("optional additional costs")),
+                "collect evidence offered with a graveyard of mana value 2");
+        Assert.assertTrue(GoldenChecksTest.has(me, ZoneType.Battlefield, "Crimestopper Sprite"), "not cast");
+        Assert.assertTrue(bears.isInZone(ZoneType.Graveyard), "the graveyard was touched: " + bears.getZone());
+    }
+
+    /** The same with a graveyard of total mana value 8: collect evidence is offered and, chosen, the seat is asked
+     *  which cards to exile (Serra Angel and Llanowar Elves make 6); the cast is made with those two exiled. */
+    @Test
+    public void aPayableCollectEvidenceIsOfferedAndTheSeatChoosesTheCards() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 3; i++) card("Island", me, ZoneType.Battlefield);
+        Card angel = card("Serra Angel", me, ZoneType.Graveyard);
+        Card bears = card("Grizzly Bears", me, ZoneType.Graveyard);
+        Card elves = card("Llanowar Elves", me, ZoneType.Graveyard);
+        card("Crimestopper Sprite", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Crimestopper Sprite"))
+                .on("optional additional costs", p -> "PICKS: 1")
+                .on("COLLECT EVIDENCE", GoldenChecksTest.picks("Serra Angel", "Llanowar Elves"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        GoldenChecksTest.playAndResolve(ctrl, g, "Crimestopper Sprite with evidence");
+        Assert.assertTrue(model.prompts.stream().anyMatch(p -> p.contains("COLLECT EVIDENCE")), "the cards were not asked");
+        Assert.assertTrue(GoldenChecksTest.has(me, ZoneType.Battlefield, "Crimestopper Sprite"), "not cast");
+        Assert.assertTrue(angel.isInZone(ZoneType.Exile) && elves.isInZone(ZoneType.Exile), "not the seat's cards exiled");
+        Assert.assertTrue(bears.isInZone(ZoneType.Graveyard), "the Bears were exiled too");
+    }
+
+    /** Early-read audit 3, item 1: Forge AI's payment does not tap a creature that the pump spell being paid for
+     *  targets (ComputerUtilMana.chooseManaAbility, gated on isAI()). The rules allow it: Giant Growth on Llanowar
+     *  Elves, the Elves the only mana source, is cast and paid by tapping the Elves. */
+    @Test
+    public void aPumpSpellIsPaidWithTheCreatureItTargets() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card elves = card("Llanowar Elves", me, ZoneType.Battlefield);
+        elves.setSickness(false);
+        Card growth = card("Giant Growth", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Giant Growth"))
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Llanowar Elves"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Giant Growth"), "hidden with the Elves untapped");
+        GoldenChecksTest.playAndResolve(ctrl, g, "Giant Growth on the Elves");
+        Assert.assertTrue(GoldenChecksTest.has(me, ZoneType.Graveyard, "Giant Growth"), "not resolved: "
+                + growth.getZone() + ", stack " + g.getStack().size());
+        Assert.assertTrue(elves.isTapped(), "not paid with the Elves");
+        Assert.assertEquals(elves.getNetPower(), 4, "not pumped");
+    }
+
+    /** Item 1, second board: Black Lotus as the only source for Gray Ogre ({2}{R}) is offered and paid by
+     *  sacrificing the Lotus. */
+    @Test
+    public void blackLotusAlonePaysAThreeManaSpell() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card lotus = card("Black Lotus", me, ZoneType.Battlefield);
+        card("Gray Ogre", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Gray Ogre"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Gray Ogre"), "hidden with Black Lotus");
+        GoldenChecksTest.playAndResolve(ctrl, g, "Gray Ogre off Black Lotus");
+        Assert.assertTrue(GoldenChecksTest.has(me, ZoneType.Battlefield, "Gray Ogre"), "not cast: " + model.prompts.size());
+        Assert.assertTrue(lotus.isInZone(ZoneType.Graveyard), "the Lotus was not sacrificed");
+    }
+
+    private static Game cascadeBoard(boolean withTarget) {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (String land : new String[] {"Mountain", "Mountain", "Forest", "Forest"}) card(land, me, ZoneType.Battlefield);
+        card("Disfigure", me, ZoneType.Library);
+        card("Island", rival, ZoneType.Library);
+        card("Bloodbraid Elf", me, ZoneType.Hand);
+        if (withTarget) card("Grizzly Bears", rival, ZoneType.Battlefield);
+        return g;
+    }
+
+    /** Early-read audit 3, item 2: a free cast with no legal target was asked ("Cast it?") and then refused by the
+     *  stack. Bloodbraid Elf cascades into Disfigure with no creature anywhere: the seat is not asked about
+     *  Disfigure (the decline is forced and logged) and Disfigure goes to the library bottom, uncast. */
+    @Test
+    public void aFreeCastWithNoLegalTargetIsNotAsked() {
+        Game g = cascadeBoard(false);
+        Player me = g.getPlayers().get(0);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Bloodbraid Elf"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        GoldenChecksTest.playAndResolve(ctrl, g, "Bloodbraid Elf");
+        Assert.assertTrue(model.prompts.stream().noneMatch(p -> decision(p).contains("Disfigure")),
+                "asked to cast Disfigure with no creature to target");
+        Assert.assertTrue(GoldenChecksTest.has(me, ZoneType.Library, "Disfigure"), "Disfigure is not in the library");
+        Assert.assertTrue(GoldenChecksTest.has(me, ZoneType.Battlefield, "Bloodbraid Elf"), "the Elf was lost");
+    }
+
+    /** The same with a creature to target: the seat is asked, casts Disfigure free and kills Grizzly Bears. */
+    @Test
+    public void aFreeCastWithALegalTargetIsAskedAndMade() {
+        Game g = cascadeBoard(true);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Bloodbraid Elf"))
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Grizzly Bears"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        GoldenChecksTest.playAndResolve(ctrl, g, "Bloodbraid Elf");
+        Assert.assertTrue(model.prompts.stream().anyMatch(p -> decision(p).contains("Disfigure")), "not asked");
+        Assert.assertTrue(GoldenChecksTest.has(me, ZoneType.Graveyard, "Disfigure"), "Disfigure was not cast");
+        Assert.assertTrue(GoldenChecksTest.has(rival, ZoneType.Graveyard, "Grizzly Bears"), "the Bears live");
+    }
+
+    /** Early-read audit 3, item 4 (test only, the fix waits for a design decision): the loop guard's window is
+     *  keyed by turn, phase and stack top, so in the seat's main phase with an empty stack a cancel made before a
+     *  spell resolved still counts in the next priority window. One cancelled Shock target, then Shock cast and
+     *  resolved; the next window (the seat passes) should start with no cancels counted. Red at 519cc14a
+     *  (found 1); green since a play made resets the count. */
+    @Test
+    public void theLoopGuardCountStartsAgainAfterASpellResolves() throws Exception {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Mountain", me, ZoneType.Battlefield);
+        card("Island", g.getPlayers().get(1), ZoneType.Library);
+        card("Shock", me, ZoneType.Hand);
+        int[] targetAsks = {0}, menus = {0};
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", p -> ++menus[0] <= 2 ? GoldenChecksTest.choiceWith("Shock").apply(p)
+                        : GoldenChecksTest.choiceWith("PASS").apply(p))
+                .on("Choose the TARGET", p -> ++targetAsks[0] == 1 ? "CHOICE: " + GoldenChecksTest.opt(p, "CANCEL")
+                        : GoldenChecksTest.choiceWith("opponent").apply(p));
+        PlayerControllerLLM ctrl = seat(g, model);
+        GoldenChecksTest.playAndResolve(ctrl, g, "Shock after one cancel");
+        Assert.assertEquals(targetAsks[0], 2, "the cancel did not happen");
+        ctrl.chooseSpellAbilityToPlay();
+        java.lang.reflect.Field f = PlayerControllerLLM.class.getDeclaredField("cancels");
+        f.setAccessible(true);
+        Assert.assertEquals(f.getInt(ctrl), 0, "a cancel from before the resolved Shock counts in the next window");
+    }
+
+    /** The loop guard still ends a window with no progress: the seat picks Shock and cancels its target every time;
+     *  the 31st ask is not made, the window is passed and logged as a `t:"window"` row with reason loop-guard. */
+    @Test
+    public void thirtyCancelsWithNoPlayMadeStillEndTheWindow() throws Exception {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Mountain", me, ZoneType.Battlefield);
+        card("Shock", me, ZoneType.Hand);
+        int[] targetAsks = {0};
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Shock"))
+                .on("Choose the TARGET", p -> { targetAsks[0]++; return "CHOICE: " + GoldenChecksTest.opt(p, "CANCEL"); });
+        PlayerControllerLLM ctrl = seat(g, model);
+        java.io.StringWriter rows = new java.io.StringWriter();
+        EvalLog.closeForTest();
+        List<forge.game.spellability.SpellAbility> r = null;
+        int menus = 0;
+        try {
+            EvalLog.initToWriter(rows, "loop-guard.jsonl");
+            for (; menus < 60; menus++) {
+                r = ctrl.chooseSpellAbilityToPlay();
+                if (r == null) break;
+                ctrl.playChosenSpellAbility(r.get(0));
+            }
+        } finally {
+            EvalLog.closeForTest();
+        }
+        Assert.assertNull(r, "the window never ended");
+        Assert.assertEquals(targetAsks[0], PlayerControllerLLM.WINDOW_LOOP_GUARD, "cancels before the guard");
+        Assert.assertEquals(ctrl.windowSkips.get("loop-guard"), Integer.valueOf(1), "the guard's skip was not counted");
+        Assert.assertTrue(rows.toString().contains("\"t\":\"window\"") && rows.toString().contains("\"reason\":\"loop-guard\""),
+                "no window row for the loop guard: " + rows);
+    }
+
+    /** The turn cap (MAX_PLAY_DECISIONS_PER_TURN_FAITHFUL) passes the window and writes a `t:"window"` row with
+     *  reason turn-cap, as the loop guard does, so the window ledger shows it (before: only [AUTO-LEGAL]). */
+    @Test
+    public void theTurnCapPassesWithAWindowRow() throws Exception {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Mountain", me, ZoneType.Battlefield);
+        card("Shock", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Shock"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        for (String[] fv : new String[][] {{"lastPlayTurn", String.valueOf(g.getPhaseHandler().getTurn())},
+                {"playDecisionsThisTurn", String.valueOf(PlayerControllerLLM.MAX_PLAY_DECISIONS_PER_TURN_FAITHFUL)}}) {
+            java.lang.reflect.Field f = PlayerControllerLLM.class.getDeclaredField(fv[0]);
+            f.setAccessible(true);
+            f.setInt(ctrl, Integer.parseInt(fv[1]));
+        }
+        java.io.StringWriter rows = new java.io.StringWriter();
+        EvalLog.closeForTest();
+        List<forge.game.spellability.SpellAbility> r;
+        try {
+            EvalLog.initToWriter(rows, "turn-cap.jsonl");
+            r = ctrl.chooseSpellAbilityToPlay();
+        } finally {
+            EvalLog.closeForTest();
+        }
+        Assert.assertNull(r, "the cap did not pass");
+        Assert.assertEquals(ctrl.windowSkips.get("turn-cap"), Integer.valueOf(1), "the cap's skip was not counted");
+        Assert.assertTrue(rows.toString().contains("\"reason\":\"turn-cap\""), "no window row for the turn cap: " + rows);
+    }
+
+    /** Mana that may be spent only on some things (Omen Hawker: "{T}: Add {C}{U}. Spend this mana only to activate
+     *  abilities", RestrictValid$ Activated) is not counted in the untested bound of a spell it cannot pay for: with
+     *  an Island and the Hawker, Merfolk Looter ({1}{U}) is beyond it and not offered when the test payment says no
+     *  (a free sweep offered such a spell untested and it failed five times); Mistwalker's {1}{U} ability is within. */
+    @Test
+    public void restrictedManaCountsOnlyForWhatItMayPay() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Island", me, ZoneType.Battlefield);
+        card("Omen Hawker", me, ZoneType.Battlefield);
+        Card walker = card("Mistwalker", me, ZoneType.Battlefield);
+        Card looter = card("Merfolk Looter", me, ZoneType.Hand);
+        forge.game.spellability.SpellAbility cast = looter.getFirstSpellAbility();
+        cast.setActivatingPlayer(me);
+        forge.game.spellability.SpellAbility pump = walker.getSpellAbilities().stream()
+                .filter(sa -> sa.isActivatedAbility() && !sa.isManaAbility()).findFirst().get();
+        pump.setActivatingPlayer(me);
+        Assert.assertTrue(PlayerControllerLLM.withinManaBound(pump, me), "the ability is not within the bound");
+        Assert.assertFalse(PlayerControllerLLM.withinManaBound(cast, me), "the Hawker's mana counted for a spell");
+        PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == looter;
+        try {
+            GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                    .on("You have priority", GoldenChecksTest.choiceWith("PASS"));
+            PlayerControllerLLM ctrl = seat(g, model);
+            ctrl.chooseSpellAbilityToPlay();
+            String m = menu(model);
+            Assert.assertFalse(m.contains("Merfolk Looter"), "the Looter is on the untested list: " + m);
+        } finally {
+            PlayerControllerLLM.TEST_UNPAYABLE = null;
+        }
+    }
+
+    /** Mana whose spend restriction reads the cast (Altar of the Lost: "Spend this mana only to cast spells with
+     *  flashback from a graveyard", Spell.wasCastFromGraveyard+withFlashback) is counted in the bound of the play it
+     *  will pay for: at menu time the card has no cast-from zone, so the engine's check says no though it says yes
+     *  at payment. Deep Analysis's flashback ({1}{U}) with only the Altar's two mana is within the bound and on the
+     *  untested list when the test payment says no, and offered when it is not hooked. */
+    @Test
+    public void manaRestrictedToACastFromAZoneCountsForThatCast() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card altar = card("Altar of the Lost", me, ZoneType.Battlefield);
+        altar.setTapped(false);
+        card("Island", g.getPlayers().get(1), ZoneType.Library);
+        Card deep = card("Deep Analysis", me, ZoneType.Graveyard);
+        forge.game.spellability.SpellAbility fb = deep.getAllPossibleAbilities(me, false).stream()
+                .filter(forge.game.spellability.SpellAbility::isFlashback).findFirst().get();
+        fb.setActivatingPlayer(me);
+        GoldenChecksTest.Script plain = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("PASS"));
+        seat(g, plain).chooseSpellAbilityToPlay();
+        Assert.assertTrue(menu(plain).contains("Deep Analysis"), "the flashback is not offered: " + menu(plain));
+        Assert.assertTrue(PlayerControllerLLM.withinManaBound(fb, me), "the Altar's mana did not count for the flashback");
+        PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == deep;
+        try {
+            GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                    .on("You have priority", GoldenChecksTest.choiceWith("PASS"));
+            seat(g, model).chooseSpellAbilityToPlay();
+            Assert.assertTrue(menu(model).contains("Deep Analysis"), "the flashback is not on the untested list: "
+                    + menu(model));
+        } finally {
+            PlayerControllerLLM.TEST_UNPAYABLE = null;
+        }
+    }
+
+    /** A mana ability is not a play that resets the loop guard: the seat picks Shock and cancels its target, then
+     *  floats one mana (a Llanowar Elves), again and again; the window still ends at the guard (before, every mana ability started the
+     *  count again and a converter that does not tap was bounded only by the turn cap). */
+    @Test
+    public void cancelsBetweenManaAbilitiesStillEndTheWindow() throws Exception {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 40; i++) card("Mountain", me, ZoneType.Battlefield);
+        for (int i = 0; i < 40; i++) card("Llanowar Elves", me, ZoneType.Battlefield).setSickness(false);
+        card("Shock", me, ZoneType.Hand);
+        int[] targetAsks = {0}, menuAsks = {0}, manaPlays = {0};
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", p -> GoldenChecksTest.choiceWith(++menuAsks[0] % 2 == 1 ? "Shock" : "ACTIVATE")
+                        .apply(p))
+                .on("Choose the TARGET", p -> { targetAsks[0]++; return "CHOICE: " + GoldenChecksTest.opt(p, "CANCEL"); });
+        PlayerControllerLLM ctrl = seat(g, model);
+        List<forge.game.spellability.SpellAbility> r = null;
+        for (int menus = 0; menus < 60; menus++) {
+            r = ctrl.chooseSpellAbilityToPlay();
+            if (r == null) break;
+            if (r.get(0).isManaAbility()) manaPlays[0]++;
+            ctrl.playChosenSpellAbility(r.get(0));
+        }
+        Assert.assertNull(r, "the window never ended");
+        Assert.assertTrue(manaPlays[0] > 1, "no mana ability was played between the cancels");
+        Assert.assertEquals(targetAsks[0], PlayerControllerLLM.WINDOW_LOOP_GUARD, "cancels before the guard");
+    }
+
+    /** A paid play effect (Toshiro Umezawa's "you may cast target instant card from your graveyard": no
+     *  WithoutManaCost) may cast the card by an alternative cost, as PlayEffect lists its spells: Cyclonic Rift with
+     *  no nonland permanent to target can still be cast overloaded, which targets nothing, so the seat is asked
+     *  (the forced decline read only the card's basic spells, which leave the overload out). */
+    @Test
+    public void aPaidPlayEffectWithAnUntargetedAlternativeCostIsAsked() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card toshiro = card("Toshiro Umezawa", me, ZoneType.Battlefield);
+        Card rift = card("Cyclonic Rift", me, ZoneType.Graveyard);
+        forge.game.spellability.SpellAbility play = forge.game.ability.AbilityFactory.getAbility(toshiro.getSVar("TrigPlay"), toshiro);
+        play.setActivatingPlayer(me);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 2");
+        PlayerControllerLLM ctrl = seat(g, model);
+        ctrl.confirmAction(play, null, "Do you want to play Cyclonic Rift?", rift, null);
+        Assert.assertTrue(model.prompts.stream().anyMatch(p -> decision(p).contains("Cyclonic Rift")),
+                "the overload cast was declined for the seat");
     }
 }

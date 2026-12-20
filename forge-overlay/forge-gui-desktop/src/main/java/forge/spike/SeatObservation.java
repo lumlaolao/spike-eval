@@ -117,7 +117,9 @@ final class SeatObservation {
     // v50 (2026-12-19, full-play #2): the guide explains the hand tag of a play the automatic payment could not pay.
     // v51 (2026-12-19, full-play #3): the seat's own mana source with more than one product, or a cost or rider beyond
     // tapping, says what each ability makes as `pay_with` names it ("makes: C | W (... 1 damage to you) | U (...)").
-    static final String VERSION = "observation-faithful-v51";
+    // v52 (2026-12-20, early-read audit 2): an opponent's block may carry "you may play: <card> (in their hand)" for
+    // a card of that player's the seat may play now and may see (Sen Triplets), never one it may not see.
+    static final String VERSION = "observation-faithful-v52";
 
     /** The version a game is stamped with: under PROPOSE_ACTIONS the state shows no hand tags and lists the seat's
      *  activated abilities ({@link #abilitiesBlock}), so it is its own observation (2026-11-03). */
@@ -1421,6 +1423,7 @@ final class SeatObservation {
                 boolean isOpp = viewer.isOpponentOf(opp);
                 s.append(isOpp ? "OPP [" : "OTHER [").append(opp.getName()).append("] ").append(playerLine(opp)).append('\n');
                 s.append("  hand: ").append(opp.getCardsIn(ZoneType.Hand).size()).append(" cards (hidden)\n");
+                s.append(mayPlayFrom(opp));
                 s.append("  board: ").append(perms(opp)).append('\n');
                 s.append("  lands: ").append(lands(opp)).append('\n');
                 s.append("  mana available: ").append(manaLine(opp)).append('\n');
@@ -1560,6 +1563,21 @@ final class SeatObservation {
             }
             return b.append('}').toString();
         } catch (Exception e) { Swallow.note("SeatObservation.manaPool#r1", e); return "?"; }
+    }
+
+    /** The cards of {@code opp}'s the viewer may play now (Sen Triplets: that player's hand), which the menu offers
+     *  (PlayerControllerLLM.mayPlayElsewhere): a line only in that rare state, so the seat knows what they are
+     *  (early-read audit 2, item 2). */
+    private String mayPlayFrom(Player opp) {
+        StringBuilder b = new StringBuilder();
+        try {
+            for (Card c : PlayerControllerLLM.mayPlayElsewhere(viewer)) {
+                if (c.getZone() == null || c.getZone().getPlayer() != opp) continue;
+                b.append(b.length() == 0 ? "" : ", ").append(describe(c, true))   // the engine lets it be played: shown
+                 .append(" (in their ").append(c.getZone().getZoneType().name().toLowerCase()).append(')');
+            }
+        } catch (Exception e) { Swallow.note("SeatObservation.mayPlayFrom#r1", e); }
+        return b.length() == 0 ? "" : "  you may play: " + b + "\n";
     }
 
     private String handList() {

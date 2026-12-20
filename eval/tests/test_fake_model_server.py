@@ -145,6 +145,109 @@ def serve(p):
     return srv
 
 
+# The fixed `answer` schema: every field named, so the legal values come off the question (decision_props).
+FIXED = [{"type": "function", "function": {"name": "answer", "parameters": {"properties": {
+    k: {} for k in ("option", "options", "keep", "blocks", "number", "amounts", "card")}}}}]
+TYPE_ASK = ("DECISION: Name a creature type [Gathering Stone: As this artifact enters, choose a creature type.]. 357 are "
+            "legal; the ones on your own cards: Spirit, Plant, Centaur, Sphinx, Human.\nANSWER: call `answer` with "
+            "`card`: the creature type you choose (a type, not a card name).\n")
+TYPE_ASK_BARE = ("DECISION: Name a creature type [Cavern of Souls]. 357 are legal.\nANSWER: call `answer` with `card`: "
+                 "the creature type you choose (a type, not a card name).\n")
+SPLIT_ASK = ("DECISION: Split 3 for Arc Lightning @11 2{R} [Arc Lightning deals 3 damage divided as you choose among one, two, "
+             "or three targets.] among the chosen targets, in order, at least 1 each.\nOptions:\n  1) opponent\n  2) Elf"
+             "\n  3) Bear\nANSWER: call `answer` with `amounts`: 3 numbers in the order listed, summing to 3.\n")
+CANCEL_PICK = ("DECISION: Choose the cards to sacrifice.\nOptions:\n  1) Elf\n  2) Bear\n  3) Wall\n  4) CANCEL\n"
+               "ANSWER: call `answer` with `options`: the numbers you pick, exactly 2, none of them 4; or 4 alone, "
+               "to cancel the play.\n")
+NAME_ASK = ("DECISION: NAME A CARD [Dispossess: Choose an artifact card name.] This spell targets: YOU (fz14). Name an "
+            "artifact card.\nANSWER: call `answer` with `card`: the exact card name.\n")
+
+
+class FakeModelAnswerKindsTest(unittest.TestCase):
+    """The four ask kinds the free sweeps lost to the fake's own limits: each now gets a legal answer."""
+
+    def ask(self, name, content, seed="s1", p=None, error=None):
+        p = p or policy(policy=name, seed=seed, answer_tool=True, answer_invalid=0)
+        msgs = [{"role": "user", "content": content}]
+        if error:
+            msgs += [{"role": "assistant", "content": ""}, {"role": "tool", "content": "ERROR: " + error}]
+        out = p.answer_calls({"tools": FIXED}, msgs, {"answer"}, lambda n, a: {"name": n, "arguments": json.dumps(a)})
+        return json.loads(out[-1]["arguments"])
+
+    def test_a_type_ask_is_answered_with_a_listed_type_and_another_after_a_refusal(self):
+        own = {"Spirit", "Plant", "Centaur", "Sphinx", "Human"}
+        self.assertEqual(self.ask("first", TYPE_ASK)["card"], "Spirit")
+        self.assertEqual(self.ask("first", TYPE_ASK, error='"Spirit" is not a legal creature type here.')["card"], "Plant")
+        self.assertEqual(self.ask("first", TYPE_ASK_BARE)["card"], "Human")
+        p = policy(policy="random", seed="t", answer_tool=True, answer_invalid=0)
+        got = {self.ask("random", TYPE_ASK, p=p)["card"] for _ in range(30)}
+        self.assertTrue(got <= own and len(got) > 1, got)
+        self.assertNotEqual(self.ask("random", TYPE_ASK, error='"Spirit" is not a legal creature type here.',
+                                     p=policy(policy="random", seed="t", answer_tool=True, answer_invalid=0))["card"], "Spirit")
+        bare = {self.ask("random", TYPE_ASK_BARE, p=p)["card"] for _ in range(30)}
+        self.assertTrue(bare <= set(fms.CREATURE_TYPES), bare)
+
+    def test_a_split_with_a_minimum_gives_every_target_at_least_that_much(self):
+        self.assertEqual(self.ask("first", SPLIT_ASK)["amounts"], [1, 1, 1])
+        five = SPLIT_ASK.replace("3 numbers", "2 numbers").replace("summing to 3", "summing to 5")
+        self.assertEqual(self.ask("first", five)["amounts"], [3, 2])
+        p = policy(policy="random", seed="t", answer_tool=True, answer_invalid=0)
+        for _ in range(30):
+            a = self.ask("random", SPLIT_ASK.replace("summing to 3", "summing to 7"), p=p)["amounts"]
+            self.assertEqual((len(a), sum(a), min(a) >= 1), (3, 7, True), a)
+        a = self.ask("random", five, error="the amounts must be at least 1 each.", p=p)["amounts"]
+        self.assertEqual((sum(a), min(a) >= 1), (5, True), a)
+        # A split with no stated minimum (damage assignment) is answered as before.
+        plain = "call `answer` with `amounts`: 2 numbers in the order listed, summing to 3."
+        self.assertEqual(self.ask("first", plain)["amounts"], [3, 0])
+
+    def test_a_pick_with_a_cancel_row_sends_that_row_alone_or_not_at_all(self):
+        self.assertEqual(self.ask("first", CANCEL_PICK)["options"], [1, 2])
+        p = policy(policy="random", seed="t", answer_tool=True, answer_invalid=0)
+        alone = 0
+        for _ in range(80):
+            o = self.ask("random", CANCEL_PICK, p=p)["options"]
+            if 4 in o:
+                self.assertEqual(o, [4])
+                alone += 1
+            else:
+                self.assertTrue(len(set(o)) == 2 and set(o) <= {1, 2, 3}, o)
+        self.assertTrue(0 < alone < 30, alone)
+        for _ in range(10):
+            self.assertNotIn(4, self.ask("random", CANCEL_PICK, error="pick exactly 2.", p=p)["options"])
+
+    def test_a_ranged_pick_with_a_cancel_row_takes_the_first_rows_unless_that_takes_the_cancel_row_with_others(self):
+        def ranged(rows, lo, hi, cancel):
+            opts = "".join("  %d) %s\n" % (i + 1, r) for i, r in enumerate(rows))
+            return ("DECISION: Choose the cards to sacrifice.\nOptions:\n" + opts + "ANSWER: call `answer` with "
+                    "`options`: the numbers you pick, between %d and %d, none of them %d; or %d alone, to cancel "
+                    "the play.\n" % (lo, hi, cancel, cancel))
+        self.assertEqual(self.ask("first", ranged(["Elf", "Bear", "CANCEL"], 1, 2, 3))["options"], [1])
+        # The first row is the cancel row and one is wanted: that row alone is legal, and it stays the answer.
+        self.assertEqual(self.ask("first", ranged(["CANCEL", "Elf", "Bear"], 1, 2, 1))["options"], [1])
+        # Two wanted and the first two take the cancel row with another: the first two other rows instead.
+        self.assertEqual(self.ask("first", ranged(["Elf", "CANCEL", "Bear", "Wall"], 2, 3, 2))["options"], [1, 3])
+
+    def test_the_question_is_the_current_ask_never_an_older_one(self):
+        newer = "DECISION: Name a card.\nANSWER: name it.\n"
+        msgs = [{"role": "user", "content": CANCEL_PICK}, {"role": "assistant", "content": ""},
+                {"role": "tool", "content": "ok"}, {"role": "user", "content": newer}]
+        self.assertEqual(fms.question(msgs), newer)
+        nudged = [{"role": "user", "content": CANCEL_PICK}, {"role": "assistant", "content": "I pick 1"},
+                  {"role": "user", "content": "You did not call `answer`, so nothing was done. Call `answer` now."}]
+        self.assertEqual(fms.question(nudged), CANCEL_PICK)
+
+    def test_a_card_name_ask_for_a_kind_names_a_card_of_that_kind(self):
+        self.assertEqual(self.ask("first", NAME_ASK)["card"], "Sol Ring")
+        bare = NAME_ASK.replace("Name an artifact card.", "Name a card.")
+        self.assertEqual(self.ask("first", bare)["card"], "Lightning Bolt")
+        p = policy(policy="random", seed="t", answer_tool=True, answer_invalid=0)
+        nonland = NAME_ASK.replace("Name an artifact card.", "Name a nonland card.")
+        for _ in range(20):
+            self.assertIn(self.ask("random", NAME_ASK, p=p)["card"], fms.CARD_NAMES["artifact"])
+            self.assertNotEqual(self.ask("random", nonland, p=p)["card"], "Island")
+
+
 class RefuseToolsTest(unittest.TestCase):
     """--refuse-tools over real HTTP: the 404 wording is the one OpenRouterBridge.refusesTools reads."""
 

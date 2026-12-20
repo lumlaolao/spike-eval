@@ -244,6 +244,11 @@ def review_rows(path, rows, unreadable, game, read_log=True):
                 # The play loop ended the window for the seat after WINDOW_LOOP_GUARD failed or cancelled plays. The
                 # plays were still on the menu (the row's castable is 0 only because the menu was not rebuilt).
                 add("SKIP", r, "%s window ended by the loop guard: the seat's failed or cancelled plays reached the cap" % r.get("phase"))
+            elif r.get("reason") == "turn-cap":
+                # MAX_PLAY_DECISIONS_PER_TURN_FAITHFUL play asks in one turn: the seat passes every later window
+                # of the turn, one row each (its decision row is also counted HEURISTIC above).
+                add("SKIP", r, "%s window passed by the per-turn play cap with %d usable" % (
+                    r.get("phase"), r.get("castable") or 0))
             elif (r.get("castable") or 0) > 0:
                 add("SKIP", r, "%s window passed without asking (%s) with %d usable" % (
                     r.get("phase"), r.get("reason"), r["castable"]))

@@ -134,7 +134,19 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   once the gift is promised; `aGiftedSpellWhoseOnlyTargetIsAPlayerIsCast`, puzzle rules-RP_475) and drops the
   play unpaid (`aSpellWhoseSecondTargetHasNoLegalChoiceIsNotOffered`, `aModeWhoseSecondTargetHasNoLegalChoiceIsNotOffered`);
   the faithful seat is told which part had no legal target and that nothing was paid, and the window is asked again
-  (as after a cancel, under the same loop guard); the other arms pass.
+  (as after a cancel, under the same loop guard); the other arms pass. The menu's target check
+  (`requiredTargetsAvailable`) and the target ask (`ensureTargetsSet`) count the same way (`asCast`), so a cast
+  legal only with the gift is offered (`aCastLegalOnlyWithTheGiftIsOfferedAndMade`), gifted Wear Down asks two
+  targets and a target the gift makes required has no "No target" row; a part that can take no target and has no
+  X still to come is not asked (`noTargetAtX`: gifted Into the Flood Maw's creature part). Early-read audit 2, 4.
+  Pricing an emerge or offering (the engine picks and marks the creature to sacrifice) puts the record and the
+  used-to-pay mark back as they were (`keepingSacrificeMarks`, every battlefield mark restored exactly): the mana
+  bound left the creature marked and its own abilities off later menus
+  (`pricingAnUnpayableEmergeLeavesTheCreatureUsable`). A reduction that reads the spell's target (`ReduceCost` with
+  `ValidTarget`: Ajani's Response) is priced in the bound at the legal target that costs least, every candidate a
+  reducer names priced in turn (`cheapestAtAReducingTarget`; a reducer that does not apply, such as an equip
+  discount, cannot aim it wrong), so the cast is an untested offer; aimed elsewhere it is dropped unpaid. Audit 1,
+  3.
 - **The one exception is a measurement arm:** under `PROPOSE_ACTIONS=1` the play menu is built as always but not
   shown; the seat proposes its play, its attack and its blocks, and the engine checks them (section 6, "The propose
   condition"). Nothing legal is refused there either: a proposal is accepted exactly when the menu's own checks allow it.
@@ -218,7 +230,11 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   whether to pay: no player is made to activate a mana ability (CR 605.3a), and unpaid the spell is not cast. An
   optional cast the engine has just confirmed ("Do you want to play X?", suspend) is not asked a second time (epoch
   62, RP_197, RP_209; the `playConfirmed` change is in commit b0258d6, titled `data(rules-pilot)`, not in the
-  epoch-62 fix commit 343c0b6).
+  epoch-62 fix commit 343c0b6). A spell an effect lets the seat cast that has no legal target now (the menu's
+  `targetsAvailable`, modes counted; a spell with X or optional costs is still asked) is not asked: the confirm or
+  "Cast it?" is a forced decline, logged `no legal target` (Bloodbraid Elf into Disfigure; early-read audit 3).
+  The spells judged are PlayEffect's own list (`getSpellsFromPlayEffect`, alternative costs such as Overload
+  included unless the play is free or has its own cost); a `CastTransformed` play is always asked.
 - Puzzles: while the board is put down, the arms take the first option and draw nothing, and the .pzl's `NamedCard`
   is set exactly afterwards (GameState adds it to the name chosen during setup; RP_207).
 - A play is on the menu only if the engine's `canPlay()` and `checkRestrictions` both allow it. `canPlay()` leaves out
@@ -296,6 +312,16 @@ Anything new asks again: an opponent's spell or ability, every attack and block,
   plan execution and the whole-game chat were measurement arms, deleted with their flags on 2026-12-17 (their
   game-line fields stay, always off).
 
+**The cards enumerated:** the AI's list (`ComputerUtilAbility.getAvailableCards`: own hand, graveyard and command
+zone, library tops, all exile, the battlefield) plus any card elsewhere the engine lets the seat play now
+(`mayPlayElsewhere`: a may-play permission for it, as in an opponent's hand under Sen Triplets; lands too). One
+visibility rule (`mayListElsewhere`) holds both for that list and for the AI's list's entries in another player's hand
+or library or face down unseen: such a card is listed only when a may-play option of the seat's grants zone
+permissions (what `SpellAbilityRestriction` itself requires to cast from anywhere but the caster's own hand) and the
+engine lets the seat see it (`CardView.canBeShownTo`: a public zone, or a "may look at" grant). Fires of Invention,
+Grenzo and Aluren put a may-play option on hidden cards with neither, so those cards are never offered or named; the
+seat's own hand is untouched (Fires still casts from it).
+
 **A play the test payment cannot pay (2026-12-19, full-play #2):** `enumeratePlayOptions` keeps a play when
 `offerCheck` says the engine allows it now (`playable`: timing, restrictions; a legal target) and the harness's test
 payment pays it (`seatCanPay`, the AI's greedy `ComputerUtilMana.canPayManaCost` plus the tap-type search, or
@@ -314,7 +340,11 @@ tapped-for-mana or mana-added trigger counts only if its ability, a sub-ability 
 (`addsMana`: a Mana or ManaReflected effect; Sasaya's Essence adds it from a RepeatSubAbility), so C.A.M.P. or Manabarbs keeps the bound), and where that bound holds the mana units can be
 assigned to the symbols (harness-epoch-110, `coloursWithin`, `manaUnits`, `assignable`): each floating mana is one
 unit of its colour, and each source one activation of its best ability (Sol Ring two units), a unit usable for any
-colour its abilities name; a coloured symbol takes a unit of its colour, a hybrid one either half, {C} a colourless
+colour its abilities name; mana with a spend restriction counts only where the engine's
+`meetsManaRestrictions` lets it pay for this cast (`mayPayFor`: Omen Hawker's mana, abilities only, is not
+counted for a spell; a check that throws counts it; a restriction that reads the cast, `wasCastFrom...`, `CastSa`,
+`isCastFaceDown`, is read with the card's current zone as its cast-from zone, `asCastFromHere`, in the bound and in
+the test payment alike: Altar of the Lost pays Deep Analysis's flashback); a coloured symbol takes a unit of its colour, a hybrid one either half, {C} a colourless
 unit, {2/X} an X unit or two units, generic and snow any unit, a Phyrexian or X symbol none; an assignment exists
 iff Hall's condition holds for each of the 63 colour sets (exact; `MenuTruthTest` checks it against brute force).
 {R}{R} beside one Mountain and a Forest is off the menu. A "spend as another colour" static widens each unit by its conversion only where it applies to this cast (`manaConversion`, harness-epoch-111: the engine's zones, conditions and ValidPlayer/ValidCard/ValidSA; the opponent's Abstruse Appropriation does not, the seat's own turns only {C} into any colour, Mycosynth Lattice any mana). A source it cannot classify counts any colour and
@@ -427,9 +457,14 @@ arms keep engine order); a multi-target play may be cancelled at its target ask,
 that failed (unpaid, forbidden, no target left) stays on the menu labelled for the rest of the window however often it
 fails, and CANCEL stays offered (harness-epoch-107, item 7: it left after a second failure, and CANCEL after two
 cancels); a loop guard of 30 failed or cancelled plays in one window ends it as a logged `loop-guard` window
-(`WINDOW_LOOP_GUARD`), and the seat is told why each kind failed; a pile split's single card is asked
+(`WINDOW_LOOP_GUARD`; the count starts again whenever a play other than a mana ability is made, since the window key of an own main phase
+with an empty stack does not change as spells resolve), and the seat is told why each kind failed; the per-turn
+cap (`MAX_PLAY_DECISIONS_PER_TURN_FAITHFUL`, 500) passes each later window of the turn with a `turn-cap` window
+row (a SKIP on `match_review.py`'s sheet) besides its `[AUTO-LEGAL]` line; a pile split's single card is asked
 (`chooseCardsForEffect` forced only when every card must be taken); X is searched by doubling and halving with no cap
-at 99; convoke symbols are matched to the most picks.
+at 99; convoke symbols are matched to the most picks. The menu's affordability test matches over every untapped
+creature, not the first ones in battlefield order (wrong-coloured creatures first hid Stoke the Flames); only convoke
+pays a coloured symbol: a creature or artifact tapped for waterbend pays {1}, as in the engine (early-read audit 2).
 
 **When the model gives no usable answer:** one rule for every cause (no budget left, the turn's loop guard, a dead
 bridge, a lost or unreadable answer, a hook that threw): the do-nothing option where one exists (PASS, no attack, no
@@ -491,7 +526,9 @@ collapsing only repeats in a row.
 - The state as the seat's player could know it:
   - its own hand;
   - every public zone;
-  - the opponent's hand count, plus cards revealed to it;
+  - the opponent's hand count, plus cards revealed to it, and a "you may play:" line naming any card of that player's
+    the seat may play now and may see (Sen Triplets: that hand; `mayPlayFrom`, the same `mayListElsewhere` rule as
+    the menu: a may-play option without zone permission or sight, as under Fires of Invention, names nothing);
   - what was cast and happened since its last decision;
   - mana available, and what each hand card needs.
 - **What a player keeps track of** (as MTGA shows it): the opponent's cards cast and lands played this
@@ -533,7 +570,8 @@ collapsing only repeats in a row.
     offered only when the engine can pay the rest with mana, one way to pay is taken without asking (a `tier=auto`
     row), and the Phyrexian life is paid only after the mana. If a mana source's own life cost (Horizon Canopy) has
     left too little, the Phyrexian life is not paid and the mana is refunded; that source's life is not. Found by
-    h_0's written line.
+    h_0's written line. Any life `Player.canPayLife` allows is payable, down to 0 (CR 119.4; losing is the seat's
+    choice): life equal to the payment was refused (early-read audit 2).
 
   - The one hint still worked out by the harness: "(need 1 more B)" compares the cost's coloured pips
     with the per-colour mana. It is shown only when the engine has already said the card cannot be
