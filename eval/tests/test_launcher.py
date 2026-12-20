@@ -371,6 +371,14 @@ class ServerTest(unittest.TestCase):
         self.assertNotIn("__LAUNCHER_TOKEN__", data)
         self.assertIn('"%s": "1"' % launcher.REQUEST_HEADER, data, "the page sends the header the server checks")
 
+    def test_every_response_and_the_page_send_no_referrer(self):
+        # With the nonce redirect the address bar shows /, not a secret; no-referrer keeps even that off any link.
+        for args in (("GET", "/?once=" + self.once(), None, False), ("GET", "/", None, True),
+                     ("GET", "/?once=wrong", None, False), ("POST", "/api/plan", {}, True)):
+            status, data, headers = self.call(args[0], args[1], args[2], token=args[3], full=True)
+            self.assertIn(("referrer-policy", "no-referrer"), [(k.lower(), v) for k, v in headers], args)
+        self.assertIn('<meta name="referrer" content="no-referrer">', launcher.page_html())
+
     def test_the_nonce_works_once_and_a_second_use_says_how_to_restart(self):
         nonce = self.once()
         self.assertEqual(self.call("GET", "/?once=" + nonce, token=False)[0], 303)

@@ -628,6 +628,11 @@ def make_server(app, port, host="127.0.0.1"):
         def log_message(self, fmt, *args):   # keep the terminal for the URL and real errors
             pass
 
+        def end_headers(self):
+            # Every response: no page of this server hands its address (or anything after it) to another site.
+            self.send_header("Referrer-Policy", "no-referrer")
+            super().end_headers()
+
         def _send(self, status, obj, ctype="application/json"):
             body = obj.encode("utf-8") if isinstance(obj, str) else json.dumps(obj).encode("utf-8")
             self.send_response(status)
