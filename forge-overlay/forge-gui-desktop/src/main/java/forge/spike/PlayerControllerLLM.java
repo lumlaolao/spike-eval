@@ -1463,7 +1463,6 @@ class PlayerControllerLLM extends PlayerControllerAi {
         }
         try {
             observer.noteRevealed(cards, zone, owner);   // a whole hand shown again resets what is known of it
-            observer.noteLibraryLook(cards, zone, owner);   // an opponent's top cards: kept in a preview's copy
             StringBuilder b = new StringBuilder();
             for (Card c : cards) { if (b.length() > 0) b.append(", "); b.append(observer.describeRevealed(c)); }
             noteRevealLine(cards, revealPrefix(messagePrefix, zone, owner) + b);

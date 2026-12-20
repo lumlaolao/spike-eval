@@ -438,11 +438,8 @@ final class PlayerLookahead {
         final int bottom;
         /** By player name, the cards the seat knows are in that opponent's hand. */
         final java.util.Map<String, java.util.List<String>> hands;
-        /** By player name, how many cards from the top of that opponent's library the seat looked at, in order. */
-        final java.util.Map<String, Integer> oppTop;
-        SeatKnowledge(int top, int bottom, java.util.Map<String, java.util.List<String>> hands,
-                java.util.Map<String, Integer> oppTop) {
-            this.top = top; this.bottom = bottom; this.hands = hands; this.oppTop = oppTop;
+        SeatKnowledge(int top, int bottom, java.util.Map<String, java.util.List<String>> hands) {
+            this.top = top; this.bottom = bottom; this.hands = hands;
         }
     }
 
@@ -450,9 +447,14 @@ final class PlayerLookahead {
     static SeatKnowledge knowledgeOf(Player seat) {
         if (seat != null && seat.getController() instanceof PlayerControllerLLM) {
             SeatObservation o = ((PlayerControllerLLM) seat.getController()).observer();
-            if (o != null) return new SeatKnowledge(o.knownTopCount(), o.knownBottomCount(), o.knownInHands(), o.knownOpponentTops());
+            if (o != null) return new SeatKnowledge(o.knownTopCount(), o.knownBottomCount(), o.knownInHands());
         }
-        return new SeatKnowledge(0, 0, java.util.Collections.emptyMap(), java.util.Collections.emptyMap());
+        return new SeatKnowledge(0, 0, java.util.Collections.emptyMap());
+    }
+
+    /** {@link #determinize(Game, Player, int, java.util.Map, GameCopier)} with what {@code known} records. */
+    static boolean determinize(Game copy, Player copySeat, SeatKnowledge known, GameCopier copier) {
+        return determinize(copy, copySeat, known.top, known.bottom, known.hands, copier);
     }
 
     /** {@code knownTop}: how many cards from the top of the seat's own library it knows in order; they stay where they
@@ -461,18 +463,15 @@ final class PlayerLookahead {
      *  threw away the top the seat had just set with Brainstorm, and re-dealt a hand Thoughtseize had shown it). */
     static boolean determinize(Game copy, Player copySeat, int knownTop, java.util.Map<String, java.util.List<String>> knownHands,
             GameCopier copier) {
-        return determinize(copy, copySeat, new SeatKnowledge(knownTop, 0, knownHands, java.util.Collections.emptyMap()), copier);
+        return determinize(copy, copySeat, knownTop, 0, knownHands, copier);
     }
 
-    /** As above with all that {@code known} records. {@code known.bottom}: the cards at the bottom of the seat's own
-     *  library it knows in order (a scry sent them there) stay there too, so a simulated draw never draws one while a
-     *  card is left above it. {@code known.oppTop}: the top cards of an opponent's library the seat looked at stay on
-     *  top as themselves (not blanks); they are still in {@link #hiddenFromSeat}, so no text names them. */
-    static boolean determinize(Game copy, Player copySeat, SeatKnowledge known, GameCopier copier) {
-        determinizeOrder(copy, copySeat, known);
+    /** As above; {@code knownBottom}: how many cards at the bottom of the seat's own library it knows in order (a scry
+     *  sent them there); they stay there too, so a simulated draw never draws one while a card is left above it. */
+    static boolean determinize(Game copy, Player copySeat, int knownTop, int knownBottom,
+            java.util.Map<String, java.util.List<String>> knownHands, GameCopier copier) {
+        determinize(copy, copySeat, knownTop, knownBottom, knownHands);
         if (copySeat == null) return true;
-        int knownTop = known.top;
-        java.util.Map<String, java.util.List<String>> knownHands = known.hands;
         boolean ok = true;
         for (forge.game.card.Card c : copy.getCardsInGame()) {
             if (!c.isFaceDown() || faceKnownToSeat(c, copySeat, copier)) continue;
@@ -483,8 +482,6 @@ final class PlayerLookahead {
         java.util.Set<Integer> hidden = hiddenFromSeat(copy, copySeat, knownTop, knownHands);
         for (Player p : copy.getPlayers()) {
             if (p == copySeat) continue;
-            java.util.List<forge.game.card.Card> lib = new java.util.ArrayList<>(p.getCardsIn(ZoneType.Library));
-            for (int i = 0; i < Math.min(lib.size(), known.oppTop.getOrDefault(p.getName(), 0)); i++) hidden.remove(lib.get(i).getId());
             for (ZoneType z : new ZoneType[] {ZoneType.Hand, ZoneType.Library, ZoneType.Sideboard})
                 for (forge.game.card.Card c : p.getCardsIn(z)) {
                     if (!hidden.contains(c.getId()) || c.isFaceDown() || faceKnownToSeat(c, copySeat, copier)) continue;
@@ -618,13 +615,11 @@ final class PlayerLookahead {
     }
 
     static void determinize(Game copy, Player copySeat, int knownTop, java.util.Map<String, java.util.List<String>> knownHands) {
-        determinizeOrder(copy, copySeat, new SeatKnowledge(knownTop, 0, knownHands, java.util.Collections.emptyMap()));
+        determinize(copy, copySeat, knownTop, 0, knownHands);
     }
 
-    /** The reshuffle half of {@link #determinize(Game, Player, SeatKnowledge, GameCopier)}: no blanks. */
-    static void determinizeOrder(Game copy, Player copySeat, SeatKnowledge seen) {
-        int knownTop = seen.top, knownBottom = seen.bottom;
-        java.util.Map<String, java.util.List<String>> knownHands = seen.hands;
+    static void determinize(Game copy, Player copySeat, int knownTop, int knownBottom,
+            java.util.Map<String, java.util.List<String>> knownHands) {
         for (Player p : copy.getPlayers()) {
             Zone lib = p.getZone(ZoneType.Library);
             Zone hand = p.getZone(ZoneType.Hand);
@@ -634,19 +629,15 @@ final class PlayerLookahead {
                 java.util.List<String> known = new java.util.ArrayList<>(knownHands.getOrDefault(p.getName(), java.util.Collections.emptyList()));
                 java.util.List<forge.game.card.Card> kept = new java.util.ArrayList<>(), pool = new java.util.ArrayList<>();
                 for (forge.game.card.Card c : hand.getCards()) { if (known.remove(c.getName())) kept.add(c); else pool.add(c); }
-                java.util.List<forge.game.card.Card> libCards = new java.util.ArrayList<>(lib.getCards());
-                int onTop = Math.min(libCards.size(), seen.oppTop.getOrDefault(p.getName(), 0));   // looked at: stay
-                pool.addAll(libCards.subList(onTop, libCards.size()));
+                for (forge.game.card.Card c : lib.getCards()) pool.add(c);
                 pool.sort(java.util.Comparator.comparing(forge.game.card.Card::getName));
                 java.util.Collections.shuffle(pool, MyRandom.getRandom());
                 int n = hand.size() - kept.size();
                 kept.addAll(pool.subList(0, n));
                 hand.setCards(kept);
-                java.util.List<forge.game.card.Card> newLib = new java.util.ArrayList<>(libCards.subList(0, onTop));
-                newLib.addAll(pool.subList(n, pool.size()));
-                lib.setCards(newLib);
+                lib.setCards(new java.util.ArrayList<>(pool.subList(n, pool.size())));
             } else if (lib != null && lib.size() >= 2) {
-                int keep = Math.min(Math.max(0, p == copySeat ? knownTop : seen.oppTop.getOrDefault(p.getName(), 0)), lib.size());
+                int keep = p == copySeat ? Math.min(Math.max(0, knownTop), lib.size()) : 0;
                 int under = p == copySeat ? Math.min(Math.max(0, knownBottom), lib.size() - keep) : 0;
                 java.util.List<forge.game.card.Card> all = new java.util.ArrayList<>(lib.getCards());
                 java.util.List<forge.game.card.Card> order = new java.util.ArrayList<>(all.subList(keep, all.size() - under));

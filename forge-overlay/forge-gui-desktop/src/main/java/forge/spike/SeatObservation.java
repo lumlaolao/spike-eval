@@ -29,7 +29,6 @@ import forge.game.card.CounterType;
 import forge.game.combat.Combat;
 import forge.game.event.GameEventCardChangeZone;
 import forge.game.event.GameEventLandPlayed;
-import forge.game.event.GameEventShuffle;
 import forge.game.event.GameEventSpellAbilityCast;
 import forge.game.keyword.Keyword;
 import forge.game.keyword.KeywordInterface;
@@ -772,7 +771,6 @@ final class SeatObservation {
             // opponent's Praetor's Grasp on it); its own moves between hand and library do not (it knows them).
             boolean toExile = (f == ZoneType.Library || f == ZoneType.Hand) && t == ZoneType.Exile;
             if (!between && !toExile || between && who == viewer) return;
-            if (f == ZoneType.Hand && t == ZoneType.Library) oppTop.remove(who);   // put back unseen: order unknown
             if (zoneViewVisible(ev.from()) || (between && zoneViewVisible(ev.to()))) return;
             if (f == ZoneType.Library && t == ZoneType.Hand && drawing()) return;
             int turn = safeTurn();
@@ -956,62 +954,6 @@ final class SeatObservation {
     /** The seat just put these cards on the bottom of its library, in the order the engine moves them (each one
      *  below the last): they go under the bottom cards it already knew. */
     void learnOwnBottom(List<String> inOrder) { ownBottom.addAll(inOrder); }
-
-    /** By opponent, the names at the top of its library the seat looked at, top first (an Orcish Spy look, a reveal
-     *  of its top card), only an unbroken run from the top. For the preview's copy only, never shown: the observation
-     *  says what it says of those cards elsewhere (KNOWN IN HIDDEN ZONES), and a rival's draw of one stays unnamed.
-     *  Checked against the library on each read as {@link #ownTop} is (a draw drops the top one); forgotten when that
-     *  player shuffles or a card goes from its hand to its library unseen (a Brainstorm put-back). */
-    private final Map<Player, List<String>> oppTop = new HashMap<>();
-
-    /** The seat was shown these cards of {@code owner}'s library (a look or a reveal): those at known positions from
-     *  the top join what it knew there. */
-    void noteLibraryLook(Iterable<Card> cards, ZoneType zone, Player owner) {
-        try {
-            if (cards == null || owner == null || owner == viewer || zone != ZoneType.Library) return;
-            List<Card> lib = new ArrayList<>(owner.getCardsIn(ZoneType.Library));
-            List<String> top = new ArrayList<>(validTop(owner, lib));
-            for (Card c : cards) {
-                int i = lib.indexOf(c);
-                if (i < 0 || c.isFaceDown()) continue;
-                while (top.size() <= i) top.add(null);
-                top.set(i, safeName(c));
-            }
-            int k = top.indexOf(null);
-            if (k >= 0) top.subList(k, top.size()).clear();
-            if (top.isEmpty()) oppTop.remove(owner); else oppTop.put(owner, top);
-        } catch (Exception e) { Swallow.note("SeatObservation.noteLibraryLook#1", e); }
-    }
-
-    /** What is still true of {@code owner}'s known top against its library now ({@link #ownTopText}'s rule). */
-    private List<String> validTop(Player owner, List<Card> lib) {
-        List<String> top = oppTop.getOrDefault(owner, new ArrayList<>());
-        while (!top.isEmpty() && (lib.isEmpty() || !top.get(0).equals(lib.get(0).getName()))) top.remove(0);
-        int k = 0;
-        while (k < top.size() && k < lib.size() && top.get(k).equals(lib.get(k).getName())) k++;
-        top.subList(k, top.size()).clear();
-        return top;
-    }
-
-    /** By player name, how many cards from the top of each opponent's library the seat knows in order. */
-    Map<String, Integer> knownOpponentTops() {
-        Map<String, Integer> out = new HashMap<>();
-        for (Player p : new ArrayList<>(oppTop.keySet())) {
-            int n = validTop(p, new ArrayList<>(p.getCardsIn(ZoneType.Library))).size();
-            if (n == 0) oppTop.remove(p); else out.put(p.getName(), n);
-        }
-        return out;
-    }
-
-    /** A shuffle: the seat knows nothing more of that library's order. */
-    @Subscribe
-    public void onShuffle(GameEventShuffle ev) {
-        try {
-            if (!live() || ev == null) return;
-            Player p = playerFromView(ev.player());
-            if (p != null) oppTop.remove(p);
-        } catch (Exception e) { Swallow.note("SeatObservation.onShuffle#1", e); }
-    }
 
     /** How many cards at the bottom of its library the seat knows in order, for a preview. */
     int knownBottomCount() {
