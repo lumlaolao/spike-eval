@@ -301,3 +301,15 @@ acceptance, three gauntlet arms, sweeps fz1 and fz2; about 50 min), then helper 
   castable, the real cost was {6}{B} and the payment failed. 25 scripts pair MayPlay with RaiseCost. The cost shown
   and tested must be the cost the cast will have.
 - Then start the chain; later sweep defects go to the next batch.
+
+## Rollback refunds only mana (found in the review of 0ac9b3f2, item 4; not fixed)
+CostPayment.payComputerCosts pays the parts in paymentOrder (Cost.sort: {T} -1, mana 0, put-counter 6, life/energy 7,
+remove-counter 8, discard/return 10, exile and sacrifice 15, reveal-chosen/untap 20) and never fills paidCostParts, so
+GameActionUtil.rollbackAbility's refundPayment gives back mana only. Branch 1, "paid but has no legal target / the
+stack refused it" (PlayerControllerLLM ~5700): every part is already paid, so a sacrifice, discard, exile, life or
+counter stays paid while the card goes back to hand (own {T} is now untapped, untapOwnTap). Branch 2, a failed payment
+(~5760): mana pays second, so only {T} precedes it, except a mana part paid last (CostPartMana.shouldPayLast, an
+exiled-creature cost, order 200), where every other part is paid before the mana fails. Real card: Bone Splinters
+(Cost$ B Sac<1/Creature>, ValidTgts$ Creature): the seat targets its own creature A and sacrifices A as the cost; the
+stack refuses the spell (no legal target), Bone Splinters returns to hand with {B} refunded, A stays in the graveyard.
+Under the rules the spell would be cast and countered on resolution; here A is lost and the card kept. Not run as a test.
