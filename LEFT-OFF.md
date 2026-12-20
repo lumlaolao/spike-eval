@@ -257,3 +257,18 @@ acceptance, three gauntlet arms, sweeps fz1 and fz2; about 50 min), then helper 
   running games to end. Fold every seat-side defect the sweeps show into this branch before the chain.
 - After it merges: restart the sweeps from the first block not in sweep.status (FROM=N bash sweep.sh) on new main
   (the script's build path is wt-b8/final: point it at the new final build).
+
+## 2026-12-20 22:15 UTC
+
+- fix/known-library-cards (wt-b9) now also has 22fe4128 + 1c476309: a cost naming the granting card (tap: Fishing
+  Pole; exile: The Dominion Bracelet; remove all counters: Hankyu, also with none) is paid. Reviewed.
+- A worker is on three more items from sweep block fz10 (first-option), same branch:
+  1. Station with only a 0-power creature: the seat's candidates copy Forge AI's power>0 filter (hides a legal
+     choice) and the tail of visit(CostTapType) rethrows -> game thread dies (g-fz12).
+  2. The blockers ask does not say when no blocks is illegal (must-be-blocked); add the engine's verdict on the
+     empty declaration to the ask (g-fz07). Moves a stamp.
+  3. Brokers Confluence "choose three, same mode more than once": check repeats are accepted, add the test (g-fz02).
+- Known and left: "untested tries failed" counts (fz10: 78, Chronostutter 27 in one game) are the designed
+  untested-play path, not defect lines.
+- Sweeps: about 6 minutes a run; fz9 and fz10 read. Read each later block the same way:
+  `sed -n '/^[0-9]* games/,/Forge AI opponent/p' <S>/f-fzN.log`.
