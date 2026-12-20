@@ -88,7 +88,7 @@ the new answer fields. The last paid games are the 41 Jev games of December (bra
    others were re-recorded on 2026-12-19 as random-arm tapes, which drift again when the harness changes the order
    of its asks. A line that survives needs the search replay to accept a puzzle with no `[acceptance]` section, or
    a written line kept beside a Forge puzzle. The launcher's Forge-window route has not been tried on a machine
-   with a display.
+   with a display; it plays Commander under Commander rules since 2026-12-20 (unit-tested, not seen on a screen).
 
 ## Waiting on the owner
 

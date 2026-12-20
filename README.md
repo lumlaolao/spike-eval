@@ -86,10 +86,14 @@ bash play-vs-llm.sh --deck elves --vs ur-delver       # pick both decks
 bash play-vs-llm.sh --commentary --why                # shows its decisions and reasons as it plays
 ```
 
-Or pick everything on a page: `python3 eval/launcher.py` serves one on 127.0.0.1 and opens it. Choose the format
-(two-player constructed, or Commander with 2 to 4 seats on Forge's precons), who plays each seat (you, Forge's AI, a
-model, a free baseline), the decks, and any OpenRouter model; the page lists in plain words why a choice cannot start,
-shows the exact command, and opens the game in Forge. Games started there are never scored.
+Or pick everything on a page: `python3 eval/launcher.py` serves one on 127.0.0.1, prints its URL (it carries the
+page's token; only that URL opens the page) and opens it. Choose the format (two-player constructed, or Commander with
+2 to 4 seats on Forge's precons), who plays each seat (you at seat A or B only, Forge's AI, a model, a free baseline),
+the decks, and any OpenRouter model; a model with no row in `eval/pricing/prices.json` needs its own "play anyway"
+tick. The page lists in plain words why a choice cannot start, shows the exact command, opens the game in Forge and
+shows the tail of the game's output (the model's decisions, when ticked). Commander from the page plays under Forge's
+Commander rules (command zone, 40 life, commander damage) since 2026-12-20, not yet tried on a display. Games started
+there are never scored.
 
 `setup.sh` clones Forge at the pinned commit into `~/code/forge` (about 1 GB; `--forge-dir` for elsewhere), adds the
 harness and builds it. `play-vs-llm.sh` finds a Forge built elsewhere by itself; the other commands here look in
