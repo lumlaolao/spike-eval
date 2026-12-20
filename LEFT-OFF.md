@@ -272,3 +272,19 @@ acceptance, three gauntlet arms, sweeps fz1 and fz2; about 50 min), then helper 
   untested-play path, not defect lines.
 - Sweeps: about 6 minutes a run; fz9 and fz10 read. Read each later block the same way:
   `sed -n '/^[0-9]* games/,/Forge AI opponent/p' <S>/f-fzN.log`.
+
+## 2026-12-20 22:40 UTC
+
+- wt-b9 head f95eed56 (plus a worker's fix in flight). Since the last note: c7f55d36 and before (Station with a
+  0-power creature; the blockers ask's REQUIRED line; the repeat sentence), 4b0b56d3 (review fixes: the repeat
+  sentence is faithful-only, legacy tests, refusals in handles, tap throws recorded as swallows; answer-tool-v35),
+  f95eed56 (Warlord's Elite: mana and "tap N" tested together; sweep fz12, 60 failures).
+- Review of f95eed56 found a HIGH (wrong payer in the new tap test: an unless-cost on an opponent's ability was
+  forced to decline). A worker is fixing it with four tests. After its report: a short read-only review of its
+  commit, then kill the sweep script (`pgrep -f sweep-main/sweep.sh`), start wt-b9/chain.sh detached (it waits for
+  running games; sweeps fz1..fz10), fill prs/batch-9.md (WARLORD_ITEM and REVIEW_EXTRA placeholders too).
+- The sweep baseline will not match main run for run on this branch (the fake model now repeats picks when the
+  ANSWER line says so, Station candidates changed): read every defect line instead; fz9 first-option must lose its
+  390 lines, fz10 its crash, fz12 (not in the chain) its 60.
+- Sweep blocks read so far: fz9..fz12, fz13 random. Not the harness's: Forge AI crash on Turtles Forever (fz11
+  g-fz08); first-option looping Equip {0} to the turn cap (fz11 g-fz27).
