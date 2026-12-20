@@ -6818,6 +6818,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
     @Override
     public boolean chooseBinary(SpellAbility sa, String question, BinaryChoiceType kind, Boolean defaultValue) {
         clearLast();
+        // Lost: the engine's own default, else the second label. No kind has a "no", so no one cautious value (audit 7 #6).
         boolean fallback = Boolean.TRUE.equals(defaultValue);
         if (!fastOk()) { auto("binary(no-model)->" + fallback); return fallback; }
         // Same true/false ordering as PlayerControllerHuman's confirmation dialog.

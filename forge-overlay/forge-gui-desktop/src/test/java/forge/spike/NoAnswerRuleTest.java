@@ -198,6 +198,33 @@ public class NoAnswerRuleTest {
         Assert.assertTrue(log.contains("ability-to-play(unparsed)->cancel play"), log);
     }
 
+    /** Audit 7, item 6, pinned (not changed): a lost binary choice takes the engine's own default for the spot, else
+     *  the second label. The eight kinds are neutral pairs (heads/tails, tap/untap, left/right, add/remove, ...) with
+     *  no "no" among them, so there is no one cautious value; the engine's default is fixed by the rules code (Untap:
+     *  untap unless the permanent holds control of something; TapOrUntap: tap an opponent's, untap your own). */
+    @Test
+    public void aLostBinaryTakesTheEnginesDefaultElseTheSecondLabel() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card relic = card("Grizzly Bears", me, ZoneType.Battlefield);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("no idea");
+        PlayerControllerLLM ctrl = seat(g, model, "llm");
+        SpellAbility sa = new SpellAbility.EmptySa(relic, me);
+        boolean[] got = new boolean[3];
+        String log = logOf(() -> {
+            got[0] = ctrl.chooseBinary(sa, "Untap it?", forge.game.player.PlayerController.BinaryChoiceType.UntapOrLeaveTapped, true);
+            got[1] = ctrl.chooseBinary(sa, "Untap it?", forge.game.player.PlayerController.BinaryChoiceType.UntapOrLeaveTapped, false);
+            got[2] = ctrl.chooseBinary(sa, "Call it", forge.game.player.PlayerController.BinaryChoiceType.HeadsOrTails);
+        });
+        Assert.assertEquals(model.prompts.size() >= 3, true, "each was asked: " + log);
+        Assert.assertTrue(got[0], log);
+        Assert.assertFalse(got[1], log);
+        Assert.assertFalse(got[2], log);
+        Assert.assertTrue(log.contains("binary(unparsed)->Untap"), log);
+        Assert.assertTrue(log.contains("binary(unparsed)->Leave tapped"), log);
+        Assert.assertTrue(log.contains("binary(unparsed)->Tails"), log);
+    }
+
     /** A2: an exception inside the priority hook became a PASS with no decision row, read as the model's pass. It writes
      *  an auto row naming the exception, which defect_analyzer fails on. */
     @Test
