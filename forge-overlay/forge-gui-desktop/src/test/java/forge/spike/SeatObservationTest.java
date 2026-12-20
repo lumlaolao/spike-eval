@@ -1820,4 +1820,50 @@ public class SeatObservationTest {
         card("Burning Wish", opp, ZoneType.Hand);
         Assert.assertFalse(render(observerFor(g, 1), "").contains("Pyroclasm"), "the seat's sideboard shown to its opponent");
     }
+
+    /** Audit 5 item 4 (a pin: green before any change). The history's bare-name log lines ("X triggered/activated
+     *  Y", "Y fizzles") come from a stack entry; a trigger that goes on the stack while its source stays in a hidden
+     *  zone would name a card nobody was shown. No card script has one: every trigger living in a hand or library
+     *  (Summitfest Closing Ceremony's covercast) is Static$ True, which resolves without a stack entry and so without
+     *  a log line; Miracle's keyword trigger is static too and reveals the card before its stack trigger. An ability
+     *  activated from a hand is public on the stack (cycling, channel, ninjutsu, Tetzimoc's printed reveal). */
+    @Test
+    public void noCardScriptHasAStackTriggerThatLivesInAHiddenZone() {
+        java.util.List<String> bad = new java.util.ArrayList<>();
+        int scanned = 0;
+        for (forge.item.PaperCard pc : FModel.getMagicDb().getCommonCards().getUniqueCards())
+            for (forge.card.ICardFace f : pc.getRules().getAllFaces()) {
+                if (f == null) continue;
+                for (String t : f.getTriggers()) {
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("TriggerZones\\$ ([A-Za-z,]+)").matcher(t);
+                    if (!m.find()) continue;
+                    scanned++;
+                    boolean hidden = false;
+                    for (String z : m.group(1).split(",")) hidden |= z.equals("Hand") || z.equals("Library") || z.equals("Sideboard");
+                    if (hidden && !t.contains("Static$ True")) bad.add(f.getName());
+                }
+            }
+        Assert.assertTrue(scanned > 100, "the scan read no triggers: " + scanned);
+        Assert.assertTrue(bad.isEmpty(), "a stack trigger from a hidden zone would be logged by name: " + bad);
+    }
+
+    /** Audit 5 item 5: a reveal list holding a card the game no longer finds falls back to the view's own name; a
+     *  face-down card's view must not carry its real name to a player who may not look at it. */
+    @Test
+    public void aFaceDownCardsViewNameIsNotItsRealName() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card morph = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Assert.assertTrue(morph.turnFaceDown(true));
+        forge.game.card.CardView cv = morph.getView();
+        String inPlay = PlayerControllerLLM.revealedName(cv, me.getView());
+        g.getAction().exile(morph, null, null);
+        rival.getZone(ZoneType.Exile).remove(morph);   // gone from the game: findByView finds nothing
+        String gone = PlayerControllerLLM.revealedName(cv, me.getView());
+        System.out.println("[REVEAL-NAME] raw=" + cv.getName() + " inPlay=" + inPlay + " gone=" + gone);
+        Assert.assertFalse(inPlay.contains("Grizzly"), inPlay);
+        Assert.assertFalse(gone.contains("Grizzly"), gone);
+        Assert.assertEquals(gone, "a face-down card", "a face-down card read as an empty item");
+        Assert.assertEquals(PlayerControllerLLM.revealedName(card("Island", me, ZoneType.Hand).getView(), me.getView()), "Island");
+    }
 }

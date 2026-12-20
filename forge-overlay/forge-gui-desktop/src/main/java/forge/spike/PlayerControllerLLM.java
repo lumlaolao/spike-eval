@@ -1305,6 +1305,15 @@ class PlayerControllerLLM extends PlayerControllerAi {
             observer.recordReveal(revealPrefix(messagePrefix, zone, owner) + b);
         } catch (Exception ignore) { Swallow.note("LlmSpikeGui.reveal#1", ignore); }
     }
+    /** The name a reveal shows for a card the game no longer finds (audit 5 item 5): the view's own name, as the
+     *  engine shows it. A face-down card's view carries no name (it read as an empty item), so one the viewer may not
+     *  look at is "a face-down card"; the engine's own predicate decides. */
+    static String revealedName(forge.game.card.CardView cv, forge.game.player.PlayerView viewer) {
+        if (cv == null) return "?";
+        String name = cv.getName();
+        if (cv.isFaceDown() && !cv.canFaceDownBeShownTo(viewer) || name == null || name.isBlank()) return "a face-down card";
+        return name;
+    }
     @Override
     public void reveal(List<forge.game.card.CardView> cards, ZoneType zone, forge.game.player.PlayerView owner,
                        String messagePrefix, boolean addSuffix) {
@@ -1321,7 +1330,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             for (forge.game.card.CardView cv : cards) {
                 if (b.length() > 0) b.append(", ");
                 Card c = shown.get(i++);
-                b.append(c != null ? observer.describe(c, true) : String.valueOf(cv == null ? "?" : cv.getName()));
+                b.append(c != null ? observer.describe(c, true) : revealedName(cv, getPlayer().getView()));
             }
             observer.recordReveal(revealPrefix(messagePrefix, zone, o) + b);
         } catch (Exception ignore) { Swallow.note("LlmSpikeGui.reveal#2", ignore); }
@@ -4379,7 +4388,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             try {
                 reveal(delayedReveal);
                 List<String> seen = new ArrayList<>();
-                for (forge.game.card.CardView cv : delayedReveal.getCards()) seen.add(cv.getName());
+                for (forge.game.card.CardView cv : delayedReveal.getCards()) seen.add(revealedName(cv, getPlayer().getView()));
                 if (!seen.isEmpty()) remember("REVEALED (" + zoneLabel(delayedReveal.getZone()) + "): " + String.join(", ", seen));
             } catch (Exception ignore) { Swallow.note("LlmSpikeGui.chooseSingleEntityForEffect#1", ignore); }
         }
