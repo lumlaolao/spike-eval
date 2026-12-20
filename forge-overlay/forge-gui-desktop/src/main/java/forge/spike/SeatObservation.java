@@ -1673,7 +1673,7 @@ final class SeatObservation {
             s.append("  lands: ").append(lands(viewer)).append('\n');
             s.append("  mana available: ").append(manaLine(viewer)).append('\n');
             if (AnswerTool.proposeActions()) s.append(abilitiesBlock());
-            s.append("  graveyard(").append(viewer.getCardsIn(ZoneType.Graveyard).size()).append("): ")
+            s.append("  graveyard(").append(yardCount(viewer)).append("): ")
              .append(zoneList(viewer.getCardsIn(ZoneType.Graveyard), ctx.yardCap)).append('\n');
             s.append("  exile(").append(viewer.getCardsIn(ZoneType.Exile).size()).append("): ")
              .append(zoneList(viewer.getCardsIn(ZoneType.Exile), ctx.exileCap)).append('\n');
@@ -1694,7 +1694,7 @@ final class SeatObservation {
                 s.append("  board: ").append(perms(opp)).append('\n');
                 s.append("  lands: ").append(lands(opp)).append('\n');
                 s.append("  mana available: ").append(manaLine(opp)).append('\n');
-                s.append("  graveyard(").append(opp.getCardsIn(ZoneType.Graveyard).size()).append("): ")
+                s.append("  graveyard(").append(yardCount(opp)).append("): ")
                  .append(zoneList(opp.getCardsIn(ZoneType.Graveyard), ctx.yardCap)).append('\n');
                 s.append("  exile(").append(opp.getCardsIn(ZoneType.Exile).size()).append("): ")
                  .append(zoneList(opp.getCardsIn(ZoneType.Exile), ctx.exileCap)).append('\n');
@@ -1849,6 +1849,13 @@ final class SeatObservation {
         return b.toString();
     }
 
+    /** The graveyard's count, and once it holds two or more cards which end is its top: the engine keeps it oldest
+     *  first, so the top is the last card listed (audit 6, item 13). */
+    private static String yardCount(Player p) {
+        int n = p.getCardsIn(ZoneType.Graveyard).size();
+        return n >= 2 ? n + ", oldest first; the top is last" : String.valueOf(n);
+    }
+
     private String playerLine(Player p) {
         StringBuilder b = new StringBuilder("life ").append(p.getLife());
         int poison = 0;
@@ -1864,6 +1871,11 @@ final class SeatObservation {
             }
         } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#2", ignore); }
         b.append(" | hand ").append(p.getCardsIn(ZoneType.Hand).size());
+        // A maximum hand size other than seven (Reliquary Tower, a reduced one), only then (audit 6, item 10).
+        try {
+            if (p.isUnlimitedHandSize()) b.append(" | no maximum hand size");
+            else if (p.getMaxHandSize() != 7) b.append(" | maximum hand size ").append(p.getMaxHandSize());
+        } catch (Exception ignore) { Swallow.note("SeatObservation.playerLine#10", ignore); }
         b.append(" | library ").append(p.getCardsIn(ZoneType.Library).size()).append(" (hidden, order unknown)");
         b.append(" | graveyard ").append(p.getCardsIn(ZoneType.Graveyard).size());
         b.append(" | exile ").append(p.getCardsIn(ZoneType.Exile).size());

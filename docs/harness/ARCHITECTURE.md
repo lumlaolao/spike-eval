@@ -651,6 +651,9 @@ mana of any color.]` (an ability not intrinsic and not a keyword; over 80 charac
 it]`, inspect's "granted:" line), `[owned by Rival]`, `[monstrous]`, `[renowned]`, `[goaded by you]`, `[suspected]`,
 `[saddled]`, `[class level N]`, `[transformed]`, `[flipped]` (`aGrantedAbilityIsShown`, `aStolenPermanentNamesItsOwner`,
 `theBoardLineShowsMonstrousRenownedAndGoaded`).
+**Hand size and graveyard order (audit 6 items 10, 13).** The player line says `| no maximum hand size` or `| maximum
+hand size 5` when it is not seven; a graveyard of two or more cards reads `graveyard(3, oldest first; the top is
+last): ...` (`aMaximumHandSizeOtherThanSevenIsShown`, `theGraveyardSaysWhichEndIsTheTop`).
 **Every public facet of the state is shown (2026-10-16, observation-faithful-v35).** Probed facet by facet against the
 engine's state (`SeatObservationTest.everyPublicStateFacetIsShown`, `whatAPermanentRemembersIsShown`,
 `aSuspendedCardShowsItsTimeCounters`): counters, damage, attachments, loyalty, tapped, summoning sickness, face-down and

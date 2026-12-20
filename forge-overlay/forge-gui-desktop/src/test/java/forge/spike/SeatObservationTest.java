@@ -2047,4 +2047,33 @@ public class SeatObservationTest {
                 "status marks missing: " + board);
         Assert.assertTrue(render(observerFor(g, 1), "").contains("[goaded by Viewer]"), render(observerFor(g, 1), ""));
     }
+
+    /** Audit 6, item 10: a maximum hand size other than seven (Reliquary Tower) was not shown. */
+    @Test
+    public void aMaximumHandSizeOtherThanSevenIsShown() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        String before = render(observerFor(g, 0), "");
+        Assert.assertFalse(before.contains("hand size"), before);
+        me.setUnlimitedHandSize(true);
+        rival.setMaxHandSize(5);
+        String r = render(observerFor(g, 0), "");
+        Assert.assertTrue(lineWith(r, "YOU [").contains("| no maximum hand size"), lineWith(r, "YOU ["));
+        Assert.assertTrue(lineWith(r, "OPP [").contains("| maximum hand size 5"), lineWith(r, "OPP ["));
+    }
+
+    /** Audit 6, item 13: the graveyard's order was unlabelled; the engine keeps it oldest first (its top is last). */
+    @Test
+    public void theGraveyardSaysWhichEndIsTheTop() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0);
+        card("Ponder", me, ZoneType.Graveyard);
+        String one = render(observerFor(g, 0), "");
+        Assert.assertTrue(one.contains("  graveyard(1): Ponder"), one);
+        Card bs = card("Brainstorm", me, ZoneType.Graveyard);
+        g.getAction().moveToGraveyard(card("Opt", me, ZoneType.Hand), null);
+        String line = lineWith(render(observerFor(g, 0), ""), "  graveyard(3");
+        Assert.assertTrue(line.startsWith("  graveyard(3, oldest first; the top is last): Ponder"), line);
+        Assert.assertTrue(line.indexOf("Brainstorm") < line.indexOf("Opt"), line);
+    }
 }
