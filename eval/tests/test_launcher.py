@@ -405,6 +405,22 @@ class LaunchEnvTest(unittest.TestCase):
                                "seats": [seat("ai"), seat("random")]}, repo, forge, env)
             self.assertNotIn("OPENROUTER_API_KEY", launcher.child_env(p, repo, env))
 
+    def test_the_forge_window_strips_what_play_vs_llm_strips_from_the_shell(self):
+        # play-vs-llm.sh scrubs these; the forge-window route kept them (audit 15, suspect).
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, forge, env = scratch(tmp)
+            leaks = dict(AUTO_EXIT="1", SMART_BUDGET="5", FAST_BUDGET="5", PUZZLE="x.pzl", PUZZLE_DIRS="/x",
+                         PROMPT_CACHE="0", OPENROUTER_MODEL_CFG="{}")
+            env.update(leaks)
+            p = launcher.plan({"format": "commander", "players": 3, "seats": [
+                seat("ai", "Abzan Armor [TDC] [2025].dck"), seat("random", "Abzan Armor [TDC] [2025].dck"),
+                seat("floor", "Breed Lethality [C16] [2016].dck")]}, repo, forge, env)
+            self.assertEqual(p["problems"], [])
+            child = launcher.child_env(p, repo, env)
+            self.assertEqual(sorted(k for k in leaks if k in child), [])
+            self.assertEqual(sorted(k for k in leaks if k not in p["unset"]), [], "the shown command unsets them")
+
+
 
 if __name__ == "__main__":
     unittest.main()

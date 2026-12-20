@@ -66,6 +66,10 @@ LUNA_GAME_COST = ("For scale: a one-tier GPT-6 Luna game against Forge's AI cost
 # Kept from the person's shell on the forge-window route although run_batch strips it: run_batch strips a price
 # ceiling to keep a scored run's condition pinned, and a launcher game is never scored; the ceiling is a cost safety.
 PASSED_THROUGH = ("OPENROUTER_MAX_PRICE",)
+# Unset from the person's shell on the forge-window route, as play-vs-llm.sh unsets them: an exit switch, turn
+# budgets, the puzzle runner, the prompt cache and the per-model config would change the game the page asked for.
+SHELL_STRIPPED = ("AUTO_EXIT", "SMART_BUDGET", "FAST_BUDGET", "PUZZLE", "PUZZLE_DIRS", "PROMPT_CACHE",
+                  "OPENROUTER_MODEL_CFG")
 
 
 def default_model(repo):
@@ -354,7 +358,7 @@ def plan(choices, repo, forge_home, env):
             notes.append("Commentary is printed only for a person against one model (play-vs-llm.sh); this game "
                          "has none, but its transcripts are kept under runs/launcher/.")
         cond = _condition()
-        strip = list(dict.fromkeys(run_batch.RUN_DEFINING_KEYS + run_batch.CITED_FORCED_KEYS))
+        strip = list(dict.fromkeys(run_batch.RUN_DEFINING_KEYS + run_batch.CITED_FORCED_KEYS + SHELL_STRIPPED))
         strip += sorted(k for k in env if k.startswith(STRIP_PREFIXES))
         strip = [k for k in strip if not (k in PASSED_THROUGH and env.get(k))]
         game = {k: cond[k] for k in strip if cond.get(k)}
