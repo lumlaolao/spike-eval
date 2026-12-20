@@ -117,6 +117,14 @@ that OS, reproduced, with the same note a re-pin needs.
   plays reachable from the menu and played once), but the states between plays (combat, upkeep, death, end step)
   come only from games: run `bash eval/keyword_gauntlet.sh` after a passing acceptance run (28 zero-cost games;
   `eval/gauntlet_scan.py` exits non-zero on any harness defect).
+- The wider sweep: random decks from Forge's whole card pool (about 29,800 eligible nonland cards against the
+  keyword gauntlet's 564). `python3 eval/gauntlet_decks.py --forge $FORGE_HOME --seed S --decks 40 --out DIR`
+  writes `fz00.txt`.. in the gauntlet's shape (20 distinct nonland cards twice, four of each basic) and
+  `DIR/manifest.json` (the seed, the pool size, what was excluded, every deck's cards: rerunning with the same
+  seed writes the same decks); `GAUNTLET_DECKS=DIR GAUNTLET_BUILD=<acceptance OUT> bash eval/keyword_gauntlet.sh
+  <run> 4` plays each deck's seat against the next deck's Forge AI (`GAUNTLET_POLICY=random`, `GAUNTLET_SEED`
+  as usual) and `eval/gauntlet_scan.py` reads it. Not an acceptance stage: a block of 40 games is a defect hunt,
+  its findings go to the backlog.
 
 ## Recorded runs
 

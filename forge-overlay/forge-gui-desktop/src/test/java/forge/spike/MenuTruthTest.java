@@ -334,6 +334,173 @@ public class MenuTruthTest {
         }
     }
 
+    /** Sweep fz2/fz3/fz4: Animist's Might, Felling Blow and Stolen Uniform were offered with no legal target for
+     *  their sub-ability's second target ("target creature ... you don't control"): paid, refused by the stack
+     *  ("failed to target"), undone and offered again, up to 1,470 times a game. Every part that must have a target
+     *  is checked; with an opposing creature the play is offered and goes on the stack. */
+    @Test
+    public void aSpellWhoseSecondTargetHasNoLegalChoiceIsNotOffered() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Forest", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Animist's Might", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Animist's Might"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertFalse(named(modelMenu(ctrl, me), "Animist's Might"), "offered with no creature to damage");
+        card("Serra Angel", rival, ZoneType.Battlefield);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Animist's Might"), "hidden with a legal second target");
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "not cast");
+        ctrl.playChosenSpellAbility(r.get(0));
+        Assert.assertEquals(g.getStack().size(), 1, "not on the stack");
+    }
+
+    /** Puzzle rules-RP_475: Wildfire Howl's "any target" counts 1 only once the gift is promised (TargetMin$ X,
+     *  X = Count$PromisedGift.1.0, read from the card's cast spell, which the engine sets as the card moves to the
+     *  stack). The pre-cost target check read it with no cast spell set (X = 0, at most 0 targets), so the cast
+     *  whose gift was promised and whose target (the opponent, a player) was chosen was dropped as untargeted. With
+     *  no creature anywhere it is offered, cast with the gift and deals the opponent 1. */
+    @Test
+    public void aGiftedSpellWhoseOnlyTargetIsAPlayerIsCast() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Mountain", me, ZoneType.Battlefield);
+        card("Mountain", rival, ZoneType.Library);
+        card("Wildfire Howl", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Wildfire Howl"))
+                .on("optional additional costs", p -> "PICKS: 1")
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Rival"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Wildfire Howl"), "hidden with the opponent to target");
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "not cast: the gifted cast with a player target was dropped");
+        ctrl.playChosenSpellAbility(r.get(0));
+        Assert.assertEquals(g.getStack().size(), 1, "not on the stack");
+        GoldenChecksTest.resolveAll(g);
+        Assert.assertEquals(rival.getLife(), 20 - 1, "the gift's 1 damage to the opponent");
+    }
+
+    /** Sweep fz2 g-fz00: Plow Through's fight mode ("target creature you control fights target creature an opponent
+     *  controls") was chosen with no opposing creature; its second target had none and the stack refused the paid
+     *  spell. A mode one of whose required targets has no legal choice cannot be chosen (CR 700.2a): with no mode
+     *  possible the spell is not offered, and with a Vehicle to destroy only that mode is offered. */
+    @Test
+    public void aModeWhoseSecondTargetHasNoLegalChoiceIsNotOffered() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Forest", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Plow Through", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Plow Through"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertFalse(named(modelMenu(ctrl, me), "Plow Through"), "offered with no mode possible");
+        Card copter = card("Smuggler's Copter", rival, ZoneType.Battlefield);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Plow Through"), "hidden with a Vehicle to destroy");
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "not cast");
+        ctrl.playChosenSpellAbility(r.get(0));
+        Assert.assertEquals(g.getStack().size(), 1, "not on the stack");
+        Assert.assertTrue(g.getStack().peekAbility().getSubAbility().getTargets().contains(copter),
+                "" + g.getStack().peekAbility().getSubAbility());
+    }
+
+    /** Review of d70ba909: the menu's target check ran before X is announced, so a target that depends on X was read
+     *  at X = 0 and the cast was hidden. Entrancing Melody ("gain control of target creature with mana value X") with
+     *  one opposing creature of mana value 3 was never offered; it is, and cast at X=3 it takes the creature. */
+    @Test
+    public void aTargetThatDependsOnXDoesNotHideTheCastBeforeXIsChosen() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 5; i++) card("Island", me, ZoneType.Battlefield);
+        card("Entrancing Melody", me, ZoneType.Hand);
+        Card giant = card("Gray Ogre", rival, ZoneType.Battlefield);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("CAST Entrancing Melody"))
+                .on("Choose X", p -> p.contains("Every integer") ? "NUMBER: 3" : "CHOICE: " + GoldenChecksTest.opt(p, "3"))
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Gray Ogre"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Entrancing Melody"), "hidden with a creature of mana value 3");
+        GoldenChecksTest.playAndResolve(ctrl, g, "Entrancing Melody, X=3");
+        Assert.assertEquals(giant.getController(), me, "control not gained");
+    }
+
+    /** Re-review of f48aa9c2: X announced for a play that is then dropped before the engine has it (X=0 leaves
+     *  Entrancing Melody no target) must not stay set, or the next menu reads the stale X, finds no target and hides
+     *  the cast although X=3 has one. Nothing is paid by the drop; the re-ask offers Melody; X=3 takes the Ogre. */
+    @Test
+    public void aDroppedCastForgetsItsXSoTheNextMenuStillOffersIt() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 5; i++) card("Island", me, ZoneType.Battlefield);
+        Card melody = card("Entrancing Melody", me, ZoneType.Hand);
+        Card giant = card("Gray Ogre", rival, ZoneType.Battlefield);
+        int[] asks = {0, 0};
+        List<String> seen = new java.util.ArrayList<>();
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", p -> {
+                    if (asks[0]++ == 1) {
+                        long untapped = me.getCardsIn(ZoneType.Battlefield).stream().filter(c -> !c.isTapped()).count();
+                        seen.add("untapped=" + untapped + " inHand=" + melody.isInZone(ZoneType.Hand));
+                        String d = p.substring(Math.max(0, p.lastIndexOf("DECISION:")));
+                        seen.add("offered=" + d.contains("CAST Entrancing Melody"));
+                        if (!d.contains("CAST Entrancing Melody")) return "CHOICE: 1";
+                    }
+                    return "CHOICE: " + GoldenChecksTest.opt(p, "CAST Entrancing Melody");
+                })
+                .on("Choose X", p -> {
+                    String x = asks[1]++ == 0 ? "0" : "3";
+                    return p.contains("Every integer") ? "NUMBER: " + x : "CHOICE: " + GoldenChecksTest.opt(p, x);
+                })
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Gray Ogre"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Entrancing Melody"), "hidden with a creature of mana value 3");
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertEquals(seen, List.of("untapped=5 inHand=true", "offered=true"), "after the dropped X=0 cast");
+        Assert.assertEquals(asks[1], 2, "X asked " + asks[1] + " times: the X=0 play was not dropped and re-asked");
+        Assert.assertNotNull(r, "Melody at X=3 not cast");
+        GoldenChecksTest.playMade(ctrl, r.get(0), "Entrancing Melody, X=3");
+        GoldenChecksTest.resolveAll(g);
+        Assert.assertEquals(giant.getController(), me, "control not gained");
+    }
+
+    /** Review of f48aa9c2: an X play is priced at the least X that has a target, on the tested menu (offerCheck)
+     *  and on the untested list's bound (withinManaBound) alike. Entrancing Melody with four Islands and only a
+     *  mana-value-3 creature to take costs {3}{U}{U}: neither offered nor on the untested list; with five, offered. */
+    @Test
+    public void anXPlayIsPricedAtTheLeastXThatHasATarget() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 4; i++) card("Island", me, ZoneType.Battlefield);
+        card("Entrancing Melody", me, ZoneType.Hand);
+        card("Gray Ogre", rival, ZoneType.Battlefield);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        Assert.assertFalse(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Entrancing Melody"),
+                "a tested offer with four Islands (priced at X=0)");
+        Assert.assertFalse(named(modelMenu(ctrl, me), "Entrancing Melody"), "on the untested list with four Islands");
+        card("Island", me, ZoneType.Battlefield);
+        Assert.assertTrue(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Entrancing Melody"),
+                "not a tested offer with five Islands");
+    }
+
+    /** The same for a mode: Confront the Past's "return target planeswalker card with mana value X or less from your
+     *  graveyard" with six lands and a five-mana planeswalker card there (no opposing planeswalker for the other
+     *  mode) was hidden; with no planeswalker anywhere it is not offered at any X. */
+    @Test
+    public void aModeWhoseTargetDependsOnXIsCountedAtSomeX() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (int i = 0; i < 6; i++) card("Swamp", me, ZoneType.Battlefield);
+        card("Confront the Past", me, ZoneType.Hand);
+        PlayerControllerLLM ctrl = seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        Assert.assertFalse(named(modelMenu(ctrl, me), "Confront the Past"), "offered with no planeswalker anywhere");
+        card("Gideon Jura", me, ZoneType.Graveyard);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Confront the Past"), "hidden with a planeswalker card to return");
+    }
+
     private static boolean named(java.util.Collection<forge.game.spellability.SpellAbility> l, String name) {
         return l.stream().anyMatch(sa -> sa.getHostCard().getName().equals(name));
     }
@@ -522,8 +689,10 @@ public class MenuTruthTest {
                 .on("You have priority", p -> GoldenChecksTest.choiceWith(steps[Math.min(at[0]++, steps.length - 1)]).apply(p))
                 .on("Choose a color", GoldenChecksTest.choice("blue"));
         PlayerControllerLLM ctrl = seat(g, model);
+        LlmSpikeGui.untestedHeldAsks.clear();
         List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "passed");
+        Assert.assertEquals(heldAsks(), 0, "counted an ask with nothing held back");
         String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
         Assert.assertTrue(looter.isInZone(ZoneType.Hand), "paid by the greedy payment");
         Assert.assertTrue(java.util.regex.Pattern.compile("untested play could not be paid: .* -> nothing was played \\(state [0-9a-f]{8}\\)")
@@ -538,11 +707,18 @@ public class MenuTruthTest {
                 Assert.assertFalse(prompt.contains("It stays on the menu"), prompt);
                 Assert.assertFalse(offers(asked, "Merfolk Looter"), "offered again in the same mana state: " + asked);
                 Assert.assertTrue(offers(asked, "Plains") && offers(asked, "Mystic Gate"), "a mana ability is missing: " + asked);
+                Assert.assertEquals(heldAsks(), 1, "the ask the held play caused is not counted (untested_held_asks)");
             }
             if (step == 2) Assert.assertTrue(offers(asked, "Merfolk Looter"), "not back once {W} floats: " + asked);
             GoldenChecksTest.playMade(ctrl, next.get(0), steps[step]);
         }
         Assert.assertTrue(looter.isInZone(ZoneType.Stack), "not cast: " + looter.getZone());
+        Assert.assertEquals(heldAsks(), 1, "a window with the Looter back on the menu was counted");
+    }
+
+    /** The asks a held untested play caused, over both seats ({@code untested_held_asks_a/_b}). */
+    private static int heldAsks() {
+        return LlmSpikeGui.untestedHeldAsks.values().stream().mapToInt(Integer::intValue).sum();
     }
 
     /** Review item 2: two Forests with Utopia Sprawl on one make three mana, but the engine's estimate counts two (it

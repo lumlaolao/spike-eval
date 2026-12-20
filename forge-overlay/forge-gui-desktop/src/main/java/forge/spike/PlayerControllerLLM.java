@@ -3362,6 +3362,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // From here the seat has chosen to cast it: a cast that then does not happen is counted (playsNotMade).
         if (tgtSA.getApi() == ApiType.Charm && !forge.game.ability.effects.CharmEffect.makeChoices(tgtSA)) {
             playsNotMade++;
+            forgetX(tgtSA);
             return false;
         }
         ensureTargetsSet(tgtSA);
@@ -3828,7 +3829,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // A window whose only plays float mana that changes nothing is passed as an empty one (asking it would
             // make every window a model call). Floating that does change the game (a creature tapped, a trigger, a
             // pool that keeps or burns) is a legal play like any other and is asked: see floatChangesNothing.
-            boolean onlyFloat = !untestedHeld && !options.isEmpty() && options.stream().allMatch(o -> floatChangesNothing(o, me));
+            boolean floatsOnly = !options.isEmpty() && options.stream().allMatch(o -> floatChangesNothing(o, me));
+            boolean onlyFloat = !untestedHeld && floatsOnly;
+            // Asked only because a failed untested play is held back (passed without it): counted when asked below.
+            boolean heldOnlyAsk = untestedHeld && floatsOnly && (!haveLand || !ownMain);
             if ((options.isEmpty() || onlyFloat) && !haveLand) return skipWindow("nothing-usable", 0);
             if (!ownMain && (options.isEmpty() || onlyFloat)) return skipWindow("nothing-usable", 0);
 
@@ -3923,6 +3927,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             p("[ROUTER] play(" + (ownMain ? "main" : "react") + "): " + options.size() + " castable"
                     + (haveLand ? " + " + landPlays.size() + " land" : "") + " -> " + routeLabel(b.getModel(), rnd != null));
             playDecisionsThisTurn++;
+            if (heldOnlyAsk) untestedHeldAsks.merge(seat, 1, Integer::sum);
 
             int choice = -1;
             // First main-phase decision of OUR turn: also ask for a one-line turn plan (piggybacked —
@@ -4242,6 +4247,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (chosen.getApi() == ApiType.Charm) {
             if (!forge.game.ability.effects.CharmEffect.makeChoices(chosen)) {
                 p("[ROUTER] play: no legal mode set for " + labelOf(chosen) + " -> PASS");
+                forgetX(chosen);
                 playsNotMade++;
                 return null;
             }
@@ -4256,6 +4262,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (!ensureTargetsSet(chosen, observer != null && rnd == null && cancels + windowFailures < WINDOW_LOOP_GUARD, true)) {
             for (SpellAbility s = chosen; s != null; s = s.getSubAbility()) s.resetTargets();
             dropModes(chosen);
+            forgetX(chosen);
             if (targetUnanswered) {   // no answer, not the seat's cancel: the window passes (its row is written)
                 targetUnanswered = false;
                 actionIntent = null;
@@ -4268,6 +4275,29 @@ class PlayerControllerLLM extends PlayerControllerAi {
             actionIntent = null;
             p("[ROUTER] play: cancelled " + labelOf(chosen) + " -> re-ask");
             return chooseSpellAbilityToPlay();
+        }
+        // Targets before costs (CR 601.2c-h): a part that must have a target and got none (no legal choice left)
+        // is found here, before anything is paid, as the engine's own cast finds it; paid first, the stack refused
+        // it and the play was undone (sweep fz4: Stolen Uniform, 1,470 times in one game).
+        SpellAbility unmet = unmetTargetPart(chosen);
+        if (unmet != null) {
+            for (SpellAbility s = chosen; s != null; s = s.getSubAbility()) s.resetTargets();
+            dropModes(chosen);
+            forgetX(chosen);
+            p("[ROUTER] play: " + labelOf(chosen) + " has no legal target for " + labelOf(unmet)
+                    + " -> not made, nothing paid");
+            failedPlay(failedPlayKey(chosen));
+            playsNotMade++;
+            actionIntent = null;
+            // The window is asked again, as after a cancel or a failed payment (the engine re-asks after one), not
+            // passed under a note that said "Choose again."; the loop guard ends it. The other arms pass, as before.
+            if (observer != null && rnd == null) {
+                cancelNote = "you chose " + verbOf(chosen) + " " + labelOf(chosen) + ", but it could not be played: "
+                        + labelOf(unmet) + " has no legal target, so nothing was paid. Choose again.";
+                p("[ROUTER] play: " + labelOf(chosen) + " not made -> re-ask");
+                return chooseSpellAbilityToPlay();
+            }
+            return null;
         }
         p("[ROUTER] play: " + (observer == null || chosen.isSpell() ? "casts " : "activates ") + labelOf(chosen));
         return Lists.newArrayList(chosen);
@@ -5149,6 +5179,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         }
 
         String chosenKey = failedPlayKey(sa);
+        final SpellAbility asChosen = sa;
         // An untested play (the test payment missed it): its key in this mana state, before the play changes anything.
         final String untested = untestedOnMenu.contains(sa) ? untestedKey(sa) : null;
         if (untested != null) untestedTried.merge(seat, 1, Integer::sum);
@@ -5188,14 +5219,14 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and a continuous effect forbids it right now, so "
                         + "nothing was played.";
             playsNotMade++;
-            forge.game.GameActionUtil.rollbackAbility(sa, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
+            rollBack(sa, asChosen, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
             return true;
         }
         if (sa.getApi() == ApiType.Charm && !modesChosen && !forge.game.ability.effects.CharmEffect.makeChoices(sa)) {
             p("[ROUTER] play: " + labelOf(sa) + " has no mode chosen -> nothing was played");
             playsNotMade++;
             // Off the stack again, as the branches around it do (critique A26: the card stayed in the stack zone).
-            forge.game.GameActionUtil.rollbackAbility(sa, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
+            rollBack(sa, asChosen, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
             if (observer != null) cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and no mode could be chosen for it, so nothing was played.";
             return true;
         }
@@ -5203,7 +5234,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             p("[ROUTER] play: " + labelOf(sa) + " -> the player who chooses its target had none -> nothing was played");
             failedPlay(chosenKey);
             playsNotMade++;
-            forge.game.GameActionUtil.rollbackAbility(sa, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
+            rollBack(sa, asChosen, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
             if (observer != null) cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and the player who chooses its "
                     + "target had no legal choice, so nothing was played.";
             return true;
@@ -5229,7 +5260,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                     cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and it had no legal target left once its "
                             + "costs were paid, so nothing was played and the play was undone.";
                 playsNotMade++;
-                forge.game.GameActionUtil.rollbackAbility(sa, castFrom, hzPos, pay, source);
+                rollBack(sa, asChosen, castFrom, hzPos, pay, source);
                 return true;
             }
             playSeen(sa, hz);
@@ -5276,7 +5307,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // was cast FROM was the Stack, so a failed cast from hand stayed in the Stack zone with nothing on the stack.
         // The rollback refunds the mana paid and clears the freeze but not the play it was for, so the stack is
         // unfrozen here as PlaySpellAbility.playAbility does; else the next play would stay frozen.
-        forge.game.GameActionUtil.rollbackAbility(sa, castFrom, hzPos, pay, source);
+        rollBack(sa, asChosen, castFrom, hzPos, pay, source);
         if (!refreeze) game.getStack().unfreezeStack();
         return true;
     }
@@ -5284,6 +5315,23 @@ class PlayerControllerLLM extends PlayerControllerAi {
     /** A modal play that did not happen keeps no modes, as Forge's own rollback does (GameActionUtil.rollbackAbility):
      *  a spree spell cancelled at its target kept both modes' chain with no targets, and the next preview of it
      *  failed to target (keyword gauntlet with lookups on, Explosive Derailment). */
+    /** A play dropped or rolled back before it reached the stack forgets the X announced for it ({@link #announceX}),
+     *  as the engine's rollback does for a cast from a zone (not for an ability): a stale X made the next menu read
+     *  Entrancing Melody's "creature with mana value X" at the dropped X=0 and hide the cast (re-review of f48aa9c2).
+     *  The menu's object is the one announced on, so it is cleared down its chain. */
+    static void forgetX(SpellAbility sa) {
+        for (SpellAbility s = sa; s != null; s = s.getSubAbility()) s.setXManaCostPaid(null);
+    }
+
+    /** {@link forge.game.GameActionUtil#rollbackAbility}, then the play (and the menu's object it came from) forgets
+     *  its X ({@link #forgetX}). */
+    private static void rollBack(SpellAbility sa, SpellAbility asChosen, forge.game.zone.Zone from, int pos,
+            CostPayment pay, Card source) {
+        forge.game.GameActionUtil.rollbackAbility(sa, from, pos, pay, source);
+        forgetX(sa);
+        forgetX(asChosen);
+    }
+
     private void dropModes(SpellAbility sa) {
         if (sa != null && sa.getApi() == ApiType.Charm) {
             sa.setSubAbility(null);
@@ -6721,7 +6769,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 + legal.size() + " are legal" + (own.isEmpty() ? "" : "; the ones on your own cards: " + String.join(", ", own))
                 + ". End with EXACTLY: CARD: <the type>";
         for (int attempt = 0; attempt < 2; attempt++) {
-            AnswerTool.Spec spec = AnswerTool.Spec.card();
+            AnswerTool.Spec spec = AnswerTool.Spec.typeName(kindOfType);
             spec.check(a -> legal.stream().anyMatch(t -> t.equalsIgnoreCase(a.card == null ? "" : a.card.trim())) ? null
                     : "\"" + a.card + "\" is not a legal " + kindOfType.toLowerCase(Locale.ROOT) + " type here.");
             offerAnswer(smart, spec.about("some-type"));
@@ -7148,6 +7196,14 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // Spree and tiered modes each add a cost (ModeCost, added at payment by CostAdjustment): only the modes
             // the cast can pay with are offered, and the set is checked together (Dance of the Tumbleweeds' +{1}
             // mode was chosen with two lands for its {1}{G} and the cast failed, keyword gauntlet).
+            // A mode one of whose required targets has no legal choice cannot be chosen (CR 700.2a); the engine counts
+            // only the mode's first target (CharmEffect.makePossibleOptions): Plow Through's fight with no opposing
+            // creature was chosen, paid and refused by the stack (sweep fz2 g-fz00).
+            if (possible.stream().anyMatch(ab -> !requiredTargetsAvailable(ab, getPlayer()))) {
+                List<AbilitySub> can = new ArrayList<>(possible);
+                can.removeIf(ab -> !requiredTargetsAvailable(ab, getPlayer()));
+                if (!can.isEmpty() && (allowRepeat || can.size() >= min)) possible = can;
+            }
             final boolean priced = possible.stream().anyMatch(ab -> ab.hasParam("ModeCost")) || escalateCost(sa) != null;
             if (possible.stream().anyMatch(ab -> ab.hasParam("ModeCost"))) {
                 possible = new ArrayList<>(possible);
@@ -8240,8 +8296,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 for (String v : announce.split(",")) {
                     String var = v.trim();
                     org.apache.commons.lang3.Range<Integer> range = forge.game.ability.AbilityUtils.getAnnouncementBounds(sa, var);
-                    int value = announced(sa, var, range.getMinimum(), range.getMaximum(),
-                            range.getMaximum() < 99 ? " (up to " + range.getMaximum() + ")" : "");
+                    int value = "X".equalsIgnoreCase(var) ? announcedPayableX(sa, range.getMinimum(), range.getMaximum(),
+                            range.getMaximum() < 99 ? " (up to " + range.getMaximum() + ")" : "")
+                            : announced(sa, var, range.getMinimum(), range.getMaximum(),
+                                    range.getMaximum() < 99 ? " (up to " + range.getMaximum() + ")" : "");
                     if ("X".equalsIgnoreCase(var)) { needX = false; sa.setXManaCostPaid(value); }
                     else { sa.setSVar(var, Integer.toString(value)); sa.getHostCard().setSVar(var, Integer.toString(value)); }
                 }
@@ -8265,22 +8323,115 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 for (step /= 2; step >= 1; step /= 2)
                     if (seatCanPay(sa, getPlayer(), max + step, false)) max += step;
                 note = " (you can pay for X up to " + max + ")";
+                // X as a target count (TargetMin$ X): the engine's bounds stop it at the legal targets now, as
+                // its human cast path does; a larger X was paid and then refused at targeting (sweep fz11).
+                int byTargets = forge.game.ability.AbilityUtils.getAnnouncementBounds(sa, "X").getMaximum();
+                if (byTargets < max && sa.usesTargeting() && "X".equals(sa.getTargetRestrictions().getMinTargets())) {
+                    note = " (X is its number of targets and there are " + byTargets + " legal targets now, so X up to "
+                            + byTargets + "; you can pay for X up to " + max + ")";
+                    max = byTargets;
+                }
             } else {
                 org.apache.commons.lang3.Range<Integer> range = forge.game.ability.AbilityUtils.getAnnouncementBounds(sa, "X");
                 min = range.getMinimum(); max = range.getMaximum();
-                // The engine's bounds do not ask whether the cost can be paid: Arcee, Sharpshooter's "remove X
-                // +1/+1 counters" was announced at X=1 with none on it, and the payment failed (keyword gauntlet).
-                int best = min - 1;
-                for (int k = min; k <= Math.min(max, 99); k++) {
-                    sa.setXManaCostPaid(k);
-                    if (!forge.game.cost.CostPayment.canPayAdditionalCosts(sa.getPayCosts(), sa, false)) break;
-                    best = k;
-                }
-                if (best >= min) max = best;
                 note = max < 99 ? " (up to " + max + ")" : "";
             }
-            sa.setXManaCostPaid(announced(sa, "X", min, max, note));
+            sa.setXManaCostPaid(announcedPayableX(sa, min, max, note));
         } catch (Exception e) { auto("announce-x(err:" + e.getClass().getSimpleName() + ")->as held" + srcOf(sa)); }
+    }
+
+    /** How far {@link #payableXs} tests X: a non-mana X cost (cards, counters, permanents, life) beyond it is rare. */
+    static final int X_SCAN = 99;
+
+    /** The X values from {@code min} through {@code max} (at most {@link #X_SCAN}) at which the non-mana parts of
+     *  {@code sa}'s cost can be paid now, by the engine's own test; X is restored. Every value is tested, not up to
+     *  the first gap: Sickening Shoal's "exile a black card with mana value X" pays only at the mana values of the
+     *  black cards in hand. */
+    static List<Integer> payableXs(SpellAbility sa, int min, int max) { return payableXs(sa, min, max, Integer.MAX_VALUE); }
+
+    /** The first {@code limit} of {@link #payableXs}. */
+    static List<Integer> payableXs(SpellAbility sa, int min, int max, int limit) {
+        List<Integer> r = new ArrayList<>();
+        Integer held = sa.getXManaCostPaid();
+        try {
+            for (int k = Math.max(0, min); k <= Math.min(max, X_SCAN) && r.size() < limit; k++) {
+                sa.setXManaCostPaid(k);
+                if (forge.game.cost.CostPayment.canPayAdditionalCosts(sa.getPayCosts(), sa, false)) r.add(k);
+            }
+        } finally { sa.setXManaCostPaid(held); }
+        return r;
+    }
+
+    /** Whether some X pays {@code sa}'s whole cost now: the rest of the cost by the engine's test at each X from
+     *  the least it allows ({@link #payableXs}), and a mana X by the seat's payment test (monotone: the first X
+     *  the mana cannot pay ends the search). Bosh's "{X}, sacrifice an artifact with mana value X" pays at X=2
+     *  with a 2-drop artifact and not at X=0, where this was tested. */
+    static boolean someXPayable(SpellAbility sa, Player me) {
+        forge.game.cost.CostPartMana cm = sa.getPayCosts().getCostMana();
+        boolean manaX = cm != null && cm.getAmountOfX() > 0;
+        int min = xMinOf(sa);
+        // Only the least payable X decides (the mana is monotone in X), so the scan stops there, not after 100 tests.
+        Integer k = firstPayableX(sa);
+        if (k == null) return false;
+        if (!manaX || k == min) return true;
+        Integer held = sa.getXManaCostPaid();
+        try { sa.setXManaCostPaid(k); return seatCanPay(sa, me, k, false); }
+        finally { sa.setXManaCostPaid(held); }
+    }
+
+    /** The least X {@link #someXPayable} starts from: a mana X's own minimum, else the engine's announce bound. */
+    static int xMinOf(SpellAbility sa) {
+        forge.game.cost.CostPartMana cm = sa.getPayCosts().getCostMana();
+        if (cm != null && cm.getAmountOfX() > 0) return Math.max(0, cm.getXMin());
+        return forge.game.ability.AbilityUtils.getAnnouncementBounds(sa, "X").getMinimum();
+    }
+
+    /** The least X from {@link #xMinOf} at which the non-mana parts of the cost pay now, or null when none does. */
+    static Integer firstPayableX(SpellAbility sa) {
+        int max = forge.game.ability.AbilityUtils.getAnnouncementBounds(sa, "X").getMaximum();
+        List<Integer> first = payableXs(sa, xMinOf(sa), max, 1);
+        return first.isEmpty() ? null : first.get(0);
+    }
+
+    /** Whether {@link #announceX} asks the seat for an X that no mana in the cost pays: an {@code Announce$ X}
+     *  (a Shoal's pitch cost) or an X in a non-mana cost part only (Arcee's "remove X counters"). */
+    static boolean seatAnnouncesNonManaX(SpellAbility sa) {
+        Cost cost = sa.getPayCosts();
+        if (cost == null || sa.isCopied() || sa.isWrapper()) return false;
+        forge.game.cost.CostPartMana mana = cost.getCostMana();
+        if (mana != null && mana.getAmountOfX() > 0) return false;
+        String announce = sa.getParam("Announce");
+        if (announce != null)
+            for (String v : announce.split(",")) if ("X".equalsIgnoreCase(v.trim())) return true;
+        if (!cost.hasXInAnyCostPart()) return false;
+        String xVar = sa.getParamOrDefault("XAlternative", sa.getSVar("X"));
+        return "Count$xPaid".equals(xVar) || xVar.isEmpty();
+    }
+
+    /** An announced X, asked among the values the rest of its cost can pay now ({@link #payableXs}; {@code note}
+     *  when that is any X from {@code min} to {@code max}, the most the mana pays or the engine's bounds, which do
+     *  not ask whether the rest of the cost can be paid: Arcee, Sharpshooter's "remove X
+     *  +1/+1 counters" was announced at X=1 with none on it, and Sickening Shoal at X=946488277 (sweeps).
+     *  Scattered values (Bosh's "{X}, sacrifice an artifact with mana value X") are asked as a list and named. */
+    private int announcedPayableX(SpellAbility sa, int min, int max, String note) {
+        List<Integer> ok = payableXs(sa, min, max);
+        int top = Math.min(max, X_SCAN);
+        if (ok.isEmpty()) {
+            auto("announce-x(no payable X)->" + min + srcOf(sa));
+            return min;
+        }
+        int lo = ok.get(0), hi = ok.get(ok.size() - 1);
+        if (hi - lo + 1 == ok.size()) {
+            if (lo == min && hi == top) return announced(sa, "X", min, max, note);   // the rest of the cost allows any X
+            if (hi == top) hi = max;   // payable to the end of the scan: the bound stands
+            return announced(sa, "X", lo, hi, lo == min ? " (up to " + hi + ")" : " (from " + lo + " up to " + hi + ")");
+        }
+        StringBuilder vals = new StringBuilder();
+        for (int v : ok) vals.append(vals.length() == 0 ? "" : ", ").append(v);
+        int x = chooseNumber(sa, "Choose X for " + verbOf(sa) + " " + labelOf(sa)
+                + " (its cost can be paid now only with X = " + vals + ")", ok, null);
+        p("[ROUTER] X = " + x + " for " + labelOf(sa));
+        return x;
     }
 
     /** One announced value: forced when the range is one number, else the seat's ({@link #chooseNumber}). */
@@ -10578,13 +10729,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
             payable = alt ? legallyPayable(sa, me, false) : seatCanPay(sa, me, 0, false);
             // The rest of the cost by the engine's own test, at the least X it allows: Arcee, Sharpshooter's
             // "{1}, remove X +1/+1 counters (X at least 1)" was offered with no counter on it and failed to pay.
-            if (payable && !alt && sa.getPayCosts() != null) {
-                Integer x = sa.getXManaCostPaid();
-                forge.game.cost.CostPartMana cm = sa.getPayCosts().getCostMana();
-                if (sa.getPayCosts().hasXInAnyCostPart()) sa.setXManaCostPaid(cm == null ? 0 : Math.max(0, cm.getXMin()));
-                try { payable = forge.game.cost.CostPayment.canPayAdditionalCosts(sa.getPayCosts(), sa, false); }
-                finally { sa.setXManaCostPaid(x); }
-            }
+            if (payable && !alt && sa.getPayCosts() != null && !sa.getPayCosts().hasXInAnyCostPart())
+                payable = forge.game.cost.CostPayment.canPayAdditionalCosts(sa.getPayCosts(), sa, false);
+            else if (payable && !alt && sa.getPayCosts() != null) payable = someXPayable(sa, me);
+            // An X the seat announces and no mana pays is offered only when some X pays the rest of the cost: with
+            // X unset the engine's test lets Sickening Shoal's "exile a black card with mana value X" pass on any
+            // card in hand (CostExile.canPay), and the cast then failed at every X (sweep fz37).
+            if (payable && alt && seatAnnouncesNonManaX(sa)) payable = someXPayable(sa, me);
         } finally {
             PRICING_FOR_SNAPSHOT = wasPricing;
         }
@@ -10602,26 +10753,119 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (payable && TEST_UNPAYABLE != null && TEST_UNPAYABLE.test(sa)) payable = false;
         // Skip a play a part of which has no legal target: casting it fails ("Couldn't add to stack, failed to
         // target"): Animate Dead with an empty graveyard, Govern the Guildless's forecast with no creature in play
-        // (its target is in a sub-ability: gauntlet kw28). Only the first part that targets is counted: counted
-        // with no first target, Searing Blaze's "creature that player controls" has none and a legal cast would be
-        // hidden (pr-review of #343).
-        for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
-            if (!part.usesTargeting()) continue;
-            // Another player chooses these targets (Evangelize: "an opponent's choice"), from what they control: the
-            // play path asks them and undoes the play if they have none (review R2: this hid Evangelize).
-            if (part.hasParam("TargetingPlayer")) {
-                if (targetersWithChoice(part, me).isEmpty()) return NOT_PLAYABLE;   // no such player has a legal target (L1)
-                break;
+        // (gauntlet kw28), Animist's Might's "target creature you don't control" with none (sweep fz2). A modal spell
+        // needs as many modes as it must choose that can be chosen (CR 700.2a: Plow Through, sweep fz2 g-fz00).
+        // A target that depends on X (Entrancing Melody's "creature with mana value X", Confront the Past's
+        // "planeswalker card with mana value X or less") is counted at each X the rest of the cost pays, not at
+        // the unannounced X read as 0 (review of d70ba909); the least such X must be one the mana pays.
+        Integer xAt = targetedX(sa, me);
+        if (xAt == null) return NOT_PLAYABLE;
+        forge.game.cost.CostPartMana xMana = sa.getPayCosts() == null ? null : sa.getPayCosts().getCostMana();
+        if (payable && xAt >= 0 && !alt && xMana != null && xMana.getAmountOfX() > 0 && xAt > xMinOf(sa)) {
+            boolean was = PRICING_FOR_SNAPSHOT;
+            PRICING_FOR_SNAPSHOT = true;
+            Integer held = sa.getXManaCostPaid();
+            try { sa.setXManaCostPaid(xAt); payable = seatCanPay(sa, me, xAt, false); }
+            finally { sa.setXManaCostPaid(held); PRICING_FOR_SNAPSHOT = was; }
+        }
+        return payable ? OFFER : UNPAYABLE_BY_TEST;
+    }
+
+    /** Null when some part of {@code sa} that must have a target has none (or too few of a modal spell's modes can be
+     *  chosen: {@link #targetsAvailable}); else -1 when that holds as {@code sa} stands, or the least X at which it
+     *  holds when it does not but X is not announced yet: the X scan covers the values the rest of the cost pays
+     *  ({@link #payableXs}), so a target that depends on X does not hide the cast (review of d70ba909). */
+    static Integer targetedX(SpellAbility sa, Player me) {
+        if (targetsAvailable(sa, me)) return -1;
+        if (sa.getXManaCostPaid() != null || sa.getPayCosts() == null || !(sa.getPayCosts().hasXInAnyCostPart()
+                || seatAnnouncesNonManaX(sa))) return null;
+        int max = forge.game.ability.AbilityUtils.getAnnouncementBounds(sa, "X").getMaximum();
+        try {
+            for (int k : payableXs(sa, xMinOf(sa), max)) {
+                try {
+                    sa.setXManaCostPaid(k);
+                    if (targetsAvailable(sa, me)) return k;
+                } finally { sa.setXManaCostPaid(null); }
             }
+        } catch (Exception ignore) { Swallow.note("LlmSpikeGui.targetedX", ignore); return -1; /* offer it */ }
+        return null;
+    }
+
+    /** Whether every part of {@code sa} that must have a target has a legal one now ({@link #requiredTargetsAvailable})
+     *  and a modal spell has as many modes as it must choose that can be chosen (CR 700.2a), at {@code sa}'s X. */
+    static boolean targetsAvailable(SpellAbility sa, Player me) {
+        if (!requiredTargetsAvailable(sa, me)) return false;
+        if (sa.getApi() == ApiType.Charm) {
+            try {
+                String num = sa.getParamOrDefault("MinCharmNum", sa.getParamOrDefault("CharmNum", "1"));
+                int need = Math.max(1, forge.game.ability.AbilityUtils.calculateAmount(sa.getHostCard(), num, sa));
+                long can = forge.game.ability.effects.CharmEffect.makePossibleOptions(sa).stream()
+                        .filter(m -> requiredTargetsAvailable(m, me)).count();
+                if (can < need && !sa.hasParam("CanRepeatModes")) return false;
+                if (can == 0) return false;
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.offerable#3", ignore); /* can't evaluate -> offer it */ }
+        }
+        return true;
+    }
+
+    /** Whether every part of {@code first}'s chain that must have a target has a legal one now, the check the
+     *  engine makes as it sets the targets up, before any cost is paid (CR 601.2c). A part with no minimum ("up to
+     *  one target": Finale of Promise, RP_006) never blocks. A part whose legal targets depend on an earlier
+     *  target (Searing Blaze's "creature that player controls", Goblin Welder's "in that player's graveyard") cannot
+     *  be counted before that target is chosen and is left to the cast (pr-review of #343). Another player's
+     *  choice (Evangelize) needs a player with a legal target (review R2). */
+    static boolean requiredTargetsAvailable(SpellAbility first, Player me) {
+        for (SpellAbility part = first; part != null; part = part.getSubAbility()) {
+            if (!part.usesTargeting()) continue;
+            if (part.hasParam("TargetingPlayer")) {
+                if (targetersWithChoice(part, me).isEmpty()) return false;
+                continue;
+            }
+            if (dependsOnEarlierTarget(part)) continue;
             try {
                 if (part.getActivatingPlayer() == null) part.setActivatingPlayer(me);
                 TargetRestrictions tr = part.getTargetRestrictions();
-                // Only the targets it must have: "up to one target" casts with none (Finale of Promise, RP_006).
-                if (tr != null && targetCandidates(part, tr).size() < part.getMinTargets()) return NOT_PLAYABLE;
-            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.offerable#2", ignore); /* can't evaluate -> offer it, prior behavior */ }
-            break; // only the first part that targets: a later one's targets may depend on it (Searing Blaze)
+                if (tr != null && targetCandidates(part, tr).size() < part.getMinTargets()) return false;
+            } catch (Exception ignore) { Swallow.note("LlmSpikeGui.requiredTargetsAvailable", ignore); /* offer it */ }
         }
-        return payable ? OFFER : UNPAYABLE_BY_TEST;
+        return true;
+    }
+
+    /** The first part of {@code root} whose targets are set before the costs and are too few for the stack
+     *  (MagicStack.hasLegalTargeting's test); null when every such part is ready. Left out: another player's choice
+     *  (asked as the play is made) and a divided part the engine targets once X is known (#124). */
+    static SpellAbility unmetTargetPart(SpellAbility root) {
+        // Only a minimum not met is refused (a legal cast is never dropped), counted on the spell being cast as the
+        // engine counts it once the card is on its way to the stack: a minimum read from the card's cast spell
+        // (Wildfire Howl's TargetMin$ X, X = Count$PromisedGift.1.0) was read with none set, X = 0 and at most 0
+        // targets, and the gifted cast with the opponent chosen was dropped as untargeted (puzzle rules-RP_475).
+        Card host = root.getHostCard();
+        SpellAbility cast = host == null ? null : host.getCastSA();
+        boolean asCast = host != null && root.isSpell() && !host.isInPlay();
+        try {
+            if (asCast) host.setCastSA(root);
+            for (SpellAbility part = root; part != null; part = part.getSubAbility()) {
+                if (!part.usesTargeting() || part.hasParam("TargetingPlayer")) continue;
+                if (part.isDividedAsYouChoose() && (part.getTargets() == null || part.getTargets().isEmpty())) continue;
+                try {
+                    if (!part.isMinTargetChosen()) return part;
+                } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.unmetTargetPart", e); }
+            }
+            return null;
+        } finally {
+            if (asCast) host.setCastSA(cast);
+        }
+    }
+
+    /** Whether {@code part}'s legal targets are defined by an earlier part's target (ParentTarget,
+     *  ParentTargetedController, Targeted...). */
+    static boolean dependsOnEarlierTarget(SpellAbility part) {
+        for (java.util.Map.Entry<String, String> e : part.getMapParams().entrySet()) {
+            String k = e.getKey(), v = e.getValue();
+            if (v == null || !(k.equals("ValidTgts") || k.startsWith("TargetsWith") || k.equals("TgtZone"))) continue;
+            if (v.contains("Parent") || v.contains("Targeted")) return true;
+        }
+        return false;
     }
 
     /** Whether the seat's mana might pay {@code sa}'s cost though the test payment found no way: false only when
@@ -10661,6 +10905,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
         PRICING_FOR_SNAPSHOT = true;
         Integer x = sa.getXManaCostPaid();
         try {
+            // A target that depends on X (Entrancing Melody's "creature with mana value X"): the least X with a
+            // target, as offerCheck prices it; read before X is set below. Null (none found) narrows nothing here.
+            Integer tx = x == null && (cost.hasXInAnyCostPart() || seatAnnouncesNonManaX(sa)) ? targetedX(sa, me) : null;
             if (cost.hasXInAnyCostPart()) {
                 forge.game.cost.CostPartMana cm = cost.getCostMana();
                 sa.setXManaCostPaid(cm == null ? 0 : Math.max(0, cm.getXMin()));
@@ -10670,7 +10917,19 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // cost, coloured symbols included, must be within the bound (a creature that is also a mana source is
             // counted for both: over, so sound).
             boolean harmonize = sa.isHarmonize();
-            if (!harmonize && !forge.game.cost.CostPayment.canPayAdditionalCosts(cost, sa, false)) return false;
+            // An X in any part of the cost: the rest is tested at every X from the least, as the tested menu does
+            // (someXPayable), and the mana bound below prices the least X that pays it. At X = the minimum alone,
+            // Osgir with only a 2-drop artifact to exile was dropped; with X unset Sickening Shoal's pitch passed on
+            // any card (CostExile.canPay) and was offered 20 times in one game with no X payable (sweep fz37).
+            // Not someXPayable itself: its mana half is the greedy test this list exists to get past.
+            if (!harmonize && (cost.hasXInAnyCostPart() || seatAnnouncesNonManaX(sa))) {
+                Integer k = firstPayableX(sa);
+                if (k == null) return false;
+                // At the least X that has a target when that is more (only narrows: Melody with four Islands and
+                // only a mana-value-3 creature is not on the untested list; review of f48aa9c2).
+                if (tx != null && tx > k) k = tx;
+                sa.setXManaCostPaid(k);
+            } else if (!harmonize && !forge.game.cost.CostPayment.canPayAdditionalCosts(cost, sa, false)) return false;
             int bound = manaUpperBound(me);
             if (bound == Integer.MAX_VALUE) return true;
             // A cost that taps or untaps its own card leaves that card's mana out (Rishadan Port's "{1}, {T}").

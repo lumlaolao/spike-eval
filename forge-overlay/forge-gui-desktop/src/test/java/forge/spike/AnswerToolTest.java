@@ -516,4 +516,29 @@ public class AnswerToolTest {
         Assert.assertEquals(AnswerTool.validate(AnswerTool.Spec.one(3), "{\"option\":1,\"repeat\":5}").answer.repeat, 0,
                 "not the play ask: ignored");
     }
+
+    /** A "choose a creature type" ask (Gathering Stone, sweep f-fz2) is answered with `card`, but names a type: the
+     *  answer line said "the exact card name". It says the kind of type; what is accepted is unchanged. */
+    @Test
+    public void aTypeNameAskSaysItNamesAType() {
+        AnswerTool.Spec s = AnswerTool.Spec.typeName("Creature");
+        Assert.assertEquals(AnswerTool.instruction(s, false),
+                "ANSWER: call `answer` with `card`: the creature type you choose (a type, not a card name).\n");
+        Assert.assertEquals(AnswerTool.validate(s, "{\"card\":\"Goblin\"}").answer.card, "Goblin");
+        Assert.assertEquals(AnswerTool.instruction(AnswerTool.Spec.card(), false),
+                "ANSWER: call `answer` with `card`: the exact card name.\n");
+    }
+
+    /** A cost that picks exactly N with a CANCEL row (Squee, Dubious Monarch: exile 4 of 7, row 8 cancels; sweep r-fz3):
+     *  the answer line said "exactly 4", which the cancel answer is not. It says both ways, and both are accepted. */
+    @Test
+    public void anExactCountAskWithCancelSaysTheCancelRowGoesAlone() {
+        AnswerTool.Spec s = AnswerTool.Spec.many(8, 4, 4).cancel(8);
+        Assert.assertEquals(AnswerTool.instruction(s, false), "ANSWER: call `answer` with `options`: the numbers you pick,"
+                + " exactly 4, none of them 8; or 8 alone, to cancel the play.\n");
+        Assert.assertEquals(AnswerTool.validate(s, "{\"options\":[8]}").answer.options, java.util.List.of(8));
+        Assert.assertEquals(AnswerTool.validate(s, "{\"options\":[3,7,2,1]}").answer.options, java.util.List.of(3, 7, 2, 1));
+        Assert.assertNull(AnswerTool.validate(s, "{\"options\":[3,8,7,2]}").answer, "the cancel row with others");
+        Assert.assertNull(AnswerTool.validate(s, "{\"options\":[3,7]}").answer, "too few");
+    }
 }

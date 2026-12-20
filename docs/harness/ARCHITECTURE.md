@@ -113,9 +113,28 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   face counts the targets of that face, as the engine casts it (`targetCandidates`; harness-epoch-90, #366): Lantern
   Bearer's Disturb cast targets as Lanterns' Lift, an Aura, not as the creature in the graveyard. A sub-ability counts too
   (Govern the Guildless's forecast targets in its sub-ability and was offered with no creature in play;
-  harness-epoch-77), but only when no earlier part targets: its targets may depend on that one (Searing Blaze's
-  "creature that player controls", Goblin Welder), unknown before the cast, so it is left to the cast
-  (`aSubAbilityTargetThatDependsOnTheFirstTargetDoesNotHideThePlay`).
+  harness-epoch-77), and so does every later part (`requiredTargetsAvailable`; harness-epoch-112, sweep fz2-fz4:
+  Animist's Might, Felling Blow and Stolen Uniform were paid and refused up to 1,470 times a game), except a part
+  whose targets are defined by an earlier target (`ValidTgts`/`TargetsWith...` naming `Parent...`/`Targeted`:
+  Searing Blaze's "creature that player controls", Goblin Welder), unknown before the cast, so it is left to the cast
+  (`aSubAbilityTargetThatDependsOnTheFirstTargetDoesNotHideThePlay`). A modal spell needs as many modes as it must
+  choose whose required targets all exist, and the mode ask leaves out the others (CR 700.2a; the engine's
+  `makePossibleOptions` counts only a mode's first target: Plow Through). Before X is announced these counts are
+  made at each X the rest of the cost pays (`targetedX`), not at X read as 0, and the least X that gives the targets
+  must be one the mana pays: Entrancing Melody's "creature with mana value X" and Confront the Past's "planeswalker
+  card with mana value X or less" were hidden (review of d70ba909;
+  `aTargetThatDependsOnXDoesNotHideTheCastBeforeXIsChosen`, `aModeWhoseTargetDependsOnXIsCountedAtSomeX`). The
+  untested list's bound (`withinManaBound`) prices the same least X (`anXPlayIsPricedAtTheLeastXThatHasATarget`). A
+  play dropped, cancelled or rolled back before the stack forgets its announced X (`forgetX`), or the next menu read
+  the stale X and hid the cast (`aDroppedCastForgetsItsXSoTheNextMenuStillOffersIt`; review of f48aa9c2).
+  The mode ask runs after X is announced, so it counts at that X (a mode is a child of the Charm, whose X
+  `Count$xPaid` reads). After the targets are set and before any cost is paid, `carryOut` checks every part's
+  target count (`unmetTargetPart`: only a minimum not met, counted with the card's cast spell set to the spell
+  being cast as the engine sets it on the way to the stack, so Wildfire Howl's gift-dependent "any target" counts 1
+  once the gift is promised; `aGiftedSpellWhoseOnlyTargetIsAPlayerIsCast`, puzzle rules-RP_475) and drops the
+  play unpaid (`aSpellWhoseSecondTargetHasNoLegalChoiceIsNotOffered`, `aModeWhoseSecondTargetHasNoLegalChoiceIsNotOffered`);
+  the faithful seat is told which part had no legal target and that nothing was paid, and the window is asked again
+  (as after a cancel, under the same loop guard); the other arms pass.
 - **The one exception is a measurement arm:** under `PROPOSE_ACTIONS=1` the play menu is built as always but not
   shown; the seat proposes its play, its attack and its blocks, and the engine checks them (section 6, "The propose
   condition"). Nothing legal is refused there either: a proposal is accepted exactly when the menu's own checks allow it.
@@ -325,7 +344,8 @@ the menu, or name the sources with `pay_with` when it returns), and while such a
 only plays are mana abilities is asked, not passed as float-only (`untestedHeld`): without that the seat on the
 Mystic Gate board was never asked again, so the way back did not exist (`MenuTruthTest`
 `afterAFailedUntestedTryTheSeatMakesTheManaAndCasts`: Plains, then the Gate's filter, then the cast succeeds). The game line counts the untested plays
-chosen and paid (`untested_tried_a/_b`, `untested_paid_a/_b`); the keyword gauntlet's scan counts the failures apart
+chosen and paid (`untested_tried_a/_b`, `untested_paid_a/_b`) and the windows of mana abilities only asked
+rather than passed just because such a play was held back (`untested_held_asks_a/_b`); the keyword gauntlet's scan counts the failures apart
 and fails a game that logs one play's failure twice in one mana state (the line ends `(state <hash>)`, the hash of
 `untestedKey`), with `UNTESTED_FAIL_CEILING` a backstop. The harness's own payment is the same greedy routine, so a filter-land line (Plains feeding
 Mystic Gate for Merfolk Looter, `MenuTruthTest`) fails when tried: the seat's way through is to float the mana
@@ -351,7 +371,14 @@ zone ("counter target spell", Stifle), its choices are the spells and abilities 
 path offers them (`targetCandidates`); an ability is named "ability of <card>: <what it does>". Values a cast announces
 are asked as the engine's human path asks them (`announceX`, after `PlaySpellAbility.announceValuesLikeX`): each
 `Announce$` variable (a Shoal's X), then an X in any cost part (Toxic Deluge's life), mana X up to what the seat can
-pay. A cast at another cost than the card's basic spell (a pitch spell) is labelled with that cost. *Why:* the surface
+pay. An X is offered only among the values at which the rest of its cost can be paid now (`payableXs`, every X up to
+99 by the engine's own test, not up to the first gap): Sickening Shoal's "exile a black card with mana value X" is
+asked among the mana values in hand and named in the ask; the play is on the menu, tested or
+untested, only if some X pays (`someXPayable`; with X unset `CostExile.canPay` passes any card). The scan stops at
+the first payable X; the untested list tests the rest of any X cost from the least X too and prices the mana at that
+X against the bound (`firstPayableX`: Osgir with only a 2-drop artifact was dropped at X=0). An X that is the number of targets
+(`TargetMin$ X`) is at most the legal targets now, as the engine's bounds say, and the ask says so. A cast at another
+cost than the card's basic spell (a pitch spell) is labelled with that cost. *Why:* the surface
 checks found Luna's Force of Will "countering" a Dark Ritual that then resolved (the target was the card, and Forge
 counters only targeted spell abilities), Disrupting Shoal's pitch failing at X = 0, and the pitch labelled with the
 mana cost it replaces.
@@ -755,6 +782,9 @@ and its result says so. A play decision on a tool ask reads nothing from the rep
 A tool ask's decision text comes from the question builders the text lane and the ai-teacher seat share.
 `AnswerTool.rephrase` removes their text answer line ("Reason briefly, then end with EXACTLY: ..."), and the
 ask's one answer line is the `ANSWER:` line appended after it; no reasoning cap is left in (answer-tool-v11).
+That line says what the field holds for the ask: a type named with `card` (above `TYPE_MENU_MAX` legal types)
+says it is a type, not a card name; a pick of N with a CANCEL row says the row is not one of the N but goes alone
+(answer-tool-v32).
 A text format that survives is logged as `[TEXT-FORMAT-LEAK]` and fails acceptance.
 - *Why a call:* text parsing is where most harness defects came from. Models wrote `CHOICE` and `PICKS`
   together, put the answer mid-prose, or wrote tool markup as text. A schema makes the answer structured,
