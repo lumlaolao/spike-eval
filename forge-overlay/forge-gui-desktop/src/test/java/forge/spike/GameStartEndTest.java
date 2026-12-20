@@ -137,4 +137,34 @@ public class GameStartEndTest {
             MatchMemory.clear();
         }
     }
+
+    /** Item 8: two opening-hand abilities are used in the order the player gives (rule 103.6: the engine resolves the
+     *  returned list in its order). The seat's answer "2, 1" must come back as Void then Sanctity, and the ask says the
+     *  order given is the order used. */
+    @Test
+    public void openingHandAbilitiesAreUsedInTheSeatsOrder() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        List<forge.game.spellability.SpellAbility> usable = new ArrayList<>();
+        for (String name : new String[] {"Leyline of Sanctity", "Leyline of the Void"}) {
+            Card c = card(name, me, ZoneType.Hand);
+            for (forge.game.keyword.KeywordInterface k : c.getKeywords()) {
+                String kw = k.getOriginal();
+                if (!kw.startsWith("MayEffectFromOpeningHand")) continue;
+                forge.game.spellability.SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(
+                        c.getSVar(kw.split(":")[1]), c);
+                sa.setActivatingPlayer(me);
+                usable.add(sa);
+            }
+        }
+        Assert.assertEquals(usable.size(), 2);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("PICKS: 2, 1");
+        List<forge.game.spellability.SpellAbility> out = LineFindingProbeTest.seat(g, model, model)
+                .chooseSaToActivateFromOpeningHand(usable);
+        String q = decision(model, "OPENING HAND");
+        Assert.assertTrue(q.contains("in the order"), "the ask says the order is used:\n" + q);
+        Assert.assertEquals(out.size(), 2);
+        Assert.assertEquals(out.get(0).getHostCard().getName(), "Leyline of the Void", "the seat's order is kept");
+        Assert.assertEquals(out.get(1).getHostCard().getName(), "Leyline of Sanctity");
+    }
 }

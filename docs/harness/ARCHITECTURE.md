@@ -2414,7 +2414,9 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   - damage order, the mana keep, card naming, modes, targets, cost picks and empty choices no longer
     fall back to it;
   - nor do the twenty choices it used to make outright: Fact or Fiction piles, opening-hand abilities,
-    colours, counter kinds, replacement order, edicts, clash, combat taxes and others.
+    colours, counter kinds, replacement order, edicts, clash, combat taxes and others. The opening-hand
+    abilities are used in the order the seat lists them (the engine resolves the returned list in order),
+    and the faithful ask says so (audit 10).
   - Delve is asked the same way: in the real payment, how many cards (any number up to the generic part)
     and which; an affordability test counts every card, unasked. So are an "up to" cost reduction (Mana
     Matrix: the whole reduction while pricing; asked inside the menu it re-entered the snapshot and overflowed,

@@ -7820,8 +7820,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
         List<String> labels = new ArrayList<>();
         for (SpellAbility a : usable) labels.add(labelOf(a));
         List<SpellAbility> out = new ArrayList<>();
-        for (int i : askMany("opening-hand", "OPENING HAND: these cards in your hand can be used as the game "
-                + "begins. Choose which to use (any number, none is allowed).", labels, 0, labels.size()))
+        // The engine uses the returned list in its order (GameAction, rule 103.6): the faithful ask says so, and the
+        // seat's order is kept (audit 10 item 8). Legacy keeps its bytes.
+        String q = "OPENING HAND: these cards in your hand can be used as the game begins. Choose which to use (any "
+                + "number, none is allowed)" + (observer != null ? ", in the order you want them used: the order you give"
+                + " is the order they are used." : ".");
+        for (int i : askMany("opening-hand", q, labels, 0, labels.size()))
             out.add(usable.get(i));
         return out;
     }
