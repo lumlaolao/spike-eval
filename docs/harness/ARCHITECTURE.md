@@ -1172,7 +1172,10 @@ the known top, another player's library, sideboard or hand but the cards it know
 count, never by name: the copy's hidden cards are a sample of the real ones (audit 5, items 1 and 2).
 Another player's unseen hand, library and sideboard cards are blanks in the copy (`PlayerLookahead.blank`: no name,
 cost, ability or card type, paper card swapped), so no effect of one shows; a line that moved one or changed such
-a zone ends "An opponent's hidden card was involved: its real effect is unknown". The seat's own cards stay real.
+a zone, or READ one in place (`PlayerLookahead.readABlank`: a blank revealed or looked at, which the copy's Forge
+AI controllers remember, or still remembered or imprinted: Cerebral Eruption reads mana value 0, Counterbalance)
+ends "An opponent's hidden card was involved: its real effect is unknown". Not caught: a script that reads a hidden
+card with no reveal, look or move. The seat's own cards stay real.
 
 ## 8. Memory across decisions
 

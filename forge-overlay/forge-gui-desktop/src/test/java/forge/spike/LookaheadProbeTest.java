@@ -1225,6 +1225,41 @@ public class LookaheadProbeTest {
         Assert.assertTrue(tusk.endsWith(PlayerLookahead.HIDDEN_NOTE), tusk);
     }
 
+    /** Review of 454cb302, MEDIUM: Cerebral Eruption reveals the opponent's top card and deals damage equal to its
+     *  mana value; the blank stays where it is, so no hidden zone changes, yet the result read the blank's mana value
+     *  (0) and type (not a land). A preview that read a blank must say so. */
+    @Test
+    public void aPreviewThatRevealsAnOpponentsHiddenCardSaysSo() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = g.getPlayers().get(0), opp = g.getPlayers().get(1);
+        for (int i = 0; i < 4; i++) SeatObservationTest.card("Mountain", me, forge.game.zone.ZoneType.Battlefield);
+        forge.game.card.Card eruption = SeatObservationTest.card("Cerebral Eruption", me, forge.game.zone.ZoneType.Hand);
+        for (int i = 0; i < 12; i++) SeatObservationTest.card("Thragtusk", opp, forge.game.zone.ZoneType.Library);
+        forge.game.spellability.SpellAbility s = spellOn(eruption);
+        s.setActivatingPlayer(me);
+        String report = PlayerLookahead.previewLine(g, me, java.util.Arrays.asList(s), 5L, null);
+        System.out.println("[LOOKAHEAD] cerebral eruption: " + report);
+        Assert.assertFalse(report.contains("Thragtusk"), report);
+        Assert.assertTrue(report.endsWith(PlayerLookahead.HIDDEN_NOTE), "no note on a result read from a blank: " + report);
+    }
+
+    /** The opponent's Counterbalance reveals its top card when the seat casts a spell: the outcome (countered or
+     *  not) read the blank's mana value, so the preview says a hidden card was involved. */
+    @Test
+    public void anOpponentsCounterbalanceRevealInAPreviewSaysSo() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = g.getPlayers().get(0), opp = g.getPlayers().get(1);
+        for (int i = 0; i < 2; i++) SeatObservationTest.card("Forest", me, forge.game.zone.ZoneType.Battlefield);
+        forge.game.card.Card bears = SeatObservationTest.card("Grizzly Bears", me, forge.game.zone.ZoneType.Hand);
+        SeatObservationTest.card("Counterbalance", opp, forge.game.zone.ZoneType.Battlefield);
+        for (int i = 0; i < 12; i++) SeatObservationTest.card("Thragtusk", opp, forge.game.zone.ZoneType.Library);
+        forge.game.spellability.SpellAbility s = spellOn(bears);
+        s.setActivatingPlayer(me);
+        String report = PlayerLookahead.previewLine(g, me, java.util.Arrays.asList(s), 5L, null);
+        System.out.println("[LOOKAHEAD] counterbalance: " + report);
+        Assert.assertTrue(report.endsWith(PlayerLookahead.HIDDEN_NOTE), "no note on a result read from a blank: " + report);
+    }
+
     /** What the seat knows of an opponent's hand keeps its identity in the copy; the rest of the hand and the library
      *  are blanks; the seat's own library keeps its real cards (a player knows its own deck). Also the cost. */
     @Test

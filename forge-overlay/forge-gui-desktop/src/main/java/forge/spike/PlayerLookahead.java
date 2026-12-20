@@ -622,6 +622,36 @@ final class PlayerLookahead {
         return blanks ? b.toString() : null;
     }
 
+    /** Empties {@code p}'s revealed-cards memory on the copy (its controller is Forge's AI there). */
+    private static void forgetRevealed(Player p) {
+        try { forge.ai.AiCardMemory.clearMemorySet(p, forge.ai.AiCardMemory.MemorySet.REVEALED_CARDS); }
+        catch (RuntimeException e) { Swallow.note("PlayerLookahead.forgetRevealed#1", e); }
+    }
+
+    private static boolean isBlank(Object o) {
+        return o instanceof forge.game.card.Card && (((forge.game.card.Card) o).getPaperCard() == BLANK_CARD
+                || HIDDEN_CARD_NAME.equals(((forge.game.card.Card) o).getName()));
+    }
+
+    /** True when the simulation READ a blank that stayed where it was: a blank was revealed or looked at (every
+     *  reveal and look on the copy goes through a controller's {@code reveal}, which Forge's AI remembers in
+     *  REVEALED_CARDS: Cerebral Eruption, Counterbalance, Dark Confidant, Dig, a revealed hand), or one is still
+     *  remembered or imprinted by a card. Not caught: a script that reads a hidden card's attributes with no reveal,
+     *  no look and no move (the move is caught by {@link #opponentsHiddenZones}). */
+    static boolean readABlank(Game copy) {
+        for (Player p : copy.getPlayers()) {
+            java.util.Set<forge.game.card.Card> seen = null;
+            try { seen = forge.ai.AiCardMemory.getMemorySet(p, forge.ai.AiCardMemory.MemorySet.REVEALED_CARDS); }
+            catch (RuntimeException e) { Swallow.note("PlayerLookahead.readABlank#1", e); }
+            if (seen != null) for (forge.game.card.Card c : seen) if (isBlank(c)) return true;
+        }
+        for (forge.game.card.Card c : copy.getCardsInGame()) {
+            for (Object o : c.getRemembered()) if (isBlank(o)) return true;
+            for (forge.game.card.Card o : c.getImprintedCards()) if (isBlank(o)) return true;
+        }
+        return false;
+    }
+
     /** Immediate-resolution preview of playing {@code liveOption} (a spell or an activated ability): play it on a copy,
      *  determinize the copy's libraries BEFORE resolution, resolve, and report the public-only delta
      *  for the seat and each opponent. Runs entirely inside one isolated RNG: the live game and its
@@ -738,6 +768,7 @@ final class PlayerLookahead {
             COPY_SEAT.set((Player) sim.getGameCopier().find(seat));
             java.util.Set<Integer> hidden = hiddenFromSeat(simGame, COPY_SEAT.get(), knownTop, knownHands);
             String blanksBefore = opponentsHiddenZones(simGame, COPY_SEAT.get());
+            for (Player p : simGame.getPlayers()) forgetRevealed(p);   // only what this line reveals counts
             StringBuilder b = new StringBuilder("if you ");
             String stopped = null, delta = "";
             boolean sacrifice = false;
@@ -813,7 +844,8 @@ final class PlayerLookahead {
                  .append(" on the copy, so the line stops there");
             // A cost with a choice in it (sacrifice a creature) was paid by the engine on the copy.
             if (sacrifice) b.append(". The engine chose what to sacrifice for this preview; in the real play YOU choose");
-            if (blanksBefore != null && !blanksBefore.equals(opponentsHiddenZones(simGame, COPY_SEAT.get()))) b.append(HIDDEN_NOTE);
+            if (blanksBefore != null && (!blanksBefore.equals(opponentsHiddenZones(simGame, COPY_SEAT.get()))
+                    || readABlank(simGame))) b.append(HIDDEN_NOTE);
             return b.toString();
         } catch (Throwable t) {
             // The model is told only that the preview failed; the log says why. Failing without a
