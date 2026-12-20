@@ -228,7 +228,16 @@ final class PlayerLookahead {
         return null;
     }
 
-    /** What a preview says when the copy's AI declined a payable cost part {@code part}. */
+    /** Whether the seat's last play menu offered {@code live} because its test payment paid it in the live game:
+     *  only then, at the first step of a line (the copy is still the live state), is a cost part the copy's AI
+     *  declined known to be payable. A seat with no menu (a bare test game) knows nothing. */
+    static boolean menuTestedPayable(Player seat, forge.game.spellability.SpellAbility live) {
+        return seat != null && seat.getController() instanceof PlayerControllerLLM
+                && ((PlayerControllerLLM) seat.getController()).menuTestedPayable(live);
+    }
+
+    /** What a preview says when the copy's AI declined cost part {@code part} of the line's first play, which the
+     *  real menu's test payment paid (menuTestedPayable): the play is payable; the copy's AI only would not choose. */
     static String declinedNote(String part) {
         return "Forge's AI, which pays the costs on the copy, declined to choose a payment for \"" + part
                 + "\". The engine can pay it; in the real play YOU choose the payment, so this is no sign the play"
@@ -896,7 +905,10 @@ final class PlayerLookahead {
                     forge.game.spellability.SpellAbility copySa = alternativeOnCopy(o, sim, seat);
                     GameStateEvaluator.Score played = sim.simulateSpellAbility(copySa, false);
                     ok = simGame.getStack().size() > 0 && (played == null || played.value != Integer.MIN_VALUE);
-                    if (!ok) declined = declinedCost(copySa, (Player) sim.getGameCopier().find(seat));
+                    // Named only at the first step of a play the menu's test payment paid: later, or untested, the
+                    // stop may really be the mana, and "the engine can pay it" would be a guess.
+                    if (!ok && i == 0 && menuTestedPayable(seat, o))
+                        declined = declinedCost(copySa, (Player) sim.getGameCopier().find(seat));
                 }
                 if (!ok) {
                     if (i == 0 && declined != null) return "(preview unavailable: " + declinedNote(declined) + ")";
@@ -918,9 +930,7 @@ final class PlayerLookahead {
             }
             b.append(delta);
             if (stackBelow) b.append(". What was already on the stack resolved after it, in order, with no other responses");
-            if (stopped != null && declined != null)
-                b.append(". After that ").append(stopped).append(" stops the line: ").append(declinedNote(declined));
-            else if (stopped != null)
+            if (stopped != null)
                 b.append(". After that the engine could NOT pay for or play ").append(stopped)
                  .append(" on the copy, so the line stops there");
             // A cost with a choice in it (sacrifice a creature) was paid by the engine on the copy.

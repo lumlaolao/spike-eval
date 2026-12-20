@@ -241,6 +241,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  missed but the seat's mana might pay. Those are remembered for their note ({@link #playLabels}). */
     List<SpellAbility> menuSpells(PlayOptions po) {
         untestedOnMenu.clear();
+        testedOnMenu.clear();
+        testedOnMenu.addAll(po.spells);
         untestedHeld = false;
         if (observer == null || rnd != null || po.mightPay.isEmpty()) return po.spells;
         List<SpellAbility> out = new ArrayList<>(po.spells);
@@ -299,6 +301,14 @@ class PlayerControllerLLM extends PlayerControllerAi {
     }
     private final java.util.Set<SpellAbility> untestedOnMenu =
             java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    /** The plays on the last menu whose test payment paid them in the live game (PlayOptions.spells). */
+    private final java.util.Set<SpellAbility> testedOnMenu =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    /** Whether the last play menu offered {@code sa} because the test payment paid it: what lets the lookahead say
+     *  a cost part the copy's AI declined is still payable (PlayerLookahead.declinedNote). */
+    boolean menuTestedPayable(SpellAbility sa) {
+        return sa != null && testedOnMenu.contains(sa) && !untestedOnMenu.contains(sa);
+    }
     /** The plays the test payment dropped that this window has already logged (full-play #2). */
     private final java.util.Set<String> unpayableSeen = new java.util.HashSet<>();
     /** Logs and counts, once per window, each play the engine allows that the test payment could not pay

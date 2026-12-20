@@ -934,22 +934,72 @@ public class LookaheadProbeTest {
      *  unpayable. */
     @Test
     public void aCostTheCopysAiDeclinesIsNotCalledUnpayable() {
+        Game g = craftWorld();
+        Player me = g.getPlayers().get(0);
+        PlayerControllerLLM.PlayOptions po = testedMenu(g, me);
+        String report = PlayerLookahead.previewCast(g, me, craftOn(po.spells), 5L);
+        System.out.println("[LOOKAHEAD] " + report);
+        Assert.assertFalse(report.contains("could not pay"), report);
+        Assert.assertTrue(report.contains("declined") && report.contains("Exile") && report.contains("can pay it"), report);
+    }
+
+    /** Review of 56954efe: "the engine can pay it" is known only where the real menu's test payment paid this play.
+     *  With no menu test behind the preview (no seat menu built), the old wording stays: the copy's AI declining a
+     *  cost part says nothing about whether the play can be paid. */
+    @Test
+    public void aDeclinedCostIsCalledPayableOnlyWhenTheMenuTestedIt() {
+        Game g = craftWorld();
+        Player me = g.getPlayers().get(0);
+        java.util.List<forge.game.spellability.SpellAbility> spells =
+                PlayerControllerLLM.enumeratePlayOptions(me, false, true).spells;
+        String report = PlayerLookahead.previewCast(g, me, craftOn(spells), 5L);
+        System.out.println("[LOOKAHEAD] " + report);
+        Assert.assertFalse(report.contains("can pay it"), report);
+        Assert.assertTrue(report.contains("could not pay for or play"), report);
+    }
+
+    /** At a later step of a line the copy has changed (mana spent, a permanent gone): the stop may really be the
+     *  mana, and the menu's test was of the live state. The step keeps "could NOT pay for or play" (a Bolt first,
+     *  then the craft the menu tested). */
+    @Test
+    public void aDeclinedCostAtALaterStepKeepsTheOldWording() {
+        Game g = craftWorld();
+        Player me = g.getPlayers().get(0);
+        SeatObservationTest.card("Mountain", me, forge.game.zone.ZoneType.Battlefield);
+        SeatObservationTest.card("Lightning Bolt", me, forge.game.zone.ZoneType.Hand);
+        PlayerControllerLLM.PlayOptions po = testedMenu(g, me);
+        forge.game.spellability.SpellAbility bolt = null;
+        for (forge.game.spellability.SpellAbility a : po.spells) if (a.getHostCard().getName().equals("Lightning Bolt")) bolt = a;
+        Assert.assertNotNull(bolt, "fixture: the Bolt is on the menu");
+        String report = PlayerLookahead.previewLine(g, me, java.util.Arrays.asList(bolt, craftOn(po.spells)), 5L, null);
+        System.out.println("[LOOKAHEAD] " + report);
+        Assert.assertFalse(report.contains("can pay it"), report);
+        Assert.assertTrue(report.contains("could NOT pay for or play"), report);
+    }
+
+    /** Braided Net (craft: exile another artifact) beside Altar of the Wretched (mana value 3) and two lands. */
+    private static Game craftWorld() {
         Game g = SeatObservationTest.bareGame();
         Player me = g.getPlayers().get(0);
-        forge.game.card.Card net = SeatObservationTest.card("Braided Net", me, forge.game.zone.ZoneType.Battlefield);
+        SeatObservationTest.card("Braided Net", me, forge.game.zone.ZoneType.Battlefield);
         SeatObservationTest.card("Altar of the Wretched", me, forge.game.zone.ZoneType.Battlefield);
         SeatObservationTest.card("Island", me, forge.game.zone.ZoneType.Battlefield);
         SeatObservationTest.card("Plains", me, forge.game.zone.ZoneType.Battlefield);
-        forge.game.spellability.SpellAbility craft = null;
-        for (forge.game.spellability.SpellAbility a : net.getSpellAbilities()) if (a.isCraft()) craft = a;
-        Assert.assertNotNull(craft, "fixture: no craft ability on Braided Net");
-        craft.setActivatingPlayer(me);
-        Assert.assertTrue(craft.canPlay() && forge.ai.ComputerUtilCost.canPayCost(craft, me, false),
-                "fixture: the craft is legal and payable in the live game");
-        String report = PlayerLookahead.previewCast(g, me, craft, 5L);
-        System.out.println("[LOOKAHEAD] " + report);
-        Assert.assertFalse(report.contains("could not pay"), report);
-        Assert.assertTrue(report.contains("declined") && report.contains("Exile"), report);
+        return g;
+    }
+
+    /** The seat's play menu built as the real window builds it (the test payment marks what it paid). */
+    private static PlayerControllerLLM.PlayOptions testedMenu(Game g, Player me) {
+        LineFindingProbeTest.Recorder model = new LineFindingProbeTest.Recorder("CHOICE: 1");
+        PlayerControllerLLM ctrl = LineFindingProbeTest.seat(g, model, model);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, false, true);
+        ctrl.menuSpells(po);
+        return po;
+    }
+
+    private static forge.game.spellability.SpellAbility craftOn(java.util.List<forge.game.spellability.SpellAbility> spells) {
+        for (forge.game.spellability.SpellAbility a : spells) if (a.isCraft()) return a;
+        throw new AssertionError("fixture: the menu's test payment did not pay the craft: " + spells);
     }
 
     /** runs/c3/ant-storm-default T11: Chrome Mox imprinting Brainstorm pays {U} in the real game, and the preview
