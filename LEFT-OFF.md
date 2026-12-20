@@ -144,8 +144,19 @@ empty bracket; same-text triggers from different sources are asked. Not defects 
 not the trigger's host; LOWs); a worker is fixing them (started 11:12 UTC). Checked clean: no scorer reads `place`,
 a drawn pod game is never a win; only the trigger-order ask adds a random-arm draw.
 Owner decision, not changed: strict scoring counts a capped or crashed game as the model's loss.
-Plan: answer-routing, seat-reads, combat-asks and game-start-end land together (one closing chain on
-fix/game-start-end, epoch 115) after fix/completeness is merged.
+Review fixes pushed (head 60d0bbdf): the mulligan fix reverted (b9e8630b) with a real-engine pin; trigger order
+asked only for different hosts whose counters or P/T differ; concede wording; legacy memory pin; shield source.
+
+## In progress: fix/scoring-truth (worktree /home/user/wt-s11; on top of fix/game-start-end; Python and docs only)
+Audit 11 (reviews/audit-11-*). Each with a test seen red: the pooled and margin intervals cluster on seeds; PUZ
+margins are withheld when a floor's harness epoch is missing or differs (--allow-stale-floors); panel seeds must be
+a prefix; conflicting duplicates make a panel NOT VALID; EXPLORATORY status; strict score and capped counts on the
+headline (headline mode unchanged: owner decision); aggregate says what it left out; cost rows with no usage
+flagged. Docs numbers given their run or marked not quotable. A read-only review started 11:40 UTC (its main
+questions: is any number in the docs invented; do free runs now "cost" $0.094 a game; does acceptance's own
+scoring stage still pass).
+Plan: answer-routing, seat-reads, combat-asks, game-start-end and scoring-truth land together (one closing chain on
+fix/scoring-truth, epoch 115) after fix/completeness is merged.
 
 Then: re-record forge-PS_GRND (three hours of free search), more sweep blocks (fz9...).
 Owner decisions waiting (audits 2-3): the seat reports itself to the engine as an AI; the 500-decision turn cap.
