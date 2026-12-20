@@ -390,7 +390,8 @@ payment pays it (`seatCanPay`, the AI's greedy `ComputerUtilMana.canPayManaCost`
 and the cost label (`adjustedMana`) read the cost with the card's cast spell set to the play priced (`asCast`), as
 the real cast sets it, so a raise or reduction that reads the cast is counted: a card a may-play source exiled
 (Elite Spellbinder's "costs {2} more", `CastSa Spell.MayPlaySource`) was shown and tested at its printed cost and
-then FAILED to pay (sweep fz36); each may-play source's copy of the play is priced under its own source. The greedy test can miss a payment that
+then FAILED to pay (sweep fz36); each may-play source's copy of the play is priced under its own source. The
+greedy test can miss a payment that
 exists (a filter land or Signet that must be fed first, a sacrifice outlet, a reducer that asks). A play that passes
 everything but the payment and lies within the mana bound below is never dropped silently: the seat logs `[ROUTER]
 menu: unpayable by test: <label>` once per play per priority window and counts it on the game line
@@ -444,7 +445,13 @@ path, not `FAILED to pay` (sweep fz23; `MenuTruthTest` `aCostXDefinedByTheTarget
 that target only (`untestedTargetKey`: the key below plus the target; the log and the seat's note,
 `untestedFailedAtNote`, name it): the play stays on the menu while a legal target has not failed in this mana state,
 and the rollback clears the chosen target so the next menu prices every target again
-(`aFailedTargetHoldsBackOnlyThatTarget...`). A failed payment, and a paid play the stack refuses for want of a
+(`aFailedTargetHoldsBackOnlyThatTarget...`). A cost static that reads the target is priced the same way
+(`costByTarget`, `targetCostStatics`: `RaiseCost` or `ReduceCost` with `ValidTarget`, with or without
+`UnlessValidTarget`): Mavinda's "{8} more unless it targets a creature you control" applies with no target, and
+Giant Growth from the graveyard was dropped though aimed at the seat's creature it costs {G}
+(`aRaiseATargetSwitchesOffDoesNotHideTheCheapCast`). A part of more than one target fails per set, which the menu
+cannot hold back, so a second failure of the play in the same mana state, with any set, holds the whole play back
+until the mana changes (`untestedFailure`). A failed payment, and a paid play the stack refuses for want of a
 target, untaps a {T} cost's own card (`untapOwnTap`: `payComputerCosts` records no paid part, so the engine's refund
 left the Mirror tapped). A chosen one is cast
 like any play; a payment that fails rolls back, logs `[ROUTER] play: untested play could not be paid: <label>` (a

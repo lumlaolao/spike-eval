@@ -292,12 +292,15 @@ class PlayerControllerLLM extends PlayerControllerAi {
     /** A play whose cost X its target defines ({@link #costXByTarget}) fails at one target and may pay at another
      *  (Reflecting Mirror aimed at Misguided Rage, X = 6, or at Lava Spike, X = 2), so its failure is remembered
      *  per target ({@link #untestedTargetKey}) and it is held back only when every legal target has failed in this
-     *  mana state (review of 0ac9b3f2, item 1). A part of more than one target is never held back: a failed set
-     *  of targets says nothing of another set. */
+     *  mana state (review of 0ac9b3f2, item 1). The same holds for a cost static that reads the target
+     *  ({@link #costByTarget}: Mavinda's {8} more unless it targets a creature you control). A part of more than
+     *  one target is not held back on its first failure (a failed set says nothing of another set); a second
+     *  failure of the play in the same mana state, with any set, holds it back ({@link #untestedFailure}). */
     boolean untestedSuppressed(SpellAbility sa) {
         if (untestedFailed.isEmpty()) return false;
         String key = untestedKey(sa);
-        SpellAbility s = costXByTarget(sa) ? onlyTargetingPart(sa) : null;
+        if (untestedFailed.contains(key)) return true;
+        SpellAbility s = costByTarget(sa) ? onlyTargetingPart(sa) : null;
         if (s == null || !s.getTargets().isEmpty()) return untestedFailed.contains(key);
         boolean any = false;
         for (forge.game.GameObject o : targetCandidates(s, s.getTargetRestrictions())) {
@@ -310,16 +313,34 @@ class PlayerControllerLLM extends PlayerControllerAi {
     /** The failure key of an untested play: {@code key} with the chosen targets of a cost X its target defines
      *  ({@link #untestedSuppressed}), else {@code key}. */
     static String untestedTargetKey(String key, SpellAbility sa) {
-        SpellAbility s = costXByTarget(sa) ? onlyTargetingPart(sa) : null;
+        SpellAbility s = costByTarget(sa) ? onlyTargetingPart(sa) : null;
         if (s == null || s.getTargets().isEmpty()) return key;
         StringBuilder b = new StringBuilder(key);
         String sep = "@";
         for (forge.game.GameObject o : s.getTargets()) { b.append(sep).append(targetId(o)); sep = ","; }
         return b.toString();
     }
+    /** The unless-cost the seat is paying ({@link #payCostToPreventEffect}), or null: an effect payment's
+     *  {@link #payManaCost} sees only its mana part ({@link #prepayTapTypeManaAbilities}). */
+    private Cost effectCostPaying = null;
+    /** Records the failed real payment of the untested play {@code sa} whose key is {@code key}
+     *  ({@link #untestedKey}) and returns the key stored ({@link #untestedTargetKey}). */
+    String untestedFailure(String key, SpellAbility sa) {
+        String failedKey = untestedTargetKey(key, sa);
+        untestedFailed.add(failedKey);
+        // A part of more than one target fails per set, which the menu cannot hold back (it lists the play): a
+        // second failure of the play in this mana state, with any set, holds the whole play back (review of
+        // 810c8569, item 3: the seat could pick the same failing set again and again).
+        SpellAbility s = costByTarget(sa) ? onlyTargetingPart(sa) : null;
+        if (s != null && s.getMaxTargets() > 1 && !failedKey.equals(key) && !untestedManyFailed.add(key))
+            untestedFailed.add(key);
+        return failedKey;
+    }
+    /** The plays of more than one target that failed once in a mana state ({@link #untestedFailure}). */
+    private final java.util.Set<String> untestedManyFailed = new java.util.HashSet<>();
     /** The names of the chosen targets of a cost X its target defines, or null ({@link #untestedTargetKey}). */
     static String xTargetNames(SpellAbility sa) {
-        SpellAbility s = costXByTarget(sa) ? onlyTargetingPart(sa) : null;
+        SpellAbility s = costByTarget(sa) ? onlyTargetingPart(sa) : null;
         if (s == null || s.getTargets().isEmpty()) return null;
         List<String> names = new ArrayList<>();
         for (forge.game.GameObject o : s.getTargets())
@@ -5491,7 +5512,14 @@ class PlayerControllerLLM extends PlayerControllerAi {
                     CostPayment pay = new CostPayment(cost, sa);
                     // The seat's cost decisions: Forge AI chose what an "unless" payment discarded or
                     // sacrificed (Reality Smasher's "unless you discard a card").
-                    boolean paid = pay.payComputerCosts(new LlmCostDecision(getPlayer(), sa, true));
+                    Cost wasEffectCost = effectCostPaying;
+                    effectCostPaying = cost;
+                    boolean paid;
+                    try {
+                        paid = pay.payComputerCosts(new LlmCostDecision(getPlayer(), sa, true));
+                    } finally {
+                        effectCostPaying = wasEffectCost;
+                    }
                     p("[ROUTER] prevent-effect: paid " + desc + " -> " + paid);
                     if (!paid) auto("prevent-effect(payment failed)->not paid " + desc);   // the row said "Pay" (A35)
                     return paid;
@@ -5788,11 +5816,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 // The key's short hash (the play and the mana state): the gauntlet scan fails a game that logs one
                 // twice, the suppression rule broken (review of 2026-12-19, item 5).
                 // A cost X its target defines fails for that target only (untestedSuppressed).
-                String failedKey = untestedTargetKey(untested, sa);
+                String failedKey = untestedFailure(untested, sa);
                 p("[ROUTER] play: untested play could not be paid: " + labelOf(sa)
                         + (aimedAt == null ? "" : " aimed at " + aimedAt) + " -> nothing was played (state "
                         + String.format("%08x", failedKey.hashCode()) + ")");
-                untestedFailed.add(failedKey);
             } else p("[ROUTER] play: FAILED to pay for " + labelOf(sa) + " -> nothing was played");
             failedPlay(chosenKey);
             playsNotMade++;
@@ -5848,7 +5875,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // A cost X its target defines is priced at its legal targets only with none chosen (atEveryLegalTarget): a
         // target the rollback left on the menu's object priced it there alone, and a failed Reflecting Mirror aimed
         // at Misguided Rage left the menu though Lava Spike pays (review of 0ac9b3f2, item 1).
-        if (costXByTarget(asChosen))
+        if (costByTarget(asChosen))
             for (SpellAbility s : java.util.Arrays.asList(sa, asChosen))
                 for (SpellAbility part = s; part != null; part = part.getSubAbility()) part.resetTargets();
     }
@@ -6328,6 +6355,11 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  engine activation it has already reported. */
     private void prepayTapTypeManaAbilities(forge.card.mana.ManaCost toPay, SpellAbility sa, boolean effect, Set<Card> said) {
         final Player me = getPlayer();
+        // The cost the search tests is the one being paid: an unless-cost on an opponent's ability, not that
+        // ability's own cost, whose tap part let the Druid's mana take the card the unless-cost taps (review of
+        // 810c8569, item 2). An effect cost not known here is not searched on another player's ability.
+        final Cost paying = effect ? effectCostPaying : null;
+        final boolean unknownCost = effect && paying == null && sa.getActivatingPlayer() != me;
         // Without such a source on the battlefield nothing runs, so every other payment is unchanged.
         if (!me.getCardsIn(ZoneType.Battlefield).anyMatch(c -> c.getManaAbilities().anyMatch(PlayerControllerLLM::hasTapTypeCost))) return;
         // A big payment can use the Druid more than once, but the engine's test payment uses each
@@ -6337,10 +6369,17 @@ class PlayerControllerLLM extends PlayerControllerAi {
         for (int round = 0; round < 8; round++) {
             CardCollection plan = ComputerUtilMana.getManaSourcesToPayCost(neededMana(toPay, sa, effect), sa, me, effect);
             boolean activated = false;
-            if (plan == null) {
+            // An unless-cost with a tap part is searched even when the greedy plan pays: the plan's tap-type
+            // source keeps out only the plan's other cards, and took the card the unless-cost taps.
+            TapTypeStep step = null;
+            if (plan == null || paying != null && paying.hasSpecificCostType(forge.game.cost.CostTapType.class)) {
                 // The engine's greedy test found no payment; the one the menu's check found (#367) starts here.
-                TapTypeStep step = tapTypeStep(neededMana(toPay, sa, effect), null, sa, me, effect);
-                if (step == null || said.contains(step.ability.getHostCard())) return;
+                if (unknownCost) return;
+                step = tapTypeStep(neededMana(toPay, sa, effect), paying, sa, me, effect);
+                if (plan == null && (step == null || said.contains(step.ability.getHostCard()))) return;
+                if (step != null && said.contains(step.ability.getHostCard())) step = null;
+            }
+            if (step != null) {
                 // What the paid ability's own tap part named stays out of the Druid's pick too.
                 List<Card> ownTapPart = tapPartHolds.get(sa);
                 if (ownTapPart != null) step.reserved.addAll(ownTapPart);
@@ -11764,9 +11803,15 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // A cost X the target defines (Reflecting Mirror's X, twice the target spell's mana value) read 0 with no
             // target: castable only when the cost pays at every legal target; otherwise the untested list decides
             // (withinManaBound prices the cheapest target; sweep fz23 FAILED to pay at X = 6 with two lands).
-            if (payable && costXByTarget(sa)) payable = atEveryLegalTarget(sa, () -> alt ? legallyPayable(sa, me, false)
-                    : seatCanPay(sa, me, 0, false)
-                      && forge.game.cost.CostPayment.canPayAdditionalCosts(sa.getPayCosts(), sa, false));
+            // The same for a cost static that reads the target (costByTarget): Mavinda's "{8} more unless it targets a
+            // creature you control" applies with no target, so Giant Growth was priced {8}{G} and dropped though
+            // aimed at the seat's creature it costs {G} (review of 810c8569, item 1). When the price with no target
+            // is the most a target costs (a reduction, a raise a target switches off), a pass there stands.
+            if (costByTarget(sa) && (!payable || untargetedPriceMayBeLow(sa)))
+                payable = atEveryLegalTarget(sa, () -> alt ? legallyPayable(sa, me, false)
+                    : seatCanPay(sa, me, 0, false) && (sa.getPayCosts() == null
+                      || (sa.getPayCosts().hasXInAnyCostPart() && !costXByTarget(sa) ? someXPayable(sa, me)
+                          : forge.game.cost.CostPayment.canPayAdditionalCosts(sa.getPayCosts(), sa, false))));
             // An X the seat announces and no mana pays is offered only when some X pays the rest of the cost: with
             // X unset the engine's test lets Sickening Shoal's "exile a black card with mana value X" pass on any
             // card in hand (CostExile.canPay), and the cast then failed at every X (sweep fz37).
@@ -11966,6 +12011,54 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return TARGET_DEFINED_X.matcher(sa.getParamOrDefault("XAlternative", sa.getSVar("X"))).find();
     }
 
+    /** The cost statics that read {@code sa}'s target ("RaiseCost" or "ReduceCost" with ValidTarget, with or
+     *  without UnlessValidTarget) and whose other requirements (conditions, ValidCard, ValidSpell, Activator, as
+     *  CostAdjustment.checkRequirement reads them) {@code sa} meets, read as the cast spell: Mavinda's "{8} more
+     *  unless it targets a creature you control" (applied with no target), Icefall Regent's "{2} more at it",
+     *  Ajani's Response's "{3} less at a tapped creature". Empty when no part of {@code sa} targets. */
+    static List<forge.game.staticability.StaticAbility> targetCostStatics(SpellAbility sa) {
+        List<forge.game.staticability.StaticAbility> out = new ArrayList<>();
+        Card host = sa.getHostCard();
+        if (host == null || host.getGame() == null || onlyTargetingPart(sa) == null && untargetedPart(sa) == null) return out;
+        Player act = sa.getActivatingPlayer() != null ? sa.getActivatingPlayer() : host.getController();
+        CardCollection where = new CardCollection(host.getGame().getCardsIn(
+                java.util.Arrays.asList(ZoneType.Battlefield, ZoneType.Stack, ZoneType.Command)));
+        if (!where.contains(host)) where.add(host);
+        return asCast(sa, () -> {
+            for (Card c : where)
+                for (forge.game.staticability.StaticAbility st : c.getStaticAbilities()) {
+                    String mode = st.getParam("Mode");
+                    if (!("RaiseCost".equals(mode) || "ReduceCost".equals(mode)) || !st.hasParam("ValidTarget")) continue;
+                    String type = st.getParam("Type");
+                    if ("Spell".equals(type) && !sa.isSpell() || "Ability".equals(type) && !sa.isActivatedAbility()
+                            || "NonManaAbility".equals(type) && (!sa.isActivatedAbility() || sa.isManaAbility())) continue;
+                    try {
+                        if (st.checkConditions() && st.matchesValidParam("ValidCard", host)
+                                && st.matchesValidParam("ValidSpell", sa) && st.matchesValidParam("Activator", act))
+                            out.add(st);
+                    } catch (RuntimeException e) {
+                        Swallow.note("LlmSpikeGui.targetCostStatics#1", e);
+                    }
+                }
+            return out;
+        });
+    }
+
+    /** Whether {@code sa}'s price depends on its target: a cost X the target defines ({@link #costXByTarget}) or a
+     *  cost static that reads the target ({@link #targetCostStatics}). Such a play is castable only when it pays at
+     *  every legal target ({@link #atEveryLegalTarget}), its failures are remembered per target
+     *  ({@link #untestedSuppressed}) and the mana bound prices its cheapest target ({@link #cheapestAtAReducingTarget}). */
+    static boolean costByTarget(SpellAbility sa) { return costXByTarget(sa) || !targetCostStatics(sa).isEmpty(); }
+
+    /** Whether the price with no target chosen may be below a legal target's: a cost X the target defines (read 0),
+     *  a raise a target switches on (Icefall Regent) or a reduction a target switches off. */
+    static boolean untargetedPriceMayBeLow(SpellAbility sa) {
+        if (costXByTarget(sa)) return true;
+        for (forge.game.staticability.StaticAbility st : targetCostStatics(sa))
+            if ("RaiseCost".equals(st.getParam("Mode")) != st.hasParam("UnlessValidTarget")) return true;
+        return false;
+    }
+
     /** The first part of {@code sa} that targets and has no target chosen yet, or null. */
     static SpellAbility untargetedPart(SpellAbility sa) {
         for (SpellAbility s = sa; s != null; s = s.getSubAbility())
@@ -12008,8 +12101,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return true;
     }
 
-    /** For the mana bound only: {@code price} at the cheapest legal target when a cost-reduction static reads the
-     *  spell's targets ("ReduceCost" with ValidTarget, not UnlessValidTarget): the menu has no target to read, so
+    /** For the mana bound only: {@code price} at the cheapest legal target when a cost static reads the spell's
+     *  targets ({@link #targetCostStatics}; a raise or an UnlessValidTarget static at every legal target, as a
+     *  cost X the target defines): the menu has no target to read, so
      *  each candidate a reducer's ValidTarget names is set on its untargeted part in turn, priced, and taken off
      *  again (early-read audit item 3). Every candidate is priced, not the first that matches: a reducer that does
      *  not apply to this spell (another card's equip discount at Fervent Champion) aimed the price at a target
@@ -12021,18 +12115,17 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // A cost X the target defines (costXByTarget) is priced at every legal target, the cheapest kept: the
         // price with no target (X = 0) is not one the seat can pay at (Reflecting Mirror, sweep fz23).
         SpellAbility byTarget = costXByTarget(sa) ? untargetedPart(sa) : null;
-        if (host == null || host.getGame() == null || (!sa.isSpell() && byTarget == null)) return best;
-        List<forge.game.staticability.StaticAbility> reducers = new ArrayList<>();
-        CardCollection where = new CardCollection(host.getGame().getCardsIn(
-                java.util.Arrays.asList(ZoneType.Battlefield, ZoneType.Stack, ZoneType.Command)));
-        if (!where.contains(host)) where.add(host);
-        for (Card c : where)
-            for (forge.game.staticability.StaticAbility st : c.getStaticAbilities())
-                if ("ReduceCost".equals(st.getParam("Mode")) && st.hasParam("ValidTarget") && !st.hasParam("UnlessValidTarget"))
-                    reducers.add(st);
+        if (host == null || host.getGame() == null) return best;
+        // Every cost static that reads the target and applies to this play (targetCostStatics). A reduction is priced
+        // at the targets it names; a raise or an "unless" static at every legal target, the cheapest kept: with no
+        // target Mavinda's raise applies, and Giant Growth aimed at the seat's creature costs {G} (review of
+        // 810c8569, item 1).
+        List<forge.game.staticability.StaticAbility> reducers = targetCostStatics(sa);
         if (reducers.isEmpty() && byTarget == null) return best;
+        boolean everyTarget = byTarget != null || reducers.stream().anyMatch(st ->
+                "RaiseCost".equals(st.getParam("Mode")) || st.hasParam("UnlessValidTarget"));
         forge.game.mana.ManaCostBeingPaid untargeted = best;
-        if (byTarget != null) best = null;
+        if (everyTarget) best = null;
         for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
             if (!s.usesTargeting() || !s.getTargets().isEmpty()) continue;
             for (forge.game.GameObject o : targetCandidates(s, s.getTargetRestrictions())) {
@@ -12042,7 +12135,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                     Card src = st.getHostCard();
                     named |= o.isValid(st.getParam("ValidTarget").split(","), src.getController(), src, s);
                 }
-                if (!named && s != byTarget) continue;
+                if (!named && s != byTarget && !everyTarget) continue;
                 s.getTargets().add(o);
                 try {
                     forge.game.mana.ManaCostBeingPaid at = price.get();

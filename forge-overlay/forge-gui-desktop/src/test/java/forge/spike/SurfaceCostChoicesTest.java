@@ -352,6 +352,37 @@ public class SurfaceCostChoicesTest {
         Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
     }
 
+    /** Review of 810c8569, item 2: the same Conqueror cost with {1} added, paid for real by the seat with four
+     *  Elves. The payment's tap-type search (prepayTapTypeManaAbilities) tested the rival's ability's own cost,
+     *  not the unless-cost, so the Druid's mana could take the entering Warrior the unless-cost taps. Paid, the
+     *  Warrior is tapped by the unless-cost and the Druid's three are the others. */
+    @Test
+    public void anUnlessCostWithManaIsPaidWithItsOwnTapPartKept() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card bears = card("Elvish Warrior", me, ZoneType.Battlefield);
+        card("Heritage Druid", me, ZoneType.Battlefield);
+        card("Elvish Visionary", me, ZoneType.Battlefield);
+        card("Elvish Warrior", me, ZoneType.Battlefield);
+        Card conqueror = card("Charismatic Conqueror", rival, ZoneType.Battlefield);
+        SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(conqueror, "TrigToken");
+        sa.setActivatingPlayer(rival);
+        sa.setTriggeringObject(forge.game.ability.AbilityKey.Card, bears);
+        forge.game.cost.Cost withMana = new forge.game.cost.Cost("1 " + sa.getParam("UnlessCost"), true);
+        Script model = new Script("CHOICE: 1").on("to prevent this", choice("Pay"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        String[] log = {null};
+        boolean[] paid = {false};
+        log[0] = LineFindingProbeTest.logOf(() -> paid[0] = ctrl.payCostToPreventEffect(withMana, sa, false, null));
+        Assert.assertTrue(paid[0] && bears.isTapped(), "not paid (" + paid[0] + "), the Warrior tapped "
+                + bears.isTapped() + "; tapped: " + me.getCardsIn(ZoneType.Battlefield).stream()
+                .filter(Card::isTapped).map(Card::getName).toList() + "\n" + log[0]);
+        Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().allMatch(Card::isTapped), "an Elf is untapped: tapped " + me.getCardsIn(ZoneType.Battlefield).stream()
+                .filter(Card::isTapped).map(Card::getName).toList() + ", pool " + me.getManaPool().totalMana()
+                + "\n" + log[0]);
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+    }
+
     /** The same defect the other way: the rival's Reservoir Kraken ("any opponent may tap an untapped creature
      *  they control") counted itself as the creature to tap, so a seat with no untapped creature was asked to pay
      *  a cost it cannot. With one untapped creature it is asked and paying taps it. */
