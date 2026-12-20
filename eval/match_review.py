@@ -53,10 +53,12 @@ FORCED = re.compile(r"forced|only-legal|\(forced\)", re.I)
 # "split(unanswered)" and "target(unanswered)" were never counted). A row's lost_reason field counts on its own.
 LOST_REASONS = ("unparsed", "unparsed-or-dead", "bridge-down", "err", "lost", "unanswered", "no-answer", "no-match",
                 "illegal-twice", "illegal-set", "divided-count", "too-few", "short", "context-limit", "refused twice",
-                "unusable")
+                "unusable", "empty pick", "pick of N", "not-added",
+                "unparsed-pairs")
 # TAKEN_REASONS: the harness acted while the model had something usable and was not asked, or paid otherwise than
 # the model named (audit 14 items 3 and 5): the state did not render, or named mana sources were dropped.
-TAKEN_REASONS = ("render-failed", "N of N named sources dropped")
+# chain,unset and no-restrictions: the targeting safety nets that pick without an ask; turn-cap: the per-turn play cap.
+TAKEN_REASONS = ("render-failed", "N of N named sources dropped", "unset", "no-restrictions", "turn-cap")
 NOT_LOST_REASONS = (
     "forced", "forced-only-legal", "only-legal", "default", "random", "no-model", "model", "search", "mandatory",
     "empty", "cost", "no-budget", "no-pool", "no-options", "no options", "no-candidate", "none-legal", "no-defender",
@@ -64,7 +66,8 @@ NOT_LOST_REASONS = (
     "payment failed", "no legal choice", "no legal target", "no shared type", "none payable", "not a band",
     "only payable", "power short", "rest unpayable", "together unpayable", "unpayable set",
     "tap follows the power chosen", "the engine could not pay around the kept sources",
-    "the payment could not be completed with the named sources", "game-over", "game-capped")
+    "the payment could not be completed with the named sources", "game-over", "game-capped", "forced-all",
+    "auto-in-order", "multi", "chain", "repeat", "over-budget", "empty range N..N")
 LOST = re.compile(r"bridge-down|context-limit|unparsed|no-reply|budget-exhausted|parse|\((?:%s)\)|\(err:\w+\)"
                   % "|".join(re.escape(r) for r in LOST_REASONS), re.I)
 REASON = re.compile(r"^[A-Za-z_-]+\(([^()]*)\)")
@@ -73,7 +76,7 @@ REASON = re.compile(r"^[A-Za-z_-]+\(([^()]*)\)")
 def reason_parts(fallback):
     """The parts of a fallback's "(reason)", normalized: "x(refused twice, refused)->..." is ["refused twice",
     "refused"]; "x(err:NullPointerException)" and a bare exception class ("sacrifice-cost(IllegalStateException)") are
-    "err"; digits are N. None when the fallback has no "(reason)"."""
+    "err"; numbers are N and a trailing count is dropped ("short 3" is "short"). None when the fallback has no "(reason)"."""
     m = REASON.match(str(fallback or ""))
     if not m:
         return None
@@ -82,7 +85,10 @@ def reason_parts(fallback):
         part = part.strip()
         if re.fullmatch(r"[A-Z][A-Za-z0-9_$]*", part):
             part = "err"
-        parts.append(re.sub(r"\d+", "N", part))
+        part = re.sub(r"-?\d+", "N", part)
+        # "short 3", "forced-all 2", "repeat 2": the count is no part of the spelling; "discard pick of 0" is "pick of N"
+        part = re.sub(r"^([a-z][a-z-]*) N$", r"\1", re.sub(r"^[a-z-]+ (pick of N)$", r"\1", part))
+        parts.append(part)
     return [p for p in parts if p]
 
 

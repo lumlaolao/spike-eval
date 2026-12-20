@@ -450,17 +450,95 @@ class LostSpellingTest(unittest.TestCase):
     def test_a_row_with_a_lost_reason_is_lost_whatever_its_label(self):
         self.assertEqual(mr.classify_auto(dec("play", "auto", "play->PASS", lost_reason="nudges")), "LOST")
 
-    def test_the_sheet_knows_every_spelling_the_controller_writes(self):
+    # A "(" + expr + ")" fallback site whose expr is a variable: the values it can hold, read from the call sites.
+    # A site whose expr holds string literals (a ternary) is read from the source; "err:" sites are "err:<Class>".
+    CAUSE = ("bridge-down", "unparsed")                         # PCL lostAnswerCause
+    NO_ANSWER = ("no-budget", "unparsed", "bridge-down")        # PCL noAnswerCause
+    DYNAMIC = {
+        'kind + "-cost(" + why': ("empty pick", "NullPointerException", "sacrifice pick of 0"),  # LCD firstLegal callers
+        '"ability-to-play(" + cause': ("bridge-down", "unparsed", "err"),                  # PCL abilityToPlayLost
+        # PCL attack(): "refused twice"/"bridge-down", "unparsed"; makeAttackLegal adds ", refused" to each why
+        '"attackers(" + why': ("refused twice", "bridge-down", "unparsed", "no-budget, refused", "no-model, refused",
+                               "refused twice, refused", "bridge-down, refused", "unparsed, refused"),
+        '"play(" + why': ("no-budget", "turn-cap"),                                         # PCL chooseSpellAbilityToPlay
+        '"targets(multi," + cause': tuple("multi," + c for c in CAUSE),
+        '"copy-division(short " + (total - given)': ("short 1",),
+        '"target(" + noAnswerCause(c)': NO_ANSWER,
+        '"phyrexian(" + noAnswerCause(c)': NO_ANSWER,
+        'type + "(" + noAnswerCause(c)': NO_ANSWER,
+        # PCL targetUnanswered and noAnswer callers: multi,<cause>, lostAnswerCause, noAnswerCause, literals, err:
+        'type + "(" + cause': tuple("multi," + c for c in CAUSE + ("no-budget",)) + NO_ANSWER + ("err:X",),
+        '"cards-for-effect(" + lostAnswerCause(picks)': CAUSE,
+        '"sacrifice(" + lostAnswerCause(picks)': CAUSE,
+        '"sacrifice(" + lostAnswerCause(pick)': tuple(c + ", " + k for c in CAUSE for k in ("emerge", "offering")),
+        '"number(empty range " + min': ("empty range 0..-1",),
+        '"pay_with(" + dropped': ("1 of 2 named sources dropped",),
+        '"play(repeat " + at': ("repeat 2",),                     # PCL the seat's repeat (its own answer)
+        'type + "(repeat " + repeatRow': ("repeat 2",),
+        '"blockers(unparsed-pairs:" + dropped.size()': ("unparsed-pairs:1",),
+        '"delve(forced-all " + min': ("forced-all 2",),
+        '"trigger-order(forced: " + n': ("forced: 2 identical, any order is the same",),
+        '"order(forced: " + destinationZone': ("forced: Graveyard has no order to choose",),
+        # PCL namedCause: "(bridge-down)" renamed to render-failed, the stop (askStop) or context-limit
+        '"(" + (renderFailed ? "render-failed" : stoppedBy != null ? stoppedBy': ("game-over", "game-capped"),
+    }
+    # Sites that are no decision fallback: menu and observation labels, the [SEATS] banner, a [ROUTER] line, noteAi's
+    # tier-ai row (every tier-ai row is LOST whatever its reason) and auto()'s own "(err:<Class>)" rewrite.
+    NOT_FALLBACKS = ('"(" + why', '"(" + ctlA', '"(" + ctlB', '"(" + ctl', '"(" + d', 'kind + "(" + why',
+                     '"(err:" + hookError.getClass().getSimpleName()', '"(strip " + p.getName()',
+                     '"(castable only with " + optionalName', '"(unnamed " + typeLine(c)', '"(a delayed " + t.getMode()',
+                     '"(preview failed: " + t.getClass().getSimpleName()')
+    SITE = re.compile(r'((?:\b(?:type|kind) \+ )?"[a-z_-]*\((?:[a-z][a-z ,:-]*)?") \+ ([^;]+?) \+ "', re.S)
+
+    def spellings(self):
+        """Every reason the overlay's Java can write in a fallback's parentheses, with the sites it came from."""
         spike = os.path.join(str(evalpath.REPO), "forge-overlay", "forge-gui-desktop", "src", "main", "java",
                              "forge", "spike")
-        seen = set()
-        for name in os.listdir(spike):
+        srcs = {}
+        for name in sorted(os.listdir(spike)):
             if name.endswith(".java"):
-                src = open(os.path.join(spike, name), encoding="utf-8").read()
-                seen.update(re.findall(r'[a-z-]\(([a-z][a-z -]*)\)->', src))
-        known = set(mr.LOST_REASONS) | set(mr.NOT_LOST_REASONS)
-        self.assertEqual(sorted(seen - known), [], "a fallback spelling the sheet does not classify: add it to "
-                         "match_review.LOST_REASONS (the answer was asked and not used) or NOT_LOST_REASONS")
+                with open(os.path.join(spike, name), encoding="utf-8") as f:
+                    srcs[name] = f.read()
+        seen, sites, unlisted = set(), set(), []
+        for src in srcs.values():
+            seen.update(re.findall(r'[a-z_-]\(([a-z][a-z ,:.-]+)\)(?:->|")', src))
+            for m in self.SITE.finditer(src):
+                lit, expr = m.group(1), " ".join(m.group(2).split())
+                key = lit + " + " + expr
+                if key in self.NOT_FALLBACKS:
+                    continue
+                prefix = lit.rsplit("(", 1)[1].rstrip('"')
+                if prefix == "err:":
+                    seen.add("err:X")
+                elif any(key.startswith(k) for k in self.DYNAMIC):
+                    k = next(k for k in self.DYNAMIC if key.startswith(k))
+                    sites.add(k)
+                    seen.update(self.DYNAMIC[k] + tuple(re.findall(r'"([^"]+)"', expr)))
+                else:
+                    literals = re.findall(r'"([^"]+)"', expr)
+                    if not literals:
+                        unlisted.append(key)
+                    seen.update(prefix + v for v in literals)
+                    sites.add(key)
+        self.assertEqual(unlisted, [], "%s: a fallback reason assembled at runtime the pin does not know: list its "
+                         "values in DYNAMIC with the lines they come from (or the site in NOT_FALLBACKS)" % unlisted)
+        return seen, sites, "\n".join(srcs.values())
+
+    def test_the_sheet_knows_every_spelling_the_controller_writes(self):
+        seen, sites, src = self.spellings()
+        lists = {"LOST": mr.LOST_REASONS, "TAKEN": mr.TAKEN_REASONS, "NOT_LOST": mr.NOT_LOST_REASONS}
+        everything = [e for v in lists.values() for e in v]
+        self.assertEqual(sorted(e for e in set(everything) if everything.count(e) > 1), [], "an entry in two lists")
+        unknown = sorted(r for r in seen if not set(mr.reason_parts("x(%s)->y" % r)) & set(everything))
+        self.assertEqual(unknown, [], "a fallback spelling the sheet does not classify: add it to match_review's "
+                         "LOST_REASONS (asked, answer not used), TAKEN_REASONS or NOT_LOST_REASONS")
+        written = {p for r in seen for p in mr.reason_parts("x(%s)->y" % r)}
+        self.assertEqual(sorted(set(everything) - written), [], "a list entry no Java line writes (stale)")
+        self.assertEqual(sorted(set(self.DYNAMIC) - sites), [], "a DYNAMIC site no longer in the Java")
+        for vals in self.DYNAMIC.values():      # a variable's value is a string literal somewhere in the source
+            for v in vals:
+                if not re.search(r"\d|[A-Z]|[,:]", v):     # a whole literal, not an assembled one
+                    self.assertIn('"%s"' % v, src, v)
         for reason in mr.LOST_REASONS:
             self.assertEqual(mr.classify_auto(dec("x", "auto", "x(%s)->y" % reason)), "LOST", reason)
 
