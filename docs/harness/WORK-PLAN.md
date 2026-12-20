@@ -30,6 +30,15 @@ The landings so far:
   the difference, or a mana conversion does not apply to the cast: failed untested tries in the three gauntlet arms
   went from 1,740 and 75 to none. Harness epoch 111.
 
+- **2026-12-20** (PRs #505 to #507 and the two landings after them): fourteen read-only audits, each suspect
+  tested before it was fixed. One fault class in the menu (a check reading something before the cast-time choice
+  it depends on); hidden cards stay hidden in the state, the history and the simulate copy; the seat plays a turn
+  it controls and chooses a copy's targets; a lost answer cancels a play that can still be cancelled instead of
+  choosing for the model; the state says what was kicked, a card's other face, the real cost on the menu, attack
+  requirements before the first answer; the panel interval clusters on seeds and a puzzle margin is withheld over
+  stale floors; the review sheet shows lost and taken decisions it used to file as "other". Harness epoch 116.
+  The audits and reviews are on the `notes/session` branch (`reviews/`).
+
 **No headline score has been played yet** on any frozen panel at a current epoch, and no paid game has used any of
 the new answer fields. The last paid games are the 41 Jev games of December (branch `results/jev-2026-12`).
 
@@ -87,6 +96,14 @@ the new answer fields. The last paid games are the 41 Jev games of December (bra
 - The RL and harness-building environments (312 tests): delete, or keep in the slow group (the state now).
 - How a game lost to a model's context limit is scored. Until decided it is not scored and can be replayed, like a
   bridge-down game, under its own reason.
+- Which panel score is the headline when games hit the cap: the decisive score drops them, the strict score counts
+  them against the model; both now print with the capped count beside them.
+- The cache-ordered profile (`v5-cache`) as the default: by the stored paid calls it saves about $0.02 to $0.03 a
+  game, and it is a new condition (item 1's paid block measures it).
+- An optional `targets` field on the play answer: one request in ten was a target ask after a play ask in the
+  measured free game; it needs a paid read to judge.
+- The seat's controller reports itself to the engine as an AI (the engine then asks multi-card fetches one card at
+  a time and drops cards flagged unsuitable for AI from random pools); the cap of 500 play decisions a turn.
 - The older questions carried in the archived plan: benchmark v2, the Forge AI opponent's profile (issue #381), the
   niche-rules puzzles and the third hard suite, the twin puzzles and the misreading probes.
 
