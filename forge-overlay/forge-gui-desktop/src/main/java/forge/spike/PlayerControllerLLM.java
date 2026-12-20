@@ -3871,6 +3871,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // Every other ask names its DECISION; the one-chat history keeps an earlier ask from that
             // line on, so without it a block kept its whole stale state (PromptFidelityTest contract).
             if (observer != null) prompt = prompt.replace("\nCOMBAT — declare blockers.", "\nDECISION: COMBAT — declare blockers.");
+            String blockTax = blockTaxText(defender.getGame(), attackers, blockers);
+            if (!blockTax.isEmpty()) prompt = prompt.contains(" End with EXACTLY: BLOCKS:")
+                    ? prompt.replace(" End with EXACTLY: BLOCKS:", blockTax + " End with EXACTLY: BLOCKS:") : prompt + blockTax;
             if (blockCorrection != null)
                 prompt += "\n\nThe blocks you declared are not legal (the engine says: " + blockCorrection + "). Declare blockers again.";
             p("[ROUTER] blockers: " + attackers.size() + " atk / " + blockers.size() + " blk -> " + routeLabel(smart.getModel(), rnd != null));
@@ -12222,7 +12225,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             Player d = defenders.get(0);
             // Poison-aware lethal: a life-total-only hint actively misleads an infect/poison deck (SF-1).
             return buildAttackersQuestion(d.getName(), d.getLife(), poisonOf(d), anyInfect,
-                    outlook ? attackersCeiling(legal, d, combat) : "");
+                    outlook ? attackersCeiling(legal, d, combat) : "") + attackTaxText(combat, legal);
         }
         StringBuilder b = new StringBuilder("COMBAT: declare attackers. You may attack any of " + defenders.size()
                 + " opponents: ");
@@ -12235,6 +12238,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
          .append(profile().faithfulObservation ? " next. An opponent at 0 life or 10 poison loses"
                  : " next. LETHAL: an opponent at 0 life or 10 poison loses")   // legacy bytes kept
          .append(anyInfect ? " (infect attackers deal poison, not life loss)" : "").append(".");
+        b.append(attackTaxText(combat, legal));
         // The engine outlook against each opponent, from the attackers that may attack that one.
         if (outlook) {
             for (Player d : defenders) {
@@ -12245,6 +12249,58 @@ class PlayerControllerLLM extends PlayerControllerAi {
                         " OUTLOOK against " + d.getName() + " (engine, all unblocked):"));
             }
         }
+        return b.toString();
+    }
+
+    /** The attack tax (Propaganda, Ghostly Prison, Sphere of Safety) for each defender that has one, from the engine's
+     *  own computation (CombatUtil.getAttackCost, per attacker): " Attacking Rival costs {2} per attacker." The pay ask
+     *  after the declaration stays; the declaration was asked without the cost (audit 9, item 4). Empty with no tax. */
+    static String attackTaxText(Combat combat, CardCollection legal) {
+        StringBuilder b = new StringBuilder();
+        try {
+            forge.game.Game game = combat.getAttackingPlayer().getGame();
+            for (forge.game.GameEntity d : combat.getDefenders()) {
+                java.util.LinkedHashMap<String, List<String>> byCost = new java.util.LinkedHashMap<>();
+                for (Card c : legal) {
+                    if (!CombatUtil.canAttack(c, d)) continue;
+                    forge.game.cost.Cost cost = CombatUtil.getAttackCost(game, c, d);
+                    if (cost == null || cost.isOnlyManaCost() && cost.getTotalMana().isZero()) continue;
+                    byCost.computeIfAbsent(cost.toSimpleString(), k -> new ArrayList<>()).add(c.getName());
+                }
+                if (byCost.isEmpty()) continue;
+                String who = d instanceof Card ? ((Card) d).getName() : d.getName();
+                b.append(" Attacking ").append(who).append(" costs ");
+                if (byCost.size() == 1) b.append(byCost.keySet().iterator().next()).append(" per attacker.");
+                else b.append(byCost.entrySet().stream().map(e -> e.getKey() + " for " + String.join(", ", e.getValue()))
+                        .collect(java.util.stream.Collectors.joining("; "))).append('.');
+            }
+        } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.attackTaxText", e); }
+        return b.toString();
+    }
+
+    /** The block tax (Qal Sisma Behemoth, War Cadence) from the engine's CombatUtil.getBlockCost, per blocker:
+     *  " Blocking with X costs {2}." (or per attacker when the costs differ). The pay ask after the declaration stays
+     *  (audit 9, item 4). Empty with no tax. */
+    static String blockTaxText(forge.game.Game game, Iterable<Card> attackers, Iterable<Card> blockers) {
+        StringBuilder b = new StringBuilder();
+        try {
+            for (Card bl : blockers) {
+                java.util.LinkedHashMap<String, List<String>> byCost = new java.util.LinkedHashMap<>();
+                int n = 0;
+                for (Card a : attackers) {
+                    n++;
+                    forge.game.cost.Cost cost = CombatUtil.getBlockCost(game, bl, a);
+                    if (cost == null || cost.isOnlyManaCost() && cost.getTotalMana().isZero()) continue;
+                    byCost.computeIfAbsent(cost.toSimpleString(), k -> new ArrayList<>()).add(a.getName());
+                }
+                if (byCost.isEmpty()) continue;
+                if (byCost.size() == 1 && byCost.values().iterator().next().size() == n)
+                    b.append(" Blocking with ").append(bl.getName()).append(" costs ").append(byCost.keySet().iterator().next()).append('.');
+                else for (Map.Entry<String, List<String>> e : byCost.entrySet())
+                    b.append(" Blocking ").append(String.join(" or ", e.getValue())).append(" with ").append(bl.getName())
+                     .append(" costs ").append(e.getKey()).append('.');
+            }
+        } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.blockTaxText", e); }
         return b.toString();
     }
 

@@ -171,4 +171,56 @@ public class CombatAsksTest {
         Assert.assertEquals(r.get(null), Integer.valueOf(4), "four trample over to the battle: " + r);
         Assert.assertEquals(PlayerControllerLLM.lethalDamage(dreadmaw, battle), 3, "a battle's lethal is its defense");
     }
+    /** Audit 9, item 4: under Propaganda the attackers ask never stated the cost (it was asked per attacker only after
+     *  the declaration). The ask now says what attacking the taxing player costs, read from the engine. */
+    @Test
+    public void theAttackersAskStatesTheAttackTax() {
+        Game g = bareGame(PhaseType.COMBAT_DECLARE_ATTACKERS);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Forest", me, ZoneType.Battlefield);
+        card("Forest", me, ZoneType.Battlefield);
+        card("Propaganda", rival, ZoneType.Battlefield);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1").on("declare attackers", p -> "PICKS: none");
+        seat(g, model, model).declareAttackers(me, new forge.game.combat.Combat(me));
+        String q = model.prompts.stream().filter(x -> x.contains("declare attackers")).findFirst().orElse("");
+        q = q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
+        Assert.assertTrue(q.contains("Attacking Rival costs {2} per attacker"), "the tax is stated:\n" + q);
+    }
+
+    /** Three players, Ghostly Prison under Third only: the tax is stated for Third and not for Rival. */
+    @Test
+    public void theAttackTaxIsStatedPerDefender() {
+        Game g = bareGame(PhaseType.COMBAT_DECLARE_ATTACKERS, 3);
+        Player me = g.getPlayers().get(0), third = g.getPlayers().get(2);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Forest", me, ZoneType.Battlefield);
+        card("Forest", me, ZoneType.Battlefield);
+        card("Ghostly Prison", third, ZoneType.Battlefield);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1").on("declare attackers", p -> "PICKS: none");
+        seat(g, model, model).declareAttackers(me, new forge.game.combat.Combat(me));
+        String q = model.prompts.stream().filter(x -> x.contains("declare attackers")).findFirst().orElse("");
+        q = q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
+        Assert.assertTrue(q.contains("Attacking Third costs {2} per attacker"), "Third's tax is stated:\n" + q);
+        Assert.assertFalse(q.contains("Attacking Rival costs"), "Rival has none:\n" + q);
+    }
+    /** The engine has a block tax too (Qal Sisma Behemoth: "can't block unless you pay {2}"): the blockers ask states
+     *  it, as the attackers ask states an attack tax. */
+    @Test
+    public void theBlockersAskStatesTheBlockTax() {
+        Game g = bareGame(PhaseType.COMBAT_DECLARE_BLOCKERS);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        g.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_BLOCKERS, rival);
+        card("Qal Sisma Behemoth", me, ZoneType.Battlefield);
+        card("Forest", me, ZoneType.Battlefield);
+        card("Forest", me, ZoneType.Battlefield);
+        Card lions = card("Savannah Lions", rival, ZoneType.Battlefield);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("BLOCKS: NONE");
+        forge.game.combat.Combat combat = new forge.game.combat.Combat(rival);
+        combat.addAttacker(lions, me);
+        seat(g, model, model).declareBlockers(me, combat);
+        String q = model.prompts.stream().filter(x -> x.contains("declare blockers")).findFirst().orElse("");
+        q = q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
+        Assert.assertTrue(q.contains("Blocking with Qal Sisma Behemoth costs {2}"), "the block tax is stated:\n" + q);
+    }
 }
