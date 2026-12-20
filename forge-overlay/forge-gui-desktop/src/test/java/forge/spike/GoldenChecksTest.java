@@ -4354,6 +4354,28 @@ public class GoldenChecksTest {
         Assert.assertEquals(ctrl.playsNotMade(), notMade + 1, "the play is counted as not made");
     }
 
+    /** Audit 7, item 5, pinned (not changed): a lost mandatory target where nothing can be cancelled (a trigger, an
+     *  effect) takes the first candidate of a fixed card-blind order: opponents' objects, then the rest, then the
+     *  seat's own. So a harmful one (Doom Blade) lands on the opponent's creature and a beneficial one (Giant Growth)
+     *  on the opponent's too: the misplaced pump is the cheaper error (a removal on the seat's own permanent is
+     *  not undone) and reading the card to choose would be a heuristic deciding for the model. */
+    @Test
+    public void aLostMandatoryTargetTakesTheOpponentsObjectFirst() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card mine = card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card theirs = card("Savannah Lions", rival, ZoneType.Battlefield);
+        Script model = new Script("PICKS: 9");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        for (String name : new String[] {"Giant Growth", "Doom Blade"}) {
+            SpellAbility sa = spell(card(name, me, ZoneType.Hand), me);
+            String log = LineFindingProbeTest.logOf(() -> Assert.assertTrue(ctrl.chooseTargetsFor(sa), name));
+            Assert.assertTrue(model.prompts.stream().anyMatch(q -> q.contains("TARGET for") && q.contains(name)), log);
+            Assert.assertEquals(sa.getTargets().getFirstTargetedCard(), theirs, name + ": " + log);
+            Assert.assertNotEquals(sa.getTargets().getFirstTargetedCard(), mine, name);
+        }
+    }
+
     /** A lost edict answer (not a cost: nothing can be cancelled) keeps its fixed fallback, the first legal
      *  permanent, logged as lost; only a cancellable cost's lost sacrifice cancels the play. */
     @Test
