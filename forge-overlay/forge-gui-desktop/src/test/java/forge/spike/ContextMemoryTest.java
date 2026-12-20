@@ -291,4 +291,20 @@ public class ContextMemoryTest {
         stale.setArchiveAfter(() -> "THE GAME SO FAR (other):\n");
         Assert.assertTrue(stale.beginNative(decision).startsWith("<archive>\n"));
     }
+
+    /** Review of audit 12 change 3: a reveal's archive line is dropped only when the request holds the record line of
+     *  that same event. The same words revealed again later (another Thoughtseize, the same hand) do not drop the
+     *  earlier turn's line once the earlier record line was cut. */
+    @Test
+    public void aLaterRevealWithTheSameWordsDoesNotDropTheEarlierOnesLine() {
+        String fact = "Reveal from Rival's Hand: Lightning Bolt {R} @1";
+        ContextMemory m = new ContextMemory();
+        m.reveal("T3: " + fact, 5);
+        m.reveal("T7: " + fact, 9);
+        m.revealsInState(true);
+        // The record kept the later event only (the earlier one was cut in a long game).
+        String request = m.beginNative("THE GAME SO FAR (...):\n  - [E9] [private reveal to you] " + fact + "\nDECISION: pass?\n");
+        Assert.assertTrue(request.contains("Earlier reveal [M1]: T3: " + fact), request);
+        Assert.assertFalse(request.contains("Earlier reveal [M2]"), request);
+    }
 }

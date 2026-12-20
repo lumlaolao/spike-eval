@@ -776,14 +776,14 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  means "everything since the game began". Per-seat by construction: two seats have
      *  different decision cadences and therefore different gaps. */
     private int eventWatermark = -1;
-    private void remember(String fact) { remember(fact, true); }
-    /** {@code toRecord} false: the fact is already a line of the seat's record (audit 12, change 4), so it goes to the
-     *  archive and INTEL only. */
-    private void remember(String fact, boolean toRecord) {
+    private void remember(String fact) { remember(fact, -1); }
+    /** {@code event} at least 0: the fact is already the seat's record event {@code event} (audit 12, change 4), so it
+     *  goes to the archive and INTEL only; the archive ties its line to that event (ContextMemory.nativeBrief). */
+    private void remember(String fact, int event) {
         // Faithful path: the seat stream is the durable, uncapped record (E-id, turn attribution,
         // searchable); INTEL below is the legacy capped deque and is not rendered under it.
-        if (observer != null && toRecord) observer.recordReveal(fact);
-        if (MEMORY_TOOLS) contextMemory.reveal("T" + safeTurn() + ": " + fact);
+        if (observer != null && event < 0) event = observer.recordReveal(fact);
+        if (MEMORY_TOOLS) contextMemory.reveal("T" + safeTurn() + ": " + fact, Math.max(0, event));
         intel.addLast("T" + safeTurn() + ": " + fact);
         // Cap is the profile's now (v1-compat pins the historical 16). Reveals are the "seen but
         // not necessarily cast" half of opponent memory — the cast/land history lines carry the
@@ -1464,12 +1464,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  (Mind Spike's YouChoose calls no reveal hook) writes the hand it shows. */
     private final java.util.Set<Integer> lastRevealIds = new java.util.HashSet<>();
     private String lastRevealLine = "", lastRevealWhen = "";
+    private int lastRevealEvent;
     private void noteRevealLine(Iterable<Card> cards, String line) {
         lastRevealIds.clear();
         for (Card c : cards) if (c != null) lastRevealIds.add(c.getId());
         lastRevealLine = line;
         lastRevealWhen = resolutionKey();
-        observer.recordReveal(line);
+        lastRevealEvent = observer.recordReveal(line);
     }
     /** The turn and the id of the stack item on top: the resolving one while a spell or ability resolves. */
     private String resolutionKey() {
@@ -5239,7 +5240,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             for (int i : picks) { out.add(opts.get(i)); if (log.length() > 0) log.append(", "); log.append(opts.get(i).getName()); }
             // The hand the reveal hook just recorded is not written again: its line names every card, and the discard is
             // the engine's own DISCARD line. The archive gets that line's words (audit 12, change 4).
-            if (stripping && observer != null && shownByLastReveal(opts)) remember(lastRevealLine, false);
+            if (stripping && observer != null && shownByLastReveal(opts)) remember(lastRevealLine, lastRevealEvent);
             else if (stripping) remember("saw " + p.getName() + " hand [" + names(opts, false, 10) + "], stripped " + log);
             evalDec("discard", opts.size(), picks.size(), tierOf(true), 0, null, labels);
             p("[ROUTER] discard" + (stripping ? "(strip " + p.getName() + ")" : "") + ": " + log);

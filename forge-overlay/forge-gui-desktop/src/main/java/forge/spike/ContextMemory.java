@@ -79,7 +79,9 @@ final class ContextMemory {
     private static final class Entry {
         final String kind;
         final String text;
-        Entry(String kind, String text) { this.kind = kind; this.text = text; }
+        /** A reveal's event id in the seat's record ("[E<n>]"), 0 when it has none. */
+        final int event;
+        Entry(String kind, String text, int event) { this.kind = kind; this.text = text; this.event = event; }
     }
 
     static String instructions() {
@@ -98,10 +100,13 @@ final class ContextMemory {
     }
 
     int observe(String text) { return add("observation", text); }
-    int reveal(String text) { return add("historical reveal", text); }
-    private int add(String kind, String text) {
+    int reveal(String text) { return reveal(text, 0); }
+    /** A reveal that is the seat's record event {@code event} ("[E<n>] [private reveal to you] ..."), 0 for none. */
+    int reveal(String text, int event) { return add("historical reveal", text, event); }
+    private int add(String kind, String text) { return add(kind, text, 0); }
+    private int add(String kind, String text, int event) {
         if (text == null) throw new IllegalArgumentException("null evidence");
-        entries.add(new Entry(kind, text));
+        entries.add(new Entry(kind, text, event));
         return entries.size();
     }
 
@@ -295,8 +300,9 @@ final class ContextMemory {
     String nativeBrief(int id) { return nativeBrief(id, null); }
 
     /** {@link #nativeBrief(int)} for the request {@code request}: under {@link #revealsInState} a reveal already in it
-     *  (its record or its events since the last decision, the same words) is not repeated; it still counts among the
-     *  latest four, so no older reveal takes its place. A record cut in a long game no longer holds it: the line stays. */
+     *  (its record or its events since the last decision: the line of the same event, "[E<n>] [private reveal to you]")
+     *  is not repeated; it still counts among the latest four, so no older reveal takes its place. A record cut in a
+     *  long game no longer holds it: the line stays, even when a later reveal with the same words is in the record. */
     String nativeBrief(int id, String request) {
         StringBuilder out = new StringBuilder("This decision is saved as archive entry M").append(id).append(". The archive holds ")
                 .append(entries.size()).append(" entries (earlier states, events and reveals); search it with memory_search and "
@@ -309,7 +315,8 @@ final class ContextMemory {
         for (int i = entries.size() - 1; i >= 0 && shown < 4; i--) {
             Entry e = entries.get(i);
             if (!"historical reveal".equals(e.kind) || !seen.add(snippet(e.text))) continue;
-            if (revealsInState && request != null && request.contains(withoutTurn(e.text))) { shown++; continue; }
+            if (revealsInState && request != null && e.event > 0
+                    && request.contains("[E" + e.event + "] [private reveal to you] ")) { shown++; continue; }
             out.append("Earlier reveal [M").append(i + 1).append("]: ").append(snippet(e.text)).append('\n');
             shown++;
         }
@@ -322,9 +329,6 @@ final class ContextMemory {
         }
         return out.toString();
     }
-
-    /** A reveal entry's text without the "T<n>: " turn the controller puts before the fact. */
-    private static String withoutTurn(String text) { return text.replaceFirst("^T\\d+: ", ""); }
 
     /** The most notebook notes the archive lines show. */
     static final int NOTES_SHOWN = 20;

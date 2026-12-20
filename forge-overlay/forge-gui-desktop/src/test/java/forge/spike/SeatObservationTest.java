@@ -1478,7 +1478,10 @@ public class SeatObservationTest {
                 GameHistory.renderEvents(pinnedState().events(), ContextProfile.V4_FAITHFUL, -1).text, null, 0);
         for (String state : new String[] {v5, v4}) {
             ContextMemory m = new ContextMemory();
-            m.reveal("T1: " + fact);
+            java.util.regex.Matcher id = java.util.regex.Pattern.compile("\\[E(\\d+)\\] \\[private reveal to you\\] "
+                    + java.util.regex.Pattern.quote(fact)).matcher(state);
+            Assert.assertTrue(id.find(), state);
+            m.reveal("T1: " + fact, Integer.parseInt(id.group(1)));   // the record's event, as the controller passes it
             m.revealsInState(true);
             if (state == v5) m.setArchiveAfter(o::renderedState);
             String request = m.beginNative(state + "\nDECISION: pass?\n");
