@@ -82,13 +82,15 @@ epoch 115, observation v54, answer tool v33, lookahead-preview v22). Evidence: e
 on d09df6d6, 1662 Java, 1865 Python; gauntlets clean; 640 sweep games: only the "repeat?" cap game left, the 90
 failed payments gone; replay as expected).
 
-## Batch 3+4 closing chain: started 15:29 UTC on fix/launcher-commander d36f3eb2 (worktree /home/user/wt-l15)
-One landing for perf/request-cost (batch 3) and the launcher line (batch 4), main merged in. DETACHED chain:
-scratch wt-l15/chain.sh, status wt-l15/chain.status (about 3.6 h; expects replay at harness-epoch-116 with only
-forge-PS_GRND and forge-PS_WAR1 failing). This line has never had a full acceptance: the first run may fail tests.
-PR text: prs/batch-3.md (fill HEAD_SHA, JAVA_N, PY_N, KW_LINE, SWEEP_LINE, REPLAY_LINE); head branch
-fix/launcher-commander. The launcher also gained settings (57d15fbe: reasoning effort, simulate and memory tools
-on/off, a cost estimate); best-of-three is not built (only the headless route sideboards).
+## Merged 2026-12-20 18:14 UTC: PR #509, main = 06bc35c6
+fix/launcher-commander e0a0d1fd (batches 3 and 4: request cost, the review sheet, the launcher's Commander route).
+Evidence: evidence/batch-3 (23/23, 1705 Java, 1911 Python; gauntlets 0; sweeps 0,0,0,1,0,...,0 as main).
+
+## Batch 5 closing chain: started 18:14 UTC on fix/leftovers a69cc068 (main merged in; worktree /home/user/wt-b5)
+DETACHED chain /tmp/claude-0/s/443346542116/scratchpad/wt-b5/chain.sh, status in chain.status beside it (epoch 117;
+expects only forge-PS_GRND and forge-PS_WAR1 to fail the replay). About 3.5 h. When ALL DONE: fill prs/batch-5.md,
+evidence/batch-5, helper opens the PR (head fix/leftovers), merge by push to main. If the container restarted:
+`git -C /home/user/wt-b5 checkout -- eval/suites/verified/` unless the records commit exists, then restart.
 
 ## Batch 5: fix/leftovers (worktree /home/user/wt-b5; on top of fix/launcher-commander 42d9386b)
 Audit 16 (reviews/audit-16-*, the earlier audits' "not checked" lists). All eight were real, each test red first
