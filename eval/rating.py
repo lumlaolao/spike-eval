@@ -46,6 +46,7 @@ Usage:
 """
 
 import argparse
+import hashlib
 import json
 import math
 import random
@@ -193,6 +194,7 @@ def check_conditions(games):
         problems.append("games come from %d environment conditions (differing: %s)"
                         % (len(envs), ", ".join("%s=%s" % (f, sorted({str(d[f]) for d in decoded}))
                                                 for f in differing)))
+    problems += matchup_problems(games)
     per_player = defaultdict(set)
     for g in games:
         for ident in ("a", "b"):
@@ -204,6 +206,31 @@ def check_conditions(games):
             differing = sorted(k for k in decoded[0] if len({aggregate._canon(d[k]) for d in decoded}) > 1)
             problems.append("player %s played under %d settings (differing: %s)"
                             % (p, len(conds), ", ".join(differing)))
+    return problems
+
+
+def _shown(v):
+    """A field's value for a refusal: a plan's text is long, so it is shown by its length and a digest."""
+    v = "" if v is None else str(v)
+    return repr(v) if len(v) <= 24 else "%d chars sha1:%s" % (len(v), hashlib.sha1(v.encode()).hexdigest()[:8])
+
+
+def matchup_problems(games):
+    """MATCHUP_FIELDS stay out of the environment (a panel has many decks by design), but within one matchup (the
+    same deck names for identities A and B) the deck file (deck_sha) and the plan text each seat read (plan_a/plan_b:
+    DECKLIST, PLAN_SIDECAR, PLAN_A/B) must agree: else an edited deck or a decklist arm pools under one name."""
+    seen = defaultdict(lambda: defaultdict(set))
+    for g in games:
+        key = (g.get("_deck_a") or g.get("deck_a"), g.get("_deck_b") or g.get("deck_b"))
+        for f in MATCHUP_FIELDS:
+            seen[key][f].add(g.get(f))
+    problems = []
+    for (da, db), fields in sorted(seen.items(), key=lambda kv: str(kv[0])):
+        for f in MATCHUP_FIELDS:
+            if len(fields[f]) > 1:
+                vals = sorted(_shown(v) for v in fields[f])
+                problems.append("matchup %s vs %s was played under %d values of %s (%s)"
+                                % (da, db, len(vals), f, " and ".join(vals)))
     return problems
 
 
