@@ -564,6 +564,7 @@ final class SeatObservation {
     public void onZoneChange(GameEventCardChangeZone ev) {
         try {
             if (ev == null || ev.card() == null) return;
+            noteToOwnHand(ev);
             settleHiddenExits(ev.card().getId());   // this card's earlier moves first: events apply in order
             Tracked t = byEngineId.get(ev.card().getId());
             if (t == null) {
@@ -588,6 +589,32 @@ final class SeatObservation {
             updateKnownHidden(t, ev.from(), ev.to());
             t.trail.add(line);
         } catch (Exception ignore) { Swallow.note("SeatObservation.onZoneChange#1", ignore); }
+    }
+
+    /** Engine id -> how a card came into the VIEWER's own hand and when ("drawn T5", "to your hand from the
+     *  battlefield T5"): a player knows which cards it drew (audit 6, item 1). Only the viewer's own hand. */
+    private final Map<Integer, String> toOwnHand = new HashMap<>();
+    private final Map<Integer, Integer> toOwnHandTurn = new HashMap<>();
+    private void noteToOwnHand(GameEventCardChangeZone ev) {
+        try {
+            if (ev.to() == null || ev.to().zoneType() != ZoneType.Hand || playerFromView(ev.to().player()) != viewer) return;
+            ZoneType from = ev.from() == null ? null : ev.from().zoneType();
+            boolean own = ev.from() != null && playerFromView(ev.from().player()) == viewer;
+            int turn = safeTurn();
+            if (turn < 1) return;   // the opening hand: every card in it was drawn
+            String how = from == ZoneType.Library && own ? "drawn T" + turn
+                    : "to your hand" + (from == null ? "" : " from " + (own || from == ZoneType.Battlefield || from == ZoneType.Stack
+                        || from == ZoneType.Exile ? "the " : playerFromView(ev.from().player()).getName() + "'s ")
+                        + zoneWord(from)) + " T" + turn;
+            toOwnHand.put(ev.card().getId(), how);
+            toOwnHandTurn.put(ev.card().getId(), turn);
+        } catch (Exception e) { Swallow.note("SeatObservation.noteToOwnHand#1", e); }
+    }
+    /** " (drawn T5)" on a hand card that came this turn or the turn before, else "". */
+    private String handArrival(Card c) {
+        String how = toOwnHand.get(c.getId());
+        Integer t = toOwnHandTurn.get(c.getId());
+        return how == null || t == null || t < safeTurn() - 1 ? "" : " (" + how + ")";
     }
 
     /** A move out of a zone the seat cannot see, waiting for {@link #settleHiddenExits}. */
@@ -1827,7 +1854,7 @@ final class SeatObservation {
         StringBuilder b = new StringBuilder();
         for (Card c : viewer.getCardsIn(ZoneType.Hand)) {
             if (b.length() > 0) b.append(", ");
-            b.append(describe(c, false));
+            b.append(describe(c, false)).append(handArrival(c));
             // PROPOSE_ACTIONS: no tag. castTag runs the play menu's own legality check, so it would show the hand half
             // of the list that condition hides.
             if (!c.isLand() && !AnswerTool.proposeActions()) {

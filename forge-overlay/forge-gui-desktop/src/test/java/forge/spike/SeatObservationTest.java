@@ -1867,4 +1867,31 @@ public class SeatObservationTest {
         Assert.assertEquals(gone, "a face-down card", "a face-down card read as an empty item");
         Assert.assertEquals(PlayerControllerLLM.revealedName(card("Island", me, ZoneType.Hand).getView(), me.getView()), "Island");
     }
+
+    /** Audit 6, item 1: the seat was never told what it drew; the hand was re-listed and the new card just had the
+     *  next handle. A player always knows which cards it drew, and which came back to its hand. An opponent's
+     *  observation gets no such mark (its draws stay a count). */
+    @Test
+    public void theSeatIsToldWhatItDrewAndWhatCameToItsHand() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, me);
+        card("Island", me, ZoneType.Hand);
+        card("Counterspell", me, ZoneType.Library);
+        card("Brainstorm", me, ZoneType.Library);
+        Card bear = card("Grizzly Bears", me, ZoneType.Battlefield);
+        SeatObservation o = observerFor(g, 0), theirs = observerFor(g, 1);
+        render(o, ""); render(theirs, "");
+        me.drawCards(2);
+        g.getAction().moveToHand(bear, null);
+        String r = render(o, "");
+        String hand = r.substring(r.indexOf("hand("), r.indexOf('\n', r.indexOf("hand(")));
+        Assert.assertTrue(hand.matches(".*Counterspell[^,]*drawn.*") && hand.matches(".*Brainstorm[^,]*drawn.*"),
+                "the seat is not told which cards it drew: " + hand);
+        Assert.assertFalse(hand.matches(".*Island[^,]*drawn.*"), "a card it already held is marked drawn: " + hand);
+        Assert.assertTrue(hand.matches(".*Grizzly Bears[^,]*from the battlefield.*"),
+                "the card returned to its hand is not marked: " + hand);
+        String t = render(theirs, "");
+        Assert.assertFalse(t.contains("drawn") || t.contains("from the battlefield"), "an opponent saw the mark:\n" + t);
+    }
 }

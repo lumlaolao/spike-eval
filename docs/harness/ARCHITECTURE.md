@@ -631,6 +631,10 @@ collapsing only repeats in a row.
   asked that what comes from the Forge log never be confused with agent output.
 - Only the faithful profile carries the labels (`GameHistoryTest`); the frozen legacy profiles do not.
 
+**The seat is told what came to its hand (2026-12-20, audit 6 item 1).** A card in its own hand that it drew this
+turn or the turn before reads `Counterspell {U}{U} @3 (drawn T5)`; one returned or fetched reads `(to your hand from
+the battlefield T5)` (`SeatObservation.noteToOwnHand`; not the opening hand; an opponent's view gets no mark;
+`SeatObservationTest.theSeatIsToldWhatItDrewAndWhatCameToItsHand`).
 **Every public facet of the state is shown (2026-10-16, observation-faithful-v35).** Probed facet by facet against the
 engine's state (`SeatObservationTest.everyPublicStateFacetIsShown`, `whatAPermanentRemembersIsShown`,
 `aSuspendedCardShowsItsTimeCounters`): counters, damage, attachments, loyalty, tapped, summoning sickness, face-down and
