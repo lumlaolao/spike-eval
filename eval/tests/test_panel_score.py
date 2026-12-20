@@ -278,13 +278,14 @@ class TestMirrorPanel(unittest.TestCase):
         identical duplicate stays a note."""
         panel_run(self.root, "mirror", sanity=ZERO_ARMS)
         first = self.root / "burn" / "game-7802-1000.jsonl"            # identity A lost seed 7802 unswapped
-        g = json.loads(first.read_text().splitlines()[0])
-        (self.root / "burn" / "game-7802-5000.jsonl").write_text(json.dumps(g) + "\n")   # the same loss again
+        g, rest = json.loads(first.read_text().splitlines()[0]), first.read_text().split("\n", 1)[1]
+        # each copy keeps the game's decision rows: a game with none fails the fallback gate on its own
+        (self.root / "burn" / "game-7802-5000.jsonl").write_text(json.dumps(g) + "\n" + rest)   # the same loss again
         r = self.score()
         self.assertEqual(r["status"], "VALID")
         self.assertEqual(len(r["duplicate_notes"]), 1)
         g["winner"] = "A"
-        (self.root / "burn" / "game-7802-6000.jsonl").write_text(json.dumps(g) + "\n")   # a later win
+        (self.root / "burn" / "game-7802-6000.jsonl").write_text(json.dumps(g) + "\n" + rest)   # a later win
         r = self.score()
         self.assertEqual(r["status"], "NOT VALID")
         bad = [x for x in r["problems"] if "different results" in x]
