@@ -1126,7 +1126,7 @@ final class SeatObservation {
                 String kw = keywords(c);
                 if (!kw.isEmpty()) s.append(" [").append(kw).append(']');
                 s.append(statusMarks(c));
-                List<String> granted = grantedTexts(c);
+                List<String> granted = engineTexts(grantedTexts(c));
                 if (!granted.isEmpty()) {
                     String g = String.join("; ", granted);
                     s.append(g.length() <= 80 ? " [granted: " + g + "]" : " [+granted abilities: inspect it]");
@@ -1156,7 +1156,7 @@ final class SeatObservation {
             try { if (c.isOnAdventure()) s.append(" [on an adventure: may be cast as the creature]"); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#8", ignore); }
             try { if (c.isForetold()) s.append(" [foretold]"); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#9", ignore); }
             try { if (c.isPlotted()) s.append(" [plotted]"); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#10", ignore); }
-            if (zt == ZoneType.Command) { String e = effectText(c); if (!e.isEmpty()) s.append(" [does: ").append(e).append(']'); }
+            if (zt == ZoneType.Command) { String e = engineText(effectText(c)); if (!e.isEmpty()) s.append(" [does: ").append(e).append(']'); }
             try {
                 Card w = zt == ZoneType.Exile ? c.getExiledWith() : null;
                 if (w != null && w.isInZone(ZoneType.Battlefield) && w.getExiledCards().contains(c))
@@ -1485,6 +1485,28 @@ final class SeatObservation {
 
     /** {@link #redact} for text the seat is asked with (a stack description in a question). */
     String redactIds(String msg) { return redact(msg, null, cardsById()); }
+
+    private static final Pattern EFFECT_HOST_ID = Pattern.compile("\\s*\\(\\d+\\)(?='s Effect)");
+    private static final Pattern EFFECT_OWN_ID = Pattern.compile("('s Effect)\\s*\\(\\d+\\)");
+
+    /** An effect card named in engine text, "Circle of Protection: Red (1)'s Effect (11)", as its plain name
+     *  "Circle of Protection: Red's Effect" (a replacement's text starts with its host so). */
+    static String effectRefsOut(String s) {
+        return s == null ? "" : EFFECT_OWN_ID.matcher(EFFECT_HOST_ID.matcher(s).replaceAll("")).replaceAll("$1");
+    }
+
+    /** The engine's own description text in a state line (a pending trigger, an effect's "does", a granted
+     *  ability): the engine names a card in it as "Name (id)", which the seat never reads; a card it may identify
+     *  becomes its handle, one it may not is redacted, an effect card is its plain name ({@link #redact}). */
+    String engineText(String s) {
+        return s == null || s.isEmpty() ? "" : redactIds(effectRefsOut(s)).trim();
+    }
+
+    List<String> engineTexts(List<String> l) {
+        List<String> out = new ArrayList<>();
+        for (String x : l) { String t = engineText(x); if (!t.isEmpty()) out.add(t); }
+        return out;
+    }
 
     private static boolean endsWith(StringBuilder sb, String s) {
         int n = s.length();
@@ -1817,7 +1839,7 @@ final class SeatObservation {
                 Card now = game.getCardState(host, null);
                 if (now != null) host = now;
                 if (!identityKnown(host)) continue;
-                String text = LlmSpikeGui.flat(t.toString()).trim();
+                String text = engineText(LlmSpikeGui.flat(t.toString()).trim());
                 if (text.isEmpty()) text = "(a delayed " + t.getMode() + " trigger)";
                 forge.game.spellability.SpellAbility spawn = t.getSpawningAbility();
                 Player who = spawn != null && spawn.getActivatingPlayer() != null ? spawn.getActivatingPlayer() : host.getController();
@@ -2005,8 +2027,9 @@ final class SeatObservation {
         Map<String, int[]> groups = new LinkedHashMap<>();
         for (forge.game.mana.Mana m : pool) {
             if (!m.isRestricted()) continue;
-            String why = restrictionText(m.getManaAbility());
-            String key = (m.getSourceCard() == null ? "an effect" : m.getSourceCard().getName()) + ": " + why;
+            String why = ENGINE_ID.matcher(effectRefsOut(restrictionText(m.getManaAbility()))).replaceAll("");
+            Card src = m.getSourceCard();
+            String key = (src == null ? "an effect" : withoutEngineId(src, src.getName())) + ": " + why;
             int[] n = groups.computeIfAbsent(key, k -> new int[colors.length]);
             for (int i = 0; i < colors.length; i++) if (m.getColor() == colors[i]) { n[i]++; break; }
         }
@@ -2376,9 +2399,9 @@ final class SeatObservation {
                 b.append("\ntypes: ").append(typeLine(c));
                 try { String mc = PlayerControllerLLM.costStr(c); if (mc != null) b.append(" | cost ").append(mc); } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#2", ignore); }
                 try { String o = c.getOracleText(); if (o != null && !o.isEmpty()) b.append("\noracle: ").append(LlmSpikeGui.flat(o)); } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#3", ignore); }
-                String eff = effectText(c);
+                String eff = engineText(effectText(c));
                 if (!eff.isEmpty()) b.append("\nwhat it does: ").append(eff);
-                List<String> granted = grantedTexts(c);
+                List<String> granted = engineTexts(grantedTexts(c));
                 if (!granted.isEmpty()) b.append("\ngranted: ").append(String.join("; ", granted));
             } else {
                 b.append("\ntypes: ").append(typeLine(c)).append(" | identity hidden from you (face-down)");
