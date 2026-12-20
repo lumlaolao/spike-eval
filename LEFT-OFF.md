@@ -223,3 +223,14 @@ acceptance, three gauntlet arms, sweeps fz1 and fz2; about 50 min), then helper 
 - A new cloud container keeps only what was pushed. /root/forge is rebuilt at the pin by the environment.
 - The 81 instrumented catches that never fired in free play can only be reached by paid games or a wider card pool.
 - forge-builtin: 11 of 30 stored lines fail replay at every epoch since 101 (a long-standing state, not a regression).
+
+## 2026-12-20 20:56 UTC
+
+- PR #510 (fix/leftovers 09d56422, batches 5+6) MERGED: main = 6564958d. Evidence in evidence/batch-5
+  (23/23, 1723 Java, 1924 Python; gauntlets clean; 16 sweep runs identical to main at #509; replay at
+  epoch 117 as at 116).
+- Batches 7+8 (feat/pod-seat-fields): main merged in (c105bd2f, pushed); short chain started 20:56 UTC,
+  pid 30794, status /tmp/claude-0/s/443346542116/scratchpad/wt-b8/chain.status (~50 min). When ALL DONE:
+  fill prs/batch-7.md (HEAD_SHA c105bd2f, JAVA_N, PY_N, KW_LINE, SWEEP_LINE; re-count test_aggregate),
+  evidence/batch-7, helper opens the PR (head feat/pod-seat-fields), merge by push to main.
+- After that: free sweeps fz9..fz16 on main overnight, read the defects, fix in a new batch.
