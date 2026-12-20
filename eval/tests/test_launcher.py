@@ -332,6 +332,21 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.started, [])
         self.assertEqual(self.call("POST", "/api/plan", body, origin="http://127.0.0.1:%d" % self.port)[0], 200)
 
+    def test_a_non_ascii_token_header_gets_the_normal_403(self):
+        # hmac.compare_digest(str, str) raised TypeError on a non-ASCII header, dropping the connection.
+        body = json.dumps({"format": "constructed", "players": 2, "seats": [seat("ai"), seat("random")]})
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        c.putrequest("POST", "/api/plan", skip_host=True)
+        c.putheader("Host", "127.0.0.1:%d" % self.port)
+        c.putheader("X-Launcher-Token", "t\u00e9st".encode("latin-1"))
+        c.putheader("Content-Length", str(len(body)))
+        c.endheaders(body.encode("utf-8"))
+        r = c.getresponse()
+        self.assertEqual(r.status, 403)
+        self.assertIn("token", r.read().decode("utf-8"))
+        c.close()
+        self.assertEqual(self.started, [])
+
     def test_the_feed_shows_the_tail_of_a_launch_log_with_the_token_only_from_the_log_directory(self):
         # On the play-vs-llm route the commentary goes to the launch's log file (audit 15, item 5).
         logs = os.path.join(self.repo, "runs", "launcher")

@@ -538,6 +538,12 @@ NO_TOKEN_PAGE = ("<!doctype html><meta charset=\"utf-8\"><title>launcher</title>
                  "start a game).</p>")
 
 
+def _same(given, secret):
+    """A constant-time comparison of a request's value with a secret, on bytes: compare_digest raises TypeError on a
+    str with a non-ASCII character, and a header may carry any byte (surrogateescape keeps every one)."""
+    return secrets.compare_digest(given.encode("utf-8", "surrogateescape"), secret.encode("utf-8"))
+
+
 def _loopback(ip):
     try:
         return ipaddress.ip_address(ip.split("%")[0]).is_loopback
@@ -573,7 +579,7 @@ def make_server(app, port, host="127.0.0.1"):
                 origin = self.headers.get("Origin")
                 if origin and urllib.parse.urlsplit(origin).netloc not in self._allowed_origins():
                     return "a request from another site"
-                if not secrets.compare_digest(self.headers.get("X-Launcher-Token", ""), app.token):
+                if not _same(self.headers.get("X-Launcher-Token", ""), app.token):
                     return "the request lacks this page's token (reload the page)"
             return None
 
@@ -584,7 +590,7 @@ def make_server(app, port, host="127.0.0.1"):
             url = urllib.parse.urlsplit(self.path)
             if url.path in ("/", "/index.html"):
                 given = urllib.parse.parse_qs(url.query).get("token", [""])[0]
-                if not secrets.compare_digest(given.encode("utf-8"), app.token.encode("utf-8")):
+                if not _same(given, app.token):
                     return self._send(403, NO_TOKEN_PAGE, "text/html")
                 return self._send(200, page_html(app.token), "text/html")
             if url.path == "/api/options":
