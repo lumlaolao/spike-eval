@@ -98,10 +98,17 @@ CARD_NAMES = {"artifact": ["Sol Ring", "Ornithopter", "Wurmcoil Engine"], "creat
 FIXED_NAMES = ["Lightning Bolt", "Force of Will", "Island", "Tarmogoyf"]
 
 
+# The harness's reminders in an ask's conversation (AnswerTool.CALL_ANSWER, CALL_AS_FUNCTION, ANSWER_BY_CALL): they
+# follow the ask and are not it.
+REMINDERS = ("No lookups are available for this decision", "A tool request must be a function call",
+             "You did not call `answer`")
+
+
 def question(msgs):
-    """The newest user message that says which field answers it (else the newest user message)."""
+    """The ask being answered: the newest user message that is not a reminder (never an older ask's text, which a
+    search for the newest one naming the `answer` field could return when the current ask names none)."""
     users = [str(m.get("content", "")) for m in msgs if m.get("role") == "user"]
-    return next((c for c in reversed(users) if "call `answer` with `" in c), users[-1] if users else "")
+    return next((c for c in reversed(users) if not c.startswith(REMINDERS)), users[-1] if users else "")
 
 
 def named_card(text, msgs, rng):
@@ -200,9 +207,14 @@ class Policy:
             e, lo = arr["items"]["enum"], arr.get("minItems", 0)
             hi = arr.get("maxItems", len(e))
             want = max(lo, 1 if first else 0)
+            pick = e[:min(want, hi, len(e))]
+            # The cancel row goes alone (an exact count or a range alike): only a pick that takes it with others
+            # changes, to the first rows without it; a legal pick is the one it always was.
             cancel = cancel_row(question(msgs))
-            e = [x for x in e if x != cancel] if cancel and len(e) > 1 else e   # the cancel row goes alone
-            args["options"] = e[:min(want, hi, len(e))]
+            if cancel in pick and len(pick) > 1:
+                rest = [x for x in e if x != cancel]
+                pick = rest[:min(want, hi, len(rest))]
+            args["options"] = pick
         elif "keep" in props:
             args["keep"] = True
         elif "blocks" in props:

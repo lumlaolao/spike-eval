@@ -216,6 +216,27 @@ class FakeModelAnswerKindsTest(unittest.TestCase):
         for _ in range(10):
             self.assertNotIn(4, self.ask("random", CANCEL_PICK, error="pick exactly 2.", p=p)["options"])
 
+    def test_a_ranged_pick_with_a_cancel_row_takes_the_first_rows_unless_that_takes_the_cancel_row_with_others(self):
+        def ranged(rows, lo, hi, cancel):
+            opts = "".join("  %d) %s\n" % (i + 1, r) for i, r in enumerate(rows))
+            return ("DECISION: Choose the cards to sacrifice.\nOptions:\n" + opts + "ANSWER: call `answer` with "
+                    "`options`: the numbers you pick, between %d and %d, none of them %d; or %d alone, to cancel "
+                    "the play.\n" % (lo, hi, cancel, cancel))
+        self.assertEqual(self.ask("first", ranged(["Elf", "Bear", "CANCEL"], 1, 2, 3))["options"], [1])
+        # The first row is the cancel row and one is wanted: that row alone is legal, and it stays the answer.
+        self.assertEqual(self.ask("first", ranged(["CANCEL", "Elf", "Bear"], 1, 2, 1))["options"], [1])
+        # Two wanted and the first two take the cancel row with another: the first two other rows instead.
+        self.assertEqual(self.ask("first", ranged(["Elf", "CANCEL", "Bear", "Wall"], 2, 3, 2))["options"], [1, 3])
+
+    def test_the_question_is_the_current_ask_never_an_older_one(self):
+        newer = "DECISION: Name a card.\nANSWER: name it.\n"
+        msgs = [{"role": "user", "content": CANCEL_PICK}, {"role": "assistant", "content": ""},
+                {"role": "tool", "content": "ok"}, {"role": "user", "content": newer}]
+        self.assertEqual(fms.question(msgs), newer)
+        nudged = [{"role": "user", "content": CANCEL_PICK}, {"role": "assistant", "content": "I pick 1"},
+                  {"role": "user", "content": "You did not call `answer`, so nothing was done. Call `answer` now."}]
+        self.assertEqual(fms.question(nudged), CANCEL_PICK)
+
     def test_a_card_name_ask_for_a_kind_names_a_card_of_that_kind(self):
         self.assertEqual(self.ask("first", NAME_ASK)["card"], "Sol Ring")
         bare = NAME_ASK.replace("Name an artifact card.", "Name a card.")
