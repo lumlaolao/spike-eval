@@ -144,6 +144,52 @@ public class LookaheadProbeTest {
         Assert.assertEquals(faceDown, 3, "every face-down card stays face down in the copy");
     }
 
+    /** A rival's morph and foretold card, copied as production does (with the live copier): the copy holds the
+     *  stand-in, and a nested copy of the copy (the simulator's own) rebuilds the stand-in, not the real card. */
+    private static Game rivalFaceDownWorld() {
+        Game g = SeatObservationTest.bareGame();
+        forge.game.player.Player rival = g.getPlayers().get(1);
+        SeatObservationTest.card("Exalted Angel", rival, forge.game.zone.ZoneType.Battlefield).turnFaceDown(true);
+        forge.game.card.Card saw = SeatObservationTest.card("Saw It Coming", rival, forge.game.zone.ZoneType.Exile);
+        saw.setForetold(true);
+        saw.turnFaceDown(true);
+        saw.addMayLookFaceDownExile(rival);
+        return g;
+    }
+
+    @Test
+    public void aNestedCopyOfTheLiveCopierCopyRebuildsTheStandIn() {
+        Game g = rivalFaceDownWorld();
+        forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(g);
+        Game copy = copier.makeCopy();
+        Assert.assertTrue(PlayerLookahead.determinize(copy, copy.getPlayers().get(0), 0, java.util.Collections.emptyMap(), copier));
+        for (Game x : new Game[] {copy, new forge.ai.simulation.GameCopier(copy).makeCopy()}) {
+            int standIns = 0;
+            for (forge.game.card.Card c : x.getCardsInGame()) {
+                if (c.getOwner() != x.getPlayers().get(1) || !c.isFaceDown()) continue;
+                String real = c.getState(forge.card.CardStateName.Original).getName();
+                Assert.assertEquals(real, "Unknown face-down card", "a face-down " + c.getZone().getZoneType() + " card");
+                Assert.assertEquals(c.getPaperCard().getName(), "Unknown face-down card");
+                standIns++;
+            }
+            Assert.assertEquals(standIns, 2, "both face-down cards are stand-ins in " + (x == copy ? "the copy" : "the nested copy"));
+        }
+    }
+
+    /** When the paper-card swap fails, the copy may still rebuild the real card: the preview is refused. */
+    @Test
+    public void aFailedPaperCardSwapRefusesThePreview() {
+        Game g = rivalFaceDownWorld();
+        forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(g);
+        Game copy = copier.makeCopy();
+        String field = PlayerLookahead.paperCardField;
+        PlayerLookahead.paperCardField = "noSuchField";
+        try {
+            Assert.assertFalse(PlayerLookahead.determinize(copy, copy.getPlayers().get(0), 0, java.util.Collections.emptyMap(), copier),
+                    "the paper-card swap failed and the copy was still offered for a preview");
+        } finally { PlayerLookahead.paperCardField = field; }
+    }
+
     /** The seat's own foretold card keeps its identity in the copy (the engine lets its owner look at it). */
     @Test
     public void theSeatsOwnForetoldCardKeepsItsIdentityInTheCopy() {

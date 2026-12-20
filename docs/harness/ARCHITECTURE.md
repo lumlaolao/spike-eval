@@ -1155,6 +1155,7 @@ A face-down card the seat may not look at (an opponent's morph, manifest or fore
 `CardView.canFaceDownBeShownTo` asked of the live card) becomes an unknown vanilla 2/2 in the copy
 (`PlayerLookahead.neutralize`): same Card object, zone, controller, tapped state and counters, no
 abilities, and its paper card swapped so the simulator's nested copies rebuild the unknown card (audit 4, item 4).
+If the swap fails, a nested copy would rebuild the real card, so the preview is refused instead.
 
 ## 8. Memory across decisions
 
