@@ -459,6 +459,15 @@ class StaleFloorsTest(unittest.TestCase):
         self.assertIn("STALE FLOORS ALLOWED BY FLAG", out)
         self.assertIn("mean(pass@1 - random_rate)", out)
 
+    def test_an_ids_pilot_with_stale_floors_withholds_the_margin_and_exits_0(self):
+        # An --ids run is a pilot (score: "pilot"), never a score: the margin is withheld, the exit is 0.
+        rc, out = self.cli([None] * 3, "--ids", self.recs[0]["id"])
+        self.assertEqual(rc, 0, out)
+        self.assertIn("margin withheld", out)
+        self.assertNotIn("mean(pass@1 - random_rate)  ", out)
+        rc, _ = self.cli([None] * 3)
+        self.assertEqual(rc, 1, "the same floors without --ids refuse")
+
     def test_floors_at_the_attempts_epoch_score_as_before(self):
         rc, out = self.cli(["harness-epoch-T"] * 3)
         self.assertEqual(rc, 0)
