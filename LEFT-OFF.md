@@ -71,7 +71,7 @@ no target, restricted mana, the loop guard, the turn-cap row) and the fake model
 observation v52. Full acceptance 23/23 on b8bd1c49; three kw gauntlet arms clean; 640 sweep games: defect lines
 1,0,0,3,5,2,3,4,5,0,14,2,3,92,6,9 -> 0,0,0,1,0,0,0,0,0,0,0,0,0,90,0,0.
 
-## In progress: fix/completeness (worktree /home/user/wt-c6; contains fix/hidden-info; head c491697a = main merged in)
+## In progress: fix/completeness (worktree /home/user/wt-c6; contains fix/hidden-info; head fb39d825)
 Audits four, five and six (reviews/audit-4-*, audit-5-*, audit-6-*). Hidden information: a known card leaving a
 hand unseen, the own-library list, cards the engine lets the seat look at, the sideboard line, the preview's copy
 holds blanks for an opponent's unseen and face-down cards and marks a result that read one. Completeness: the seat
@@ -80,12 +80,22 @@ with a `controlled` field), is told what it drew, sees what a permanent holds in
 emblem and effect text, restricted mana, granted abilities, owner, status marks, hand-size limit, graveyard order
 and the newest end of a long graveyard. Stamps on the branch: harness epoch 114, observation v53, seat-tools v14,
 lookahead-preview v21. Reviews done through 1d11ce27 (last: MEDIUM + 2 LOW, fixed in 1d11ce27, not re-reviewed).
-A DETACHED closing chain is running (started 07:42 UTC, about 3.6 h): scratch wt-c6/chain.sh, status
-wt-c6/chain.status. It stops on any unexpected result (replay expects only forge-PS_GRND and forge-PS_WAR1 to
-fail). When ALL DONE: write prs/hidden-info-completeness.md, fresh helper opens the PR (head fix/completeness),
-merge by push to main.
+The chain's first run (07:42 UTC) stopped at its first acceptance: two full-tier contract tests found engine card
+ids ("Name (54)") in the new PENDING and "[does: ...]" lines. Fixed in fb39d825 (`engineText`; full acceptance 23/23
+on that head, scratch wt-c6/acc2; read by the orchestrator, no finding). The DETACHED chain was restarted 08:12 UTC
+(about 3.6 h): scratch wt-c6/chain.sh, status wt-c6/chain.status. It stops on any unexpected result (replay expects
+only forge-PS_GRND and forge-PS_WAR1 to fail). When ALL DONE: write prs/hidden-info-completeness.md, fresh helper
+opens the PR (head fix/completeness), merge by push to main.
 No process with `forge.spike.LlmSpike` in its command line while the chain's two acceptance runs start (the first
 at its start, the second about 55 min in).
+
+## In progress: fix/answer-routing (worktree /home/user/wt-a7; based on fix/completeness; head b9ff25f0 + worker)
+Audit seven (reviews/audit-7-*). Done, unit-tested only: the review sheet counts every lost spelling
+(`LostSpellingTest`); a lost split, emerge sacrifice or cost-ability choice cancels a cancellable play; yield on a
+play answer refused; a plan-only reply reminded; unknown keep_untapped handle refused. A worker (started 08:14 UTC)
+is on: lost ordinary sacrifice-as-cost cancels; items 6 (lost chooseBinary default), 5 (lost mandatory target
+order), 10 (`copyKeepOnly` per sub-ability). Then: review, version stamps (answer-tool, epoch 115), closing chain,
+PR, merge.
 Then: re-record forge-PS_GRND (three hours of free search), more sweep blocks (fz9...).
 Owner decisions waiting (audits 2-3): the seat reports itself to the engine as an AI; the 500-decision turn cap.
 
