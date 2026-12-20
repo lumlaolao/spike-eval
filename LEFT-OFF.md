@@ -76,55 +76,19 @@ fix/completeness (hidden information + completeness, audits 4-6; epoch 114, obse
 lookahead-preview v21). Evidence: evidence/hidden-info-completeness (acceptance 23/23 on d739a7b4; gauntlets clean;
 640 sweep games identical to main: only the two known defect games; replay as expected).
 
-## Batch 2 closing chain: restarted 12:45 UTC on fix/scoring-truth 1a947458 (worktree /home/user/wt-s11)
-The first run (12:20, on 98d72a0b) stopped at its first acceptance: 3 of 1661 Java tests. Fixed in b885267b and
-1a947458: a REAL defect (a plan-only reply with no text threw an NPE in the reminder's audit row and passed the
-play), the ownership ledger row for specifyManaCombo (now LLM), and the keyword sweep's scripted model answering a
-split ask validly. Full acceptance then passed on 1a947458 (scratch wt-s11/acc2: 23/23, 1662 Java, 1865 Python,
-all four canaries as pinned).
-The branch contains answer-routing, seat-reads, combat-asks, game-start-end and scoring-truth (sections below),
-with main merged in. DETACHED chain: scratch wt-s11/chain.sh, status wt-s11/chain.status (about 3.6 h; expects
-replay at harness-epoch-115 with only forge-PS_GRND and forge-PS_WAR1 failing; the trigger-order ask adds a
-random-arm draw, so a tape may drift: re-record that line if so). A container restart kills it: check
-`pgrep -f wt-s11/chain.sh`. When ALL DONE: prs/batch-2.md, helper opens the PR (head fix/scoring-truth), merge.
-Batch 3 is perf/request-cost (worktree /home/user/wt-p12, head f46c2b76): five lossless request-cost changes from
-audit 12 (v5 state ordered stable-first; one reveal written once; archive repeats dropped; faithful instructions
-no longer restate the schema; a yield line outside the main phases), reviewed and fixed (the record now ends at a
-fixed "THE GAME NOW:" line in v5-cache, cache-v4; stale reveal ids; the yield line's wording). Unit-tested only.
-Held as proposals (need a paid read to judge): an optional `targets` field on the play answer (about one request in
-ten); v5-cache as the default (owner decision).
-Audit 13 (reviews/audit-13-*): tools and system are stable and were cached in the stored paid calls (79% of prompt
-tokens over ten calls); only v4's user message misses; v5 would save about $0.02-0.03 a game.
-Audit 14 (reviews/audit-14-*): the sheet missed lost decisions spelled "(refused twice)" and "(err:Class)",
-windows passed unasked (render-failed, no-budget), a dropped pay_with source, a text parse or AI fallback on any
-seat but the last, five log lines; LostSpellingTest was one-directional; pooling ignored deck_sha and the plan /
-decklist setting within a matchup. All fixed on perf/request-cost (8cb69a8a..f7f8ffa7, head f7f8ffa7; Python and
-docs; each test red first; 97 Python test files green). Over 417 free-game logs the new patterns fire 0 times;
-the stricter sheet surfaced two things a worker is tracing (started 13:10 UTC): a simulate call that could not
-play a menu option on the copy (kw-tools g-kw04 row 718) and an attack lost after two engine refusals under the
-random policy (r-fz2 g-fz36). On the faithful profile a twice-failed play stays on the menu, labelled.
-Both traced findings were real and are fixed (56954efe; epoch 116, lookahead-preview v23): the first attackers ask
-states requirements, restrictions, goad and limits and says when attacking with none is not legal; simulate names
-the cost part the copy's AI declined. A review then ran the new sheet over 761 free-game folders and found false
-alarms (floor-arm passes as TAKEN x1710, random-arm picks as UNCLASSIFIED); fixed in 001912ae..46e4b08c (head
-01e47433): only a model seat's no-budget pass is TAKEN, the spelling pin reads reasons from the Java source, the
-"can pay it" note only where the menu's test paid. UNCLASSIFIED is 0 over the free logs. Not re-reviewed.
-Two known gaps closed (03753abc, e21dc780): a history line for a card exiled face down from a library or hand;
-the seat's scried bottom stays at the bottom of the simulate copy. Review found two BLOCKERs (position records
-kept by name matching: an unseen reorder or a same-name card made the copy pin a real hidden card). Fixed in
-e940553e..8b32043e (head 8b32043e): the opponent-top knowledge is reverted (not kept: knowledge lost, nothing
-leaked); the bottom record is dropped by library events and checked by card id. The same review found a REAL LEAK
-IN OLDER CODE (on main): the seat's own known-top text named the card an opponent left on top after an unseen
-reorder (fateseal-like); fixed the same way in 4659a97b. Not re-reviewed.
-A final review of those fixes (BLOCKER: a shuffle of the seat's library under another player's control did not
-clear the known-top record; five LOW) is fixed in 40cce964..70dfef2e (the observation listens for the engine's
-shuffle event; a hidden leave from the known run forgets what is below it; "attacks B or C"; the spelling pin scans
-call-site arguments). Head 70dfef2e; unit-tested only. A worker is setting this line's version stamps (started
-14:45 UTC). Then: when batch 2 is on main, `git merge origin/main`, run the closing chain (copy wt-s11/chain.sh,
-epoch 116), PR text prs/batch-3.md, helper, merge.
-Batch 2 chain at 13:35 UTC: replay at epoch 115 as expected (no drift), records committed d09df6d6; final
-acceptance, gauntlets and sweeps running (about 15:45 UTC). PR text drafted: prs/batch-2.md (fill HEAD_SHA,
-JAVA_N, PY_N, KW_LINE, SWEEP_LINE).
+## Merged 2026-12-20 15:29 UTC: PR #508, main = 460d4b55
+fix/scoring-truth (batch 2: answer routing, seat reads, combat asks, game start and end, scoring; audits 7-11;
+epoch 115, observation v54, answer tool v33, lookahead-preview v22). Evidence: evidence/batch-2 (acceptance 23/23
+on d09df6d6, 1662 Java, 1865 Python; gauntlets clean; 640 sweep games: only the "repeat?" cap game left, the 90
+failed payments gone; replay as expected).
+
+## Batch 3+4 closing chain: started 15:29 UTC on fix/launcher-commander d36f3eb2 (worktree /home/user/wt-l15)
+One landing for perf/request-cost (batch 3) and the launcher line (batch 4), main merged in. DETACHED chain:
+scratch wt-l15/chain.sh, status wt-l15/chain.status (about 3.6 h; expects replay at harness-epoch-116 with only
+forge-PS_GRND and forge-PS_WAR1 failing). This line has never had a full acceptance: the first run may fail tests.
+PR text: prs/batch-3.md (fill HEAD_SHA, JAVA_N, PY_N, KW_LINE, SWEEP_LINE, REPLAY_LINE); head branch
+fix/launcher-commander. The launcher also gained settings (57d15fbe: reasoning effort, simulate and memory tools
+on/off, a cost estimate); best-of-three is not built (only the headless route sideboards).
 
 ## Batch 4: fix/launcher-commander (worktree /home/user/wt-l15; on top of perf/request-cost 6cdcb966)
 Audit 15 (reviews/audit-15-*): the Forge-window route played Commander under Constructed rules (the owner's main
