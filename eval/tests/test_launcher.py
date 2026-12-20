@@ -5,6 +5,8 @@ plan() is tested as a pure function on a scratch repository and a scratch Forge 
 import http.client
 import json
 import os
+import re
+import subprocess
 import sys
 import tempfile
 import threading
@@ -462,6 +464,30 @@ class LaunchEnvTest(unittest.TestCase):
             self.assertEqual(sorted(k for k in leaks if k in child), [])
             self.assertEqual(sorted(k for k in leaks if k not in p["unset"]), [], "the shown command unsets them")
 
+
+    def test_the_forge_window_strips_exactly_the_list_play_vs_llm_sh_unsets(self):
+        # The two lists differed: the window route also unset GAME_SEED and the Claude CLI effort settings, which
+        # play-vs-llm.sh keeps (a seed set on purpose; the operator's own CLI effort). The script's scrub is run
+        # here from its own text, on a shell with override-prefixed keys, and compared with the launcher's list.
+        script = open(str(evalpath.REPO / "play-vs-llm.sh"), encoding="utf-8").read()
+        code = re.search(r"<<'PY'\n(.*?)\nPY\n", script, re.S).group(1)
+        shell = dict(os.environ, CTX_SOME_OVERRIDE="1", PZL_X="1", FORK_Y="1")
+        shell.pop("OPENROUTER_MAX_PRICE", None)
+        out = subprocess.run([sys.executable, "-c", code, str(evalpath.REPO)], env=shell, check=True,
+                             stdout=subprocess.PIPE, universal_newlines=True).stdout
+        unset_by_script = sorted(line.split("=", 1)[0] for line in out.splitlines() if line)
+        self.assertEqual(sorted(launcher.window_strip(shell)), unset_by_script)
+        for kept in ("GAME_SEED", "CLAUDE_BRIDGE_EFFORT", "CLAUDE_BRIDGE_EFFORT_SMART",
+                     "CLAUDE_BRIDGE_EFFORT_FAST", "CLAUDE_CLI_THINKING_TOKENS"):
+            self.assertIn(kept, launcher.KEPT_FROM_SHELL)
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, forge, env = scratch(tmp)
+            env.update(GAME_SEED="4242", CLAUDE_BRIDGE_EFFORT="low")
+            p = launcher.plan({"format": "constructed", "players": 2, "seats": [seat("ai"), seat("random")]},
+                              repo, forge, env)
+            child = launcher.child_env(p, repo, env)
+            self.assertEqual((child.get("GAME_SEED"), child.get("CLAUDE_BRIDGE_EFFORT")), ("4242", "low"))
+            self.assertNotIn("GAME_SEED", p["unset"])
 
 
 if __name__ == "__main__":

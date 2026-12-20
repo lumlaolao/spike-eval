@@ -10,7 +10,8 @@ Two routes, both play and never a benchmark score:
 - anything else (Forge's AI against a model watched in the window, Commander pods of 2 to 4, two models) goes through
   run-llm-spike.sh in the Forge checkout. Its games get their conditions here as play-vs-llm.sh gives them: every
   key of run_batch.RUN_DEFINING_KEYS and CITED_FORCED_KEYS (and CTX_/PZL_/FORK_ names) is stripped from the
-  environment, then the panels' pilot condition is set (eval/tests/test_launchers.py, kind "strips").
+  environment except a seed and the Claude CLI effort (window_strip, the list play-vs-llm.sh unsets), then the
+  panels' pilot condition is set (eval/tests/test_launchers.py, kind "strips").
 
 Consent is never defaulted, written or remembered: OPENROUTER_ALLOW_EGRESS=1 and CLAUDE_CLI_SEAT=1 enter one launch's
 environment only when the person ticks the page's box for that launch (or already set them in their own shell or
@@ -73,6 +74,24 @@ PASSED_THROUGH = ("OPENROUTER_MAX_PRICE",)
 # budgets, the puzzle runner, the prompt cache and the per-model config would change the game the page asked for.
 SHELL_STRIPPED = ("AUTO_EXIT", "SMART_BUDGET", "FAST_BUDGET", "PUZZLE", "PUZZLE_DIRS", "PROMPT_CACHE",
                   "OPENROUTER_MODEL_CFG")
+
+
+# Kept from the person's shell on both routes although run_batch strips them, as play-vs-llm.sh keeps them (its
+# scrub skips GAME_SEED and every CLAUDE_ name): GAME_SEED seeds the game's shuffle and random choices
+# (LlmSpikeGui's envLong("GAME_SEED")), a seed the person set on purpose to replay a deal; the CLAUDE_ settings
+# are the operator's own Claude CLI effort and thinking budget (ClaudeCliBridge), read only on the claude-cli:
+# lane, which is local development and never scored. The test checks this against the script's own scrub.
+KEPT_FROM_SHELL = ("GAME_SEED", "CLAUDE_BRIDGE_EFFORT", "CLAUDE_BRIDGE_EFFORT_SMART", "CLAUDE_BRIDGE_EFFORT_FAST",
+                   "CLAUDE_CLI_THINKING_TOKENS")
+
+
+def window_strip(env):
+    """The one list of shell variables the forge-window route unsets (play-vs-llm.sh's scrub): run_batch's
+    run-defining and forced keys, SHELL_STRIPPED and the override prefixes, less KEPT_FROM_SHELL and a set
+    PASSED_THROUGH ceiling."""
+    strip = list(dict.fromkeys(run_batch.RUN_DEFINING_KEYS + run_batch.CITED_FORCED_KEYS + SHELL_STRIPPED))
+    strip += sorted(k for k in env if k.startswith(STRIP_PREFIXES))
+    return [k for k in strip if k not in KEPT_FROM_SHELL and not (k in PASSED_THROUGH and env.get(k))]
 
 
 def default_model(repo):
@@ -362,9 +381,7 @@ def plan(choices, repo, forge_home, env):
             notes.append("Commentary is printed only for a person against one model (play-vs-llm.sh); this game "
                          "has none, but its transcripts are kept under runs/launcher/.")
         cond = _condition()
-        strip = list(dict.fromkeys(run_batch.RUN_DEFINING_KEYS + run_batch.CITED_FORCED_KEYS + SHELL_STRIPPED))
-        strip += sorted(k for k in env if k.startswith(STRIP_PREFIXES))
-        strip = [k for k in strip if not (k in PASSED_THROUGH and env.get(k))]
+        strip = window_strip(env)
         game = {k: cond[k] for k in strip if cond.get(k)}
         if fmt == "commander":
             game["GAME_FORMAT"] = "commander"
