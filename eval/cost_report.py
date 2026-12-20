@@ -379,7 +379,8 @@ def report_dir(run_dir, prices):
             spec = max(parts, key=lambda s: sum(parts[s].values()))
             out["models"].add(model_id(spec) or spec)
             # A provider may bill more per token once a call's prompt passes `long_context_over`; the table keeps one
-            # rate, so such a call is under-priced: counted, and the cost reported as a lower bound (fmt).
+            # rate, so such a call is under-priced: counted, and the cost reported as a lower bound (fmt). Strictly
+            # over: the table's comment records each tier as "above" its threshold.
             over = priced[spec].get("long_context_over")
             n_over = sum(1 for t in u["prompts_by"].get((seat, tier), ()) if over and t > over)
             if n_over:
