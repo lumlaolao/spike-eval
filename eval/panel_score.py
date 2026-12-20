@@ -40,8 +40,8 @@ settings in every cell (rating.check_conditions); aggregate.py's fallback and ha
 must pass per cell; the sanity arms (sanity_arms.py) must not beat the floor in any cell; and every
 game read must belong to one benchmark version (benchmark_version.py), which the report carries. The verdict
 (`status`) is NOT VALID for any of these; else INCOMPLETE when a cell is missing, a played seed has one seat order, or
-the played cells hold different seeds (the pool is then not seed-paired), or a played cell has no score; else NO
-RANDOM BASELINE when the random sanity arm is not on the pilot's seeds in both orders in every cell (no baseline for
+the played cells hold different seeds (the pool is then not seed-paired), or a played cell has no score; else NOT A
+PREFIX when the played seeds are not a prefix of the published list (pilot or control); else NO RANDOM BASELINE when the random sanity arm is not on the pilot's seeds in both orders in every cell (no baseline for
 STR_norm); else VALID. A cell with a
 game whose pilot lost a decision to a dead model bridge is refused (rating.bridge_down_problems): a panel seed is
 replayed, never dropped.
@@ -518,6 +518,17 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
                           % "/".join(str(n) for n in sizes))
     if len(set(control_played.values())) > 1:
         incomplete.append("the controls played different seed sets: the margin is not seed-paired")
+    # A smaller block is a prefix of the published list, in its order (panels file, SCORING.md): the next pilot plays
+    # the same seeds. A common subset that skips a published seed is not that block (audit 11 item 4).
+    not_prefix = {}
+    for key, played_sets, published in (("missing", seed_sets, panel["seeds"] if panel_seeds else None),
+                                        ("control_missing", set(control_played.values()),
+                                         panel["control"]["seeds"] if is_cross else None)):
+        if published and len(played_sets) == 1:
+            got = set(next(iter(played_sets)))
+            skipped = [x for x in parse_seed_spec(published)[:len(got)] if x not in got]
+            if skipped:
+                not_prefix[key] = skipped
     unscored = sorted(cid for cid in played_seeds if out_cells[cid].get("score") is None)
     unscored += sorted(cid + CONTROL_SUFFIX for cid in control_played
                        if (out_cells[cid].get("control") or {}).get("score") is None)
@@ -534,6 +545,8 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
         status = "NOT VALID"
     elif not complete:
         status = "INCOMPLETE"
+    elif not_prefix:
+        status = "NOT A PREFIX"
     elif not random_baseline:
         status = "NO RANDOM BASELINE"
     else:
@@ -565,6 +578,7 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
         "games_expected": per_cell * len(out_cells) if per_cell else None,
         "seeds_per_cell": {"played": len(next(iter(seed_sets))) if len(seed_sets) == 1 else None,
                            "published": len(panel_seeds) if panel_seeds else None},
+        "seeds_not_prefix": not_prefix,
         "random_baseline_present": random_baseline,
         "cells_without_random_baseline": sorted(cid for cid, ok in random_ok.items() if not ok),
         "complete": complete,
@@ -580,6 +594,8 @@ VERDICT_TEXT = {
     "INCOMPLETE": "INCOMPLETE: a cell is missing or unscored, or the cells are not seed-paired in both seat orders",
     "NO RANDOM BASELINE": "NO RANDOM BASELINE: the random sanity arm is not on the pilot's seeds in every cell, so "
                           "STR_norm has no baseline; not a headline score",
+    "NOT A PREFIX": "NOT A PREFIX: the cells hold a common subset of the published seeds that is not a prefix of the "
+                    "published list, so the block is not the one the next pilot plays",
     "NOT VALID": "NOT VALID (see above)",
 }
 
@@ -653,6 +669,10 @@ def print_human(r):
         played += "; %d of %s published seeds in every played cell" % (sp["played"], sp["published"] or "?")
     if r["status"] == "NO RANDOM BASELINE":
         print("no random baseline in: %s" % ", ".join(r["cells_without_random_baseline"]))
+    if r.get("seeds_not_prefix"):
+        played += "; skipped published seeds: %s" % "; ".join(
+            "%s %s" % ("control" if k == "control_missing" else "pilot", v[:10])
+            for k, v in r["seeds_not_prefix"].items())
     print("verdict: %s (%s)" % (VERDICT_TEXT[r["status"]], played))
 
 

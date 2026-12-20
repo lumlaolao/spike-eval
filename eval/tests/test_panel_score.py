@@ -250,6 +250,25 @@ class TestMirrorPanel(unittest.TestCase):
         self.assertIn("different seed sets", " ".join(r["incomplete"]))
         self.assertEqual((r["games_played"], r["games_expected"]), (15 * 8 + 2, 16 * 100))
 
+    def test_a_block_valid_only_on_a_prefix_of_the_published_seeds(self):
+        """Audit 11 item 4: the panels file promises a smaller block plays a prefix of the published list (in its
+        order). A common subset that skips a seed is not that block: NOT A PREFIX, naming the skipped seed."""
+        panel_run(self.root, "mirror", sanity=ZERO_ARMS)
+        for f in self.root.rglob("game-7803-*.jsonl"):
+            f.unlink()
+        r = self.score()
+        self.assertEqual(r["status"], "VALID", r["incomplete"])            # 7800..7802: a prefix
+        for f in self.root.rglob("game-7801-*.jsonl"):
+            f.unlink()
+        r = self.score()                                                     # 7800, 7802: 7801 skipped
+        self.assertFalse(r["valid"])
+        self.assertEqual(r["status"], "NOT A PREFIX")
+        self.assertEqual(r["seeds_not_prefix"], {"missing": [7801]})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ps.print_human(r)
+        self.assertIn("7801", out.getvalue().splitlines()[-1])
+
     def test_a_seed_played_in_one_seat_order_is_incomplete_not_valid(self):
         panel_run(self.root, "mirror", sanity=ZERO_ARMS)
         (self.root / "burn" / "game-7803-1001.jsonl").unlink()   # 7803 swapped never played

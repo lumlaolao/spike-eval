@@ -40,7 +40,8 @@ Seeds come from the `stage3-holdout` eval-only bank (`seed_registry.json`), abov
 retired student suite (`stage3-v1.json`, removed 2026-12-17) used: the pilot plays `7800..7849` in both seat orders (100 games per cell), the
 control `7800..7999`. They are not a `seed_policy.py` reserved block, so `seed_registry.py check` is
 what keeps them out of training corpora; it also reconciles a panels file's seeds. Every pilot
-plays the same list, so pilot-vs-pilot differences are seed-paired. A smaller block uses a subset.
+plays the same list, so pilot-vs-pilot differences are seed-paired. A smaller block uses a prefix (in the
+published order); `panel_score.py` scores any other subset `NOT A PREFIX`.
 
 The `anchors` block fixes the scale: Forge AI = 1500 Elo, the rating prior N(1500, 400²), the
 first-player prior N(0, 1) in logits, WR_AImirror = 0.5, and the random arm's 5-point no-skill band.
@@ -117,7 +118,9 @@ or by a crash its log names, see "Started games"), the played cells or the contr
 equal-weight pool or the margin is then not seed-paired), or a played cell has no score (no decisive game); `NO
 RANDOM BASELINE` when the random sanity arm is not on the pilot's own seeds in both orders in every cell, so STR_norm
 has no baseline (a score without its floor is not a score; the `floor` arm is a sanity check, not this baseline);
-else `VALID`. Every played cell holding the same subset of the published seeds in both orders is `VALID`, and the
+`NOT A PREFIX` when the cells (or the controls) hold a common subset of the published seeds that is not a prefix of
+the published list in its order (the verdict line names the skipped seeds; `seeds_not_prefix` in `--json`); else
+`VALID`. Every played cell holding the same prefix of the published seeds in both orders is `VALID`, and the
 verdict line says how many of the published seeds that is (`games_played`, `games_expected`, `seeds_per_cell` in
 `--json`). Exit 0 valid, 1 any other status (still printed), 2 refused.
 
