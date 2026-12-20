@@ -2030,6 +2030,10 @@ tax), each seat registered with its commander (`RegisteredPlayer.forCommander`),
 precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and D after A and B, each with its own
 `DECK_X`, `DECK_X_NAME` (default: the deck file's name), `CONTROLLER_X` (default `ai`), `SMART_MODEL_X` /
 `FAST_MODEL_X`, `AI_PROFILE_X` and `PLAN_X`, as A and B are built.
+- Both routes build these rules with `MultiSeat.rules`: headless, and the Forge window (`startGuiMatch` through
+  `guiRules(gpm, human, commander)`, passing `guiVariants(commander)` to `HostedMatch.startMatch`, which adds them to
+  the rules). Before 2026-12-20 the window played a Commander pod under Constructed rules (audit 15); the window's
+  Commander game is unit-tested (`MultiSeatTest.guiRouteRulesMatchHeadless`), not yet played on a display.
 - The game line of such a game adds `n_players` and `players`, one entry per seat in seat order: `seat` (A-D), `name`,
   `controller`, `deck` (the file's name), `place` (1 the winner, then the reverse order of losses; seats that lose
   in one state-based check share a place, 1 + the seats that outlasted them, so the last losers of a drawn game

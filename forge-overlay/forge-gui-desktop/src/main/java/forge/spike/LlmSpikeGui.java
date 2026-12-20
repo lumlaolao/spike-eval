@@ -9,6 +9,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -760,10 +761,23 @@ public final class LlmSpikeGui {
      *  as headless does (LlmSpikeHeadless: {@code new GameRules(GameType.Constructed)}). With a person seated, Forge's
      *  "AI can't play these cards well" list is not shown: no Forge AI plays the model's seat. */
     static GameRules guiRules(int gamesPerMatch, boolean human) {
-        GameRules rules = new GameRules(GameType.Constructed);
+        return guiRules(gamesPerMatch, human, false);
+    }
+
+    /** As above, built by headless's own MultiSeat.rules: GAME_FORMAT=commander (any seat count) is the engine's
+     *  Commander game in the Forge window too (the command zone, 40 life from MultiSeat.registered, commander damage). */
+    static GameRules guiRules(int gamesPerMatch, boolean human, boolean commander) {
+        GameRules rules = MultiSeat.rules(commander);
         rules.setGamesPerMatch(gamesPerMatch);
         if (human) rules.setWarnAboutAICards(false);
         return rules;
+    }
+
+    /** The variants startGuiMatch hands HostedMatch.startMatch, which adds them to the rules: Commander for a
+     *  Commander game (Constructed there would not undo it, but would claim a variant the game is not), else
+     *  Constructed as before. */
+    static Set<GameType> guiVariants(boolean commander) {
+        return EnumSet.of(commander ? GameType.Commander : GameType.Constructed);
     }
 
     /** The seat a person plays (CONTROLLER_A/B=human), or null in a match of harness seats only. */
@@ -1709,9 +1723,10 @@ public final class LlmSpikeGui {
         final boolean bo1 = gpm == 1;
         // play-vs-llm.sh: a person's seat gets Forge's match screen to play from.
         RegisteredPlayer human = humanSeat(players);
-        GameRules rules = guiRules(gpm, human != null);
+        boolean commander = MultiSeat.commander(System.getenv());
+        GameRules rules = guiRules(gpm, human != null, commander);
         final HostedMatch hosted = GuiBase.getInterface().hostMatch();
-        hosted.startMatch(rules, EnumSet.of(GameType.Constructed), players, human,
+        hosted.startMatch(rules, guiVariants(commander), players, human,
                 human == null ? null : GuiBase.getInterface().getNewGuiGame());
         System.out.println("[LLM-SEAM] match started (games-per-match=" + gpm + "). Watch the Forge window.");
 

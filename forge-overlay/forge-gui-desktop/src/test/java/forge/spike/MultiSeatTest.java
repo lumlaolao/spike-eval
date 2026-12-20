@@ -1,6 +1,7 @@
 package forge.spike;
 
 import java.io.File;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +13,7 @@ import org.testng.annotations.Test;
 
 import forge.deck.Deck;
 import forge.game.Game;
+import forge.game.GameRules;
 import forge.game.GameType;
 import forge.game.phase.PhaseType;
 import forge.game.player.GameLossReason;
@@ -77,6 +79,31 @@ public class MultiSeatTest {
         Assert.assertEquals(MultiSeat.rules(true).getGameType(), GameType.Commander);
         Assert.assertTrue(MultiSeat.rules(true).hasAppliedVariant(GameType.Commander));
         Assert.assertEquals(MultiSeat.rules(false).getGameType(), GameType.Constructed);
+    }
+
+    /** The Forge-window route (startGuiMatch) builds the rules headless builds: GAME_FORMAT=commander is the engine's
+     *  Commander game there too, and the variants it hands HostedMatch.startMatch (which adds them to the rules)
+     *  keep Commander; Constructed is what it was (Constructed rules, the Constructed variant passed). */
+    @Test
+    public void guiRouteRulesMatchHeadless() {
+        for (boolean human : new boolean[] {false, true}) {
+            GameRules gui = LlmSpikeGui.guiRules(1, human, true);
+            gui.setAppliedVariants(LlmSpikeGui.guiVariants(true));   // what HostedMatch.startMatch does with them
+            GameRules headless = MultiSeat.rules(true);
+            Assert.assertEquals(gui.getGameType(), headless.getGameType(), "the GUI route's Commander game type");
+            Assert.assertEquals(gui.getGameType(), GameType.Commander);
+            Assert.assertTrue(gui.hasAppliedVariant(GameType.Commander), "Commander applied on the GUI route");
+            Assert.assertTrue(gui.hasCommander(), "the command zone and commander damage follow hasCommander");
+            Assert.assertFalse(gui.hasAppliedVariant(GameType.Constructed), "no Constructed variant over Commander");
+            Assert.assertEquals(gui.getGamesPerMatch(), 1);
+            Assert.assertEquals(gui.warnAboutAICards(), !human);
+        }
+        GameRules constructed = LlmSpikeGui.guiRules(3, false, false);
+        Assert.assertEquals(constructed.getGameType(), GameType.Constructed);
+        Assert.assertEquals(LlmSpikeGui.guiVariants(false), EnumSet.of(GameType.Constructed));
+        constructed.setAppliedVariants(LlmSpikeGui.guiVariants(false));
+        Assert.assertFalse(constructed.hasCommander());
+        Assert.assertEquals(constructed.getGamesPerMatch(), 3);
     }
 
     @Test
