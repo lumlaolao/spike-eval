@@ -417,6 +417,26 @@ final class SeatObservation {
         } catch (Exception ignore) { Swallow.note("SeatObservation.noteOpponentCards#1", ignore); }
     }
 
+    /** A card's other face as one line, "Name {cost} | type P/T — text", or null when it has none to show: a
+     *  transforming, modal or meld card's back, a flip card's flipped half, an adventure or omen, read from the
+     *  card database (CardRules.getOracleText keeps only the main part of these: audit 8, suspect 2). A split
+     *  card's halves are already combined in its oracle text. {@code backUp}: the back is the face up now, so
+     *  the other face is the front. */
+    static String otherFace(forge.card.CardRules r, boolean backUp) {
+        if (r == null || r.getSplitType() == null || r.getSplitType() == forge.card.CardSplitType.Split) return null;
+        forge.card.ICardFace f = backUp ? r.getMainPart() : r.getOtherPart();
+        if (f == null || f.getName() == null) return null;
+        StringBuilder b = new StringBuilder(f.getName());
+        try { if (f.getManaCost() != null && !f.getManaCost().isNoCost() && !f.getManaCost().isZero()) b.append(' ').append(f.getManaCost()); } catch (Exception ignore) { Swallow.note("SeatObservation.otherFace#1", ignore); }
+        if (f.getType() != null) {
+            b.append(" | ").append(f.getType());
+            if (f.getType().isCreature() && f.getPower() != null) b.append(' ').append(f.getPower()).append('/').append(f.getToughness());
+        }
+        String t = f.getOracleText();
+        if (t != null && !t.trim().isEmpty()) b.append(" — ").append(t.replace("\\n", " ").replaceAll("\\s+", " ").trim());
+        return b.toString();
+    }
+
     /** "{cost} | type P/T — oracle text" from the card database, or null when the card has no rules
      *  text worth printing (a basic land) or is already printed in the seat's own deck text. */
     private String cardTextLine(String name) {
@@ -433,7 +453,8 @@ final class SeatObservation {
             try { if (r.getType().isCreature()) b.append(' ').append(r.getPower()).append('/').append(r.getToughness()); } catch (Exception ignore) { Swallow.note("SeatObservation.cardTextLine#2", ignore); }
             if (r.getType().isBasicLand()) return null;
             text = text.replace("\\n", " ").replaceAll("\\s+", " ").trim();
-            return b.append(" — ").append(text).toString();
+            String other = otherFace(r, false);
+            return b.append(" — ").append(text).append(other == null ? "" : " // other face: " + other).toString();
         } catch (Exception e) { Swallow.note("SeatObservation.cardTextLine#r1", e); return null; }
     }
 
@@ -2453,6 +2474,10 @@ final class SeatObservation {
                 b.append("\ntypes: ").append(typeLine(c));
                 try { String mc = PlayerControllerLLM.costStr(c); if (mc != null) b.append(" | cost ").append(mc); } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#2", ignore); }
                 try { String o = c.getOracleText(); if (o != null && !o.isEmpty()) b.append("\noracle: ").append(LlmSpikeGui.flat(o)); } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#3", ignore); }
+                try {
+                    String other = c.isToken() ? null : otherFace(c.getRules(), c.getCurrentStateName() != CardStateName.Original);
+                    if (other != null) b.append("\nother face: ").append(other);
+                } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#6", ignore); }
                 String eff = engineText(effectText(c));
                 if (!eff.isEmpty()) b.append("\nwhat it does: ").append(eff);
                 List<String> granted = engineTexts(grantedTexts(c));
@@ -2484,6 +2509,8 @@ final class SeatObservation {
             b.append("\ntypes: ").append(r.getType());
             try { if (r.getType().isCreature()) b.append(" | ").append(r.getPower()).append('/').append(r.getToughness()); } catch (Exception ignore) { Swallow.note("SeatObservation.inspect#5", ignore); }
             b.append("\noracle: ").append(LlmSpikeGui.flat(r.getOracleText()));
+            String other = otherFace(r, false);
+            if (other != null) b.append("\nother face: ").append(other);
             return b.toString();
         } catch (Exception e) {
             return "ERROR: card lookup failed.";

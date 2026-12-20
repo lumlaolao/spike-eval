@@ -1300,6 +1300,8 @@ public final class LlmSpikeGui {
                             t = t.replaceAll("\\s+", " ").trim();
                             b.append(" — ").append(t);
                         }
+                        String other = SeatObservation.otherFace(r, false);
+                        if (other != null) b.append(" // other face: ").append(other);
                     }
                 } catch (Exception ignore) { Swallow.note("LlmSpikeGui.cardText#1", ignore); }
                 lines.put(n, b.toString());

@@ -80,4 +80,46 @@ public class SeatReadsTest {
         String l = stackLine(g);
         Assert.assertTrue(l.contains("[cast from graveyard: flashback; exiled as it leaves the stack]"), l);
     }
+
+    /** The handle the state gives the first object named {@code name}. */
+    static int handleOf(String r, String name) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(name) + "[^@\\n]*@(\\d+)").matcher(r);
+        Assert.assertTrue(m.find(), "no handle for " + name + " in:\n" + r);
+        return Integer.parseInt(m.group(1));
+    }
+
+    /** The opponent's Delver of Secrets: a player at the table can read its back, a 3/2 flier. */
+    @Test
+    public void inspectReadsADoubleFacedCardsOtherFace() {
+        Game g = bareGame(PhaseType.MAIN1);
+        card("Delver of Secrets", g.getPlayers().get(1), ZoneType.Battlefield);
+        SeatObservation o = SeatObservationTest.observerFor(g, 0);
+        String r = SeatObservationTest.render(o, "");
+        String seen = o.inspect("@" + handleOf(r, "Delver of Secrets"));
+        Assert.assertTrue(seen.contains("\nother face: Insectile Aberration | Creature - Human Insect 3/2 — Flying"), seen);
+        Assert.assertFalse(seen.matches("(?s).*\\(\\d+\\).*"), seen);
+        Assert.assertTrue(o.inspect("Delver of Secrets").contains("other face: Insectile Aberration"),
+                o.inspect("Delver of Secrets"));
+    }
+
+    /** A modal double-faced card in the seat's deck (so in its hand) shows both faces, either can be played;
+     *  an adventurer shows its adventure. */
+    @Test
+    public void theDeckTextShowsBothFacesOfACard() {
+        forge.deck.Deck d = new forge.deck.Deck();
+        d.getMain().add(forge.model.FModel.getMagicDb().getCommonCards().getCard("Valakut Awakening"), 1);
+        d.getMain().add(forge.model.FModel.getMagicDb().getCommonCards().getCard("Bonecrusher Giant"), 1);
+        String t = LlmSpikeGui.cardText(d, true);
+        Assert.assertTrue(t.contains("// other face: Valakut Stoneforge | Land"), t);
+        Assert.assertTrue(t.contains("// other face: Stomp {1}{R} | Instant - Adventure — "), t);
+    }
+
+    /** The opponent's seen-cards block (cardTextLine) carries the other face too. */
+    @Test
+    public void theOpponentCardBlockShowsTheOtherFace() {
+        Game g = bareGame(PhaseType.MAIN1);
+        card("Delver of Secrets", g.getPlayers().get(1), ZoneType.Battlefield);
+        String r = render(g);
+        Assert.assertTrue(r.contains("// other face: Insectile Aberration | Creature - Human Insect 3/2 — Flying"), r);
+    }
 }
