@@ -498,20 +498,29 @@ pays a coloured symbol: a creature or artifact tapped for waterbend pays {1}, as
 bridge, a lost or unreadable answer, a hook that threw): the do-nothing option where one exists (PASS, no attack, no
 block, decline, keep on top), a play not yet made is not made (its target ask had CANCEL on the list: the window
 passes, `target(<cause>)->cancel play`; so does a lost split of its divided amount, `split(<cause>)->cancel play`, a
-lost emerge/offering sacrifice, `sacrifice(<cause>, emerge)->cancel cast`, a lost sacrifice-as-a-cost on a seat that
-offers the cost cancel, `sacrifice(<cause>)->cancel play` (LlmCostDecision then refuses the payment), and a lost "which
-way to play it" ask, `ability-to-play(<cause>)->cancel play`: audit 7), and the first legal option only where a choice
-is mandatory (a split of divided damage nothing can cancel: even, `split(unanswered)->even`; a Phyrexian payment: its
-first option, mana; an edict's sacrifice: the first N, `sacrifice(unparsed)`). A lost mandatory target nothing can
+lost emerge/offering sacrifice, `sacrifice(<cause>, emerge)->cancel cast` (the engine's payment also refuses an emerge
+with nothing sacrificed, even with mana for the unreduced cost), and, on a seat that offers the cost cancel, any lost
+cost pick: `sacrifice(<cause>)->cancel play`, `cards-for-effect(<cause>)->cancel play` (discard, exile, tap, reveal and
+the other card costs), `<kind>-cost(short)->cancel play`, `remove-counters-cost(lost)->cancel play` for a counter's
+kind, `<kind>-cost(lost)->not paid`: audit 7 and the review of 2026-12-20). Such a lost cost sets `costUnanswered`:
+LlmCostDecision refuses the payment, and the play routine ends the play as a lost target does (the window passes, no
+"FAILED to pay" line, the play not marked failed nor the seat told the engine refused it). The first legal option is
+taken only where a choice is mandatory (a split of divided damage nothing can cancel: even, `split(unanswered)->even`;
+a Phyrexian payment: its first option, mana; an edict's sacrifice: the first N, `sacrifice(unparsed)`; an effect's
+choice of cards: the first N, `cards-for-effect(unparsed)`; a lost "which way to play it" ask: the first way,
+`ability-to-play(<cause>)->first`, because the hook reaches the seat only from effects, where null would skip a cast
+the effect makes or put a discovered card in hand). A lost mandatory target nothing can
 cancel (a trigger, an effect) takes the first of the opponents-first order (the opponents' objects, then the rest,
 then the seat's own): a fixed, card-blind rule, so a lost pump lands on an opponent's creature as a lost removal does;
 the reverse would put a lost removal, which is not undone, on the seat's own permanent (audit 7 item 5, pinned by
 `aLostMandatoryTargetTakesTheOpponentsObjectFirst`). A lost binary choice takes the engine's own default for the spot
 (Untap, TapOrUntap), else the second label: the eight kinds are neutral pairs with no "no" among them, so there is no
 one cautious value (audit 7 item 6, pinned). A copy's "keep: no longer a legal target" mark is per targeted part.
-A reply that calls only `set_plan` is reminded as one that calls nothing (`PLAN_THEN_ANSWER`, on the `MAX_NUDGES`
-count); a `yield` on a play answer other than PASS and a `keep_untapped` handle the seat was not shown are refused with
-a correction. The review sheet counts a row as LOST by its `lost_reason` field or by a spelling in
+A reply that calls only `set_plan` is reminded as one that calls nothing (`PLAN_THEN_ANSWER`, or
+`PLAN_REFUSED_THEN_ANSWER` when that call was refused, on the `MAX_NUDGES` count). A `yield` on a play answer other than
+PASS is dropped, the play made, and the tool result says the yield was not recorded (`Answer.note`); a `keep_untapped`
+handle the seat was not shown is refused with a correction on a play and ignored on a PASS, where the field does
+nothing. The review sheet counts a row as LOST by its `lost_reason` field or by a spelling in
 `match_review.LOST_REASONS` (a test keeps that list and `NOT_LOST_REASONS` covering every spelling the Java writes).
 Never a land drop or
 an attack, never Forge's AI, never an option read out of the model's plan text (the "plan-named" fallbacks went in
