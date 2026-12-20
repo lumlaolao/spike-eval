@@ -638,6 +638,10 @@ the battlefield T5)` (`SeatObservation.noteToOwnHand`; not the opening hand; an 
 **What a permanent holds in exile is shown (2026-12-20, audit 6 item 2).** The engine's exiled-with link:
 `Banishing Light [untapped] [exiled with it: Grizzly Bears @2] @1`, and in exile `Grizzly Bears ... [exiled with
 Banishing Light @1]`; a face-down one is "a face-down card" (`SeatObservationTest.aPermanentNamesTheCardsExiledWithIt`).
+**Delayed triggers are shown (2026-12-20, audit 6 item 4).** A line after the stack, only when one waits:
+`PENDING (delayed triggers waiting to fire): Pact of Negation @1 (yours): At the beginning of your next upkeep, ...`;
+read from the engine's TriggerHandler lists (no accessor: reflection, read-only); one whose source the seat cannot
+identify is left out (`SeatObservationTest.aDelayedTriggerIsShownAsPending`).
 **Every public facet of the state is shown (2026-10-16, observation-faithful-v35).** Probed facet by facet against the
 engine's state (`SeatObservationTest.everyPublicStateFacetIsShown`, `whatAPermanentRemembersIsShown`,
 `aSuspendedCardShowsItsTimeCounters`): counters, damage, attachments, loyalty, tapped, summoning sickness, face-down and

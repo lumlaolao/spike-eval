@@ -1702,6 +1702,7 @@ final class SeatObservation {
             }
 
             s.append(STACK_LINE).append(stack()).append('\n');
+            s.append(pending());
             s.append("COMBAT: ").append(combat()).append('\n');
             s.append("NOT VISIBLE: ").append(notVisible()).append('\n');
             s.append(history);
@@ -1745,6 +1746,41 @@ final class SeatObservation {
             if (dmg.length() > 0) b.append(" | commander damage taken: ").append(dmg);
         } catch (Exception ignore) { Swallow.note("SeatObservation.commanderFacts#1", ignore); }
         return b.toString();
+    }
+
+    /** Delayed triggers waiting to fire (Pact of Negation's upkeep payment, Sneak Attack's sacrifice, "exile it at
+     *  the beginning of the next end step"), each with its source, whose it is and its text, which says when it fires
+     *  (audit 6, item 4). One whose source the seat cannot identify is left out. The engine keeps them in private
+     *  lists of its TriggerHandler with no accessor, read here without changing them. */
+    @SuppressWarnings("unchecked")
+    private String pending() {
+        List<forge.game.trigger.Trigger> all = new ArrayList<>();
+        try {
+            forge.game.trigger.TriggerHandler th = game.getTriggerHandler();
+            java.lang.reflect.Field f = forge.game.trigger.TriggerHandler.class.getDeclaredField("delayedTriggers");
+            f.setAccessible(true);
+            all.addAll((List<forge.game.trigger.Trigger>) f.get(th));
+            java.lang.reflect.Field pf = forge.game.trigger.TriggerHandler.class.getDeclaredField("playerDefinedDelayedTriggers");
+            pf.setAccessible(true);
+            all.addAll(((com.google.common.collect.Multimap<Player, forge.game.trigger.Trigger>) pf.get(th)).values());
+        } catch (ReflectiveOperationException | RuntimeException e) { Swallow.note("SeatObservation.pending#1", e); return ""; }
+        StringBuilder b = new StringBuilder();
+        for (forge.game.trigger.Trigger t : all) {
+            try {
+                Card host = t.getHostCard();
+                if (host == null) continue;
+                Card now = game.getCardState(host, null);
+                if (now != null) host = now;
+                if (!identityKnown(host)) continue;
+                String text = LlmSpikeGui.flat(t.toString()).trim();
+                if (text.isEmpty()) text = "(a delayed " + t.getMode() + " trigger)";
+                forge.game.spellability.SpellAbility spawn = t.getSpawningAbility();
+                Player who = spawn != null && spawn.getActivatingPlayer() != null ? spawn.getActivatingPlayer() : host.getController();
+                b.append(b.length() == 0 ? "" : "; ").append(shortRef(host)).append(" (")
+                 .append(who == viewer ? "yours" : who.getName() + "'s").append("): ").append(text);
+            } catch (RuntimeException e) { Swallow.note("SeatObservation.pending#2", e); }
+        }
+        return b.length() == 0 ? "" : "PENDING (delayed triggers waiting to fire): " + b + "\n";
     }
 
     private String playerLine(Player p) {

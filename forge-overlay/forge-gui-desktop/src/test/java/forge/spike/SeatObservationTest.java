@@ -1917,4 +1917,37 @@ public class SeatObservationTest {
         String ex = mine.substring(mine.indexOf("exile("), mine.indexOf('\n', mine.indexOf("exile(")));
         Assert.assertTrue(ex.matches(".*Grizzly Bears[^,]*Banishing Light.*"), "the exiled card does not say what holds it: " + ex);
     }
+
+    // ---- audit 6, items 4-13: public state the seat was not shown ---------------------------------------------
+
+    static String lineWith(String r, String needle) {
+        for (String l : r.split("\n")) if (l.contains(needle)) return l;
+        return "";
+    }
+
+    /** Audit 6, item 4: a delayed trigger (Pact of Negation's upkeep payment) was rendered nowhere. It is public when
+     *  the card that made it can be identified; one made by a card the seat cannot identify stays unshown. */
+    @Test
+    public void aDelayedTriggerIsShownAsPending() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card pact = card("Pact of Negation", me, ZoneType.Graveyard);
+        forge.game.spellability.SpellAbility sub = pact.getFirstSpellAbility().getSubAbility();
+        sub.setActivatingPlayer(me);
+        forge.game.ability.AbilityUtils.resolve(sub);
+        Card hidden = card("Pact of Negation", rival, ZoneType.Hand);
+        forge.game.spellability.SpellAbility hsub = hidden.getFirstSpellAbility().getSubAbility();
+        hsub.setActivatingPlayer(rival);
+        forge.game.ability.AbilityUtils.resolve(hsub);
+        String r = render(observerFor(g, 0), "");
+        String line = lineWith(r, "PENDING");
+        Assert.assertTrue(line.contains("Pact of Negation @") && line.contains("yours")
+                && line.contains("At the beginning of your next upkeep, pay {3}{U}{U}"), "no pending line:\n" + r);
+        Assert.assertEquals(line.split("Pact of Negation").length, 2, "the hidden Pact's trigger was shown: " + line);
+        String t = render(observerFor(g, 1), "");
+        Assert.assertTrue(lineWith(t, "PENDING").contains("Pact of Negation @") && lineWith(t, "PENDING").contains("Viewer's"),
+                "the opponent does not see the public trigger:\n" + t);
+        Assert.assertTrue(lineWith(t, "PENDING").split("Pact of Negation").length == 3, "their own Pact: " + lineWith(t, "PENDING"));
+        Assert.assertFalse(render(observerFor(bareGame(), 0), "").contains("PENDING"), "an empty state gained a line");
+    }
 }
