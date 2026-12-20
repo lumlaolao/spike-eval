@@ -421,6 +421,34 @@ def test_an_llm_arm_with_games_and_no_matched_decisions_fails_the_gate():
         check("the arms without decisions are named", fg.get("arms_without_decisions") == ["Identity-A"], str(fg))
 
 
+def test_one_llm_game_with_no_matched_decision_fails_the_gate_among_others():
+    """Review of fix/leftovers, item 7: the check was per deck name over the whole directory, so one game of N with
+    no decisions file passed. Each LLM game needs a matched decision of its own; a game that ended before any turn
+    (turns 0) is excused; a capped game is named separately."""
+    ok = {"t": "decision", "seat": "Identity-A", "tier": "smart", "type": "play", "latency_ms": 1, "fallback": None}
+    def game(seed, **kw):
+        g = game_line(seed, False, "A")
+        g["deck_a"], g["deck_b"] = "Identity-A", "Identity-B"
+        g.update(kw)
+        return g
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-1-1000.jsonl", [game(1), ok])
+        write_jsonl(d, "game-2-1000.jsonl", [game(2)])
+        write_jsonl(d, "game-3-1000.jsonl", [game(3, capped=True)])
+        write_jsonl(d, "game-4-1000.jsonl", [game(4, turns=0)])
+        fg = aggregate.build_summary(Path(d), 200, 1, max_fallback_rate=0.10)["fallback_gate"]
+        check("one game of four with no decision fails", fg["failed"] is True, str(fg))
+        check("the game is named", fg.get("games_without_decisions") == ["game-2-1000.jsonl (Identity-A)"], str(fg))
+        check("a capped one is named separately",
+              fg.get("capped_games_without_decisions") == ["game-3-1000.jsonl (Identity-A)"], str(fg))
+        check("the reason says which", "game-2-1000.jsonl" in (fg.get("failure_reason") or ""), str(fg))
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-1-1000.jsonl", [game(1), ok])
+        write_jsonl(d, "game-4-1000.jsonl", [game(4, turns=0)])
+        fg = aggregate.build_summary(Path(d), 200, 1, max_fallback_rate=0.10)["fallback_gate"]
+        check("a game that ended before any turn is excused", fg["failed"] is False, str(fg))
+
+
 def test_a_repeat_does_not_trip_the_fallback_gate():
     """Review C1: the rows a `repeat: 20` carried out (tier auto, `repeat` set) are the seat's own choice, not
     fallbacks: they are counted apart and the gate passes; a real auto fallback beside them still trips it."""
@@ -1366,6 +1394,7 @@ def main():
     test_fallback_gate()
     test_a_crash_with_no_seed_is_returned_unplaced()
     test_an_llm_arm_with_games_and_no_matched_decisions_fails_the_gate()
+    test_one_llm_game_with_no_matched_decision_fails_the_gate_among_others()
     test_harness_decided_gate()
     test_harness_decided_share_is_of_the_decisions_that_chose()
     test_strict_score_counts_every_started_game()
