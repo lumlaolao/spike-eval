@@ -1586,4 +1586,18 @@ public class SeatObservationTest {
         Assert.assertTrue(r.contains(top), "the rival's revealed library top is not shown:\n" + r);
         Assert.assertFalse(r.contains(second), "a card below the revealed top is shown:\n" + r);
     }
+    /** A face-up card in an opponent's hand the seat may not look at (a reference from an effect that names it) was
+     *  labelled "face-down Creature - Bear 2/2": its type line and P/T are its identity (audit 4, item 7). */
+    @Test
+    public void aHiddenFaceUpCardIsLabelledWithoutItsTypeLine() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Hand);
+        SeatObservation o = new SeatObservation(g, me);
+        for (String label : new String[] {o.shortRef(bears), o.describe(bears, false)}) {
+            Assert.assertFalse(label.contains("Creature") || label.contains("Bear") || label.contains("2/2"),
+                    "an unknown card shows its identity: " + label);
+            Assert.assertTrue(label.contains("hidden card"), "an unknown card is a hidden card: " + label);
+        }
+    }
 }

@@ -983,7 +983,7 @@ final class SeatObservation {
             s.append(n.isEmpty() ? "(unnamed " + typeLine(c) + ")" : n);
             if (c.isFaceDown()) s.append(" [face-down, you may look]");
         } else {
-            s.append("face-down ").append(typeLine(c));
+            s.append(unknownRef(c));
         }
         if (known && !c.isLand() && !inPlay) {
             String mc = PlayerControllerLLM.costStr(c);
@@ -1062,6 +1062,16 @@ final class SeatObservation {
         return b.toString();
     }
 
+    /** A card whose identity the seat may not know: a face-down card by its public face-down type line, a face-up
+     *  card in a hidden zone as only a hidden card there (its type line named it; audit 4, item 7). */
+    private String unknownRef(Card c) {
+        if (c.isFaceDown()) return "face-down " + typeLine(c);
+        ZoneType zt = zoneTypeOf(c);
+        Player owner = zoneOwnerOf(c);
+        return "a hidden card" + (zt == null ? "" : " in " + (owner == viewer ? "your " : owner == null ? "" : "an opponent's ")
+                + zt.name().toLowerCase(Locale.ROOT));
+    }
+
     /** Compact reference for cross-references (attachments, targets, combat): identity + P/T + handle. */
     String shortRef(Card c) {
         boolean known = identityKnown(c);
@@ -1071,12 +1081,12 @@ final class SeatObservation {
             String n = safeName(c);
             s.append(n.isEmpty() ? "(unnamed " + typeLine(c) + ")" : n);
         } else {
-            s.append("face-down ").append(typeLine(c));
+            s.append(unknownRef(c));
         }
         // A face-down card off the battlefield (foretold, plotted, a hidden exile) is a 2/2 only in Forge's face-down
         // state: "Saw It Coming 2/2" named a counterspell as a creature (surface check).
         boolean faceDownAway = c.isFaceDown() && !c.isInZone(ZoneType.Battlefield);
-        if (c.isCreature() && !faceDownAway) s.append(' ').append(c.getNetPower()).append('/').append(c.getNetToughness());
+        if (c.isCreature() && !faceDownAway && (known || c.isFaceDown())) s.append(' ').append(c.getNetPower()).append('/').append(c.getNetToughness());
         s.append(" @").append(t.handle);
         return s.toString();
     }

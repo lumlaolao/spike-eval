@@ -537,6 +537,9 @@ collapsing only repeats in a row.
   - the cards of a hidden zone the engine lets the seat look at, per card (`mayLook`: `CardView.canBeShownTo`, the
     menu's predicate): "hand cards revealed to you" under Telepathy, "library cards revealed to you (position from the
     top)" under either player's Courser of Kruphix (audit 4 item 3; before, a hidden zone showed nothing);
+  - a reference to a card it may not identify (a target in an opponent's hand) reads "a hidden card in an
+    opponent's hand", a face-down one "face-down" plus its face-down type; before, a face-up hidden card was
+    "face-down" plus its real type line and P/T (`unknownRef`, audit 4 item 7);
   - what was cast and happened since its last decision;
   - mana available, and what each hand card needs.
 - **What a player keeps track of** (as MTGA shows it): the opponent's cards cast and lands played this
