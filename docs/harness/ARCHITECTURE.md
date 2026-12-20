@@ -707,16 +707,24 @@ top before; `aCappedGraveyardKeepsItsNewestCards`; no shipped faithful profile c
 only when true. A spell on the stack carries the optional costs paid and its alternative cost from the engine's
 record (`castMarks`: `[kicked]`, `[multikicked 2]`, `[buyback]`, `[entwined]`, `[cast for its overload cost]`), and a
 zone other than the hand with the exile its keyword applies (`[cast from graveyard: flashback; exiled as it leaves
-the stack]`); a copied spell is `[copy]`. A transforming, modal, meld, flip or adventure card's other face, from the
-card database (`otherFace`; CardRules.getOracleText keeps the main part only): inspect's `other face:` line and
-`// other face: ...` in the deck text and the seen-cards block. `[ring-bearer]` among the statuses. A token's own
-text in a `TOKENS YOU HAVE SEEN` block (a Treasure was a name), `[token copy of X]` for a CopyPermanent token.
+the stack]`); a copied spell is `[copy]` with the optional costs it shares (rule 707.10: `[copy] [kicked]`). A transforming, modal, meld, flip or adventure card's other face, from the
+card database (`otherFace`; CardRules.getOracleText keeps the main part only): inspect's `other face:` line (none
+on a face-down card the seat may look at, already shown by its real face) and `// other face: ...` in the
+seen-cards block and the faithful profiles' deck text (`cardText(d, typeLine, otherFaces)`: the legacy profiles'
+deck text is frozen and has none). `[ring-bearer]` among the statuses. A token's own
+text in a `TOKENS YOU HAVE SEEN (... N tokens)` block (a Treasure was a name), `[token copy of X]` for a
+CopyPermanent token that shows X's face (same name, face up: a copy of a face-down morph carries the hidden card's
+paper card but copies the nameless 2/2, and names nothing).
 With three or more players, `TURN ORDER (active player first): you, Rival, Third, Fourth` from
-Game.getPlayersInTurnOrder (reversed when the engine's is). The player line's `| drew N this turn` and `| extra
-turns queued N`. In the history, another player's unrevealed move between its hidden zones or into exile face down,
-which Forge does not log: `Rival put 1 card from library into hand (not revealed)` (a draw and a revealed card are
-left out). The play menu's spell cost is what the engine will charge now (`adjustedMana`: raises, commander tax,
+Game.getPlayersInTurnOrder (reversed when the engine's is). The player line's `| drew N this turn` beyond the draw
+step's card (the active player from 2, another player from 1) and `| extra turns queued N`. In the history, another
+player's unrevealed move between its hidden zones or into exile face down, which Forge does not log, worded by what
+moved, not who moved it: `1 card went from Rival's library to Rival's hand (not revealed)`. Left out: a draw, told
+apart when the event arrives (Player.doDraw on the call stack; the drawn mark is cleared at cleanup, before the next
+render), a card the engine showed the seat since the last settle (a typed tutor's reveal), and a card the seat may
+look at where it went (its own Praetor's Grasp). The play menu's spell cost is what the engine will charge now (`adjustedMana`: raises, commander tax,
 static reductions; a reduction picked while paying, or one that reads targets not yet chosen, shows the base cost;
+a waterbend cost shows before any tapped helper;
 unchanged, the label is byte-identical). Tests: `SeatReadsTest`.
 **Every public facet of the state is shown (2026-10-16, observation-faithful-v35).** Probed facet by facet against the
 engine's state (`SeatObservationTest.everyPublicStateFacetIsShown`, `whatAPermanentRemembersIsShown`,
