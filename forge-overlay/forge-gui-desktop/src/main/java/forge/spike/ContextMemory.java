@@ -27,7 +27,10 @@ final class ContextMemory {
     // top of every message; the archive lines show each reveal once and every note (up to NOTES_SHOWN).
     // v8 (2026-11-17, critique T8, T10, T12): a report spends no lookup and up to 50 a game are kept; an exhausted
     // budget has one wording; a read page is 4000 characters.
-    static final String VERSION = "evidence-tools-v8";
+    // v9 (2026-12-20, audit 12 change 3): under a faithful profile an "Earlier reveal" archive line is left out when
+    // the same request holds that reveal's own record event ("[E<n>] [private reveal to you]"); it still counts among
+    // the latest four, and a record cut in a long game keeps it.
+    static final String VERSION = "evidence-tools-v9";
     static final int TOOLS_PER_ASK = 16;
     static final int TOOLS_PER_GAME = 1000;
     // 4000 (was 20000, critique T12): one read added about 5,000 tokens of an old state to the conversation, 16 a decision.
@@ -79,7 +82,9 @@ final class ContextMemory {
     private static final class Entry {
         final String kind;
         final String text;
-        Entry(String kind, String text) { this.kind = kind; this.text = text; }
+        /** A reveal's event id in the seat's record ("[E<n>]"), 0 when it has none. */
+        final int event;
+        Entry(String kind, String text, int event) { this.kind = kind; this.text = text; this.event = event; }
     }
 
     static String instructions() {
@@ -98,10 +103,13 @@ final class ContextMemory {
     }
 
     int observe(String text) { return add("observation", text); }
-    int reveal(String text) { return add("historical reveal", text); }
-    private int add(String kind, String text) {
+    int reveal(String text) { return reveal(text, 0); }
+    /** A reveal that is the seat's record event {@code event} ("[E<n>] [private reveal to you] ..."), 0 for none. */
+    int reveal(String text, int event) { return add("historical reveal", text, event); }
+    private int add(String kind, String text) { return add(kind, text, 0); }
+    private int add(String kind, String text, int event) {
         if (text == null) throw new IllegalArgumentException("null evidence");
-        entries.add(new Entry(kind, text));
+        entries.add(new Entry(kind, text, event));
         return entries.size();
     }
 
@@ -274,11 +282,17 @@ final class ContextMemory {
         int k = 0, n = Math.min(state.length(), decision.length());
         while (k < n && state.charAt(k) == decision.charAt(k)) k++;
         int cut = k == state.length() && state.endsWith("\n") ? k : decision.lastIndexOf('\n', k - 1) + 1;
-        return decision.substring(0, cut) + "<archive>\n" + nativeBrief(id) + "</archive>\n\n" + decision.substring(cut)
+        return decision.substring(0, cut) + "<archive>\n" + nativeBrief(id, decision) + "</archive>\n\n" + decision.substring(cut)
                 + (decision.endsWith("\n") ? "" : "\n");
     }
 
     private java.util.function.Supplier<String> archiveAfter;
+
+    /** Under a faithful profile every reveal is also a [private reveal to you] line of the state's history, so an
+     *  "Earlier reveal" line whose reveal the request already holds is dropped (audit 12, change 3). Off under the
+     *  legacy profiles, whose requests keep their bytes. */
+    private boolean revealsInState;
+    void revealsInState(boolean on) { this.revealsInState = on; }
 
     /** The cache-ordered state a decision opens with (SeatObservation.renderedState), which the archive lines follow;
      *  null for every other profile. */
@@ -286,7 +300,13 @@ final class ContextMemory {
 
     /** The archive lines of a native ask: what is in it, how to reach it, what is left, the latest reveals
      *  and notes. */
-    String nativeBrief(int id) {
+    String nativeBrief(int id) { return nativeBrief(id, null); }
+
+    /** {@link #nativeBrief(int)} for the request {@code request}: under {@link #revealsInState} a reveal already in it
+     *  (its record or its events since the last decision: the line of the same event, "[E<n>] [private reveal to you]")
+     *  is not repeated; it still counts among the latest four, so no older reveal takes its place. A record cut in a
+     *  long game no longer holds it: the line stays, even when a later reveal with the same words is in the record. */
+    String nativeBrief(int id, String request) {
         StringBuilder out = new StringBuilder("This decision is saved as archive entry M").append(id).append(". The archive holds ")
                 .append(entries.size()).append(" entries (earlier states, events and reveals); search it with memory_search and "
                 + "read an entry with memory_read. Each decision allows ").append(Math.min(TOOLS_PER_ASK, TOOLS_PER_GAME - toolsUsed))
@@ -298,6 +318,8 @@ final class ContextMemory {
         for (int i = entries.size() - 1; i >= 0 && shown < 4; i--) {
             Entry e = entries.get(i);
             if (!"historical reveal".equals(e.kind) || !seen.add(snippet(e.text))) continue;
+            if (revealsInState && request != null && e.event > 0
+                    && request.contains("[E" + e.event + "] [private reveal to you] ")) { shown++; continue; }
             out.append("Earlier reveal [M").append(i + 1).append("]: ").append(snippet(e.text)).append('\n');
             shown++;
         }

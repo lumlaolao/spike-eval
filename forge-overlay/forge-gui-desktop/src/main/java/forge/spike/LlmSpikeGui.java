@@ -9,6 +9,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -418,8 +419,18 @@ public final class LlmSpikeGui {
      *  115 (2026-12-20, answer routing): the answer tool's yield note, keep_untapped refusal on a play and plan
      *  reminders (answer-tool-v33); a lost cost answer of a play (the crew tap and emerge included) cancels it
      *  with one LOST row and no engine payment in its place, and the lost-cost flag ends with the play routine.
+     *  116 (2026-12-20, attack rules up front): the attackers ask states the engine's attack requirements and
+     *  restrictions for the creatures on offer and drops "you may attack with none" when the engine refuses none
+     *  (r-fz2/g-fz36), a goaded creature's rule naming its goaders and the player it must attack ("Rival or
+     *  Third"); a preview whose cost Forge's AI declined on the copy says so, only where the menu's test paid
+     *  it, and the copy keeps the seat's scried bottom (lookahead-preview-v23); the faithful ANSWERS paragraph
+     *  no longer restates the schema (answer-tool-v34); a play ask outside the seat's own main phases ends with
+     *  YIELD_LINE (quiet windows skipped, events still ask); a reveal is written once in the record, the
+     *  archive repeats none the request holds (observation-faithful-v55, evidence-tools-v9); a face-down exile
+     *  from a hidden zone has a history line after its spell; the seat's known top and scried bottom are
+     *  dropped by events (unseen reorders, any shuffle, hidden leaves), never kept by names.
      */
-    static final String HARNESS_EPOCH = "harness-epoch-115";
+    static final String HARNESS_EPOCH = "harness-epoch-116";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */
@@ -750,10 +761,38 @@ public final class LlmSpikeGui {
      *  as headless does (LlmSpikeHeadless: {@code new GameRules(GameType.Constructed)}). With a person seated, Forge's
      *  "AI can't play these cards well" list is not shown: no Forge AI plays the model's seat. */
     static GameRules guiRules(int gamesPerMatch, boolean human) {
-        GameRules rules = new GameRules(GameType.Constructed);
+        return guiRules(gamesPerMatch, human, false);
+    }
+
+    /** As above, built by headless's own MultiSeat.rules: GAME_FORMAT=commander (any seat count) is the engine's
+     *  Commander game in the Forge window too (the command zone, 40 life from MultiSeat.registered, commander damage). */
+    static GameRules guiRules(int gamesPerMatch, boolean human, boolean commander) {
+        GameRules rules = MultiSeat.rules(commander);
         rules.setGamesPerMatch(gamesPerMatch);
         if (human) rules.setWarnAboutAICards(false);
         return rules;
+    }
+
+    /** The variants startGuiMatch hands HostedMatch.startMatch, which adds them to the rules: Commander for a
+     *  Commander game (Constructed there would not undo it, but would claim a variant the game is not), else
+     *  Constructed as before. */
+    static Set<GameType> guiVariants(boolean commander) {
+        return EnumSet.of(commander ? GameType.Commander : GameType.Constructed);
+    }
+
+    /** The two values startGuiMatch hands HostedMatch.startMatch: the rules and the variant set. */
+    static final class GuiMatchSetup {
+        final GameRules rules;
+        final Set<GameType> variants;
+        GuiMatchSetup(GameRules rules, Set<GameType> variants) { this.rules = rules; this.variants = variants; }
+    }
+
+    /** The only place the GUI match's rules and variants are built (GAME_FORMAT read from env, as headless reads
+     *  it): startGuiMatch calls this and nothing else, and MultiSeatTest tests this and scans startGuiMatch's
+     *  source for any other construction, since the call itself needs a display. */
+    static GuiMatchSetup guiMatchSetup(Map<String, String> env, int gamesPerMatch, boolean human) {
+        boolean commander = MultiSeat.commander(env);
+        return new GuiMatchSetup(guiRules(gamesPerMatch, human, commander), guiVariants(commander));
     }
 
     /** The seat a person plays (CONTROLLER_A/B=human), or null in a match of harness seats only. */
@@ -1699,9 +1738,9 @@ public final class LlmSpikeGui {
         final boolean bo1 = gpm == 1;
         // play-vs-llm.sh: a person's seat gets Forge's match screen to play from.
         RegisteredPlayer human = humanSeat(players);
-        GameRules rules = guiRules(gpm, human != null);
+        GuiMatchSetup setup = guiMatchSetup(System.getenv(), gpm, human != null);
         final HostedMatch hosted = GuiBase.getInterface().hostMatch();
-        hosted.startMatch(rules, EnumSet.of(GameType.Constructed), players, human,
+        hosted.startMatch(setup.rules, setup.variants, players, human,
                 human == null ? null : GuiBase.getInterface().getNewGuiGame());
         System.out.println("[LLM-SEAM] match started (games-per-match=" + gpm + "). Watch the Forge window.");
 

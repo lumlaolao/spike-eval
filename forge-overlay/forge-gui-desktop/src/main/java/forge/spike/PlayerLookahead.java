@@ -75,7 +75,13 @@ final class PlayerLookahead {
     // cards unknown 2/2s; a card out of a hidden zone is "an unknown card"; a result that read a blank is marked.
     // v22 (2026-12-20, audit 9): a line that resolved anything on the copy ends with a sentence that the choices in it
     // the seat did not specify, and all of the opponent's, were made by the engine's AI: a guess.
-    static final String VERSION = "lookahead-preview-v22";
+    // v23 (2026-12-20): a play whose cost Forge's AI, the copy's payer, declined (a craft's exile of a permanent of
+    // mana value 3 or more) is said to be declined by that AI, not "could not pay" (kw-tools/g-kw04 T32), and only at
+    // the line's first step for a play the seat's last menu offered because its test payment paid it (31eb5ae7). The
+    // copy keeps the cards the seat scried to the bottom under the shuffled middle, dropped by library events, never
+    // kept by matching names (e21dc780, 84ee3b50); the seat's known top, kept since v19, is now dropped the same way
+    // (SeatObservation). A rival's looked-at top is not kept (cffde42c, reverted by e940553e).
+    static final String VERSION = "lookahead-preview-v23";
 
     private PlayerLookahead() { }
 
@@ -208,6 +214,38 @@ final class PlayerLookahead {
                     forge.ai.AiCardMemory.rememberCard(e.getKey(), c, forge.ai.AiCardMemory.MemorySet.REVEALED_CARDS);
         for (PreviewChoiceCounter c : counters) if (c.asked) return true;
         return false;
+    }
+
+    /** The cost part of {@code copySa} that the copy's payer, Forge's AI, would not choose a payment for although the
+     *  part can be paid ({@code AiCostDecision} returns no decision): a craft's exile of a permanent of mana value 3 or
+     *  more (ComputerUtil.chooseExileFromList). Null when every part has a decision or none can be paid. The failed
+     *  preview then says the AI declined that cost, not that the play is unpayable (kw-tools/g-kw04 T32). */
+    static String declinedCost(forge.game.spellability.SpellAbility copySa, Player copyMe) {
+        if (copySa == null || copyMe == null || copySa.getPayCosts() == null) return null;
+        for (forge.game.cost.CostPart part : copySa.getPayCosts().getCostParts()) {
+            if (part instanceof forge.game.cost.CostPartMana) continue;
+            try {
+                if (part.canPay(copySa, copyMe, false)
+                        && part.accept(new forge.ai.AiCostDecision(copyMe, copySa, false)) == null) return part.toString();
+            } catch (RuntimeException e) { Swallow.note("PlayerLookahead.declinedCost", e); }
+        }
+        return null;
+    }
+
+    /** Whether the seat's last play menu offered {@code live} because its test payment paid it in the live game:
+     *  only then, at the first step of a line (the copy is still the live state), is a cost part the copy's AI
+     *  declined known to be payable. A seat with no menu (a bare test game) knows nothing. */
+    static boolean menuTestedPayable(Player seat, forge.game.spellability.SpellAbility live) {
+        return seat != null && seat.getController() instanceof PlayerControllerLLM
+                && ((PlayerControllerLLM) seat.getController()).menuTestedPayable(live);
+    }
+
+    /** What a preview says when the copy's AI declined cost part {@code part} of the line's first play, which the
+     *  real menu's test payment paid (menuTestedPayable): the play is payable; the copy's AI only would not choose. */
+    static String declinedNote(String part) {
+        return "Forge's AI, which pays the costs on the copy, declined to choose a payment for \"" + part
+                + "\". The engine can pay it; in the real play YOU choose the payment, so this is no sign the play"
+                + " is unpayable";
     }
 
     /** The player the engine resolves the copy's stack for (GameSimulator.resolveStack gives it a simulating AI
@@ -396,13 +434,47 @@ final class PlayerLookahead {
         determinize(copy, copySeat, 0, java.util.Collections.emptyMap(), null);
     }
 
+    /** What the seat's observation says it knows of hidden zones, as {@link #determinize} keeps it in a copy. */
+    static final class SeatKnowledge {
+        /** How many cards from the top of the seat's own library it knows in order. */
+        final int top;
+        /** How many cards at the bottom of the seat's own library it knows in order (it put them there). */
+        final int bottom;
+        /** By player name, the cards the seat knows are in that opponent's hand. */
+        final java.util.Map<String, java.util.List<String>> hands;
+        SeatKnowledge(int top, int bottom, java.util.Map<String, java.util.List<String>> hands) {
+            this.top = top; this.bottom = bottom; this.hands = hands;
+        }
+    }
+
+    /** The live seat's knowledge, from its controller's observation; nothing known for any other controller. */
+    static SeatKnowledge knowledgeOf(Player seat) {
+        if (seat != null && seat.getController() instanceof PlayerControllerLLM) {
+            SeatObservation o = ((PlayerControllerLLM) seat.getController()).observer();
+            if (o != null) return new SeatKnowledge(o.knownTopCount(), o.knownBottomCount(), o.knownInHands());
+        }
+        return new SeatKnowledge(0, 0, java.util.Collections.emptyMap());
+    }
+
+    /** {@link #determinize(Game, Player, int, java.util.Map, GameCopier)} with what {@code known} records. */
+    static boolean determinize(Game copy, Player copySeat, SeatKnowledge known, GameCopier copier) {
+        return determinize(copy, copySeat, known.top, known.bottom, known.hands, copier);
+    }
+
     /** {@code knownTop}: how many cards from the top of the seat's own library it knows in order; they stay where they
      *  are and only the rest is shuffled. {@code knownHands}: by player name, cards the seat knows are in an opponent's
      *  hand; they stay in that hand and only the rest of it is re-dealt from hand plus library (critique O4: a preview
      *  threw away the top the seat had just set with Brainstorm, and re-dealt a hand Thoughtseize had shown it). */
     static boolean determinize(Game copy, Player copySeat, int knownTop, java.util.Map<String, java.util.List<String>> knownHands,
             GameCopier copier) {
-        determinize(copy, copySeat, knownTop, knownHands);
+        return determinize(copy, copySeat, knownTop, 0, knownHands, copier);
+    }
+
+    /** As above; {@code knownBottom}: how many cards at the bottom of the seat's own library it knows in order (a scry
+     *  sent them there); they stay there too, so a simulated draw never draws one while a card is left above it. */
+    static boolean determinize(Game copy, Player copySeat, int knownTop, int knownBottom,
+            java.util.Map<String, java.util.List<String>> knownHands, GameCopier copier) {
+        determinize(copy, copySeat, knownTop, knownBottom, knownHands);
         if (copySeat == null) return true;
         boolean ok = true;
         for (forge.game.card.Card c : copy.getCardsInGame()) {
@@ -547,6 +619,11 @@ final class PlayerLookahead {
     }
 
     static void determinize(Game copy, Player copySeat, int knownTop, java.util.Map<String, java.util.List<String>> knownHands) {
+        determinize(copy, copySeat, knownTop, 0, knownHands);
+    }
+
+    static void determinize(Game copy, Player copySeat, int knownTop, int knownBottom,
+            java.util.Map<String, java.util.List<String>> knownHands) {
         for (Player p : copy.getPlayers()) {
             Zone lib = p.getZone(ZoneType.Library);
             Zone hand = p.getZone(ZoneType.Hand);
@@ -565,12 +642,14 @@ final class PlayerLookahead {
                 lib.setCards(new java.util.ArrayList<>(pool.subList(n, pool.size())));
             } else if (lib != null && lib.size() >= 2) {
                 int keep = p == copySeat ? Math.min(Math.max(0, knownTop), lib.size()) : 0;
+                int under = p == copySeat ? Math.min(Math.max(0, knownBottom), lib.size() - keep) : 0;
                 java.util.List<forge.game.card.Card> all = new java.util.ArrayList<>(lib.getCards());
-                java.util.List<forge.game.card.Card> order = new java.util.ArrayList<>(all.subList(keep, all.size()));
+                java.util.List<forge.game.card.Card> order = new java.util.ArrayList<>(all.subList(keep, all.size() - under));
                 order.sort(java.util.Comparator.comparing(forge.game.card.Card::getName));
                 java.util.Collections.shuffle(order, MyRandom.getRandom());
                 java.util.List<forge.game.card.Card> out = new java.util.ArrayList<>(all.subList(0, keep));
                 out.addAll(order);
+                out.addAll(all.subList(all.size() - under, all.size()));
                 lib.setCards(out);
             }
         }
@@ -808,20 +887,17 @@ final class PlayerLookahead {
             copyImprints(live, sim.getGameCopier());
             boolean stackBelow = copyStack(live, simGame, sim.getGameCopier());
             // Determinize BEFORE anything resolves so the preview cannot depend on what the seat cannot see.
-            int knownTop = 0;
-            java.util.Map<String, java.util.List<String>> knownHands = java.util.Collections.emptyMap();
-            if (seat.getController() instanceof PlayerControllerLLM) {
-                SeatObservation o = ((PlayerControllerLLM) seat.getController()).observer();
-                if (o != null) { knownTop = o.knownTopCount(); knownHands = o.knownInHands(); }
-            }
-            if (!determinize(simGame, (Player) sim.getGameCopier().find(seat), knownTop, knownHands, sim.getGameCopier()))
+            SeatKnowledge known = knowledgeOf(seat);
+            int knownTop = known.top;
+            java.util.Map<String, java.util.List<String>> knownHands = known.hands;
+            if (!determinize(simGame, (Player) sim.getGameCopier().find(seat), known, sim.getGameCopier()))
                 return "(preview unavailable)";   // a face-down card could not be hidden in the copy
             COPY_SEAT.set((Player) sim.getGameCopier().find(seat));
             java.util.Set<Integer> hidden = hiddenFromSeat(simGame, COPY_SEAT.get(), knownTop, knownHands);
             String blanksBefore = opponentsHiddenZones(simGame, COPY_SEAT.get());
             for (Player p : simGame.getPlayers()) forgetRevealed(p);   // only what this line reveals counts
             StringBuilder b = new StringBuilder("if you ");
-            String stopped = null, delta = "";
+            String stopped = null, delta = "", declined = null;
             boolean sacrifice = false, choiceAsked = false;
             for (int i = 0; i < liveOptions.size(); i++) {
                 forge.game.spellability.SpellAbility o = liveOptions.get(i);
@@ -868,10 +944,16 @@ final class PlayerLookahead {
                     // means it is on the copy's stack; the engine can report success for an option whose
                     // card an earlier step already moved, with nothing put on the stack, and that is not
                     // a play and must not be reported as one.
-                    GameStateEvaluator.Score played = sim.simulateSpellAbility(alternativeOnCopy(o, sim, seat), false);
+                    forge.game.spellability.SpellAbility copySa = alternativeOnCopy(o, sim, seat);
+                    GameStateEvaluator.Score played = sim.simulateSpellAbility(copySa, false);
                     ok = simGame.getStack().size() > 0 && (played == null || played.value != Integer.MIN_VALUE);
+                    // Named only at the first step of a play the menu's test payment paid: later, or untested, the
+                    // stop may really be the mana, and "the engine can pay it" would be a guess.
+                    if (!ok && i == 0 && menuTestedPayable(seat, o))
+                        declined = declinedCost(copySa, (Player) sim.getGameCopier().find(seat));
                 }
                 if (!ok) {
+                    if (i == 0 && declined != null) return "(preview unavailable: " + declinedNote(declined) + ")";
                     if (i == 0) return "(preview unavailable: the engine could not pay for or play this option on the copy)";
                     stopped = label;
                     break;

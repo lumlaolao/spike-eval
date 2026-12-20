@@ -46,6 +46,7 @@ Usage:
 """
 
 import argparse
+import hashlib
 import json
 import math
 import random
@@ -193,6 +194,7 @@ def check_conditions(games):
         problems.append("games come from %d environment conditions (differing: %s)"
                         % (len(envs), ", ".join("%s=%s" % (f, sorted({str(d[f]) for d in decoded}))
                                                 for f in differing)))
+    problems += matchup_problems(games)
     per_player = defaultdict(set)
     for g in games:
         for ident in ("a", "b"):
@@ -204,6 +206,47 @@ def check_conditions(games):
             differing = sorted(k for k in decoded[0] if len({aggregate._canon(d[k]) for d in decoded}) > 1)
             problems.append("player %s played under %d settings (differing: %s)"
                             % (p, len(conds), ", ".join(differing)))
+    return problems
+
+
+def _shown(v):
+    """A field's value for a refusal: a plan's text is long, so it is shown by its length and a digest; no value
+    (missing from the game line, or empty) is shown as "missing"."""
+    v = "" if v is None else str(v)
+    if not v:
+        return "missing"
+    return repr(v) if len(v) <= 24 else "%d chars sha1:%s" % (len(v), hashlib.sha1(v.encode()).hexdigest()[:8])
+
+
+def matchup_problems(games):
+    """MATCHUP_FIELDS stay out of the environment (a panel has many decks by design), but within one matchup (the
+    same deck names for identities A and B) the deck file (deck_sha) and the plan text each seat read (plan_a/plan_b:
+    DECKLIST, PLAN_SIDECAR, PLAN_A/B) must agree: else an edited deck or a decklist arm pools under one name. A field
+    missing from a game line and an empty one are the same value (an older line, or no plan); either beside a real
+    value is refused, named "missing". Games with no manifest decks are not checked, and one line on stderr says so."""
+    seen = defaultdict(lambda: defaultdict(set))
+    unchecked = set()
+    for g in games:
+        # The decks are the run manifest's (load_games); the game line's deck_a/deck_b are the identities' names
+        # ("Identity-A"), not decks: a game with no manifest decks is not grouped (its decks are unknown).
+        key = (g.get("_deck_a"), g.get("_deck_b"))
+        if not all(key):
+            unchecked.add(str(g.get("_dir") or "(games given directly)"))
+            continue
+        for f in MATCHUP_FIELDS:
+            v = g.get(f)
+            seen[key][f].add("" if v is None else v)
+    if unchecked:
+        print("rating: matchup check skipped for %d director%s with no batch-manifest.json decks (the decks are "
+              "unknown, so deck_sha and plans are not compared): %s"
+              % (len(unchecked), "y" if len(unchecked) == 1 else "ies", ", ".join(sorted(unchecked))), file=sys.stderr)
+    problems = []
+    for (da, db), fields in sorted(seen.items(), key=lambda kv: str(kv[0])):
+        for f in MATCHUP_FIELDS:
+            if len(fields[f]) > 1:
+                vals = sorted(_shown(v) for v in fields[f])
+                problems.append("matchup %s vs %s was played under %d values of %s (%s)"
+                                % (da, db, len(vals), f, " and ".join(vals)))
     return problems
 
 

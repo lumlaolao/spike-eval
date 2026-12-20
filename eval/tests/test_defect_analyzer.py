@@ -99,6 +99,28 @@ def test_a_block_set_that_stood_illegal_is_counted():
         check("and rendered", "illegal block sets that stood: 2" in text)
 
 
+def test_a_text_parse_and_a_bad_tally_are_counted_per_seat():
+    """Audit 14 item 7: [TEXT-PARSE] lines and a nonzero ai= / textParses= on any seat's [TALLY] (as p() writes them)."""
+    with tempfile.TemporaryDirectory() as d:
+        dpath = Path(d)
+        write_lines(dpath / "game-1-1000.jsonl", [game_line(seed=1, swap=False),
+                                                  dec(seat="model-a", dtype="mulligan", n_options=2, choice=0)])
+        write_text(dpath / "game-1-0.log", "\n".join([
+            "[model-a] [ROUTER] mulligan: 2/7 lands -> asking x/model-a...",
+            "[model-a] [TEXT-PARSE] refused: a decision tried to read CHOICE from the text of a tool ask",
+            "[model-a] [TALLY] smart=3 fast=0 auto=1 ai=0 textParses=1 avgSmart=5ms",
+            "[model-b] [TALLY] smart=3 fast=0 auto=1 ai=2 textParses=0 avgSmart=5ms",
+            "[model-b] [TALLY] smart=4 fast=0 auto=1 ai=2 textParses=0 avgSmart=5ms",
+        ]))
+        c = da.build_report([dpath])["combined"]
+        check("text parses per seat", c.get("text_parse_lines_by_seat") == {"model-a": 1}, str(c.get("text_parse_lines_by_seat")))
+        check("the last tally per seat", c.get("bad_tallies_by_seat") == {"model-a": "ai=0 textParses=1",
+                                                                         "model-b": "ai=2 textParses=0"},
+              str(c.get("bad_tallies_by_seat")))
+        text = da.render_text(da.build_report([dpath]))
+        check("and rendered", "[TEXT-PARSE] lines: 1" in text and "model-b" in text.split("[TEXT-PARSE] lines")[1])
+
+
 def test_normalize_fallback_strips_the_payload():
     n = da.normalize_fallback
     check("norm strips ->payload", n("mulligan(no-model)->KEEP") == "mulligan(no-model)")
@@ -633,6 +655,7 @@ def main():
     test_a_game_whose_log_failed_to_write_fails_the_invariants()
     test_one_candidate_in_a_subset_decision_is_not_a_forced_pick()
     test_parse_log_text()
+    test_a_text_parse_and_a_bad_tally_are_counted_per_seat()
     test_normalize_fallback_strips_the_payload()
     test_clean_game_no_defects()
     test_a_repeat_is_not_listed_as_a_fallback()

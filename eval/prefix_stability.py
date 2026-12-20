@@ -25,18 +25,29 @@ import os
 import statistics
 import sys
 
-# The first line of the state after the record: the record is what a message holds before it (and before the
-# archive lines ContextMemory puts between the two).
-STATE_HEAD = "== Turn "
+# The line SeatObservation.cacheOrderedState opens the state with (cache-v4): the record is what a message holds
+# before it. A message logged before the mark (cache-v3 and older) has the record's own shape to go by: its heading,
+# then lines each indented two spaces; the state's first line is not indented (the seat's notes, COMBAT, or under
+# cache-v2 the header), and the archive lines never precede the state there either.
+STATE_MARK = "THE GAME NOW:\n"
 ARCHIVE_HEAD = "<archive>\n"
 RECORD_HEAD = "THE GAME SO FAR ("
 REVEALS_HEAD = "\nREVEALS TO YOU ("
 
 
 def record_of(message):
-    """The append-only record a message opens with: the text before the archive lines or the state header."""
-    ends = [i for i in (message.find(ARCHIVE_HEAD), message.find(STATE_HEAD)) if i >= 0]
-    return message[:min(ends)] if ends else ""
+    """The append-only record a message opens with: the text before the state's mark, or (no mark) its heading and
+    its indented lines."""
+    if not message.startswith(RECORD_HEAD):
+        return ""
+    mark = message.find("\n" + STATE_MARK)
+    if mark >= 0:
+        return message[:mark + 1]
+    end = message.find("\n") + 1
+    while end and message.startswith("  ", end):
+        nl = message.find("\n", end)
+        end = len(message) if nl < 0 else nl + 1
+    return message[:end] if end else message
 
 
 def common_prefix(a, b):

@@ -128,7 +128,6 @@ public class AskTruthTest {
     public void theYieldSaysWhatWakesIt() {
         Assert.assertTrue(AnswerTool.YIELD_RULE.contains("attackers declared against you"), AnswerTool.YIELD_RULE);
         Assert.assertTrue(AnswerTool.YIELD_RULE.contains("yours or another player's"), AnswerTool.YIELD_RULE);
-        Assert.assertTrue(PlayerControllerLLM.YIELD_TOOL_HINT.contains(AnswerTool.YIELD_RULE));
         Assert.assertTrue(PlayerControllerLLM.YIELD_HINT.contains(AnswerTool.YIELD_RULE));
         Assert.assertTrue(new AnswerTool.Ask(AnswerTool.Spec.one(2), false).definitions().toString()
                 .contains(AnswerTool.YIELD_RULE));

@@ -68,7 +68,7 @@ public class AnswerToolTest {
         AnswerTool.Spec play = AnswerTool.Spec.one(3);
         play.yield = true;  // the play ask's own schema (playSpec.yield): the copy a per-decision seat is sent
         String perDecision = AnswerTool.definition(play).toString();
-        for (String text : new String[] {fixed, perDecision, PlayerControllerLLM.YIELD_TOOL_HINT}) {
+        for (String text : new String[] {fixed, perDecision}) {
             Assert.assertFalse(text.contains("your own main phases always ask too"), text);
             Assert.assertTrue(text.contains("your own main phase asks again once the stack is empty"), text);
             Assert.assertTrue(text.contains("end-of-turn lasts through this turn's end step"), text);
@@ -675,5 +675,28 @@ public class AnswerToolTest {
         Assert.assertEquals(AnswerTool.validate(s, "{\"options\":[3,7,2,1]}").answer.options, java.util.List.of(3, 7, 2, 1));
         Assert.assertNull(AnswerTool.validate(s, "{\"options\":[3,8,7,2]}").answer, "the cancel row with others");
         Assert.assertNull(AnswerTool.validate(s, "{\"options\":[3,7]}").answer, "too few");
+    }
+    /** Audit 12, change 6: the faithful system framing does not restate what the `answer` schema's own description
+     *  says (the field list, think first, the call ends the decision); it keeps what the schema does not say (every
+     *  decision is a call, what an invalid or missing call leads to, the plan), and a legacy framing keeps its bytes. */
+    @Test
+    public void theFaithfulFramingDoesNotRestateTheAnswerSchema() {
+        String system = PlayerControllerLLM.seatFraming("Seat", "", true, false, true);
+        String schema = AnswerTool.fixedDefinition(false).toString();
+        Assert.assertFalse(system.contains("giving the field that decision asks for"), system);
+        Assert.assertTrue(schema.contains("give the field the decision asks for (one option number, a list of option numbers, "
+                + "blocks, amounts, keep, a number or a card name)"), schema);
+        Assert.assertFalse(system.contains("Think first, then call it once; the call ends the decision."), system);
+        Assert.assertTrue(schema.contains("Every decision is answered with this one call") && schema.contains("The call ends the "
+                + "decision") && schema.contains("Think before calling"), schema);
+        for (String kept : new String[] {"you answer every decision by calling the `answer` function",
+                "Each decision ends by saying which field it takes and what is legal.", "you are told why and may call once more",
+                "a reply that calls nothing is reminded twice", "takes its do-nothing option", "with `set_plan`"})
+            Assert.assertTrue(system.contains(kept), kept + "\n" + system);
+        // A legacy profile's framing (AnswerTool.instructions()) keeps every byte.
+        Assert.assertTrue(AnswerTool.instructions().startsWith("ANSWERS: you answer every decision by calling the `answer` "
+                + "function, giving the field that decision asks for: `option` (one number from its list), `options` (several "
+                + "numbers), `blocks`, `amounts`, `keep`, `number` or `card`. Each decision ends by saying which field it takes "
+                + "and what is legal. Think first, then call it once; the call ends the decision. "), AnswerTool.instructions());
     }
 }

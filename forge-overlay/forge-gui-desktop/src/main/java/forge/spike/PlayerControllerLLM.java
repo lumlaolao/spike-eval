@@ -241,6 +241,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  missed but the seat's mana might pay. Those are remembered for their note ({@link #playLabels}). */
     List<SpellAbility> menuSpells(PlayOptions po) {
         untestedOnMenu.clear();
+        testedOnMenu.clear();
+        testedOnMenu.addAll(po.spells);
         untestedHeld = false;
         if (observer == null || rnd != null || po.mightPay.isEmpty()) return po.spells;
         List<SpellAbility> out = new ArrayList<>(po.spells);
@@ -299,6 +301,14 @@ class PlayerControllerLLM extends PlayerControllerAi {
     }
     private final java.util.Set<SpellAbility> untestedOnMenu =
             java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    /** The plays on the last menu whose test payment paid them in the live game (PlayOptions.spells). */
+    private final java.util.Set<SpellAbility> testedOnMenu =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    /** Whether the last play menu offered {@code sa} because the test payment paid it: what lets the lookahead say
+     *  a cost part the copy's AI declined is still payable (PlayerLookahead.declinedNote). */
+    boolean menuTestedPayable(SpellAbility sa) {
+        return sa != null && testedOnMenu.contains(sa) && !untestedOnMenu.contains(sa);
+    }
     /** The plays the test payment dropped that this window has already logged (full-play #2). */
     private final java.util.Set<String> unpayableSeen = new java.util.HashSet<>();
     /** Logs and counts, once per window, each play the engine allows that the test payment could not pay
@@ -550,9 +560,11 @@ class PlayerControllerLLM extends PlayerControllerAi {
 
     static final String YIELD_HINT = "If you PASS, you may also add a line `YIELD: end-of-turn` or `YIELD: my-next-turn`: "
             + "until then " + AnswerTool.YIELD_RULE + " ";
-    /** {@link #YIELD_HINT} for the answer tool: a field of the answer, not a line. */
-    static final String YIELD_TOOL_HINT = "If you PASS, you may also give `yield` in your `answer` (end-of-turn or my-next-turn): "
-            + "until then " + AnswerTool.YIELD_RULE + " ";
+    /** The play ask's line, on the answer tool, outside the seat's own main phases (audit 12, change 8): the `yield`
+     *  field's description says the rest; the fake model and Luna's asks never mentioned it there. It said
+     *  asks stop until then, which YIELD_RULE does not: anything on the stack, attackers and new permanents ask. */
+    static final String YIELD_LINE = "Optional: `yield` on a PASS skips quiet windows until end of turn or your next turn; "
+            + "events still ask you.\n";
 
     /** The play ask's notes under the answer tool: the plan through `set_plan`, the cast list, the
      *  card-interactions note and the opponent read as fields of `answer`. No line is asked for. */
@@ -774,11 +786,14 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  means "everything since the game began". Per-seat by construction: two seats have
      *  different decision cadences and therefore different gaps. */
     private int eventWatermark = -1;
-    private void remember(String fact) {
+    private void remember(String fact) { remember(fact, -1); }
+    /** {@code event} at least 0: the fact is already the seat's record event {@code event} (audit 12, change 4), so it
+     *  goes to the archive and INTEL only; the archive ties its line to that event (ContextMemory.nativeBrief). */
+    private void remember(String fact, int event) {
         // Faithful path: the seat stream is the durable, uncapped record (E-id, turn attribution,
         // searchable); INTEL below is the legacy capped deque and is not rendered under it.
-        if (observer != null) observer.recordReveal(fact);
-        if (MEMORY_TOOLS) contextMemory.reveal("T" + safeTurn() + ": " + fact);
+        if (observer != null && event < 0) event = observer.recordReveal(fact);
+        if (MEMORY_TOOLS) contextMemory.reveal("T" + safeTurn() + ": " + fact, Math.max(0, event));
         intel.addLast("T" + safeTurn() + ": " + fact);
         // Cap is the profile's now (v1-compat pins the historical 16). Reveals are the "seen but
         // not necessarily cast" half of opponent memory — the cast/land history lines carry the
@@ -892,6 +907,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (observer != null) p("[OBSERVATION] " + SeatObservation.version(ctx) + " (profile " + ctx + ")");
         // The archive lines change at every decision: under the cache order they follow the state.
         if (observer != null && ctx.cacheOrdered) contextMemory.setArchiveAfter(observer::renderedState);
+        // A faithful state holds each reveal as a history line: the archive does not repeat one the request holds.
+        if (observer != null) contextMemory.revealsInState(true);
     }
 
     /** Set on a controller made for a player the seat controls (Mindslaver, Emrakul the Promised End, Worst Fears):
@@ -1447,9 +1464,38 @@ class PlayerControllerLLM extends PlayerControllerAi {
         try {
             observer.noteRevealed(cards, zone, owner);   // a whole hand shown again resets what is known of it
             StringBuilder b = new StringBuilder();
-            for (Card c : cards) { if (b.length() > 0) b.append(", "); b.append(observer.describe(c, true)); }
-            observer.recordReveal(revealPrefix(messagePrefix, zone, owner) + b);
+            for (Card c : cards) { if (b.length() > 0) b.append(", "); b.append(observer.describeRevealed(c)); }
+            noteRevealLine(cards, revealPrefix(messagePrefix, zone, owner) + b);
         } catch (Exception ignore) { Swallow.note("LlmSpikeGui.reveal#1", ignore); }
+    }
+    /** The cards of the last reveal hook and its line, recorded once: the discard that follows a revealed hand
+     *  (Thoughtseize) does not write the hand again (audit 12, change 4). They serve one discard, of the same
+     *  resolution (the turn and the stack item on top when the hook fired): a later discard with no reveal of its own
+     *  (Mind Spike's YouChoose calls no reveal hook) writes the hand it shows. */
+    private final java.util.Set<Integer> lastRevealIds = new java.util.HashSet<>();
+    private String lastRevealLine = "", lastRevealWhen = "";
+    private int lastRevealEvent;
+    private void noteRevealLine(Iterable<Card> cards, String line) {
+        lastRevealIds.clear();
+        for (Card c : cards) if (c != null) lastRevealIds.add(c.getId());
+        lastRevealLine = line;
+        lastRevealWhen = resolutionKey();
+        lastRevealEvent = observer.recordReveal(line);
+    }
+    /** The turn and the id of the stack item on top: the resolving one while a spell or ability resolves. */
+    private String resolutionKey() {
+        try {
+            Game g = getGame();
+            return g.getPhaseHandler().getTurn() + ":" + (g.getStack().isEmpty() ? "-" : g.getStack().peek().getId());
+        } catch (Exception e) { return "?" + System.nanoTime(); }
+    }
+    /** Whether every card of {@code cards} was shown by the last reveal hook of this resolution, whose line names
+     *  each; the reveal is used up either way. */
+    private boolean shownByLastReveal(List<Card> cards) {
+        boolean same = !lastRevealIds.isEmpty() && lastRevealWhen.equals(resolutionKey());
+        if (same) for (Card c : cards) if (!lastRevealIds.contains(c.getId())) { same = false; break; }
+        lastRevealIds.clear();
+        return same;
     }
     /** The name a reveal shows for a card the game no longer finds (audit 5 item 5): the view's own name, as the
      *  engine shows it. A face-down card's view carries no name (it read as an empty item), so one the viewer may not
@@ -1476,9 +1522,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
             for (forge.game.card.CardView cv : cards) {
                 if (b.length() > 0) b.append(", ");
                 Card c = shown.get(i++);
-                b.append(c != null ? observer.describe(c, true) : revealedName(cv, getPlayer().getView()));
+                b.append(c != null ? observer.describeRevealed(c) : revealedName(cv, getPlayer().getView()));
             }
-            observer.recordReveal(revealPrefix(messagePrefix, zone, o) + b);
+            noteRevealLine(shown, revealPrefix(messagePrefix, zone, o) + b);
         } catch (Exception ignore) { Swallow.note("LlmSpikeGui.reveal#2", ignore); }
     }
     /** Engine text the model reads: whole under the faithful profile, where the 90-character
@@ -1581,7 +1627,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
     static String seatFraming(String format, String seat, String plan, boolean nativeTools, boolean coaching, boolean answerTool) {
         String tools = MEMORY_TOOLS ? (nativeTools ? NativeTools.instructions() : ContextMemory.instructions())
                 : "You have no lookup tools: everything you need is in the message.\n";
-        String answers = answerTool ? AnswerTool.instructions() : TEXT_ANSWERS;
+        String answers = answerTool ? AnswerTool.faithfulInstructions() : TEXT_ANSWERS;
         String puzzle = puzzleBrief;
         String opening = puzzle != null
                 ? "You are solving a Magic: The Gathering puzzle as the player \"" + seat + "\" against one opponent. "
@@ -2974,9 +3020,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 // on the record as asked, answered and overruled (its own row type: JSONL stays additive)
                 for (int i : picks) combat.removeFromCombat(legal.get(i));
                 evalDec("attackers-refused", legal.size(), picks.size(), tierOf(true), 0, null, labels);
-                p("[ROUTER] attackers: refused by the engine: " + namesOf(legal, picks));
+                String note = illegalAttackNote(attacker, combat, broken);
+                // The set and the reason: an empty set printed nothing after the colon (r-fz2/g-fz36).
+                p("[ROUTER] attackers: refused by the engine: " + (picks.isEmpty() ? "none" : namesOf(legal, picks))
+                        + " (" + note + ")");
                 if (line != null) line.dropChoicesAfter(noted);   // a refused set is no solver choice
-                question = question + " " + illegalAttackNote(attacker, combat, broken);
+                question = question + " " + note;
                 picks = null;
                 refused = true;
             }
@@ -4279,6 +4328,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
                           + (repeatNote != null && attempt == 0 ? "NOTE: " + repeatNote + "\n" : "")
                           // On the tool lane the `yield` field's description says it: not re-sent with every play ask (P8).
                           + (observer != null && attempt == 0 && !playTool ? YIELD_HINT : "")
+                          // ...but outside its own main phases one line says the field exists (audit 12, change 8).
+                          + (observer != null && attempt == 0 && playTool && !ownMain ? YIELD_LINE : "")
                           + (asks.isEmpty() ? PLAY_PROMPT_TAIL : asks + "Then end with EXACTLY: CHOICE: <number>")
                         // The retry carries the WHOLE decision again. It used to be this one sentence
                         // alone ("...from the list above") sent to a stateless backend with no list
@@ -5200,7 +5251,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
             CardCollection out = new CardCollection();
             StringBuilder log = new StringBuilder();
             for (int i : picks) { out.add(opts.get(i)); if (log.length() > 0) log.append(", "); log.append(opts.get(i).getName()); }
-            if (stripping) remember("saw " + p.getName() + " hand [" + names(opts, false, 10) + "], stripped " + log);
+            // The hand the reveal hook just recorded is not written again: its line names every card, and the discard is
+            // the engine's own DISCARD line. The archive gets that line's words (audit 12, change 4).
+            if (stripping && observer != null && shownByLastReveal(opts)) remember(lastRevealLine, lastRevealEvent);
+            else if (stripping) remember("saw " + p.getName() + " hand [" + names(opts, false, 10) + "], stripped " + log);
             evalDec("discard", opts.size(), picks.size(), tierOf(true), 0, null, labels);
             p("[ROUTER] discard" + (stripping ? "(strip " + p.getName() + ")" : "") + ": " + log);
             return out;
@@ -6667,7 +6721,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
             StringBuilder log = new StringBuilder();
             for (Card c : toTop) { if (log.length() > 0) log.append(", "); log.append(c.getName()); }
             remember(verb + " revealed [" + names(opts, false, 10) + "], kept on top: " + (toTop.isEmpty() ? "(none)" : log.toString()));
-            if (observer != null) observer.learnOwnTop(namesOf(toTop), true, opts.size());
+            if (observer != null) observer.learnOwnTop(toTop, true, opts.size());
+            if (observer != null && "scry".equals(verb)) observer.learnOwnBottom(toOther, toTop);   // GameAction.scry order
             p("[ROUTER] " + verb + ": keep-on-top " + (toTop.isEmpty() ? "(none)" : log) + "; -> " + destName + " x" + toOther.size());
             return ImmutablePair.of(toTop, toOther);
         } catch (Exception e) {
@@ -6676,14 +6731,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
         }
     }
 
-    private static List<String> namesOf(List<Card> cards) {
-        List<String> n = new ArrayList<>();
-        for (Card c : cards) n.add(c.getName());
-        return n;
-    }
-
-    /** Every shuffle of this seat's library asks its controller (Player.shuffle); what the seat knew of the
-     *  order is gone. The shuffle itself is the inherited one, unchanged. */
+    /** A shuffle this controller runs (Player.shuffle asks it): what the seat knew of the order is gone. The
+     *  observer also forgets on the engine's shuffle event (SeatObservation.onShuffle), which covers a shuffle of
+     *  the seat's library while another player's controller is in charge of it (Mindslaver); this keeps an
+     *  observer that follows no events right. The shuffle itself is the inherited one, unchanged. */
     @Override
     public CardCollectionView cheatShuffle(CardCollectionView list) {
         if (observer != null) observer.forgetOwnTop();
@@ -6740,8 +6791,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
             p("[ROUTER] order" + srcOf(source) + " -> " + destinationZone + (topDown ? " (top first)" : "") + ": " + log);
             if (topDown) {
                 lastTopOrder = log.toString(); lastTopOrderSa = source;
-                // Rearranging the top (Ponder) replaces those cards; a put-back (Brainstorm) goes above them.
-                observer.learnOwnTop(namesOf(out), true,
+                // Rearranging the top (Ponder) replaces those cards; a put-back (Brainstorm) goes above them. Only
+                // the seat's own library: a Portent aimed at Rival orders Rival's cards, and learning them as the
+                // seat's top lost what it knew of its own (the read's id check then dropped the whole record).
+                boolean own = true;
+                for (Card c : opts) own &= c.getOwner() == getPlayer();
+                if (own) observer.learnOwnTop(out, true,
                         source != null && source.getApi() == ApiType.RearrangeTopOfLibrary ? opts.size() : 0);
                 java.util.Collections.reverse(out);
             }
@@ -12435,8 +12490,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (defenders.size() == 1) {
             Player d = defenders.get(0);
             // Poison-aware lethal: a life-total-only hint actively misleads an infect/poison deck (SF-1).
-            return buildAttackersQuestion(d.getName(), d.getLife(), poisonOf(d), anyInfect,
+            String q = buildAttackersQuestion(d.getName(), d.getLife(), poisonOf(d), anyInfect,
                     outlook ? attackersCeiling(legal, d, combat) : "") + attackTaxText(combat, legal, name);
+            return noneOffer(combat, q) + attackRulesText(combat, legal, name);
         }
         StringBuilder b = new StringBuilder("COMBAT: declare attackers. You may attack any of " + defenders.size()
                 + " opponents: ");
@@ -12449,7 +12505,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
          .append(profile().faithfulObservation ? " next. An opponent at 0 life or 10 poison loses"
                  : " next. LETHAL: an opponent at 0 life or 10 poison loses")   // legacy bytes kept
          .append(anyInfect ? " (infect attackers deal poison, not life loss)" : "").append(".");
-        b.append(attackTaxText(combat, legal, name));
+        b.append(attackTaxText(combat, legal, name)).append(attackRulesText(combat, legal, name));
         // The engine outlook against each opponent, from the attackers that may attack that one.
         if (outlook) {
             for (Player d : defenders) {
@@ -12460,7 +12516,74 @@ class PlayerControllerLLM extends PlayerControllerAi {
                         " OUTLOOK against " + d.getName() + " (engine, all unblocked):"));
             }
         }
-        return b.toString();
+        return noneOffer(combat, b.toString());
+    }
+
+    /** {@code q} without "you may attack with none" when the engine refuses an empty attack (a creature that must
+     *  attack and can): r-fz2/g-fz36 offered none beside Crazed Goblin, and the engine refused it twice. */
+    static String noneOffer(Combat combat, String q) {
+        try {
+            if (combat.getAttackers().isEmpty() && !CombatUtil.validateAttackers(combat))
+                return q.replace("; you may attack with none.", "; attacking with none is not legal here.");
+        } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.noneOffer", e); }
+        return q;
+    }
+
+    /** The attack requirements and restrictions the engine checks a declaration against (CombatUtil.validateAttackers:
+     *  AttackConstraints, GlobalAttackRestrictions), for the creatures on offer, before the first answer:
+     *  " Attack rules the engine enforces: Crazed Goblin @14 attacks this combat if able; at most 1 creature can
+     *  attack this combat." Empty with none. Before, only the refusal note after a refused set named one (r-fz2). */
+    static String attackRulesText(Combat combat, CardCollection legal, java.util.function.Function<Card, String> name) {
+        List<String> rules = new ArrayList<>();
+        try {
+            Player me = combat.getAttackingPlayer();
+            forge.game.combat.GlobalAttackRestrictions gr =
+                    forge.game.combat.GlobalAttackRestrictions.getGlobalRestrictions(me, combat.getDefenders());
+            if (gr.getMax() != null && gr.getMax() < legal.size())
+                rules.add("at most " + gr.getMax() + " creature" + (gr.getMax() == 1 ? "" : "s") + " can attack this combat");
+            for (Map.Entry<GameEntity, Integer> e : gr.getDefenderMax().entrySet())
+                rules.add("at most " + e.getValue() + " creature" + (e.getValue() == 1 ? "" : "s") + " can attack "
+                        + (e.getKey() instanceof Card ? ((Card) e.getKey()).getName() : e.getKey().getName()) + " this combat");
+            forge.game.combat.AttackConstraints ac = combat.getAttackConstraints();
+            for (Card c : legal) {
+                forge.game.combat.AttackRequirement req = ac.getRequirements().get(c);
+                if (req != null && req.hasRequirement()) {
+                    if (c.isGoaded()) {
+                        // Rule 701.15b: it attacks if able, and a player other than its goader(s) if able; with no
+                        // other player to attack, that is the goader (a two-player game).
+                        List<String> goaders = new ArrayList<>(), others = new ArrayList<>();
+                        for (Player p : c.getGoaded()) goaders.add(p.getName());
+                        for (Player p : combat.getDefendingPlayers()) if (!c.isGoadedBy(p)) others.add(p.getName());
+                        String by = String.join(" and ", goaders);
+                        // With no other player, it attacks one of its goaders: one player, so "or", never "and".
+                        rules.add(name.apply(c) + " is goaded by " + by + ": it attacks " + (others.isEmpty()
+                                ? String.join(" or ", goaders) + " this combat if able"
+                                : "this combat if able, and attacks " + String.join(" or ", others) + " (not " + by + ") if able"));
+                    }
+                    else {
+                        List<String> named = new ArrayList<>();
+                        java.util.Set<Integer> counts = new java.util.HashSet<>();
+                        for (org.apache.commons.lang3.tuple.Pair<GameEntity, Integer> pr : req.getSortedRequirements()) {
+                            counts.add(pr.getRight());
+                            if (pr.getRight() > 0) named.add(pr.getLeft() instanceof Card ? ((Card) pr.getLeft()).getName() : pr.getLeft().getName());
+                        }
+                        if (!named.isEmpty())
+                            rules.add(name.apply(c) + " attacks " + (counts.size() == 1 ? "" : String.join(" or ", named) + " ")
+                                    + "this combat if able");
+                    }
+                    if (!req.getCausesToAttack().isEmpty()) {
+                        List<String> causes = new ArrayList<>();
+                        for (Card k : req.getCausesToAttack().keySet()) causes.add(name.apply(k));
+                        rules.add("if " + name.apply(c) + " attacks, " + String.join(", ", causes) + " attacks too if able");
+                    }
+                }
+                forge.game.combat.AttackRestriction res = ac.getRestrictions().get(c);
+                if (res != null)
+                    for (forge.game.combat.AttackRestrictionType t : res.getTypes())
+                        rules.add(name.apply(c) + attackRestrictionWords(t));
+            }
+        } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.attackRulesText", e); }
+        return rules.isEmpty() ? "" : " Attack rules the engine enforces: " + String.join("; ", rules) + ".";
     }
 
     /** The attack tax (Propaganda, Ghostly Prison, Sphere of Safety) for each defender that has one, from the engine's

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Play Magic in Forge: launcher</title>
 <style>
@@ -56,6 +57,25 @@
     </div>
   </section>
 
+  <section class="card">
+    <strong>Model seats</strong> <span class="muted">(reasoning effort reaches every OpenRouter model seat, not a claude-cli: seat; a person against one model in
+      constructed, played through play-vs-llm.sh, takes these at their defaults only)</span>
+    <div class="row">
+      <label class="f">Reasoning effort <select id="reasoning_effort">
+        <option value="default" selected>default (unset: the provider's own)</option>
+        <option value="none">none</option><option value="minimal">minimal</option><option value="low">low</option>
+        <option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option>
+        <option value="max">max</option></select>
+        <span class="h">sets SMART_REASONING_EFFORT for every OpenRouter model seat (a claude-cli: seat ignores it); not every model accepts every level</span></label>
+    </div>
+    <div class="tick"><input type="checkbox" id="simulate" checked>
+      <label for="simulate">Simulate tool <span class="muted">(LOOKAHEAD: the model can try an option and see what
+        would happen before it chooses; off, it has no simulate tool)</span></label></div>
+    <div class="tick"><input type="checkbox" id="memory_tools" checked>
+      <label for="memory_tools">Memory tools <span class="muted">(MEMORY_TOOLS: the model can look things up and keep
+        notes during the game; off, the rules lookup goes too)</span></label></div>
+  </section>
+
   <section class="seats" id="seats"></section>
 
   <section class="card">
@@ -66,6 +86,10 @@
     <div class="tick"><input type="checkbox" id="consent_claude_cli">
       <label for="consent_claude_cli"><strong id="tick-cc">Run Claude Code on my subscription for this launch</strong><br>
       <span class="muted">Needed only for a claude-cli: model (local development). Sets CLAUDE_CLI_SEAT=1 for this launch.</span></label></div>
+    <div class="tick"><input type="checkbox" id="consent_unpriced">
+      <label for="consent_unpriced"><strong id="tick-up">This model has no known price; play anyway</strong><br>
+      <span class="muted">Needed only for a model with no row in eval/pricing/prices.json: what its game costs
+        cannot be told. A separate consent from the openrouter.ai tick; it starts unticked every time.</span></label></div>
     <div class="tick"><input type="checkbox" id="commentary">
       <label for="commentary">Print each model decision as it happens <span class="muted">(only for a person against one
         model; it shows the model's hand)</span></label></div>
@@ -86,6 +110,12 @@
 
   <p><button id="play" type="button">Play</button> <span id="result"></span></p>
   <p class="muted" id="forge"></p>
+  <section class="card" id="feed-box" hidden>
+    <strong>The game's output</strong> <span class="muted" id="feed-state"></span>
+    <p class="muted">The last lines of this launch's log: with "Print each model decision" ticked, the model's
+      decisions (they show its hand).</p>
+    <pre id="feed"></pre>
+  </section>
 </main>
 
 <datalist id="models-list"></datalist>
@@ -94,7 +124,6 @@
 
 <script>
 "use strict";
-const TOKEN = "__LAUNCHER_TOKEN__";
 const LETTERS = "ABCD";
 let OPT = null;
 let suggested = [];
@@ -110,8 +139,9 @@ function el(tag, attrs, ...kids) {
 }
 
 async function api(path, body) {
-  const init = body === undefined ? {} : {method: "POST", body: JSON.stringify(body),
-    headers: {"Content-Type": "application/json", "X-Launcher-Token": TOKEN}};
+  // The session is the HttpOnly cookie the one-time URL set; this header marks the request as the page's own.
+  const init = body === undefined ? {headers: {"X-Launcher-Request": "1"}} : {method: "POST",
+    body: JSON.stringify(body), headers: {"Content-Type": "application/json", "X-Launcher-Request": "1"}};
   const r = await fetch(path, init);
   let data = {};
   try { data = await r.json(); } catch (e) { data = {error: "the launcher sent no JSON (" + r.status + ")"}; }
@@ -181,7 +211,9 @@ function choices() {
   }
   return {format: $("format").value, players: n, games: $("games").value, seats,
     consent_openrouter: $("consent_openrouter").checked, consent_claude_cli: $("consent_claude_cli").checked,
-    commentary: $("commentary").checked, why: $("why").checked};
+    consent_unpriced: $("consent_unpriced").checked, commentary: $("commentary").checked, why: $("why").checked,
+    reasoning_effort: $("reasoning_effort").value, simulate: $("simulate").checked,
+    memory_tools: $("memory_tools").checked};
 }
 
 function show(plan) {
@@ -202,6 +234,21 @@ function replan() {
     const r = await api("/api/plan", choices());
     if (seq === planSeq) show(r.data);
   }, 150);
+}
+
+let feedTimer = null;
+function follow(log) {   // poll the launch's log while its game runs
+  clearInterval(feedTimer);
+  $("feed-box").hidden = false;
+  const tick = async () => {
+    const r = await api("/api/feed?n=60&log=" + encodeURIComponent(log));
+    if (r.status !== 200) { $("feed-state").textContent = r.data.error || ""; clearInterval(feedTimer); return; }
+    $("feed").textContent = r.data.lines.join("\n");
+    $("feed-state").textContent = r.data.running === false ? "(the game has ended)" : "(running)";
+    if (r.data.running === false) clearInterval(feedTimer);
+  };
+  tick();
+  feedTimer = setInterval(tick, 3000);
 }
 
 let modelTimer = null;
@@ -230,13 +277,15 @@ async function init() {
   fillList("models-list", suggested);
   $("tick-or").textContent = OPT.ticks.openrouter;
   $("tick-cc").textContent = OPT.ticks.claude_cli;
+  $("tick-up").textContent = OPT.ticks.unpriced;
   $("forge").textContent = "Forge checkout: " + OPT.forge_home + " (from " + OPT.forge_from + ").";
   $("format").addEventListener("change", () => {
     if ($("format").value === "constructed") $("players").value = "2";
     renderSeats(); replan();
   });
   $("players").addEventListener("change", () => { renderSeats(); replan(); });
-  for (const id of ["games", "consent_openrouter", "consent_claude_cli", "commentary", "why"]) {
+  for (const id of ["games", "consent_openrouter", "consent_claude_cli", "consent_unpriced", "commentary", "why",
+                    "reasoning_effort", "simulate", "memory_tools"]) {
     $(id).addEventListener("input", replan);
     $(id).addEventListener("change", replan);
   }
@@ -246,8 +295,10 @@ async function init() {
     show(out.data);
     $("result").textContent = out.data.started ? "Started (process " + out.data.pid + "); its output: " + out.data.log
       : "Not started: see the list above.";
+    if (out.data.started && out.data.log) follow(out.data.log);
     $("consent_openrouter").checked = false;   // a consent is for one launch
     $("consent_claude_cli").checked = false;
+    $("consent_unpriced").checked = false;
     replan();
   });
   renderSeats();

@@ -29,6 +29,7 @@ import forge.game.card.CounterType;
 import forge.game.combat.Combat;
 import forge.game.event.GameEventCardChangeZone;
 import forge.game.event.GameEventLandPlayed;
+import forge.game.event.GameEventShuffle;
 import forge.game.event.GameEventSpellAbilityCast;
 import forge.game.keyword.Keyword;
 import forge.game.keyword.KeywordInterface;
@@ -128,7 +129,16 @@ final class SeatObservation {
     // "other face" on inspect and in the card texts; "[ring-bearer]"; "[token copy of X]" and a TOKENS YOU HAVE
     // SEEN block; a TURN ORDER line with 3+ players; "drew N this turn" beyond the draw step's card and "extra turns
     // queued N" when not zero; "1 card went from Rival's library to Rival's hand (not revealed)" in the history.
-    static final String VERSION = "observation-faithful-v54";
+    // v55 (2026-12-20, audit 12 changes 3-4 and the hidden-move review): under v4-faithful a revealed hand is one
+    // record line (the reveal hook's), no "engine presented ... for a choice" line per card nor "saw ... hand [...],
+    // stripped" line at the strip that follows; a strip with no reveal of its own still writes that line, and a
+    // reveal spares only the strip of its own resolution. The archive's "Earlier reveal" line is left out when the
+    // same request holds that reveal's own record event (evidence-tools-v9). A card exiled face down from a hidden
+    // zone leaves a "(not revealed)" history line, after the engine lines of the spell that caused it. The seat's
+    // known library top is dropped by events, not kept by names: an unseen reorder, any shuffle of its library
+    // (whoever ran it), a known card that leaves unseen (with the known cards below it); an order is learned as its
+    // top only for cards of its own library.
+    static final String VERSION = "observation-faithful-v55";
 
     /** The version a game is stamped with: under PROPOSE_ACTIONS the state shows no hand tags and lists the seat's
      *  activated abilities ({@link #abilitiesBlock}), so it is its own observation (2026-11-03). */
@@ -139,8 +149,17 @@ final class SeatObservation {
      *  cache-v1 (2026-11-13): an append-only record first (finished turns, card text when first seen), reveals once.
      *  cache-v2 (2026-11-13): the archive lines after the state, not between the record and the state; the record holds
      *  every event shown at an earlier decision, verbatim, not a digest line per finished turn (an unfinished turn's
-     *  digest was 35% of a message and changed at every decision, measure-1794598034). */
-    static final String CACHE_VERSION = "cache-v2";
+     *  digest was 35% of a message and changed at every decision, measure-1794598034).
+     *  cache-v3 (2026-12-20, audit 12 change 2): the state's blocks from the most stable to the least (the seat's own
+     *  block and the header after the opponents'), and the guide says so: a land played kept 92 characters of the
+     *  state in the shared prefix, 914 now (SeatObservationTest.theCacheOrderPutsTheStablePartsFirst).
+     *  cache-v4 (2026-12-20, review of cache-v3): the state opens with the line {@link #STATE_MARK}, so a reader of
+     *  the logs finds where the record ends: since cache-v3 the header no longer follows it (prefix_stability.py
+     *  took COMBAT and STACK for record lines and failed a changed STACK as a rewritten record). */
+    static final String CACHE_VERSION = "cache-v4";
+
+    /** The first line of the state under the cache order, right after the record: fixed text, never rewritten. */
+    static final String STATE_MARK = "THE GAME NOW:\n";
 
     /** The version a game under {@code ctx} is stamped with. */
     static String version(ContextProfile ctx) {
@@ -179,7 +198,9 @@ final class SeatObservation {
          "Each message starts with THE GAME SO FAR, then the state of the game now, then the decision.\n"
             + "- THE GAME SO FAR only grows. Each event of the game log you were shown at a decision is added to it, with its [E<n>] "
             + "id, at the next one; the printed rules text of a card you see that is not in your deck is added when you first "
-            + "see it.\n"},
+            + "see it.\n"
+            + "- The state lists what changes least first: your notes, COMBAT, YOUR PLAN, STACK, ESTIMATES, NOT VISIBLE, "
+            + "KNOWN IN HIDDEN ZONES and OPP, then the header, YOU, SPENT THIS TURN and SINCE YOUR LAST DECISION last.\n"},
         {" OPPONENT CARDS YOU HAVE SEEN gives the printed rules text of their cards you have seen.\n", "\n"},
         {" REVEALS TO YOU are hidden cards you were shown.\n",
          " A hidden card you were shown is a [private reveal to you] line of these logs.\n"},
@@ -674,6 +695,7 @@ final class SeatObservation {
             if (!live()) return;
             if (ev == null || ev.card() == null) return;
             noteToOwnHand(ev);
+            noteOwnLibrary(ev);
             noteHiddenMove(ev);
             settleHiddenExits(ev.card().getId());   // this card's earlier moves first: events apply in order
             Tracked t = byEngineId.get(ev.card().getId());
@@ -734,9 +756,11 @@ final class SeatObservation {
      *  mark, so the next render, often a turn later, cannot tell. Settled at the next {@link #capture}: a card the
      *  seat can identify in hand was revealed, and that reveal is told. */
     private static final class HiddenMove {
-        final int engineId, turn; final Player who; final ZoneType from, to;
-        HiddenMove(int engineId, int turn, Player who, ZoneType from, ZoneType to) {
+        final int engineId, turn, logMark; final Player who; final ZoneType from, to;
+        /** {@code logMark}: how many engine log entries there were at the move, so its line follows them. */
+        HiddenMove(int engineId, int turn, Player who, ZoneType from, ZoneType to, int logMark) {
             this.engineId = engineId; this.turn = turn; this.who = who; this.from = from; this.to = to;
+            this.logMark = logMark;
         }
     }
     private final List<HiddenMove> hiddenMoves = new ArrayList<>();
@@ -748,16 +772,21 @@ final class SeatObservation {
         try {
             if (ev.from() == null || ev.to() == null) return;
             Player who = playerFromView(ev.from().player());
-            if (who == null || who == viewer || playerFromView(ev.to().player()) != who) return;
+            if (who == null || playerFromView(ev.to().player()) != who) return;
             ZoneType f = ev.from().zoneType(), t = ev.to().zoneType();
             boolean between = (f == ZoneType.Library && t == ZoneType.Hand) || (f == ZoneType.Hand && t == ZoneType.Library);
-            boolean faceDown = (f == ZoneType.Library || f == ZoneType.Hand) && t == ZoneType.Exile && ev.card().isFaceDown();
-            if (!between && !faceDown) return;
+            // Into exile: the engine turns the card face down only after this event (hideaway, Praetor's Grasp), so
+            // whether it went face down is decided when the move is settled. The seat's own library counts here (an
+            // opponent's Praetor's Grasp on it); its own moves between hand and library do not (it knows them).
+            boolean toExile = (f == ZoneType.Library || f == ZoneType.Hand) && t == ZoneType.Exile;
+            if (!between && !toExile || between && who == viewer) return;
             if (zoneViewVisible(ev.from()) || (between && zoneViewVisible(ev.to()))) return;
             if (f == ZoneType.Library && t == ZoneType.Hand && drawing()) return;
             int turn = safeTurn();
             if (turn < 1) return;   // the opening hand and mulligans
-            hiddenMoves.add(new HiddenMove(ev.card().getId(), turn, who, f, t));
+            int mark = 0;
+            try { mark = game.getGameLog().size(); } catch (Exception e) { Swallow.note("SeatObservation.noteHiddenMove#mark", e); }
+            hiddenMoves.add(new HiddenMove(ev.card().getId(), turn, who, f, t, mark));
         } catch (Exception e) { Swallow.note("SeatObservation.noteHiddenMove", e); }
     }
 
@@ -782,7 +811,10 @@ final class SeatObservation {
             // Any destination: the seat's own Praetor's Grasp exiles Rival's card face down and lets the seat look
             // at it (the look is granted after the move, so this is decided here, not at the event).
             if (shown.contains(m.engineId) || c != null && identityKnown(c)) continue;
-            if (run != null && run.who == m.who && run.from == m.from && run.to == m.to && run.turn == m.turn) { n++; continue; }
+            // A face-up exile is in the engine's own log; a card no longer in exile went on, and is told there.
+            if (m.to == ZoneType.Exile && (c == null || !c.isFaceDown() || !c.isInZone(ZoneType.Exile))) continue;
+            if (run != null && run.who == m.who && run.from == m.from && run.to == m.to && run.turn == m.turn
+                    && run.logMark == m.logMark) { n++; continue; }
             if (run != null) hiddenMoveLine(run, n);
             run = m;
             n = 1;
@@ -795,9 +827,22 @@ final class SeatObservation {
     private void hiddenMoveLine(HiddenMove m, int n) {
         String cards = n + (n == 1 ? " card" : " cards"), whose = m.who.getName() + "'s ";
         String msg = m.to == ZoneType.Exile
-                ? cards + " went face down from " + whose + zoneWord(m.from) + " to exile (not revealed)"
+                ? cards + " went from " + whose + zoneWord(m.from) + " to exile face down (not revealed)"
                 : cards + " went from " + whose + zoneWord(m.from) + " to " + whose + zoneWord(m.to) + " (not revealed)";
-        stream.add(new GameHistory.Ev(stream.size() + 1, m.turn, GameLogEntryType.INFORMATION, msg));
+        heldLines.add(new HeldLine(m.logMark, m.turn, msg));
+    }
+
+    /** A settled unrevealed-move line waiting for its place in the stream: after the engine log entries that were
+     *  there when the move happened (the spell that caused it), before the ones logged after. */
+    private record HeldLine(int logMark, int turn, String msg) {}
+    private final List<HeldLine> heldLines = new ArrayList<>();
+
+    /** Adds the held lines whose move came before engine log entry {@code logIndex} (all of them for MAX_VALUE). */
+    private void flushHeldLines(int logIndex) {
+        while (!heldLines.isEmpty() && heldLines.get(0).logMark() <= logIndex) {
+            HeldLine l = heldLines.remove(0);
+            stream.add(new GameHistory.Ev(stream.size() + 1, l.turn(), GameLogEntryType.INFORMATION, l.msg()));
+        }
     }
 
     /** A move out of a zone the seat cannot see, waiting for {@link #settleHiddenExits}. */
@@ -905,24 +950,143 @@ final class SeatObservation {
         return zt == ZoneType.Hand ? "hand" : zt == ZoneType.Library ? "library" : zt.name().toLowerCase(Locale.ROOT);
     }
 
-    /** Names of the cards on top of the seat's own library that the seat placed or saw there (scry, surveil,
-     *  Ponder, Brainstorm), top first, as a player keeps track of them (MTGA shows the same). Checked against
-     *  the library on every render: cards drawn or milled from the top drop off, anything that no longer
-     *  matches is forgotten, and a shuffle forgets it all ({@link #forgetOwnTop}), so it never claims more
-     *  than the seat knows. */
-    private final List<String> ownTop = new ArrayList<>();
+    /** The cards on top of the seat's own library that the seat placed or saw there (scry, surveil, Ponder,
+     *  Brainstorm), top first, as a player keeps track of them (MTGA shows the same). Invalidated by EVENTS
+     *  ({@link #noteOwnLibrary}), never kept by matching names: a card leaving drops off (a draw, a mill), a move
+     *  within the library or a card entering it keeps only the known cards above both places it touched (the seat's
+     *  own ordering excepted), and a shuffle forgets it all ({@link #onShuffle}). A read also forgets it when the
+     *  top cards are not these objects by card id, so it never claims more than the seat knows. */
+    private final List<Card> ownTop = new ArrayList<>();
+    /** Ids of the cards the seat itself just ordered onto its library (scry, surveil, Ponder, Brainstorm): their next
+     *  move into or within its library is the one it chose. */
+    private final Set<Integer> topMoves = new HashSet<>();
 
     /** The seat now knows these cards are on top of its library, top first, above the {@code keepBelow} known
      *  cards it already had there (0 when the new cards replace the old top, as a Ponder does). */
-    void learnOwnTop(List<String> topFirst, boolean keepOld, int replaced) {
-        List<String> below = new ArrayList<>();
+    void learnOwnTop(List<Card> topFirst, boolean keepOld, int replaced) {
+        settleTopLeaves();
+        snapOwnLibrary();
+        List<Card> below = new ArrayList<>();
         if (keepOld) below.addAll(ownTop.subList(Math.min(replaced, ownTop.size()), ownTop.size()));
         ownTop.clear();
         ownTop.addAll(topFirst);
         ownTop.addAll(below);
+        for (Card c : topFirst) topMoves.add(c.getId());
     }
 
-    void forgetOwnTop() { ownTop.clear(); }
+    /** A shuffle: the seat knows nothing of its library's order, top or bottom. */
+    void forgetOwnTop() {
+        ownTop.clear(); ownBottom.clear(); scryMoves.clear(); topMoves.clear(); topLeaves.clear(); snapOwnLibrary();
+    }
+
+    /** A known top card that left the library, and the ids of the known cards that were below it then. */
+    private record TopLeave(int id, List<Integer> below) {}
+    private final List<TopLeave> topLeaves = new ArrayList<>();
+
+    /** Audit item 4: a known card that left the run by a move whose identity is hidden from the seat (a rival's
+     *  face-down exile, a rival's hand) takes the known cards below it with it: the seat knows a card left but not
+     *  which, and the names still shown would say which. A visible leave (a draw, a face-up exile, a mill) keeps
+     *  the rest. Settled at a read, not at the event: the engine turns an exiled card face down after the move. */
+    private void settleTopLeaves() {
+        for (TopLeave l : topLeaves) {
+            Card c = null;
+            try { c = game.findById(l.id()); } catch (Exception e) { Swallow.note("SeatObservation.settleTopLeaves", e); }
+            if (c == null || !identityKnown(c)) ownTop.removeIf(x -> l.below().contains(x.getId()));
+        }
+        topLeaves.clear();
+    }
+
+    /** Every shuffle of the viewer's library, by the engine's own event (Player.shuffle fires it after setCards, which
+     *  fires no zone event). The controller's cheatShuffle is no hook for it: while another player controls the seat
+     *  (Mindslaver) Player.shuffle asks THAT player's controller, and the seat's record outlived the shuffle; with
+     *  the same card left on top by chance, the read-time id check passed. The viewer is the only player whose
+     *  library order this observer records. */
+    @Subscribe
+    public void onShuffle(GameEventShuffle ev) {
+        try {
+            if (!live() || ev == null || ev.player() == null) return;
+            if (playerFromView(ev.player()) == viewer) forgetOwnTop();
+        } catch (Exception e) { forgetOwnTop(); Swallow.note("SeatObservation.onShuffle", e); }
+    }
+
+    /** The cards at the bottom of the seat's own library that the seat put there itself (a scry), top to bottom: the
+     *  preview's copy keeps them there (a simulated draw cannot draw a card the seat knows is at the bottom). Kept for
+     *  the copy only, not shown. Invalidated by EVENTS, never rescued by names ({@link #noteOwnLibrary}): kept through
+     *  draws, mills and exiles from the top and cards put on top; dropped by a shuffle, any move within the library
+     *  but the recording scry's own, a card entering other than on top, or one leaving other than from the top. A
+     *  read drops it as well when the bottom cards are not these objects (by card id). */
+    private final List<Card> ownBottom = new ArrayList<>();
+    /** Ids of the cards of the seat's own scry, whose next move within its library is the one the seat chose. */
+    private final Set<Integer> scryMoves = new HashSet<>();
+    /** Ids of the seat's library, top first, as of the last event that touched it (where a card left from). */
+    private final List<Integer> ownLibrarySnap = new ArrayList<>();
+
+    /** The seat just scried: {@code toBottom} go on the bottom of its library in the order the engine moves them (each
+     *  one below the last), under the bottom cards it already knew; {@code toTop} go back on top. */
+    void learnOwnBottom(List<Card> toBottom, List<Card> toTop) {
+        snapOwnLibrary();
+        ownBottom.addAll(toBottom);
+        for (Card c : toBottom) { scryMoves.add(c.getId()); topMoves.add(c.getId()); }
+        for (Card c : toTop) scryMoves.add(c.getId());
+    }
+
+    private void snapOwnLibrary() {
+        ownLibrarySnap.clear();
+        try { for (Card c : viewer.getCardsIn(ZoneType.Library)) ownLibrarySnap.add(c.getId()); }
+        catch (Exception e) { Swallow.note("SeatObservation.snapOwnLibrary", e); }
+    }
+
+    /** A card moved into, out of or within the seat's own library: what the seat knows of the order survives only
+     *  moves that cannot have changed it unseen. The event carries no position, so the card's place before (the
+     *  snapshot) and after (the library now: the event bus delivers synchronously) is read. */
+    private void noteOwnLibrary(GameEventCardChangeZone ev) {
+        try {
+            boolean fromLib = ev.from() != null && ev.from().zoneType() == ZoneType.Library
+                    && playerFromView(ev.from().player()) == viewer;
+            boolean toLib = ev.to() != null && ev.to().zoneType() == ZoneType.Library
+                    && playerFromView(ev.to().player()) == viewer;
+            if (!fromLib && !toLib) return;
+            if (ownBottom.isEmpty() && scryMoves.isEmpty() && ownTop.isEmpty() && topMoves.isEmpty()) {
+                ownLibrarySnap.clear();
+                return;
+            }
+            int id = ev.card().getId();
+            int oldIdx = fromLib ? ownLibrarySnap.indexOf(id) : -1, newIdx = -1, i = 0;
+            if (toLib) for (Card c : viewer.getCardsIn(ZoneType.Library)) { if (c.getId() == id) newIdx = i; i++; }
+            boolean byScry = scryMoves.remove(id), bySeat = topMoves.remove(id);
+            if (fromLib && !toLib) {   // a known card left: the rest keep order if the seat sees which (next read)
+                for (int k = 0; k < ownTop.size(); k++) {
+                    if (ownTop.get(k).getId() != id) continue;
+                    List<Integer> below = new ArrayList<>();
+                    for (Card c : ownTop.subList(k + 1, ownTop.size())) below.add(c.getId());
+                    topLeaves.add(new TopLeave(id, below));
+                    ownTop.remove(k);
+                    break;
+                }
+            }
+            else if (!bySeat) {   // known: only the cards above every place this move touched
+                int keep = toLib && newIdx >= 0 ? newIdx : 0;
+                if (fromLib) keep = oldIdx < 0 ? 0 : Math.min(keep, oldIdx);
+                if (keep < ownTop.size()) ownTop.subList(keep, ownTop.size()).clear();
+            }
+            if (fromLib && !toLib) {   // left: from the top (a draw, mill, exile) only
+                if (oldIdx == 0) ownBottom.removeIf(c -> c.getId() == id);
+                else ownBottom.clear();
+            } else if (!byScry && (fromLib || newIdx != 0)) ownBottom.clear();   // a reorder, or under the top
+            snapOwnLibrary();
+        } catch (Exception e) { ownTop.clear(); ownBottom.clear(); Swallow.note("SeatObservation.noteOwnLibrary", e); }
+    }
+
+    /** How many cards at the bottom of its library the seat knows in order, for a preview. */
+    int knownBottomCount() {
+        scryMoves.clear();   // a read comes after the scry's own moves
+        List<Card> lib = new ArrayList<>(viewer.getCardsIn(ZoneType.Library));
+        int k = ownBottom.size(), n = lib.size();
+        boolean same = k <= n;
+        for (int i = 0; same && i < k; i++) same = ownBottom.get(i).getId() == lib.get(n - k + i).getId();
+        if (!same) ownBottom.clear();
+        return ownBottom.size();
+    }
 
     /** The ids of the cards the seat saw when it last looked through its whole library (a search): from then on those
      *  of them still in the library are shown once, as a current line, instead of a dump of the library in the history
@@ -987,15 +1151,19 @@ final class SeatObservation {
 
     /** The line under the seat's hand, or "" when it knows nothing about its library's order. */
     String ownTopText() {
+        settleTopLeaves();
         if (ownTop.isEmpty()) return "";
+        topMoves.clear();   // a read comes after the seat's own moves
         List<Card> lib = new ArrayList<>(viewer.getCardsIn(ZoneType.Library));
-        while (!ownTop.isEmpty() && (lib.isEmpty() || !ownTop.get(0).equals(lib.get(0).getName()))) ownTop.remove(0);
-        int k = 0;
-        while (k < ownTop.size() && k < lib.size() && ownTop.get(k).equals(lib.get(k).getName())) k++;
-        ownTop.subList(k, ownTop.size()).clear();
+        Set<Integer> inLib = new HashSet<>();
+        for (Card c : lib) inLib.add(c.getId());
+        ownTop.removeIf(c -> !inLib.contains(c.getId()));   // a known card that left: the others keep their order
+        boolean same = ownTop.size() <= lib.size();
+        for (int i = 0; same && i < ownTop.size(); i++) same = ownTop.get(i).getId() == lib.get(i).getId();
+        if (!same) ownTop.clear();   // by identity, never by name: an unseen change forgets it all
         if (ownTop.isEmpty()) return "";
         StringBuilder b = new StringBuilder("  library top (known to you, top first): ");
-        for (int i = 0; i < ownTop.size(); i++) b.append(i == 0 ? "" : ", ").append(i + 1).append(") ").append(ownTop.get(i));
+        for (int i = 0; i < ownTop.size(); i++) b.append(i == 0 ? "" : ", ").append(i + 1).append(") ").append(ownTop.get(i).getName());
         return b.append('\n').toString();
     }
 
@@ -1429,6 +1597,16 @@ final class SeatObservation {
         }
     }
 
+    /** Set while a reveal hook describes the cards it shows: its own line names them all (audit 12, change 4). */
+    private boolean revealing;
+
+    /** {@link #describe} of a card a reveal hook shows: what is learned is learned, but no "engine presented" line is
+     *  written beside the reveal's own line, which names the card. */
+    String describeRevealed(Card c) {
+        revealing = true;
+        try { return describe(c, true); } finally { revealing = false; }
+    }
+
     private void notePresented(Card c) {
         String key = c.getId() + "|" + c.getGameTimestamp() + "|" + zoneTypeOf(c);
         Player owner = zoneOwnerOf(c);
@@ -1441,6 +1619,7 @@ final class SeatObservation {
         // A card of the seat's own library offered for a search is not news: one "engine presented" line per card was
         // printed into the history on every search (critique O1). The search's own line says it happened.
         if (owner == viewer && zone == ZoneType.Library) return;
+        if (revealing) return;
         recordReveal("engine presented " + safeName(c) + " from " + (owner == null ? "?" : owner.getName())
                 + "'s " + zone + " for a choice");
     }
@@ -1562,9 +1741,13 @@ final class SeatObservation {
         settleHiddenMoves();
         List<GameLogEntry> all;
         try { all = game.getGameLog().getAllEntries(); } catch (Exception e) { Swallow.note("SeatObservation.capture#r1", e); return; }
-        if (consumedLogEntries > all.size()) consumedLogEntries = 0; // log was reset (new game on same object)
+        if (consumedLogEntries > all.size()) {   // log was reset (new game on same object)
+            consumedLogEntries = 0;
+            flushHeldLines(Integer.MAX_VALUE);
+        }
         Map<Integer, Card> byId = null;
         for (int i = consumedLogEntries; i < all.size(); i++) {
+            flushHeldLines(i);   // a held move's line after the log entries that were there when it moved
             GameLogEntry e = all.get(i);
             if (e.type() == GameLogEntryType.TURN) {
                 int parsed = GameHistory.parseTurn(LlmSpikeGui.oneLine(e.message()));
@@ -1579,6 +1762,7 @@ final class SeatObservation {
             stream.add(new GameHistory.Ev(stream.size() + 1, currentTurn, e.type(), msg));
         }
         consumedLogEntries = all.size();
+        flushHeldLines(Integer.MAX_VALUE);
     }
 
     private Map<Integer, Card> cardsById() {
@@ -1877,6 +2061,10 @@ final class SeatObservation {
             // Day/night once it has begun (daybound, nightbound): it was nowhere in the state (surface check).
             try { if (game.isDay()) s.append(" | it is day"); else if (game.isNight()) s.append(" | it is night"); } catch (Exception ignore) { Swallow.note("SeatObservation.renderState#1", ignore); }
             s.append(") ==\n");
+            // The cache order (audit 12, change 2) prints the same blocks from the most stable to the least: the
+            // header and the seat's own block (its player line and hand change most often) after the opponents.
+            StringBuilder header = s;
+            if (cacheOrdered) s = new StringBuilder();
 
             s.append("YOU [").append(seatLabel).append("] ").append(playerLine(viewer)).append('\n');
             s.append("  hand(").append(viewer.getCardsIn(ZoneType.Hand).size()).append("): ").append(handList()).append('\n');
@@ -1897,6 +2085,8 @@ final class SeatObservation {
             if (sideboardRelevant()) s.append("  sideboard(").append(viewer.getCardsIn(ZoneType.Sideboard).size()).append("): ")
              .append(zoneList(viewer.getCardsIn(ZoneType.Sideboard), 15)).append('\n');
 
+            StringBuilder you = s;
+            if (cacheOrdered) s = new StringBuilder();
             s.append(turnOrderLine());
             s.append(lostPlayersLine());
             for (Player opp : game.getPlayers()) {
@@ -1925,18 +2115,17 @@ final class SeatObservation {
                 String landsPlayed = notInPlay(streamCastHistory(opp, true, ctx.castHistoryCap), opp);
                 if (!landsPlayed.isEmpty()) s.append("  LANDS PLAYED, NOT IN PLAY NOW: ").append(landsPlayed).append('\n');
             }
-            if (!cacheOrdered) {
-                s.append(ownNewCardText());
-                s.append(opponentCardText());
-                s.append(tokenCardText());
-            }
+            if (cacheOrdered) return cacheOrderedState(header, you, s, history, turnPlan, planTurn);
+            s.append(ownNewCardText());
+            s.append(opponentCardText());
+            s.append(tokenCardText());
 
             s.append(STACK_LINE).append(stack()).append('\n');
             s.append(pending());
             s.append("COMBAT: ").append(combat()).append('\n');
             s.append("NOT VISIBLE: ").append(notVisible()).append('\n');
             s.append(history);
-            if (!cacheOrdered && !reveals.isEmpty()) {
+            if (!reveals.isEmpty()) {
                 s.append("REVEALS TO YOU (Forge game log and the engine's notices to you, seat-local; ").append(reveals.size())
                         .append(" total, oldest first):\n");
                 for (String r : reveals) s.append("  - ").append(staleLabel(r)).append('\n');
@@ -1953,6 +2142,32 @@ final class SeatObservation {
         } catch (Exception e) {
             return PlayerControllerLLM.STATE_UNAVAILABLE + ": " + e + ") ==";
         }
+    }
+
+    /** The state's blocks under the cache order, from the most stable to the least as measured on consecutive
+     *  requests (audit 12: exile 0.94 of requests unchanged, COMBAT 0.80, the plan 0.75, STACK 0.72, ESTIMATES 0.70,
+     *  NOT VISIBLE 0.67, the opponent's line 0.65 and zones 0.62-0.64, the seat's hand 0.33 and line 0.25): the
+     *  line {@link #STATE_MARK},
+     *  notes the seat wrote, COMBAT, the plan, STACK, ESTIMATES, NOT VISIBLE and KNOWN IN HIDDEN ZONES, the opponents'
+     *  blocks, the header, the seat's own block, SPENT THIS TURN, then the events since the last decision. Each
+     *  player's block keeps its lines together, its line of counts first. No line differs from {@link #render}'s but
+     *  REVEALS TO YOU and the card texts, which the record holds. */
+    private String cacheOrderedState(StringBuilder header, StringBuilder you, StringBuilder others,
+                                     String history, String turnPlan, int planTurn) {
+        // Each block is built in render's order (a handle is given where an object is first printed), then placed.
+        String stack = STACK_LINE + stack() + "\n" + pending();
+        String combat = "COMBAT: " + combat() + "\n";
+        String hidden = "NOT VISIBLE: " + notVisible() + "\n";
+        String known = knownHiddenText(), spent = spentThisTurn(), estimates = facts();
+        String plan = PlayerControllerLLM.revisablePlanText(turnPlan, planWhen, planTurn, game.getPhaseHandler().getTurn());
+        StringBuilder s = new StringBuilder(STATE_MARK);
+        if (!profile.isEmpty())
+            s.append("YOUR OPPONENT PROFILE (you wrote this; unverified — revise it as you learn): ").append(profile).append('\n');
+        if (!deckLines.isEmpty())
+            s.append("YOUR CARD INTERACTIONS (you wrote this from your own decklist; unverified): ").append(deckLines).append('\n');
+        s.append(combat).append(plan).append(stack).append(estimates).append(hidden).append(known);
+        s.append(others).append(header).append(you).append(spent).append(history);
+        return s.toString();
     }
 
     /** A Commander game's facts on a player's line: each of their commanders and what its next cast from the command

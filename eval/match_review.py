@@ -52,17 +52,47 @@ FORCED = re.compile(r"forced|only-legal|\(forced\)", re.I)
 # overlay's Java is in one of the two (test_match_review.LostSpellingTest greps the source; audit 7 item 1:
 # "split(unanswered)" and "target(unanswered)" were never counted). A row's lost_reason field counts on its own.
 LOST_REASONS = ("unparsed", "unparsed-or-dead", "bridge-down", "err", "lost", "unanswered", "no-answer", "no-match",
-                "illegal-twice", "illegal-set", "divided-count", "too-few", "short")
+                "illegal-twice", "illegal-set", "divided-count", "too-few", "short", "context-limit", "refused twice",
+                "unusable", "empty pick", "pick of N", "not-added",
+                "unparsed-pairs")
+# TAKEN_REASONS: the harness acted while the model had something usable and was not asked, or paid otherwise than
+# the model named (audit 14 items 3 and 5): the state did not render, or named mana sources were dropped.
+# chain,unset and no-restrictions: the targeting safety nets that pick without an ask; turn-cap: the per-turn play cap.
+TAKEN_REASONS = ("render-failed", "N of N named sources dropped", "unset", "no-restrictions", "turn-cap")
 NOT_LOST_REASONS = (
-    "forced", "forced-only-legal", "default", "random", "no-model", "model", "search", "mandatory", "empty", "cost",
-    "no-budget", "no-pool", "no-options", "no options", "no-candidate", "none-legal", "no-defender", "no-blockers",
-    "declined-again", "cannot-pay", "cannot pay", "cannot-pay-keeping-them", "cost not paid", "payment failed",
-    "no legal choice", "no legal target", "no shared type", "none payable", "not a band", "only payable",
-    "power short", "rest unpayable", "together unpayable", "unpayable set", "tap follows the power chosen",
-    "the engine could not pay around the kept sources",
-    "the payment could not be completed with the named sources")
-LOST = re.compile(r"bridge-down|context-limit|unparsed|no-reply|budget-exhausted|parse|\((?:%s)\)"
+    "forced", "forced-only-legal", "only-legal", "default", "random", "no-model", "model", "search", "mandatory",
+    "empty", "cost", "no-budget", "no-pool", "no-options", "no options", "no-candidate", "none-legal", "no-defender",
+    "no-blockers", "declined-again", "cannot-pay", "cannot pay", "cannot-pay-keeping-them", "cost not paid",
+    "payment failed", "no legal choice", "no legal target", "no shared type", "none payable", "not a band",
+    "only payable", "power short", "rest unpayable", "together unpayable", "unpayable set",
+    "tap follows the power chosen", "the engine could not pay around the kept sources",
+    "the payment could not be completed with the named sources", "game-over", "game-capped", "forced-all",
+    "auto-in-order", "multi", "chain", "repeat", "over-budget", "empty range N..N")
+LOST = re.compile(r"bridge-down|context-limit|unparsed|no-reply|budget-exhausted|parse|\((?:%s)\)|\(err:\w+\)"
                   % "|".join(re.escape(r) for r in LOST_REASONS), re.I)
+REASON = re.compile(r"^[A-Za-z_-]+\(([^()]*)\)")
+
+
+def reason_parts(fallback):
+    """The parts of a fallback's "(reason)", normalized: "x(refused twice, refused)->..." is ["refused twice",
+    "refused"]; "x(err:NullPointerException)" and a bare exception class ("sacrifice-cost(IllegalStateException)") are
+    "err"; numbers are N and a trailing count is dropped ("short 3" is "short"). None when the fallback has no "(reason)"."""
+    m = REASON.match(str(fallback or ""))
+    if not m:
+        return None
+    parts = []
+    for part in re.split(r"[,:]", m.group(1)):
+        part = part.strip()
+        if re.fullmatch(r"[A-Z][A-Za-z0-9_$]*", part):
+            part = "err"
+        part = re.sub(r"-?\d+", "N", part)
+        # "short 3", "forced-all 2", "repeat 2": the count is no part of the spelling; "discard pick of 0" is "pick of N"
+        part = re.sub(r"^([a-z][a-z-]*) N$", r"\1", re.sub(r"^[a-z-]+ (pick of N)$", r"\1", part))
+        parts.append(part)
+    return [p for p in parts if p]
+
+
+KNOWN_REASONS = frozenset(LOST_REASONS + TAKEN_REASONS + NOT_LOST_REASONS)
 
 
 def is_lost(row):
@@ -78,7 +108,19 @@ UNASKED_CHOICE = re.compile(r"of (\d+) legal", re.I)
 LOG_PATTERNS = (("AI fallback", r"\[FALLBACK->AI\]"), ("exception", r"Exception"), ("preview failed", r"preview failed"),
                 ("payment failed", r"FAILED to pay"), ("circuit breaker", r"CIRCUIT-BREAKER"),
                 ("provider error", r"\] HTTP [45]\d\d"), ("truncated reply", r"TRUNCATED->RETRY"),
-                ("native tools dropped", r"NATIVE-TOOLS->TEXT"))
+                ("native tools dropped", r"NATIVE-TOOLS->TEXT"), ("text parse on a tool ask", r"\[TEXT-PARSE\]"))
+# Harness log lines that are a decision taken, lost or hidden, or a retry (audit 14 item 8): (class, name, pattern).
+# A play offered that the stack then refused and a state that did not render are LOG (the harness broke); an engine
+# refusal of the seat's attack is the model's illegal answer, refused with a reason and re-asked: SLOW, never a defect.
+LOG_CLASSED = (("LOG", "a play offered with no legal target (paid, then the stack refused it)",
+                r"paid but has no legal target -> the stack refused it"),
+               ("LOST", "second block set illegal: the fallback blocks stood",
+                r"\[BLOCK-INVALID\] the second block set was not legal either"),
+               ("LOG", "state did not render: the seat was not asked", r"the state did not render: not asked"),
+               ("TAKEN", "named mana sources dropped: the engine paid the rest", r"\[ROUTER\] pay_with: dropped"),
+               ("SKIP", "a failed play hidden for the window", r"in this window is not offered again"),
+               ("SLOW", "attackers refused by the engine and re-asked", r"\[ROUTER\] attackers: refused by the engine"))
+TALLY = re.compile(r"(?m)^\[([^\]]+)\] \[TALLY\][^\n]*?\bai=(\d+)[^\n]*?\btextParses=(\d+)")
 
 
 def lost_as(row):
@@ -86,11 +128,36 @@ def lost_as(row):
     return "lost to the model's context limit: " if "(context-limit)" in str(row.get("fallback") or "") else ""
 
 
-def classify_auto(row):
-    """TAKEN / LOST / forced / other for one decision row whose tier is auto."""
+def seat_has_model(row, game):
+    """Whether a model decides for the row's seat. The game line names each seat's controller (LlmSpikeGui writes
+    "controller_a"/"controller_b" from CONTROLLER_A/B, default llm, beside "deck_a"/"deck_b"; a row's "seat" is its
+    deck's name, and SWAP_SEATS reorders the seats without changing which controller plays which deck). Only "llm"
+    asks a model; floor, random, ai and ai-log decide by themselves. With no game line (an unfinished game), a seat
+    the line does not name (seats C and D) or two decks of one name under different controllers: a model seat, the
+    strict reading."""
+    if not game:
+        return True
+    ctls = [game.get("controller_" + s) for s in "ab" if game.get("deck_" + s) == row.get("seat")]
+    return not ctls or any(c in (None, "llm") for c in ctls)
+
+
+def classify_auto(row, model=True):
+    """TAKEN / LOST / forced / other / UNCLASSIFIED for one decision row whose tier is auto. UNCLASSIFIED: a reason
+    spelling the sheet does not know (none of its parts is in a list above): shown on the sheet, never "other".
+    `model`: a model decides for the row's seat (seat_has_model); a zero-model arm's own picks are not taken from it."""
     fb = str(row.get("fallback") or "")
     if is_lost(row):
         return "LOST"
+    parts = reason_parts(fb) or []
+    if any(p in LOST_REASONS for p in parts):
+        return "LOST"
+    if any(p in TAKEN_REASONS for p in parts):
+        return "TAKEN"
+    # A play window passed for want of calls while the seat had plays on its menu: it was not asked (PCL "play("
+    # + why + ")->PASS"; no window row is written for it, audit 14 item 4).
+    # The floor arm passes every window this way by design (it has no calls to spend): its own pick, not taken.
+    if row.get("type") == "play" and "no-budget" in parts and "->PASS" in fb:
+        return "TAKEN" if model else "other"
     if HEURISTIC.search(fb):
         return "TAKEN"
     m = UNASKED_CHOICE.search(fb)
@@ -99,7 +166,11 @@ def classify_auto(row):
     if FORCED.search(fb):
         # One candidate in a SUBSET decision is not forced (attack or not, keep or not).
         return "TAKEN" if row.get("type") in SUBSET_TYPES else "forced"
-    return "other"
+    # No "(reason)" at all on a zero-model seat: the arm's own pick (the random arm writes fallback null). On a model
+    # seat the harness decided something without saying why: UNCLASSIFIED.
+    if not parts and not model:
+        return "other"
+    return "other" if any(p in KNOWN_REASONS for p in parts) else "UNCLASSIFIED"
 
 
 # An engine card id in what the seat reads: a count follows a lower-case word ("library (50)"), an id follows a
@@ -183,6 +254,8 @@ def review_rows(path, rows, unreadable, game, read_log=True):
                 lookup_rounds += 1
         if t == "decision":
             looked, lookup_rounds = lookup_rounds, 0
+            if r.get("declared_error"):    # the combat the seat declared could not be read back for its row
+                add("LOG", r, "%s: the declared combat could not be read (%s)" % (r.get("type"), r["declared_error"]))
             if r.get("controlled"):
                 out["counts"]["decisions on a controlled turn"] += 1
             tier = r.get("tier")
@@ -243,10 +316,14 @@ def review_rows(path, rows, unreadable, game, read_log=True):
                 # answered as the seat answered it in the previous iteration. Its answer, not one the harness took.
                 out["counts"]["decisions answered by the seat's repeat"] += 1
             elif tier == "auto":
-                kind = classify_auto(r)
+                kind = classify_auto(r, seat_has_model(r, game))
                 out["counts"]["forced picks" if kind == "forced" else "other automatic"] += kind in ("forced", "other")
                 if kind in ("TAKEN", "LOST"):
                     add(kind, r, "%s: %s%s" % (r.get("type"), lost_as(r), r.get("fallback")))
+                elif kind == "UNCLASSIFIED":
+                    add(kind, r, "%s: reason %r not known to the sheet (JSONL line %s): %s" % (
+                        r.get("type"), "/".join(reason_parts(r.get("fallback")) or ["(none)"]), r.get("_line"),
+                        r.get("fallback")))
         elif t == "window":
             if (str(r.get("reason") or "").startswith("yield:") and r.get("active")
                     and r.get("phase") in ("MAIN1", "MAIN2") and not r.get("stack")):
@@ -308,9 +385,24 @@ def review_rows(path, rows, unreadable, game, read_log=True):
         for site, n in sorted((game.get("swallowed_sites") or {}).items(), key=lambda kv: -kv[1]):
             out["findings"].append(("LOG", 0, None, "swallowed exception at %s x%d" % (site, n)))
             out["counts"]["LOG"] += 1
+    for field in GAME_LOG_FIELDS + GAME_NOTE_FIELDS:
+        for seat in ("a", "b"):
+            v = (game or {}).get("%s_%s" % (field, seat))
+            if v:
+                kind = "LOG" if field in GAME_LOG_FIELDS else "NOTE"
+                out["findings"].append((kind, 0, None, "game line: %s_%s=%s" % (field, seat, v)))
+                out["counts"][kind] += 1
     if read_log:
         read_game_log(out, path, game)
     return out
+
+
+# Game-line counts no other line of the sheet shows (audit 14 item 10), printed when non-zero: a circuit-breaker trip
+# is a LOG line; menu plays the payment test could not pay, untested plays tried / paid / held, and named mana sources
+# dropped are NOTE lines (read them beside the TAKEN and SKIP lines). stack_top, shadow_choice and tools_version are
+# not read: a row's context, a measurement arm's field and a version stamp, none a defect.
+GAME_LOG_FIELDS = ("circuit_breaker_trips",)
+GAME_NOTE_FIELDS = ("menu_unpayable", "untested_tried", "untested_paid", "untested_held_asks", "pay_with_dropped")
 
 
 def read_game_log(out, path, game, per_seat=1):
@@ -334,6 +426,17 @@ def read_game_log(out, path, game, per_seat=1):
             n = len(re.findall(pat, text))
             if n:
                 out["findings"].append(("LOG", 0, None, "%s x%d  (%s)" % (name, n, os.path.basename(log))))
+                out["counts"]["LOG"] += 1
+        for kind, name, pat in LOG_CLASSED:
+            n = len(re.findall(pat, text))
+            if n:
+                out["findings"].append((kind, 0, None, "%s x%d  (%s)" % (name, n, os.path.basename(log))))
+                out["counts"][kind] += 1
+        # Every seat's last [TALLY] (cumulative): a Forge-AI decision or a text parse on any seat (audit 14 item 7).
+        for seat, (ai, tp) in sorted({m.group(1): (m.group(2), m.group(3)) for m in TALLY.finditer(text)}.items()):
+            if ai != "0" or tp != "0":
+                out["findings"].append(("LOG", 0, None, "seat %s: [TALLY] ai=%s textParses=%s  (%s)"
+                                        % (seat, ai, tp, os.path.basename(log))))
                 out["counts"]["LOG"] += 1
 
 
@@ -359,7 +462,8 @@ def time_split(text, jsonl_path, log_path, duration_ms=None):
 def defects(r):
     """The findings that mean the harness got in the way, as opposed to cost or noise."""
     c = r["counts"]
-    return c["TAKEN"] + c["LOST"] + c["SKIP"] + c["LEAK"] + c["tool FAILED"] + c["tool REFUSED"]
+    return (c["TAKEN"] + c["LOST"] + c["SKIP"] + c["LEAK"] + c["UNCLASSIFIED"] + c["tool FAILED"]
+            + c["tool REFUSED"])
 
 
 def render_match(m):
@@ -413,7 +517,8 @@ def render(r, label=None):
         key = (kind, re.sub(r"@?\d+", "#", text))
         grouped[key] += 1
         first.setdefault(key, (line, turn, text))
-    order = {"LOST": 0, "TAKEN": 1, "SKIP": 2, "LEAK": 3, "REPORT": 4, "TOOL": 5, "LOG": 6, "SLOW": 7, "PROPOSAL": 8}
+    order = {"LOST": 0, "TAKEN": 1, "UNCLASSIFIED": 1, "SKIP": 2, "LEAK": 3, "REPORT": 4, "TOOL": 5, "LOG": 6,
+             "NOTE": 7, "SLOW": 8, "PROPOSAL": 9}
     for (kind, _), n in sorted(grouped.items(), key=lambda kv: (order.get(kv[0][0], 9), -kv[1])):
         line, turn, text = first[(kind, _)]
         where = (" line %d" % line if line else "") + (" T%s" % turn if turn is not None else "")

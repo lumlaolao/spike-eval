@@ -6,14 +6,14 @@ Versions are not in the model's prompt: the model gains nothing from them, and a
 
 | stamp | value | game line | a change means |
 |---|---|---|---|
-| `LlmSpikeGui.HARNESS_EPOCH` | `harness-epoch-115` | `harness_epoch` | the interface the model plays through, as one number: any change to what the seat is asked or shown, or to how its answer is carried out. Results pool only within one epoch. |
-| `SeatObservation.VERSION` | `observation-faithful-v54` | `observation_version` | the faithful state the seat reads: the blocks, their labels and their order. |
-| `SeatObservation.CACHE_VERSION` | `cache-v2` | (`observation_version` under `CONTEXT_PROFILE=v5-cache`: `VERSION+CACHE_VERSION`) | the cache order of that state: the append-only record it opens with (finished turns, card text when first seen), where the archive lines go, reveals printed once, and the guide's words for them. |
+| `LlmSpikeGui.HARNESS_EPOCH` | `harness-epoch-116` | `harness_epoch` | the interface the model plays through, as one number: any change to what the seat is asked or shown, or to how its answer is carried out. Results pool only within one epoch. |
+| `SeatObservation.VERSION` | `observation-faithful-v55` | `observation_version` | the faithful state the seat reads: the blocks, their labels and their order. |
+| `SeatObservation.CACHE_VERSION` | `cache-v4` | (`observation_version` under `CONTEXT_PROFILE=v5-cache`: `VERSION+CACHE_VERSION`) | the cache order of that state: the append-only record it opens with (finished turns, card text when first seen), where the archive lines go, reveals printed once, and the guide's words for them. |
 | `MultiSeat.VERSION` | `multi-opponent-v3` | (`multi_opponent_version`, only on the line of a game of more than two players or Commander) | what the seat reads and is asked beyond the two-player stamps in such a game: FACTS per opponent, owner-named labels, the attack outlook per opponent, the multiplayer mulligan and system prompt, commander tax and damage. |
-| `AnswerTool.VERSION` | `answer-tool-v33` | `answer_tool_version` | the `answer` and `set_plan` functions and their validation. |
+| `AnswerTool.VERSION` | `answer-tool-v34` | `answer_tool_version` | the `answer` and `set_plan` functions and their validation. |
 | `NativeTools.VERSION` | `seat-tools-v14` | `native_tools_version` | the lookup tools' definitions (inspect, search, read, simulate). |
-| `ContextMemory.VERSION` | `evidence-tools-v8` | `memory_tools_version` | what the evidence lookups return. |
-| `PlayerLookahead.VERSION` | `lookahead-preview-v22` | `lookahead_version` | the `simulate` preview and the attack outlook. |
+| `ContextMemory.VERSION` | `evidence-tools-v9` | `memory_tools_version` | what the evidence lookups return. |
+| `PlayerLookahead.VERSION` | `lookahead-preview-v23` | `lookahead_version` | the `simulate` preview and the attack outlook. |
 | `RulesTool.VERSION` | `rules-tool-v3` | `rules_tool_version` | the comprehensive-rules lookup. |
 | `ChatSessionBridge.VERSION` | `one-chat-v4` | `one_chat_version` | the carried-decision cap of a chat seat (TURN_CHAT; the whole-game ONE_CHAT arm was deleted on 2026-12-17). |
 | `ChatSessionBridge.TURN_VERSION` | `turn-chat-v2` | `turn_chat_version` | the conversation bounded by the turn (TURN_CHAT). |

@@ -84,6 +84,28 @@ class GauntletScanTest(unittest.TestCase):
         self.assertEqual(scan(run_dir({"kw00": (many + CLEAN, "0", "B")})), 0)
         self.assertEqual(scan(run_dir({"kw00": (many + line("ffffffff") + CLEAN, "0", "B")})), 1)
 
+    def test_a_text_parse_or_an_ai_decision_on_any_seat_fails(self):
+        # Audit 14 item 7: only the last [TALLY] was read, so seat A's could hide behind seat B's clean one (the
+        # line as PlayerControllerLLM writes it, through p(): "[<seat>] [TALLY] smart=.. ai=.. textParses=..").
+        for a in ("[kw00] [TALLY] smart=9 fast=0 auto=2 ai=0 textParses=1 avgSmart=5ms",
+                  "[kw00] [TALLY] smart=9 fast=0 auto=2 ai=1 textParses=0 avgSmart=5ms"):
+            log = CLEAN + a + "\n[B] [TALLY] smart=4 fast=0 auto=1 ai=0 textParses=0 avgSmart=5ms\n"
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(gs.scan(run_dir({"kw00": (log, "0", "B")})), 1, a)
+            self.assertIn("seat kw00", out.getvalue())
+
+    def test_harness_log_lines_are_defects_and_an_engine_refused_attack_is_not(self):
+        # Audit 14 item 8, each line as PlayerControllerLLM's p() writes it.
+        for bad in ("[kw00] [ROUTER] play: cast Lightning Bolt @12 paid but has no legal target -> the stack refused it",
+                    "[kw00] [BLOCK-INVALID] the second block set was not legal either (Grizzly Bears must block)",
+                    "[BRIDGE kw00/smart] the state did not render: not asked; the decision takes its fixed legal option",
+                    "[kw00] [ROUTER] pay_with: dropped Forest is tapped",
+                    "[kw00] [ROUTER] play: a play that failed to pay in this window is not offered again"):
+            self.assertEqual(scan(run_dir({"kw00": (bad + "\n" + CLEAN, "0", "B")})), 1, bad)
+        ok = "[kw00] [ROUTER] attackers: refused by the engine: Grizzly Bears\n" + CLEAN
+        self.assertEqual(scan(run_dir({"kw00": (ok, "0", "B")})), 0)
+
     def test_an_empty_run_fails(self):
         self.assertEqual(scan(tempfile.mkdtemp()), 1)
 

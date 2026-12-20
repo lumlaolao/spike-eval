@@ -1374,8 +1374,9 @@ public class SeatObservationTest {
         // is in the profile's preimage; the board's makes: note; the guide is unchanged); 2026-12-20 with v52 (the
         // version string only: the "you may play:" line is absent from this state); 2026-12-20 with v53 (the version string: the
         // hidden-information lines are absent from this state); 2026-12-20 with v54 (the version string: audit 8's
-        // lines are absent from this state).
-        Assert.assertEquals(ContextProfile.V4_FAITHFUL.sha(), "c1be82f5f284", "v4-faithful's context_sha moved");
+        // lines are absent from this state); 2026-12-20 with v55 (the version string: audit 12's reveal-once and
+        // hidden-move lines are absent from this state).
+        Assert.assertEquals(ContextProfile.V4_FAITHFUL.sha(), "a5bb13745b8c", "v4-faithful's context_sha moved");
     }
 
     /** The cache order opens the state with a record that only grows: a decision's state starts with the previous
@@ -1393,7 +1394,7 @@ public class SeatObservationTest {
         Assert.assertTrue(first.text.startsWith(SeatObservation.RECORD_HEAD), first.text);
         Assert.assertTrue(record1.contains("\n  opponent's card, Griselbrand: "), record1);
         Assert.assertFalse(record1.contains("[E1]"), "the reveal is shown at this decision, recorded at the next:\n" + record1);
-        Assert.assertTrue(first.text.startsWith(record1 + "== Turn 1 "), first.text);
+        Assert.assertTrue(first.text.startsWith(record1 + SeatObservation.STATE_MARK + "COMBAT: ") && first.text.contains("\n== Turn 1 "), first.text);
         Assert.assertEquals(o.renderedState(), first.text, "the archive lines go after the whole state");
 
         g.getPhaseHandler().devModeSet(PhaseType.MAIN1, rival, 2);
@@ -1402,7 +1403,7 @@ public class SeatObservationTest {
         GameHistory.Rendered second = o.renderCacheOrdered("seat", ContextProfile.V5_CACHE, first.watermark, null, 0);
         String record2 = o.stableText();
         Assert.assertTrue(second.text.startsWith(record1), "the first record is not a prefix of the next state:\n" + second.text);
-        Assert.assertTrue(second.text.startsWith(record2 + "== Turn 2 "), second.text);
+        Assert.assertTrue(second.text.startsWith(record2 + SeatObservation.STATE_MARK + "COMBAT: ") && second.text.contains("\n== Turn 2 "), second.text);
         String added = record2.substring(record1.length());
         Assert.assertEquals(added, "  - [E1] [private reveal to you] saw their hand [Force of Will]\n"
                 + "  opponent's card, Orcish Bowmasters: " + added.substring(added.indexOf("Bowmasters: ") + 12), added);
@@ -1432,6 +1433,75 @@ public class SeatObservationTest {
         }
     }
 
+    /** Audit 12, change 2: the cache order prints the state's parts from the most stable to the least, so a land
+     *  played (the seat's player line, hand, lands and mana change) keeps more of the state in the shared prefix of
+     *  two consecutive requests, and the reorder loses no line: the state's lines are the same multiset. */
+    @Test
+    public void theCacheOrderPutsTheStablePartsFirst() {
+        Game g = world(new String[] {"Thoughtseize"}, new String[] {"Entomb"});
+        Player me = g.getPlayers().get(0);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, me, 3);
+        Card island = card("Island", me, ZoneType.Hand);
+        SeatObservation o = observerFor(g, 0);
+        o.recordReveal("saw their hand [Force of Will]");
+        GameHistory.Rendered first = o.renderCacheOrdered("seat", ContextProfile.V5_CACHE, -1, "hold up mana", 2);
+        GameHistory.Rendered same = o.renderCacheOrdered("seat", ContextProfile.V5_CACHE, first.watermark, "hold up mana", 2);
+        // The state opens with a fixed mark, so a reader of the logs finds where the record ends (prefix_stability.py):
+        // COMBAT, the plan and STACK come before the header since cache-v3.
+        String mark = "THE GAME NOW:\n";
+        Assert.assertTrue(same.text.startsWith(o.stableText() + mark), same.text);
+        String before = same.text.substring(o.stableText().length() + mark.length());
+        g.getAction().moveToPlay(island, null, null);
+        me.setLandsPlayedThisTurn(1);
+        GameHistory.Rendered after = o.renderCacheOrdered("seat", ContextProfile.V5_CACHE, same.watermark, "hold up mana", 2);
+        Assert.assertTrue(after.text.startsWith(o.stableText() + mark), after.text);
+        String now = after.text.substring(o.stableText().length() + mark.length());
+        int common = 0;
+        while (common < Math.min(before.length(), now.length()) && before.charAt(common) == now.charAt(common)) common++;
+        // Before the reorder (cache-v2: the header, then the seat's own block, first) it was 92 of 1,473 characters.
+        Assert.assertEquals(common, 914, "common prefix of " + before.length() + ":\n" + now);
+        java.util.List<String> lines = new java.util.ArrayList<>(java.util.Arrays.asList(now.split("\n", -1)));
+        java.util.Collections.sort(lines);
+        // The sorted lines' digest, read from the cache-v2 order before the reorder: the same lines, another order.
+        Assert.assertEquals(sha12(String.join("\n", lines)), "98c28d98eebe", now);
+    }
+
+    /** Audit 12, change 3: the archive's "Earlier reveal" line is dropped only when the same request already holds the
+     *  reveal in its record (THE GAME SO FAR under v5-cache, GAME HISTORY under v4-faithful); a request whose record
+     *  no longer holds it (elided in a long game) keeps the line, and so does a legacy profile's request. */
+    @Test
+    public void anEarlierRevealLineIsDroppedOnlyWhenTheRecordOfTheSameRequestHoldsIt() {
+        String fact = "saw their hand [Force of Will]", line = "Earlier reveal [M1]: T1: " + fact;
+        SeatObservation o = pinnedState();
+        GameHistory.Rendered first = o.renderCacheOrdered("seat", ContextProfile.V5_CACHE, -1, null, 0);
+        String v5 = o.renderCacheOrdered("seat", ContextProfile.V5_CACHE, first.watermark, null, 0).text;
+        String v4 = pinnedState().render("seat", ContextProfile.V4_FAITHFUL,
+                GameHistory.renderEvents(pinnedState().events(), ContextProfile.V4_FAITHFUL, -1).text, null, 0);
+        for (String state : new String[] {v5, v4}) {
+            ContextMemory m = new ContextMemory();
+            java.util.regex.Matcher id = java.util.regex.Pattern.compile("\\[E(\\d+)\\] \\[private reveal to you\\] "
+                    + java.util.regex.Pattern.quote(fact)).matcher(state);
+            Assert.assertTrue(id.find(), state);
+            m.reveal("T1: " + fact, Integer.parseInt(id.group(1)));   // the record's event, as the controller passes it
+            m.revealsInState(true);
+            if (state == v5) m.setArchiveAfter(o::renderedState);
+            String request = m.beginNative(state + "\nDECISION: pass?\n");
+            // The request without its archive lines: the record and the state (v5: the archive follows the state).
+            String record = request.substring(0, request.indexOf("<archive>"))
+                    + request.substring(request.indexOf("</archive>"));
+            Assert.assertTrue(record.contains("[private reveal to you] " + fact), "the record lost the reveal:\n" + record);
+            Assert.assertFalse(request.contains("Earlier reveal"), "the reveal is in this request's record:\n" + request);
+        }
+        ContextMemory elided = new ContextMemory();
+        elided.reveal("T1: " + fact);
+        elided.revealsInState(true);
+        Assert.assertTrue(elided.beginNative("THE GAME SO FAR (...):\n  - [E9] x\nDECISION: pass?\n").contains(line),
+                "a record that no longer holds the reveal keeps the archive line");
+        ContextMemory legacy = new ContextMemory();
+        legacy.reveal("T1: " + fact);
+        Assert.assertTrue(legacy.beginNative(v4 + "\nDECISION: pass?\n").contains(line), "a legacy request keeps its bytes");
+    }
+
     @Test
     public void theCacheOrdersGuideDescribesItsOrderAndItsVersionIsItsOwn() {
         String guide = SeatObservation.guide(ContextProfile.V5_CACHE);
@@ -1439,6 +1509,7 @@ public class SeatObservationTest {
         Assert.assertFalse(guide.contains("REVEALS TO YOU"), guide);
         Assert.assertFalse(guide.contains("OPPONENT CARDS YOU HAVE SEEN"), guide);
         Assert.assertTrue(guide.contains("Each event of the game log you were shown at a decision is added to it"), guide);
+        Assert.assertTrue(guide.contains("then the header, YOU, SPENT THIS TURN and SINCE YOUR LAST DECISION last"), guide);
         Assert.assertFalse(guide.contains("GAME HISTORY,"), guide);
         Assert.assertEquals(SeatObservation.version(ContextProfile.V5_CACHE),
                 SeatObservation.VERSION + "+" + SeatObservation.CACHE_VERSION);

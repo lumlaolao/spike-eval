@@ -84,6 +84,28 @@ class MatchReviewTest(unittest.TestCase):
         self.assertIn("swallowed exception at SeatObservation.describe#2 x2", text)
         self.assertIn("swallowed exception at LlmSpikeGui.offerable#1 x1", text)
 
+    def test_the_game_lines_harness_counts_are_printed_when_nonzero(self):
+        # Audit 14 item 10: fields the game line (LlmSpikeGui) and a combat row (declared_error) carry that no script
+        # read. stack_top, shadow_choice and tools_version stay unread on purpose.
+        game = {"t": "game", "seed": 1, "swap": False, "circuit_breaker_trips_a": 1, "circuit_breaker_trips_b": 0,
+                "menu_unpayable_a": 4, "menu_unpayable_b": 0, "untested_tried_a": 2, "untested_paid_a": 1,
+                "untested_held_asks_b": 3, "pay_with_dropped_b": 2, "pay_with_used_b": 5}
+        row = dec("attackers", "smart", declared_error="IllegalStateException")
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "game-1-0.jsonl")
+            with open(p, "w") as f:
+                f.write(json.dumps(row) + "\n" + json.dumps(game) + "\n")
+            r = mr.review(p)
+        text = mr.render(r)
+        self.assertRegex(text, r"LOG +x1 .*attackers: the declared combat could not be read \(IllegalStateException\)")
+        self.assertRegex(text, r"LOG +x1 .*circuit_breaker_trips_a=1")
+        for note in ("menu_unpayable_a=4", "untested_tried_a=2", "untested_paid_a=1", "untested_held_asks_b=3",
+                     "pay_with_dropped_b=2"):
+            self.assertRegex(text, r"NOTE +x1 .*%s" % note)
+        for quiet in ("circuit_breaker_trips_b", "menu_unpayable_b", "pay_with_used"):
+            self.assertNotIn(quiet, text)
+        self.assertEqual(r["counts"]["LOG"], 2)
+
     def test_a_decision_lost_to_the_context_limit_is_lost_and_named(self):
         row = dec("play", "auto", "play(context-limit)->PASS")
         self.assertEqual(mr.classify_auto(row), "LOST")
@@ -147,6 +169,35 @@ class MatchReviewTest(unittest.TestCase):
         _, text, _ = self.review("[Seat] [FALLBACK->AI] x\n[LOOKAHEAD] preview failed: java.lang.RuntimeException: Couldn't map\n")
         self.assertIn("AI fallback x1", text)
         self.assertIn("preview failed x1", text)
+
+    def test_a_text_parse_and_a_tally_with_ai_or_text_parses_on_any_seat_are_log_lines(self):
+        # Audit 14 item 7: the sheet had no TEXT-PARSE or TALLY pattern (PCL p("[TEXT-PARSE] refused: ...") and the
+        # [TALLY] line, both through p(), which prefixes "[<seat>] ").
+        log = ("[A] [TALLY] smart=3 fast=0 auto=1 ai=1 textParses=2 avgSmart=5ms\n"
+               "[A] [TEXT-PARSE] refused: a decision tried to read CHOICE from the text of a tool ask\n"
+               "[B] [TALLY] smart=3 fast=0 auto=1 ai=0 textParses=0 avgSmart=5ms\n")
+        _, text, _ = self.review(log)
+        self.assertIn("text parse on a tool ask x1", text)
+        self.assertIn("seat A: [TALLY] ai=1 textParses=2", text)
+        self.assertNotIn("seat B: [TALLY]", text)
+
+    def test_harness_log_lines_are_on_the_sheet_in_their_class(self):
+        # Audit 14 item 8, each line as PlayerControllerLLM's p() writes it.
+        log = ("[A] [ROUTER] play: cast Lightning Bolt @12 paid but has no legal target -> the stack refused it\n"
+               "[A] [BLOCK-INVALID] the second block set was not legal either (Grizzly Bears must block)\n"
+               "[BRIDGE A/smart] the state did not render: not asked; the decision takes its fixed legal option\n"
+               "[A] [ROUTER] pay_with: dropped Forest is tapped\n"
+               "[A] [ROUTER] play: a play that failed to pay in this window is not offered again\n"
+               "[A] [ROUTER] attackers: refused by the engine: Grizzly Bears\n")
+        r, text, _ = self.review(log)
+        for kind, what in (("LOG", "a play offered with no legal target"), ("LOST", "second block set illegal"),
+                           ("LOG", "state did not render"), ("TAKEN", "named mana sources dropped"),
+                           ("SKIP", "a failed play hidden for the window"),
+                           ("SLOW", "attackers refused by the engine and re-asked")):
+            self.assertRegex(text, r"(?m)^   %s +x1 .*%s" % (kind, re.escape(what)), what)
+        base, _, _ = self.review("")
+        for kind in ("LOG", "LOST", "TAKEN", "SKIP", "SLOW"):
+            self.assertEqual(r["counts"][kind] - base["counts"][kind], 2 if kind == "LOG" else 1, kind)
 
     def test_a_window_passed_with_something_usable_is_a_skip(self):
         # The play loop's shortcuts used to pass without any row, so the sheet read "nothing taken"
@@ -450,19 +501,372 @@ class LostSpellingTest(unittest.TestCase):
     def test_a_row_with_a_lost_reason_is_lost_whatever_its_label(self):
         self.assertEqual(mr.classify_auto(dec("play", "auto", "play->PASS", lost_reason="nudges")), "LOST")
 
-    def test_the_sheet_knows_every_spelling_the_controller_writes(self):
+    # A "(" + expr + ")" fallback site whose expr is a variable or a call: its values are read from the Java source
+    # (javadoc of reason_values). Only what a scan cannot derive is kept by hand.
+    OPAQUE = "<opaque>"
+    # An exception's class name (e.getClass().getSimpleName()): no literal in the source; reason_parts reads any bare
+    # class name as "err", so one stands for all.
+    EXCEPTION_CLASS = "NullPointerException"
+    # Sites whose reason holds a count or a name the scan cannot read: the values it writes, by hand, with the line
+    # (added to the literals the scan derives there).
+    EXPLICIT = {
+        'kind + "-cost(" + why': ("sacrifice pick of 0",),          # LCD: kind + " pick of " + pick.size()
+        '"copy-division(short " + (total - given)': ("short 1",),
+        '"number(empty range " + min': ("empty range 0..-1",),
+        '"pay_with(" + dropped': ("1 of 2 named sources dropped",),
+        '"play(repeat " + at': ("repeat 2",),                     # PCL the seat's repeat (its own answer)
+        'type + "(repeat " + repeatRow': ("repeat 2",),
+        '"blockers(unparsed-pairs:" + dropped.size()': ("unparsed-pairs:1",),
+        '"delve(forced-all " + min': ("forced-all 2",),
+        '"trigger-order(forced: " + n': ("forced: 2 identical, any order is the same",),
+        '"order(forced: " + destinationZone': ("forced: Graveyard has no order to choose",),
+    }
+
+    @staticmethod
+    def _split(expr, sep):
+        """expr split on a top-level `sep` (outside quotes and brackets)."""
+        out, depth, cur, q, i = [], 0, "", False, 0
+        while i < len(expr):
+            ch = expr[i]
+            if q:
+                cur += ch
+                if ch == "\\":
+                    cur += expr[i + 1]; i += 1
+                elif ch == '"':
+                    q = False
+            elif ch == '"':
+                q = True; cur += ch
+            elif ch in "([{":
+                depth += 1; cur += ch
+            elif ch in ")]}":
+                depth -= 1; cur += ch
+            elif depth == 0 and expr.startswith(sep, i):
+                out.append(cur); cur = ""; i += len(sep); continue
+            else:
+                cur += ch
+            i += 1
+        return out + [cur]
+
+    _methods = {}
+
+    @classmethod
+    def _method(cls, src, name):
+        """(params, body, header position) of the method `name` declared in src, or None."""
+        key = (hash(src), name)
+        if key not in cls._methods:
+            cls._methods[key] = cls._find_method(src, name)
+        return cls._methods[key]
+
+    @staticmethod
+    def _find_method(src, name):
+        m = re.search(r"\n[ \t]*(?:[\w<>\[\], ]+ )?\b%s\(([^)]*)\)[^;{]*\{" % re.escape(name), src)
+        if not m or re.match(r"\s*(?:return|new|if|else)\b", m.group(0)):
+            return None
+        depth, i = 0, m.end() - 1
+        while True:
+            depth += {"{": 1, "}": -1}.get(src[i], 0)
+            i += 1
+            if depth == 0:
+                return [p.split()[-1] for p in m.group(1).split(",") if p.strip()], src[m.end():i], m.start()
+
+    def reason_values(self, expr, src, pos, depth=0):
+        """The strings a Java expression at `pos` in src can hold: a literal; a ternary's branches; a concatenation's
+        pieces combined; a local variable's assignments in its enclosing method; a parameter's arguments at every call
+        of that method; a method's return statements. An exception's class name is EXCEPTION_CLASS, "err:" + anything
+        is "err:X"; anything else (a count, a card's name) is OPAQUE."""
+        expr = expr.strip()
+        if depth > 6:
+            return {self.OPAQUE}
+        while expr.startswith("(") and expr.endswith(")") and len(self._split(expr[1:-1], ")")) == 1:
+            expr = expr[1:-1].strip()
+        if expr == "null":      # no reason written (askStop: no stop)
+            return set()
+        if "getClass().getSimpleName()" in expr and expr.count("+") == 0:
+            return {self.EXCEPTION_CLASS}
+        alts = self._split(expr, "?")
+        if len(alts) > 1:
+            branches = self._split("?".join(alts[1:]), ":")
+            if len(branches) < 2:
+                return {self.OPAQUE}
+            return (self.reason_values(branches[0], src, pos, depth + 1)
+                    | self.reason_values(":".join(branches[1:]), src, pos, depth + 1))
+        pieces = self._split(expr, "+")
+        if len(pieces) > 1:
+            if pieces[0].strip() == '"err:"':
+                return {"err:X"}
+            vals = {""}
+            for p in pieces:
+                pv = self.reason_values(p, src, pos, depth + 1)
+                if self.OPAQUE in pv:
+                    return {self.OPAQUE}
+                vals = {a + b for a in vals for b in pv}
+            return vals
+        if re.fullmatch(r'"(?:[^"\\\\]|\\\\.)*"', expr):
+            return {expr[1:-1]}
+        call = re.fullmatch(r"(\w+)\((.*)\)", expr, re.S)
+        if call:
+            found = self._method(src, call.group(1))
+            if not found:
+                return {self.OPAQUE}
+            rets = re.findall(r"\breturn ([^;]+);", found[1])
+            return set().union(*(self.reason_values(r, src, pos, depth + 1) for r in rets)) if rets else {self.OPAQUE}
+        if not re.fullmatch(r"[A-Za-z_]\w*", expr):
+            return {self.OPAQUE}
+        # A variable: the method enclosing pos (the last declaration before it whose body reaches past it).
+        best = None
+        for m in re.finditer(r"\n[ \t]*(?:(?:private|public|protected|static|final|synchronized|<[^>]+>) )*"
+                             r"[\w<>\[\], ]+ (\w+)\([^)]*\)[^;{]*\{", src[:pos]):
+            if not re.match(r"\s*(?:return|new|else|if|for|while|switch|catch)\b", m.group(0)):
+                best = m.group(1)
+        found = self._method(src, best) if best else None
+        if not found:
+            return {self.OPAQUE}
+        params, body, header = found
+        vals, nulls = set(), False     # nulls: an assignment or argument was read
+        for rhs in re.findall(r"(?<![\w.])%s\s*=(?!=)\s*([^;]+);" % re.escape(expr), body):
+            vals |= self.reason_values(rhs, src, pos, depth + 1)
+            nulls = True
+        if expr in params:
+            idx = params.index(expr)
+            for c in re.finditer(r"(?<![\w.])%s\(" % re.escape(best), src):
+                if c.start() <= header + 200 and c.start() >= header:
+                    continue
+                depth_, i = 1, c.end()
+                while depth_ and i < len(src):
+                    depth_ += {"(": 1, ")": -1}.get(src[i], 0)
+                    i += 1
+                args = self._split(src[c.end():i - 1], ",")
+                if len(args) == len(params):
+                    vals |= self.reason_values(args[idx], src, c.start(), depth + 1)
+                    nulls = True
+        if not vals:    # a field: its assignments anywhere in the file, each read where it stands
+            for a in re.finditer(r"(?<![\w.])%s\s*=(?!=)\s*([^;]+);" % re.escape(expr), src):
+                vals |= self.reason_values(a.group(1), src, a.start(1), depth + 1)
+                nulls = True
+        return vals if vals or nulls else {self.OPAQUE}
+
+    # Sites that are no decision fallback: menu and observation labels, the [SEATS] banner, a [ROUTER] line, noteAi's
+    # tier-ai row (every tier-ai row is LOST whatever its reason), auto()'s own "(err:<Class>)" rewrite and the
+    # lookahead's preview text.
+    NOT_FALLBACKS = ('"(" + why', '"(" + ctlA', '"(" + ctlB', '"(" + ctl', '"(" + d', 'kind + "(" + why',
+                     '"(err:" + hookError.getClass().getSimpleName()', '"(strip " + p.getName()',
+                     '"(castable only with " + optionalName', '"(unnamed " + typeLine(c)', '"(a delayed " + t.getMode()',
+                     '"(preview failed: " + t.getClass().getSimpleName()',
+                     '"(preview unavailable: " + declinedNote(declined)')     # PlayerLookahead preview text
+    SITE = re.compile(r'((?:\b(?:type|kind) \+ )?"[a-z_-]*\((?:[a-z][a-z ,:-]*)?") \+ ([^;]+?) \+ "', re.S)
+
+    def spellings(self):
+        """Every reason the overlay's Java can write in a fallback's parentheses, with the sites it came from."""
         spike = os.path.join(str(evalpath.REPO), "forge-overlay", "forge-gui-desktop", "src", "main", "java",
                              "forge", "spike")
-        seen = set()
-        for name in os.listdir(spike):
+        srcs = {}
+        for name in sorted(os.listdir(spike)):
             if name.endswith(".java"):
-                src = open(os.path.join(spike, name), encoding="utf-8").read()
-                seen.update(re.findall(r'[a-z-]\(([a-z][a-z -]*)\)->', src))
-        known = set(mr.LOST_REASONS) | set(mr.NOT_LOST_REASONS)
-        self.assertEqual(sorted(seen - known), [], "a fallback spelling the sheet does not classify: add it to "
-                         "match_review.LOST_REASONS (the answer was asked and not used) or NOT_LOST_REASONS")
+                with open(os.path.join(spike, name), encoding="utf-8") as f:
+                    srcs[name] = f.read()
+        seen, sites, unlisted = set(), set(), []
+        for src in srcs.values():
+            seen.update(re.findall(r'[a-z_-]\(([a-z][a-z ,:.-]+)\)(?:->|")', src))
+            for m in self.SITE.finditer(src):
+                lit, expr = m.group(1), " ".join(m.group(2).split())
+                key = lit + " + " + expr
+                if key in self.NOT_FALLBACKS:
+                    continue
+                prefix = lit.rsplit("(", 1)[1].rstrip('"')
+                explicit = self.EXPLICIT.get(key)
+                vals = self.reason_values(m.group(2), src, m.start(2))
+                if explicit is not None:    # what the scan derives (literals) and the hand values for the rest
+                    vals = (vals - {self.OPAQUE, ""}) | {v[len(prefix):] if v.startswith(prefix) else v
+                                                          for v in explicit}
+                if self.OPAQUE in vals:
+                    unlisted.append(key)
+                seen.update(prefix + v for v in vals - {self.OPAQUE})
+                sites.add(key)
+        self.assertEqual(unlisted, [], "%s: a fallback reason the source scan cannot derive (a count or a name): list its "
+                         "values in EXPLICIT with the line they come from (or the site in NOT_FALLBACKS)" % unlisted)
+        return seen, sites, "\n".join(srcs.values())
+
+    def test_the_sheet_knows_every_spelling_the_controller_writes(self):
+        seen, sites, src = self.spellings()
+        lists = {"LOST": mr.LOST_REASONS, "TAKEN": mr.TAKEN_REASONS, "NOT_LOST": mr.NOT_LOST_REASONS}
+        everything = [e for v in lists.values() for e in v]
+        self.assertEqual(sorted(e for e in set(everything) if everything.count(e) > 1), [], "an entry in two lists")
+        unknown = sorted(r for r in seen if not set(mr.reason_parts("x(%s)->y" % r)) & set(everything))
+        self.assertEqual(unknown, [], "a fallback spelling the sheet does not classify: add it to match_review's "
+                         "LOST_REASONS (asked, answer not used), TAKEN_REASONS or NOT_LOST_REASONS")
+        written = {p for r in seen for p in mr.reason_parts("x(%s)->y" % r)}
+        self.assertEqual(sorted(set(everything) - written), [], "a list entry no Java line writes (stale)")
+        self.assertEqual(sorted(set(self.EXPLICIT) - sites), [], "an EXPLICIT site no longer in the Java")
         for reason in mr.LOST_REASONS:
             self.assertEqual(mr.classify_auto(dec("x", "auto", "x(%s)->y" % reason)), "LOST", reason)
+
+    # NOT_FALLBACKS skips `kind + "(" + why` (noteAi's tier-ai row, LOST whatever its reason), so a new reason passed
+    # to the methods that build it went unpinned. Their call sites' reason arguments are pinned here instead: an
+    # exception's class, or a card's name before a fixed phrase. A new spelling fails until it is listed (review
+    # item 7). The methods: (name, index of the reason argument); `fellBack` forwards to costDecisionFellBack.
+    REASON_ARGUMENT_METHODS = (("costDecisionFellBack", 1), ("fellBack", 1))
+    AI_FALLBACK_REASONS = frozenset({"<Exception>", "<name> was activated by the engine's payment",
+                                     "<name> cannot be activated first", "<name> also chooses a color",
+                                     "<name> payment refused"})
+
+    def reason_spelling(self, arg):
+        """A call site's reason argument as a pinned spelling: literals kept, a name "<name>", an exception's class
+        "<Exception>", anything else "<?>" (never listed); None when it only forwards a parameter."""
+        arg = " ".join(arg.split())
+        if re.fullmatch(r"\w+\.getClass\(\)\.getSimpleName\(\)", arg):
+            return "<Exception>"
+        if re.fullmatch(r"[a-z]\w*", arg):
+            return None
+        out = []
+        for piece in self._split(arg, "+"):
+            piece = piece.strip()
+            if re.fullmatch(r'"(?:[^"\\]|\\.)*"', piece):
+                out.append(piece[1:-1])
+            else:
+                out.append("<name>" if re.fullmatch(r"\w+\.getName\(\)", piece) else "<?>")
+        return "".join(out)
+
+    def reason_arguments(self, src):
+        """{spelling: [call sites]} of the reason arguments passed to REASON_ARGUMENT_METHODS in src."""
+        found = {}
+        for name, idx in self.REASON_ARGUMENT_METHODS:
+            for c in re.finditer(r"(?<![\w.])%s\(" % name, src):
+                if re.search(r"\bvoid\s+$", src[max(0, c.start() - 12):c.start()]):
+                    continue    # the declaration
+                depth, i = 1, c.end()
+                while depth and i < len(src):
+                    depth += {"(": 1, ")": -1}.get(src[i], 0)
+                    i += 1
+                args = self._split(src[c.end():i - 1], ",")
+                spelled = self.reason_spelling(args[idx]) if len(args) > idx else "<?>"
+                if spelled is not None:
+                    found.setdefault(spelled, []).append("%s(%s)" % (name, " ".join(src[c.end():i - 1].split())))
+        return found
+
+    def java_sources(self):
+        spike = os.path.join(str(evalpath.REPO), "forge-overlay", "forge-gui-desktop", "src", "main", "java",
+                             "forge", "spike")
+        texts = []
+        for name in sorted(os.listdir(spike)):
+            if name.endswith(".java"):
+                with open(os.path.join(spike, name), encoding="utf-8") as f:
+                    texts.append(f.read())
+        return "\n".join(texts)
+
+    def test_every_reason_passed_to_a_skipped_site_is_classified(self):
+        found = self.reason_arguments(self.java_sources())
+        self.assertTrue(found, "no call site found: the scan no longer sees the methods")
+        unknown = {k: v for k, v in found.items() if k not in self.AI_FALLBACK_REASONS}
+        self.assertEqual(unknown, {}, "a reason passed to a skipped fallback site is not classified: list it in "
+                         "AI_FALLBACK_REASONS (a tier-ai row, LOST whatever its reason)")
+        self.assertEqual(sorted(self.AI_FALLBACK_REASONS - set(found)), [], "a listed reason no call site passes")
+
+
+class AuditFourteenSpellingTest(unittest.TestCase):
+    """Audit 14 items 1-5: spellings PlayerControllerLLM writes that fell into "other" (the rows are as the Java writes
+    them: PCL "attackers(" + why + ")->none", auto()'s "(err:<Class>)" rewrite, namedCause's render-failed, the no-budget
+    play pass and the pay_with drop)."""
+
+    def sheet(self, rows):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "game-51-0.jsonl")
+            with open(p, "w") as f:
+                for r in rows:
+                    f.write(json.dumps(r) + "\n")
+            r = mr.review(p)
+            return r, mr.render(r)
+
+    def test_refused_twice_and_a_hook_exception_are_lost(self):
+        for fb in ("attackers(refused twice)->none", "attackers(refused twice, refused)->engine legal x2",
+                   "play(err:NullPointerException)->PASS", "sacrifice(err:IllegalStateException)->not paid",
+                   "sacrifice-cost(IllegalArgumentException)->first 1"):
+            self.assertEqual(mr.classify_auto(dec(fb.split("(")[0], "auto", fb)), "LOST", fb)
+        r, text = self.sheet([dec("play", "auto", "play(err:NullPointerException)->PASS")])
+        self.assertIn("NullPointerException", text)
+        self.assertEqual(r["counts"]["LOST"], 1)
+
+    def test_a_render_failure_a_budget_pass_and_dropped_sources_are_taken(self):
+        for fb in ("play(render-failed)->PASS", "play(no-budget)->PASS",
+                   "pay_with(1 of 2 named sources dropped)->engine payment for the rest [Lightning Bolt]"):
+            self.assertEqual(mr.classify_auto(dec(fb.split("(")[0], "auto", fb)), "TAKEN", fb)
+        # A no-budget answer elsewhere is not a play window passed for the seat.
+        self.assertEqual(mr.classify_auto(dec("attackers", "auto", "attackers(no-budget)->none")), "other")
+
+    def test_an_unknown_reason_is_on_the_sheet_with_its_line(self):
+        r, text = self.sheet([dec("play", "smart"), dec("scry", "auto", "scry(brand-new cause)->top")])
+        self.assertEqual(mr.classify_auto(dec("scry", "auto", "scry(brand-new cause)->top")), "UNCLASSIFIED")
+        self.assertRegex(text, r"UNCLASSIFIED x1 +line 2 T3  scry: reason 'brand-new cause' not known")
+        self.assertEqual(mr.defects(r), 1)
+
+
+class ZeroModelSeatTest(unittest.TestCase):
+    """Review 14: a seat no model decides (CONTROLLER floor/random/ai: the game line's controller_a/b, keyed by deck
+    name like the rows' seat) makes its own picks. The floor arm passes every play window as play(no-budget)->PASS
+    and the random arm picks with no reason at all: neither is TAKEN or UNCLASSIFIED (canary-floor read TAKEN 1710,
+    canary-random UNCLASSIFIED 300). A model seat keeps both classes."""
+
+    GAME = {"t": "game", "seed": 42, "swap": False, "deck_a": "Grixis Reanimator", "deck_b": "Mardu Energy",
+            "controller_a": "floor", "controller_b": "floor", "smart_a": "none", "smart_b": "none",
+            "winner": "A", "turns": 108, "win_condition": "AllOpponentsLost"}
+
+    @staticmethod
+    def row(seat, fallback, dtype="play"):
+        return {"t": "decision", "seat": seat, "turn": 1, "phase": "MAIN1", "type": dtype, "n_options": -1,
+                "choice": -1, "tier": "auto", "latency_ms": 0, "fallback": fallback, "options": [], "prompt": None,
+                "raw_reply": None, "retry_ms": 0, "attempts": 0}
+
+    def sheet(self, rows, **ctl):
+        game = dict(self.GAME, **ctl)
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "game-42-0.jsonl")
+            with open(p, "w") as f:
+                for r in rows + [game]:
+                    f.write(json.dumps(r) + "\n")
+            return mr.review(p)
+
+    def test_a_floor_seats_budget_pass_is_its_own_pick(self):
+        rows = [self.row("Grixis Reanimator", "play(no-budget)->PASS"), self.row("Mardu Energy", "play(no-budget)->PASS")]
+        self.assertEqual(self.sheet(rows)["counts"]["TAKEN"], 0)
+        self.assertEqual(self.sheet(rows, controller_a="llm", controller_b="llm")["counts"]["TAKEN"], 2)
+        # Mixed: only the model seat's pass is taken from it.
+        self.assertEqual(self.sheet(rows, controller_a="llm")["counts"]["TAKEN"], 1)
+        self.assertEqual(mr.classify_auto(rows[0], model=False), "other")
+        self.assertEqual(mr.classify_auto(rows[0]), "TAKEN")
+
+    def test_a_random_seats_pick_without_a_reason_is_its_own_pick(self):
+        rows = [self.row("Grixis Reanimator", None), self.row("Mardu Energy", None, "target")]
+        r = self.sheet(rows, controller_a="random", controller_b="ai")
+        self.assertEqual((r["counts"]["UNCLASSIFIED"], r["counts"]["other automatic"]), (0, 2))
+        self.assertEqual(mr.defects(r), 0)
+        # On a model seat the harness decided without saying why: still UNCLASSIFIED.
+        r = self.sheet(rows, controller_a="llm", controller_b="random")
+        self.assertEqual(r["counts"]["UNCLASSIFIED"], 1)
+        self.assertEqual(mr.classify_auto(rows[0]), "UNCLASSIFIED")
+        self.assertEqual(mr.classify_auto(rows[0], model=False), "other")
+        # An unknown spelling is UNCLASSIFIED whoever decided.
+        self.assertEqual(mr.classify_auto(self.row("x", "scry(brand-new cause)->top", "scry"), model=False),
+                         "UNCLASSIFIED")
+
+    def test_an_llm_vs_floor_mirror_takes_only_the_llm_seats_passes(self):
+        # A mirror (one decklist) under run_batch's identity names, which must differ (its guard 1): the rows' "seat"
+        # is DECK_A_NAME / DECK_B_NAME, the very names the game line writes as deck_a / deck_b, whatever SWAP_SEATS
+        # did to the order. The floor seat's no-budget passes are its own; the llm seat's are taken from it.
+        for swap in (False, True):
+            game = dict(deck_a="Mirror A", deck_b="Mirror B", controller_a="llm", controller_b="floor", swap=swap)
+            rows = [self.row("Mirror A", "play(no-budget)->PASS"), self.row("Mirror B", "play(no-budget)->PASS"),
+                    self.row("Mirror B", "play(no-budget)->PASS")]
+            self.assertEqual(self.sheet(rows, **game)["counts"]["TAKEN"], 1, swap)
+            self.assertTrue(mr.seat_has_model(rows[0], dict(self.GAME, **game)))
+            self.assertFalse(mr.seat_has_model(rows[1], dict(self.GAME, **game)))
+
+    def test_a_seat_the_game_line_does_not_name_is_read_as_a_model_seat(self):
+        # No game line (an unfinished game), or a seat C/D the line has no controller for: the strict reading.
+        rows = [self.row("Abzan Armor", "play(no-budget)->PASS")]
+        self.assertEqual(self.sheet(rows)["counts"]["TAKEN"], 1)
+        game = dict(self.GAME, deck_a="Same", deck_b="Same", controller_a="floor", controller_b="llm")
+        self.assertTrue(mr.seat_has_model({"seat": "Same"}, game))
+        self.assertFalse(mr.seat_has_model({"seat": "Same"}, dict(game, controller_b="random")))
+        self.assertTrue(mr.seat_has_model({"seat": "Same"}, None))
 
 
 class EngineFilterLintTest(unittest.TestCase):

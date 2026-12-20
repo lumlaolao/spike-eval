@@ -64,6 +64,10 @@ _PASS_RE = re.compile(r'^\[([^\]]+)\]\s*\[ROUTER\]\s*play:\s*PASS\b')
 _AUTO_LEGAL_RE = re.compile(r'^\[([^\]]+)\]\s*\[AUTO-LEGAL\]')
 # A block declaration the engine objects to that stood: the seat's fallback found no legal set, or an arm's 64 draws
 # did not (issue #311). A set the fallback took ("took the legal set") is legal and not counted.
+# A text parse refused on a tool ask, and each seat's [TALLY] (cumulative: the last per seat counts); a nonzero ai= or
+# textParses= on any seat is a harness defect (audit 14 item 7).
+_TEXT_PARSE_RE = re.compile(r'^\[([^\]]+)\]\s*\[TEXT-PARSE\]')
+_TALLY_RE = re.compile(r'^\[([^\]]+)\]\s*\[TALLY\].*?\bai=(\d+).*?\btextParses=(\d+)')
 _ILLEGAL_BLOCKS_RE = re.compile(
     r'^\[([^\]]+)\]\s*\[BLOCK-INVALID\].*(no legal set was found|no legal block set in 64 draws)')
 
@@ -97,8 +101,18 @@ def parse_log_text(text):
     passes = Counter()
     auto_legal = Counter()
     illegal_blocks = Counter()
+    text_parses = Counter()
+    tallies = {}
     asks_by_game, game = {}, 1
     for line in text.splitlines():
+        m = _TEXT_PARSE_RE.match(line)
+        if m:
+            text_parses[m.group(1)] += 1
+            continue
+        m = _TALLY_RE.match(line)
+        if m:
+            tallies[m.group(1)] = (int(m.group(2)), int(m.group(3)))
+            continue
         m = _MATCH_GAME_RE.match(line)
         if m:
             game = int(m.group(1))
@@ -133,7 +147,7 @@ def parse_log_text(text):
             continue
     out = {"asks": asks, "ask_types": {k: dict(v) for k, v in ask_types.items()},
            "non_answers": non_answers, "passes": passes, "auto_legal": auto_legal,
-           "illegal_blocks": illegal_blocks}
+           "illegal_blocks": illegal_blocks, "text_parses": text_parses, "tallies": tallies}
     if any(_MATCH_GAME_RE.match(line) for line in text.splitlines()):
         out["asks_by_game"] = asks_by_game
     return out
@@ -442,6 +456,14 @@ def summarize(pairs, label, puzzles=()):
     for p in pairs:
         if p["log_events"] is not None:
             illegal_blocks.update(p["log_events"].get("illegal_blocks") or {})
+    text_parse_lines, bad_tally = Counter(), defaultdict(lambda: [0, 0])
+    for p in pairs:
+        if p["log_events"] is not None:
+            text_parse_lines.update(p["log_events"].get("text_parses") or {})
+            for seat, (ai, tp) in (p["log_events"].get("tallies") or {}).items():
+                if ai or tp:
+                    bad_tally[seat][0] += ai
+                    bad_tally[seat][1] += tp
 
     # --- no-CHOICE / parse-fail counts by model (seat), over genuinely
     # model-answered lines only (prompt+raw_reply both present, tier
@@ -565,6 +587,8 @@ def summarize(pairs, label, puzzles=()):
         "silent_drop_total": total_silent_drops,
         "illegal_blocks_by_seat": dict(sorted(illegal_blocks.items())),
         "illegal_blocks_total": sum(illegal_blocks.values()),
+        "text_parse_lines_by_seat": dict(sorted(text_parse_lines.items())),
+        "bad_tallies_by_seat": {k: "ai=%d textParses=%d" % tuple(v) for k, v in sorted(bad_tally.items())},
         "parse_fail_by_model": parse_fail_by_model,
         "latency_by_tier_model": latency_by_tier_model,
         "finish_reason_length_count": finish_reason_length,
@@ -705,6 +729,14 @@ def _render_scope(name, s):
              % s["illegal_blocks_total"])
     for seat, n in s["illegal_blocks_by_seat"].items():
         L.append("  %-20s %d" % (seat, n))
+
+    L.append("")
+    L.append("--- [TEXT-PARSE] lines: %d; seats whose [TALLY] shows ai= or textParses= above 0: %d ---"
+             % (sum(s.get("text_parse_lines_by_seat", {}).values()), len(s.get("bad_tallies_by_seat", {}))))
+    for seat, n in s.get("text_parse_lines_by_seat", {}).items():
+        L.append("  %-20s %d text parse(s)" % (seat, n))
+    for seat, t in s.get("bad_tallies_by_seat", {}).items():
+        L.append("  %-20s [TALLY] %s" % (seat, t))
 
     L.append("")
     L.append("--- no-CHOICE / parse-fail counts by model ---")

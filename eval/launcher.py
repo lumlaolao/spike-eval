@@ -10,13 +10,30 @@ Two routes, both play and never a benchmark score:
 - anything else (Forge's AI against a model watched in the window, Commander pods of 2 to 4, two models) goes through
   run-llm-spike.sh in the Forge checkout. Its games get their conditions here as play-vs-llm.sh gives them: every
   key of run_batch.RUN_DEFINING_KEYS and CITED_FORCED_KEYS (and CTX_/PZL_/FORK_ names) is stripped from the
-  environment, then the panels' pilot condition is set (eval/tests/test_launchers.py, kind "strips").
+  environment except a seed and the Claude CLI effort (window_strip, the list play-vs-llm.sh unsets), then the
+  panels' pilot condition is set (eval/tests/test_launchers.py, kind "strips"). The page's model-seat controls
+  change that condition for every model seat alike: a reasoning effort (SMART_REASONING_EFFORT), and the simulate tool
+  (LOOKAHEAD) and memory tools (MEMORY_TOOLS) off; left at their defaults the plan is what it was before them
+  (eval/tests/launcher_default_plans.json). play-vs-llm.sh takes the pilot condition only, so a change is refused there.
 
 Consent is never defaulted, written or remembered: OPENROUTER_ALLOW_EGRESS=1 and CLAUDE_CLI_SEAT=1 enter one launch's
 environment only when the person ticks the page's box for that launch (or already set them in their own shell or
 secrets.env). No key ever appears in a plan or the page; a forge-window launch reads OPENROUTER_API_KEY from the
-environment or secrets.env when it starts the process. The server answers loopback clients only, checks the Host
-header on every request and the Origin and a per-run token on every POST.
+environment or secrets.env when it starts the process.
+
+Who can use the page. The server answers loopback clients only and checks the Host header on every request (no DNS
+rebinding). The URL it prints (and opens, unless --no-browser) carries a one-time nonce, never the session token: the
+first GET with it, within NONCE_TTL_S, is answered with the session in a cookie (HttpOnly, SameSite=Strict, Path=/;
+not Secure, as this is http on loopback) and a redirect to /, so no URL the server emits, and no address bar,
+history entry or Referer, holds the token. A second use of the nonce gets a page saying it was already used and how to
+restart; an unused one expires. Every POST and the game feed need that cookie, the page's own X-Launcher-Request header
+and, when the browser sends one, an Origin of this launcher. A cross-site page cannot ride the cookie: a browser
+withholds a SameSite=Strict cookie from a request another site starts, and a cross-origin request with a custom header
+needs a CORS preflight this server never grants (a form cannot set a header at all).
+What this does not cover: webbrowser.open puts the URL on the browser's command line, which another account on this
+computer can read; it can spend the nonce first only in the moment before the browser does, and then the person's own
+browser shows the already-used page (restarting the launcher ends that session). --no-browser and pasting the URL
+avoids the command line. Anyone who can read the launcher's own terminal or the person's cookie store is out of scope.
 """
 import argparse
 import datetime
@@ -29,6 +46,7 @@ import shlex
 import subprocess
 import sys
 import threading
+import time
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -36,6 +54,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # eval/
 import evalpath  # noqa: E402,F401  (every eval script folder on sys.path)
+import cost_report  # noqa: E402
 import run_batch  # noqa: E402
 
 PAGE = Path(__file__).resolve().parent / "launcher" / "index.html"
@@ -59,6 +78,47 @@ COLORS = set("wubrg")
 TICK_OPENROUTER = "Send this game's state to openrouter.ai for this launch"
 TICK_CLAUDE = "Run Claude Code on my subscription for this launch"
 STRIP_PREFIXES = (run_batch.CTX_OVERRIDE_PREFIX, "PZL_", "FORK_")
+# The printed URL's nonce works once, and only this long after the launcher starts.
+NONCE_TTL_S = 120
+# The header the page sets on every API request. A cross-origin page cannot add a custom header without a CORS
+# preflight, which this server never answers, and an HTML form cannot set one at all.
+REQUEST_HEADER = "X-Launcher-Request"
+TICK_UNPRICED = "This model has no known price; play anyway"
+# CLAUDE.md's cost section: what a model game costs, for scale beside a picked model's price.
+LUNA_GAME_COST = ("For scale: a one-tier GPT-6 Luna game against Forge's AI cost $0.094 on average (median $0.067, "
+                  "range $0.02 to $0.38) and took 18 minutes on average, measured on 32 games.")
+LUNA_GAME_USD = (0.094, 0.02, 0.38)   # mean, low, high of those 32 games (CLAUDE.md's cost section)
+# The price those games were billed at: GPT-6 Luna's budget row in eval/pricing/prices.json (a test checks it), the
+# reference cost_estimate scales by.
+LUNA_BUDGET_PRICE = {"prompt": 2e-07, "completion": 1e-06}
+# The page's model-seat condition controls: (choice key, the variable the JVM reads, what it is called on the page).
+# Both default on, as the panels' pilot condition has them; "off" sets the variable to 0.
+TOOL_SWITCHES = (("simulate", "LOOKAHEAD", "simulate tool"), ("memory_tools", "MEMORY_TOOLS", "memory tools"))
+# Kept from the person's shell on the forge-window route although run_batch strips it: run_batch strips a price
+# ceiling to keep a scored run's condition pinned, and a launcher game is never scored; the ceiling is a cost safety.
+PASSED_THROUGH = ("OPENROUTER_MAX_PRICE",)
+# Unset from the person's shell on the forge-window route, as play-vs-llm.sh unsets them: an exit switch, turn
+# budgets, the puzzle runner, the prompt cache and the per-model config would change the game the page asked for.
+SHELL_STRIPPED = ("AUTO_EXIT", "SMART_BUDGET", "FAST_BUDGET", "PUZZLE", "PUZZLE_DIRS", "PROMPT_CACHE",
+                  "OPENROUTER_MODEL_CFG")
+
+
+# Kept from the person's shell on both routes although run_batch strips them, as play-vs-llm.sh keeps them (its
+# scrub skips GAME_SEED and every CLAUDE_ name): GAME_SEED seeds the game's shuffle and random choices
+# (LlmSpikeGui's envLong("GAME_SEED")), a seed the person set on purpose to replay a deal; the CLAUDE_ settings
+# are the operator's own Claude CLI effort and thinking budget (ClaudeCliBridge), read only on the claude-cli:
+# lane, which is local development and never scored. The test checks this against the script's own scrub.
+KEPT_FROM_SHELL = ("GAME_SEED", "CLAUDE_BRIDGE_EFFORT", "CLAUDE_BRIDGE_EFFORT_SMART", "CLAUDE_BRIDGE_EFFORT_FAST",
+                   "CLAUDE_CLI_THINKING_TOKENS")
+
+
+def window_strip(env):
+    """The one list of shell variables the forge-window route unsets (play-vs-llm.sh's scrub): run_batch's
+    run-defining and forced keys, SHELL_STRIPPED and the override prefixes, less KEPT_FROM_SHELL and a set
+    PASSED_THROUGH ceiling."""
+    strip = list(dict.fromkeys(run_batch.RUN_DEFINING_KEYS + run_batch.CITED_FORCED_KEYS + SHELL_STRIPPED))
+    strip += sorted(k for k in env if k.startswith(STRIP_PREFIXES))
+    return [k for k in strip if k not in KEPT_FROM_SHELL and not (k in PASSED_THROUGH and env.get(k))]
 
 
 def default_model(repo):
@@ -157,6 +217,60 @@ def _ticked(choices, key):
     return choices.get(key) is True
 
 
+def _seat_name(s):
+    """A seat's name in the game (DECK_X_NAME) from its deck: the label the page shows (a precon's file name)."""
+    deck = s["deck"]
+    if deck.endswith(".dck"):
+        return os.path.basename(deck)[:-4]
+    if os.path.isabs(deck):
+        return os.path.splitext(os.path.basename(deck))[0]
+    return deck_label(deck)
+
+
+def budget_table(repo):
+    """The prices run_batch budgets a run at (cost_report.budget_prices: each model's dearest endpoint where
+    eval/pricing/prices.json states one); {} when the table cannot be read."""
+    try:
+        return cost_report.budget_prices(cost_report.load_prices(Path(repo, "eval", "pricing", "prices.json")))
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
+def _usd_per_m(per_token):
+    v = float(per_token) * 1e6
+    return "$%.2f" % v if v >= 0.01 else "$%.4g" % v
+
+
+def _usd(v):
+    return "$%.2f" % v if v >= 0.005 else "under $0.01"
+
+
+def cost_estimate(rows, games, effort=None, unpriced=()):
+    """A rough cost for a launch: CLAUDE.md's measured GPT-6 Luna game cost scaled, per model seat, by the larger of
+    its input and output price ratios to Luna's, summed over the seats and multiplied by the games. Not a cap: no
+    budget stops a game on these routes. effort: the picked reasoning effort (None for the provider's default);
+    unpriced: (seat, model) pairs with no known price, named as left out."""
+    ratio = sum(max(float(r["prompt"]) / LUNA_BUDGET_PRICE["prompt"],
+                    float(r["completion"]) / LUNA_BUDGET_PRICE["completion"]) for r in rows)
+    mean, low, high = (ratio * v for v in LUNA_GAME_USD)
+    if ratio <= 0:
+        text = "A rough estimate of what this launch costs: no charge at the listed price"
+    else:
+        text = "A rough estimate of what this launch costs: about %s a game (%s to %s)" % (_usd(mean), _usd(low),
+                                                                                          _usd(high))
+        if games > 1:
+            text += ", about %s for %d games" % (_usd(mean * games), games)
+    text += (". It is scaled from GPT-6 Luna's measured games by the larger of the input and output price ratios "
+             "(mean $0.094, range $0.02 to $0.38 a game, 32 games); nothing caps a game's spending here, so a long "
+             "game can cost more.")
+    if effort:
+        text += (" Those games were measured at the provider's default reasoning effort; at %s, a higher effort "
+                 "costs more than this figure." % effort)
+    for seat_id, model in unpriced:
+        text += " Left out: seat %s (model %s): no known price, not included." % (seat_id, model)
+    return text
+
+
 def plan(choices, repo, forge_home, env):
     """What a launch would run: {"route", "argv", "env", "unset", "cwd", "command", "problems", "notes"}.
 
@@ -184,6 +298,20 @@ def plan(choices, repo, forge_home, env):
     if games < 1:
         problems.append("Games must be a whole number from 1 up (got %s)." % choices.get("games"))
         games = 1
+    effort = choices.get("reasoning_effort")
+    if effort in (None, "", "default"):
+        effort = None
+    elif effort not in run_batch.EFFORTS:
+        problems.append("'%s' is not a reasoning effort the harness sends; pick default or one of %s."
+                        % (effort, ", ".join(run_batch.EFFORTS)))
+        effort = None
+    switches = {}
+    for key, var, label in TOOL_SWITCHES:
+        on = choices.get(key, True)
+        if not isinstance(on, bool):
+            problems.append("The %s setting is on or off (got %r)." % (label, on))
+            on = True
+        switches[var] = on
     model_default = default_model(repo)
     secret = read_secrets(repo)
 
@@ -256,6 +384,31 @@ def plan(choices, repo, forge_home, env):
                             "OPENROUTER_ALLOW_EGRESS=1 in secrets.env yourself."
                             % ("s" if len(remote) > 1 else "", " and ".join(remote),
                                "" if len(remote) > 1 else "s", TICK_OPENROUTER))
+        table = budget_table(repo)
+        unpriced, unpriced_models, priced = [], [], []
+        for s in models:
+            if not s["model"].startswith(OPENROUTER_PREFIXES):
+                continue
+            row = cost_report.price_of(table, s["model"])
+            try:
+                notes.append("Seat %s's model is budgeted at %s per million input tokens and %s per million output "
+                             "tokens (its dearest endpoint, as run_batch budgets; eval/pricing/prices.json, "
+                             "checked %s)." % (s["seat"], _usd_per_m(row["prompt"]), _usd_per_m(row["completion"]),
+                                               row.get("checked", "on an unknown date")))
+                priced.append(row)
+            except (TypeError, KeyError, ValueError):
+                unpriced.append(s["seat"])
+                unpriced_models.append((s["seat"], s["model"]))
+        if unpriced and _ticked(choices, "consent_unpriced"):
+            notes.append("Seat %s: the model has no known price; you ticked \"%s\" for this launch."
+                         % (" and ".join(unpriced), TICK_UNPRICED))
+        elif unpriced:
+            problems.append("Seat %s: the model has no known price (no row in eval/pricing/prices.json), so what "
+                            "this game costs cannot be told. Tick \"%s\" to play it anyway, or pick a priced model."
+                            % (" and ".join(unpriced), TICK_UNPRICED))
+        notes.append(LUNA_GAME_COST)
+        if priced:
+            notes.append(cost_estimate(priced, games, effort, unpriced_models))
         if not env.get("OPENROUTER_API_KEY") and not secret.get("OPENROUTER_API_KEY"):
             problems.append("No OpenRouter key found: put OPENROUTER_API_KEY=... in secrets.env (secrets.env.example "
                             "shows the line); the launch reads it there and the page never shows it.")
@@ -269,6 +422,29 @@ def plan(choices, repo, forge_home, env):
                             "development, never scored). Tick \"%s\" (it sets CLAUDE_CLI_SEAT=1 for this launch "
                             "only)." % (" and ".join(local), TICK_CLAUDE))
 
+    if effort and not remote:
+        problems.append("A reasoning effort is sent only by an openrouter: model seat (no other lane sends it), and "
+                        "this game has none: set reasoning effort to default.")
+    for s in models:
+        ok = run_batch.MODEL_EFFORTS.get(s["model"].split(":", 1)[1].lower()) if effort else None
+        if ok and effort not in ok:
+            problems.append("Seat %s: the reasoning effort %s is not a level %s accepts (it takes %s)."
+                            % (s["seat"], effort, s["model"].split(":", 1)[1], ", ".join(ok)))
+    condition = " ".join(["SMART_REASONING_EFFORT=" + effort if effort else "SMART_REASONING_EFFORT unset"]
+                         + ["%s=%s" % (var, "1" if on else "0") for var, on in switches.items()])
+    if models:
+        text = ("Model seats play with %s: %s for every OpenRouter model seat; the simulate tool (LOOKAHEAD) "
+                "lets the model try an option before it chooses, the memory tools (MEMORY_TOOLS) let it look "
+                "things up and keep notes during the game (off, the rules lookup goes too: it rides the memory "
+                "tools)." % (condition, "the provider's default reasoning effort" if not effort
+                             else "reasoning effort " + effort))
+        if local:
+            text += (" Seat%s %s (claude-cli:) ignore%s this setting: only openrouter: seats read "
+                     "SMART_REASONING_EFFORT." % ("s" if len(local) > 1 else "", " and ".join(local),
+                                                  "" if len(local) > 1 else "s"))
+        notes.append(text)
+    changed = bool(effort) or not all(switches.values())
+
     forge = forge_home or ""
     if not forge or not os.path.isdir(forge):
         problems.append("No Forge checkout at %s. Run 'bash setup.sh' to build one, or set FORGE_HOME to yours."
@@ -278,10 +454,20 @@ def plan(choices, repo, forge_home, env):
                         "setup.sh' (it installs the overlay and builds Forge)." % forge)
 
     kinds = sorted(s["kind"] for s in seats)
+    if fmt == "commander" and games > 1 and "human" not in kinds:
+        # HostedMatch continues to the next game with no person seated only for GameType.Constructed: a pod of
+        # model and AI seats would stop after game 1 with the window waiting for a click no one makes.
+        problems.append("A Commander pod with no person seated plays one game only (got %d): with no person, Forge "
+                        "goes on to the next game only in Constructed. Set games to 1, or sit at seat A or B."
+                        % games)
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     if fmt == "constructed" and n == 2 and kinds == ["human", "llm"]:
         person = seats[0] if seats[0]["kind"] == "human" else seats[1]
         bot = seats[1] if person is seats[0] else seats[0]
+        if changed:
+            problems.append("play-vs-llm.sh (a person against one model) plays the panels' pilot condition only: "
+                            "the provider's default reasoning effort, the simulate tool and the memory tools on. "
+                            "Set those back to their defaults for this game.")
         if person["seat"] == "B":
             notes.append("play-vs-llm.sh seats the person at A; your deck and the model's stay as you picked them.")
         argv = ["bash", os.path.join(repo, "play-vs-llm.sh"), "--deck", person["deck"], "--vs", bot["deck"],
@@ -294,6 +480,8 @@ def plan(choices, repo, forge_home, env):
         if not _ticked(choices, "consent_openrouter"):
             out_env.pop("OPENROUTER_ALLOW_EGRESS", None)   # the script reads secrets.env's consent itself
         result = {"route": "play-vs-llm", "argv": argv, "env": out_env, "unset": [], "cwd": repo}
+        if any(env.get(k) for k in PASSED_THROUGH):
+            notes.append("play-vs-llm.sh plays the panels' pilot condition and drops your OPENROUTER_MAX_PRICE.")
         notes.append("You play on Forge's match screen; the model plays under the benchmark's pilot condition. "
                      "Its decisions are kept under runs/human/.")
     else:
@@ -301,18 +489,26 @@ def plan(choices, repo, forge_home, env):
             notes.append("Commentary is printed only for a person against one model (play-vs-llm.sh); this game "
                          "has none, but its transcripts are kept under runs/launcher/.")
         cond = _condition()
-        strip = list(dict.fromkeys(run_batch.RUN_DEFINING_KEYS + run_batch.CITED_FORCED_KEYS))
-        strip += sorted(k for k in env if k.startswith(STRIP_PREFIXES))
+        strip = window_strip(env)
         game = {k: cond[k] for k in strip if cond.get(k)}
         if fmt == "commander":
             game["GAME_FORMAT"] = "commander"
         game["PLAYERS"] = str(n)
+        # The game finds a seat by its name (MultiSeat refuses a repeat), so seats on one deck carry their letter.
+        named = [_seat_name(s) for s in seats if s["path"]]
         for s in seats:
             game["CONTROLLER_" + s["seat"]] = s["kind"]
             if s["path"]:
                 game["DECK_" + s["seat"]] = s["path"]
+                name = _seat_name(s)
+                game["DECK_%s_NAME" % s["seat"]] = name if named.count(name) < 2 else "%s (%s)" % (name, s["seat"])
             if s["kind"] == "llm" and s["model"]:
                 game["SMART_MODEL_" + s["seat"]] = game["FAST_MODEL_" + s["seat"]] = s["model"]
+        if effort:
+            game["SMART_REASONING_EFFORT"] = effort   # one variable: the smart tier of every model seat
+        for var, on in switches.items():
+            if not on:
+                game[var] = "0"
         game.update(MATCH_GAMES=str(games), TRANSCRIPTS="1", EVAL_OUT=os.path.join(repo, "runs", "launcher", stamp))
         game.update(out_env)
         cp = env.get("FORGE_CP_FILE") or "/tmp/forge_cp.txt"
@@ -337,7 +533,7 @@ def plan(choices, repo, forge_home, env):
     result["command"] = "cd %s && env %s %s" % (shlex.quote(result["cwd"]), " ".join(
         shlex.quote(a) for a in unset_args + ["%s=%s" % kv for kv in sorted(result["env"].items())]),
         " ".join(shlex.quote(a) for a in result["argv"]))
-    result.update(problems=problems, notes=notes)
+    result.update(problems=problems, notes=notes, condition=condition)
     return result
 
 
@@ -359,6 +555,10 @@ def child_env(p, repo, env):
     return out
 
 
+PROCS = {}   # a started game's log file -> its process, so the feed can say whether the game still runs
+LOG_NAME = re.compile(r"launcher-\d{8}T\d{6}\.log\Z")
+
+
 def start_process(p, env):
     """Start the plan's command detached, its output in a log file beside the game's records."""
     logdir = os.path.join(p["env"].get("EVAL_OUT") or os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -367,8 +567,12 @@ def start_process(p, env):
     log = os.path.join(logdir, "launcher-%s.log" % datetime.datetime.now().strftime("%Y%m%dT%H%M%S"))
     kw = {"start_new_session": True} if os.name == "posix" else {}
     with open(log, "ab") as fh:
+        fh.write(("launcher: %s\nlauncher: model seats' condition: %s\n" % (
+            p.get("command", ""), p.get("condition", ""))).encode("utf-8"))
+        fh.flush()
         proc = subprocess.Popen(p["argv"], cwd=p["cwd"], env=env, stdout=fh, stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, **kw)
+    PROCS[log] = proc
     return {"pid": proc.pid, "log": log}
 
 
@@ -383,7 +587,11 @@ class Launcher:
 
     def __init__(self, repo, forge_home, env, starter=None, fetch_models=None, forge_from=""):
         self.repo, self.forge_home, self.env, self.forge_from = str(repo), forge_home, dict(env), forge_from
-        self.token = secrets.token_urlsafe(24)
+        self.token = secrets.token_urlsafe(24)          # the session: only ever in the HttpOnly cookie
+        self.nonce = secrets.token_urlsafe(24)          # the one-time key the printed URL carries
+        self.clock = time.monotonic
+        self.nonce_deadline = self.clock() + NONCE_TTL_S
+        self.nonce_used = False
         self.starter = starter or start_process
         self.fetch_models = fetch_models or fetch_openrouter_models
         self._models = None
@@ -396,7 +604,8 @@ class Launcher:
                 "kinds": [{"value": k, "label": v} for k, v in KINDS.items()],
                 "default_model": default_model(self.repo), "suggested_models": suggested_models(self.repo),
                 "forge_home": self.forge_home, "forge_from": self.forge_from,
-                "ticks": {"openrouter": TICK_OPENROUTER, "claude_cli": TICK_CLAUDE}}
+                "ticks": {"openrouter": TICK_OPENROUTER, "claude_cli": TICK_CLAUDE,
+                          "unpriced": TICK_UNPRICED}}
 
     def models(self, q):
         with self._lock:
@@ -423,8 +632,42 @@ class Launcher:
             hits = [m for m in self._models if q in m["id"].lower() or q in m["name"].lower()]
             return {"models": hits[:80], "reason": "" if hits else "No OpenRouter model matches '%s'." % q}
 
+    def url(self, port):
+        """The URL printed on the launcher's terminal (and opened in the browser): a one-time nonce, never the
+        session token."""
+        return "http://127.0.0.1:%d/?once=%s" % (port, self.nonce)
+
+    def redeem(self, given):
+        """Spend the one-time nonce: "ok" the first time a matching nonce arrives in time, then "used"; "expired"
+        once NONCE_TTL_S has passed unused; "wrong" for anything else (which spends nothing)."""
+        with self._lock:
+            if not given or not _same(given, self.nonce):
+                return "wrong"
+            if self.nonce_used:
+                return "used"
+            if self.clock() > self.nonce_deadline:
+                return "expired"
+            self.nonce_used = True
+            return "ok"
+
     def plan(self, choices):
         return plan(choices, self.repo, self.forge_home, self.env)
+
+    def feed(self, log, n):
+        """The last n lines of a launch's log file (where play-vs-llm.sh's commentary goes), or None when the path
+        is not a launch log inside the launcher's own log directory (resolved, so no '..' or link leaves it)."""
+        root = os.path.realpath(os.path.join(self.repo, "runs", "launcher"))
+        if not log or not os.path.isabs(log):
+            return None
+        real = os.path.realpath(log)
+        if os.path.commonpath([real, root]) != root or not LOG_NAME.match(os.path.basename(real)) \
+                or not os.path.isfile(real):
+            return None
+        with open(real, "rb") as fh:
+            fh.seek(max(0, os.path.getsize(real) - 65536))
+            lines = fh.read().decode("utf-8", "replace").splitlines()
+        proc = PROCS.get(log)
+        return {"lines": lines[-max(1, min(n, 200)):], "running": None if proc is None else proc.poll() is None}
 
     def launch(self, choices):
         p = self.plan(choices)
@@ -434,13 +677,36 @@ class Launcher:
         return 200, dict(p, started=True, **started)
 
 
-def page_html(token):
+def page_html():
     try:
-        text = PAGE.read_text(encoding="utf-8")
+        return PAGE.read_text(encoding="utf-8")
     except OSError:
-        text = "<!doctype html><title>launcher</title><p>The page file %s is missing.</p>" \
-               "<script>const TOKEN='__LAUNCHER_TOKEN__'</script>" % PAGE
-    return text.replace("__LAUNCHER_TOKEN__", token)
+        return "<!doctype html><title>launcher</title><p>The page file %s is missing.</p>" % PAGE
+
+
+def _refusal(text):
+    return "<!doctype html><meta charset=\"utf-8\"><title>launcher</title><p>%s</p>" % text
+
+
+RESTART = ("Stop the launcher (Ctrl-C in its terminal) and start it again: that ends every session it handed out and "
+           "prints a new one-time URL.")
+NO_SESSION_PAGE = _refusal("Open the launcher with the one-time URL it printed in its terminal; this browser has no "
+                           "session with it.")
+USED_PAGE = _refusal("This one-time link was already used. If that was not you in another tab or browser, another "
+                     "program on this computer opened it first and holds the session. " + RESTART)
+EXPIRED_PAGE = _refusal("This one-time link expired: it works only within %d minutes of the launcher's start. %s"
+                        % (NONCE_TTL_S // 60, RESTART))
+
+
+def cookie_name(port):
+    """The session cookie's name, per port: a browser's cookies ignore the port, so two launchers would collide."""
+    return "launcher_session_%d" % port
+
+
+def _same(given, secret):
+    """A constant-time comparison of a request's value with a secret, on bytes: compare_digest raises TypeError on a
+    str with a non-ASCII character, and a header may carry any byte (surrogateescape keeps every one)."""
+    return secrets.compare_digest(given.encode("utf-8", "surrogateescape"), secret.encode("utf-8"))
 
 
 def _loopback(ip):
@@ -454,6 +720,11 @@ def make_server(app, port, host="127.0.0.1"):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):   # keep the terminal for the URL and real errors
             pass
+
+        def end_headers(self):
+            # Every response: no page of this server hands its address (or anything after it) to another site.
+            self.send_header("Referrer-Policy", "no-referrer")
+            super().end_headers()
 
         def _send(self, status, obj, ctype="application/json"):
             body = obj.encode("utf-8") if isinstance(obj, str) else json.dumps(obj).encode("utf-8")
@@ -469,35 +740,74 @@ def make_server(app, port, host="127.0.0.1"):
             p = self.server.server_address[1]
             return {"127.0.0.1:%d" % p, "localhost:%d" % p}
 
-        def _guard(self, post):
+        def _session(self):
+            """True when the request carries this launcher's session cookie."""
+            name = cookie_name(self.server.server_address[1])
+            for part in self.headers.get("Cookie", "").split(";"):
+                k, _, v = part.strip().partition("=")
+                if k == name and _same(v, app.token):
+                    return True
+            return False
+
+        def _guard(self, auth=False):
             if not _loopback(self.client_address[0]):
                 return "only this computer may use the launcher"
             if self.headers.get("Host", "") not in self._allowed_origins():
                 return "the Host header is not this launcher's loopback address"
-            if post:
+            if auth:
                 origin = self.headers.get("Origin")
-                if origin and urllib.parse.urlsplit(origin).netloc not in self._allowed_origins():
+                if origin is not None and urllib.parse.urlsplit(origin).netloc not in self._allowed_origins():
                     return "a request from another site"
-                if not secrets.compare_digest(self.headers.get("X-Launcher-Token", ""), app.token):
-                    return "the request lacks this page's token (reload the page)"
+                if self.headers.get(REQUEST_HEADER) != "1":
+                    return "the request did not come from the launcher's page (reload the page)"
+                if not self._session():
+                    return "the request lacks this launcher's session (open the URL it printed in its terminal)"
             return None
 
+        def _redirect_home(self, cookie=None):
+            self.send_response(303)
+            self.send_header("Location", "/")
+            if cookie:
+                self.send_header("Set-Cookie", "%s=%s; HttpOnly; SameSite=Strict; Path=/"
+                                 % (cookie_name(self.server.server_address[1]), cookie))
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+
         def do_GET(self):
-            why = self._guard(False)
+            why = self._guard()
             if why:
                 return self._send(403, {"error": why})
             url = urllib.parse.urlsplit(self.path)
             if url.path in ("/", "/index.html"):
-                return self._send(200, page_html(app.token), "text/html")
+                given = urllib.parse.parse_qs(url.query).get("once", [""])[0]
+                if self._session():
+                    return self._redirect_home() if given else self._send(200, page_html(), "text/html")
+                state = app.redeem(given)
+                if state == "ok":
+                    return self._redirect_home(app.token)
+                page = {"used": USED_PAGE, "expired": EXPIRED_PAGE}.get(state, NO_SESSION_PAGE)
+                return self._send(403, page, "text/html")
             if url.path == "/api/options":
                 return self._send(200, app.options())
+            if url.path == "/api/feed":
+                why = self._guard(auth=True)
+                q = urllib.parse.parse_qs(url.query)
+                try:
+                    n = int(q.get("n", ["40"])[0])
+                except ValueError:
+                    n = 40
+                out = None if why else app.feed(q.get("log", [""])[0], n)
+                if out is None:
+                    return self._send(403, {"error": why or "not a launch log in the launcher's log directory"})
+                return self._send(200, out)
             if url.path == "/api/models":
                 q = urllib.parse.parse_qs(url.query).get("q", [""])[0]
                 return self._send(200, app.models(q))
             return self._send(404, {"error": "no such page"})
 
         def do_POST(self):
-            why = self._guard(True)
+            why = self._guard(auth=True)
             if why:
                 return self._send(403, {"error": why})
             try:
@@ -528,8 +838,9 @@ def main(argv=None):
     forge, source = find_forge_home(repo, os.environ)
     app = Launcher(repo, forge, os.environ, forge_from=source)
     server = make_server(app, args.port)
-    url = "http://127.0.0.1:%d/" % server.server_address[1]
-    print("launcher: %s (Forge at %s, from %s); Ctrl-C stops it" % (url, forge, source), flush=True)
+    url = app.url(server.server_address[1])
+    print("launcher: open %s (a one-time link: it works once, within %d minutes) (Forge at %s, from %s); "
+          "Ctrl-C stops it" % (url, NONCE_TTL_S // 60, forge, source), flush=True)
     if not args.no_browser:
         import webbrowser
         webbrowser.open(url)

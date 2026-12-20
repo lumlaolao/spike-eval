@@ -67,9 +67,15 @@ def opponent_only(log):
 UNTESTED_FAIL = re.compile(r"\[ROUTER\] play: untested play could not be paid: [^\n]*?(?:\(state ([0-9a-f]+)\))?$",
                            re.M)
 UNTESTED_FAIL_CEILING = 200
+TALLY = re.compile(r"(?m)^\[([^\]]+)\] (\[TALLY\][^\n]*)")
 
 BAD = re.compile(r"FALLBACK->AI|\(unparsed|TEXT-PARSE|TEXT-FORMAT-LEAK|PLACEHOLDER-ASKED|Couldn't add to stack"
-                 r"|failed to target|FAILED to pay|Exception|Error\b|threw|AI looped")
+                 r"|failed to target|FAILED to pay|Exception|Error\b|threw|AI looped"
+                 # audit 14 item 8: a play offered the stack refused, an illegal second block set that stood, a state
+                 # that did not render, named mana sources dropped, a failed play hidden for its window. (An engine-
+                 # refused attack is the model's answer re-asked, not a defect.)
+                 r"|paid but has no legal target -> the stack refused it|second block set was not legal either"
+                 r"|the state did not render: not asked|\[ROUTER\] pay_with: dropped|in this window is not offered again")
 
 # A Java trace: a line and the "at ..." / "Caused by:" / "... N more" lines under it.
 TRACE_LINE = re.compile(r"^\s+at |^Caused by: |^\s+\.\.\. \d+ more")
@@ -139,8 +145,13 @@ def scan(root):
             findings["%s: no finished game" % tag] += 1
         elif aggregate.unscorable(game, d):    # a winner on a game the seat did not fully play (#430)
             findings["%s: unscorable game, %d decisions lost" % (tag, aggregate.lost_decisions(game, d))] += 1
-        if tally and not re.search(r"\bai=0\b", tally[-1]):
-            findings["%s: Forge AI decided for the seat (%s)" % (tag, tally[-1])] += 1
+        # Every seat's [TALLY] (one per model seat; audit 14 item 7: only the log's last one was read, so a mirror's
+        # seat A could hide behind seat B's clean line).
+        for seat, line in sorted(set(TALLY.findall(log))):
+            if not re.search(r"\bai=0\b", line):
+                findings["%s: Forge AI decided for seat %s (%s)" % (tag, seat, line[:90])] += 1
+            if re.search(r"\btextParses=[1-9]", line):
+                findings["%s: a text parse on a tool ask, seat %s (%s)" % (tag, seat, line[:90])] += 1
         states = UNTESTED_FAIL.findall(log)
         untested = len(states)
         untested_failed += untested

@@ -7,6 +7,8 @@ Synthetic games are drawn from a known model so recovery can be checked; the rec
 eval/testdata/scoring/ (runs/compare and runs/frontier) check the guards on real game lines.
 """
 
+import contextlib
+import io
 import math
 import random
 import sys
@@ -223,9 +225,57 @@ class TestConditionGuard(unittest.TestCase):
         self.assertTrue(rating.rate([], resamples=0, games=games, allow_mixed=True)["mixed_allowed"])
 
     def test_different_decks_do_not_count_as_different_conditions(self):
+        # A panel has many decks by design: another deck (another name) with its own sha and plan pools.
         games = simulate([("random", "ai", -800, 3)])
-        games[0]["deck_sha"] = "e" * 12
+        for g in games:
+            g.update(_deck_a="burn", _deck_b="elves")
+        games[0].update(_deck_a="mono-red", deck_sha="e" * 12, plan_a="go face")
         rating.rate([], resamples=0, games=games)
+
+    def test_one_deck_name_under_two_deck_files_or_plans_is_refused(self):
+        # Audit 14: an edited deck file under one name, or DECKLIST=0 against 1 / PLAN_SIDECAR (plan_a, plan_b),
+        # pooled silently because the matchup keys on the deck names only (the manifest's, as load_games tags them).
+        for field, other in (("deck_sha", "e" * 12), ("plan_a", "<your_deck>4 Lightning Bolt</your_deck>"),
+                             ("plan_b", "advice")):
+            games = simulate([("random", "ai", -800, 3)])
+            for g in games:
+                g.update(_deck_a="burn", _deck_b="elves")
+            rating.rate([], resamples=0, games=games)
+            games[0][field] = other
+            with self.assertRaises(rating.MixedConditionError) as cm:
+                rating.rate([], resamples=0, games=games)
+            self.assertIn(field, str(cm.exception))
+            self.assertIn("burn vs elves", str(cm.exception))
+            self.assertTrue(rating.rate([], resamples=0, games=games, allow_mixed=True)["mixed_allowed"])
+
+    def test_missing_and_empty_are_one_value_and_missing_is_named_against_a_real_one(self):
+        # Review 14: a game line with no deck_sha beside a real one read "'' and ''", and plan_a None (an older line)
+        # beside '' (no plan) was refused though both mean "no plan".
+        games = simulate([("random", "ai", -800, 3)])
+        for g in games:
+            g.update(_deck_a="burn", _deck_b="elves", plan_a="")
+        games[0]["plan_a"] = None
+        self.assertEqual(rating.matchup_problems(games), [])
+        games[1]["deck_sha"] = None
+        games[2]["deck_sha"] = "e" * 12
+        probs = rating.matchup_problems(games)
+        self.assertEqual(len(probs), 1, probs)
+        self.assertIn("deck_sha", probs[0])
+        self.assertIn("missing", probs[0])
+        self.assertNotIn("'' and ''", probs[0])
+
+    def test_games_with_no_manifest_decks_say_the_matchup_check_was_skipped(self):
+        games = simulate([("random", "ai", -800, 3)])
+        for g in games:
+            g.update(_deck_a=None, _deck_b=None, _dir="runs/x")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(rating.matchup_problems(games), [])
+        lines = [l for l in err.getvalue().splitlines() if l]
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn("matchup check skipped", lines[0])
+        self.assertIn("runs/x", lines[0])
+        self.assertIn("batch-manifest.json", lines[0])
 
     def test_a_game_with_a_decision_lost_to_a_dead_bridge_is_refused(self):
         # Issue #369: the seat's decisions were the harness's fallbacks, not the model's; no flag pools it.

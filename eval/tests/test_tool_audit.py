@@ -78,6 +78,20 @@ class ToolAuditTest(unittest.TestCase):
         # A served read that QUOTES an error phrase is still served.
         self.assertEqual(ta.classify("x", "M3 (observation) chars 0..90/90 next=END\nERROR: tool budget exhausted; found no visible object"), "served")
 
+    def test_audit_fourteen_results_are_classed_by_what_happened(self):
+        # Audit 14 item 9, each result as the Java writes it (PlayerLookahead, ContextMemory, AnswerTool).
+        sim = 'TOOL CALL simulate {"option":2}'
+        self.assertEqual(ta.classify(sim, "LOOKAHEAD (option 2): (preview unavailable: the engine could not pay for or "
+                                          "play this option on the copy)"), "FAILED")
+        self.assertEqual(ta.classify("MEMORY READ 3", "ERROR: tool budget exhausted; a call written as text was not "
+                                                      "run."), "text-call")
+        self.assertIn("text-call", ta.OUTCOMES)
+        self.assertEqual(ta.classify("MEMORY FROB x", "ERROR: unknown MEMORY command."), "REFUSED")
+        self.assertEqual(ta.classify('TOOL CALL frob {}', "ERROR: unknown tool `frob`. Call `answer`."), "REFUSED")
+        # A call row naming no tool the seat has is flagged whatever the result says.
+        self.assertEqual(ta.classify('TOOL CALL peek {"x":1}', "something"), "REFUSED")
+        self.assertEqual(ta.classify('TOOL CALL inspect {"target":"@4"}', "@4 (current): Guide of Souls"), "served")
+
     def test_tool_names_are_read_from_both_protocols(self):
         self.assertEqual(ta.tool_name("Thinking first.\n\nINSPECT @87"), "inspect")
         self.assertEqual(ta.tool_name("MEMORY READ 80 0"), "memory_read")

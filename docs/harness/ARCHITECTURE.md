@@ -229,6 +229,16 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   attacker" only when every creature that may attack that defender pays the one cost; otherwise the line names the
   creatures that pay by handle (Brainwash on one of three: "costs {3} for Grizzly Bears @1"; the ai-teacher's rebuild,
   with no observer, names them by name).
+- The attackers ask states the attack requirements and restrictions the engine checks the declaration against, for
+  the creatures on offer (`attackRulesText`, from AttackConstraints and GlobalAttackRestrictions: "Attack rules the
+  engine enforces: Crazed Goblin @14 attacks this combat if able; at most 1 creature can attack this combat"), and
+  says "attacking with none is not legal here" instead of "you may attack with none" when the engine refuses an
+  empty attack (`noneOffer`). Before, only the re-ask after a refused set named the rule (r-fz2/g-fz36: three games
+  lost an attack to "none" beside a creature that attacks each combat if able). The router line of a refused set
+  names it ("none" for an empty one) and the reason (`CombatAsksTest`). A requirement to attack one player names
+  that defender; a goaded creature names its goader and the other players it must prefer ("goaded by Rival: it
+  attacks this combat if able, and attacks Third (not Rival) if able"), or the goader when no other player remains
+  (one of them, "attacks Rival or Third", when two goaded it: a creature attacks one player).
 - Asks that said too little (audit 9, item 6): the commander's zone-change replacement names the destination and asks
   "command zone instead?" (`replacementQuestion`; any other replacement question is rendered by `seatText`, no engine
   id); two piles say whether the chosen player separates the cards or picks a pile (`pilesTitle`); a counters division
@@ -566,7 +576,12 @@ A reply that calls only `set_plan` is reminded as one that calls nothing (`PLAN_
 PASS is dropped, the play made, and the tool result says the yield was not recorded (`Answer.note`); a `keep_untapped`
 handle the seat was not shown is refused with a correction on a play and ignored on a PASS, where the field does
 nothing. The review sheet counts a row as LOST by its `lost_reason` field or by a spelling in
-`match_review.LOST_REASONS` (a test keeps that list and `NOT_LOST_REASONS` covering every spelling the Java writes).
+`match_review.LOST_REASONS`; the "(reason)" is split at `,` and `:` into parts (an exception class or `err:<Class>` is
+`err`, numbers are N), and a part in `TAKEN_REASONS` (render-failed, a pay_with drop, a targeting safety net, the turn
+cap) or a `play(no-budget)->PASS` makes it TAKEN; a reason none of whose parts is in a list is an UNCLASSIFIED line
+with its JSONL line, never "other". `LostSpellingTest` keeps the lists two-way: every spelling the Java writes,
+including those assembled at runtime (`"(" + why + ")->"`, values listed per site), has a part in exactly one list,
+and every list entry is written by some Java line (audit 14).
 Never a land drop or
 an attack, never Forge's AI, never an option read out of the model's plan text (the "plan-named" fallbacks went in
 harness-epoch-30, review M2). The row's fallback names the cause and what was done (`entity(no-budget)->decline`,
@@ -615,7 +630,12 @@ unseen (the rival's Gonti exiling it face down) keeps its name, with "1 of the c
 item 2: dropping it by engine id told the seat which card went); a partial reveal (cascade, a dig) is
 named in its reveal line and never shows the rest: each search printed the whole library into GAME
 HISTORY and REVEALS TO YOU, and one "engine presented" line per card, re-sent at every later decision (two thirds of a
-turn-25 prompt; `OWN_LIBRARY_SEARCH`, `ownLibraryText`). "(was @k)" is printed the turn of the move only. A permanent
+turn-25 prompt; `OWN_LIBRARY_SEARCH`, `ownLibraryText`). A hand or cards shown by a reveal hook are written once, as
+the reveal's line (whose zone, each card, a private reveal to the seat): no "engine presented ... for a choice" line
+per card beside it (`describeRevealed`), and no "saw <player> hand [...], stripped ..." line at the discard that
+follows (Thoughtseize; the discard is the engine's DISCARD line, and the archive gets the reveal line's words); a hand
+shown again later is a new line (audit 12 change 4: 292 of the record's characters on a two-card Thoughtseize,
+`GoldenChecksTest.aRevealedHandIsWrittenOnceAndShownAgainIsANewEvent`; observation-faithful-v55). "(was @k)" is printed the turn of the move only. A permanent
 shows every keyword the engine says it has (printed or "(granted)"), none of the casting-only ones (`CAST_ONLY`), and a
 changed P/T its base. Forge AI's arithmetic is headed ESTIMATES (it was FACTS), with one opponent or several (the
 per-opponent clocks came with the Commander seat, harness-epoch-103). LANDS PLAYED lists only lands no longer in play; SPENT THIS TURN is on the seat's own turn only; a turn's digest keeps its order,
@@ -641,8 +661,20 @@ collapsing only repeats in a row.
   into an opponent's hidden zone (KNOWN IN HIDDEN ZONES), and the top of the seat's own library that it
   put or saw there (scry, surveil, Ponder, Brainstorm), top first.
   - *Why the library top is checked on every render:* it is the seat's knowledge, not engine truth, so
-    it may never claim more than the seat knows. Drawn cards drop off, a shuffle (the controller's
-    `cheatShuffle` hook, delegated unchanged) forgets it, and anything that stops matching is forgotten.
+    it may never claim more than the seat knows. Drawn cards drop off, a shuffle forgets it, by the engine's
+    shuffle event (`SeatObservation.onShuffle`): the controller's `cheatShuffle` hook alone missed a shuffle
+    while another player controls the seat (Player.shuffle asks that player's controller), and when chance left
+    the same card on top the id check passed (`aShuffleWhileRivalControlsTheSeatForgetsItsKnownTop`). It is invalidated by events, never kept by matching
+    names (`SeatObservation.noteOwnLibrary`): a move within the library or a card entering it keeps only the
+    known cards above every place it touched, except the seat's own scry, surveil, Ponder or Brainstorm; a
+    read forgets it when the top cards are not the recorded objects by card id. The old name check dropped
+    known cards from the front until a name matched, so after an opponent's unseen reorder of two known cards
+    (a fateseal) it named the card the opponent chose to leave on top (`anUnseenReorderOfTheSeatsKnownTopForgetsIt`). An order
+    the seat chooses is learned only for cards of its own library: a Portent aimed at Rival orders Rival's cards
+    (`orderingARivalsLibraryKeepsTheSeatsOwnKnownTop`). A known card that leaves by a move the seat cannot identify
+    (a rival's face-down exile, a rival's hand) takes the known cards below it too, settled at the next read
+    (`settleTopLeaves`): the names left would say which card went; a visible leave (a draw, a face-up exile)
+    keeps the rest (`aKnownTopCardExiledFaceDownForgetsTheRunBelowIt`).
   - *Why a move out of a hidden zone waits for the next read* (`settleHiddenExits`, audit 4 item 1): a card
     that leaves an opponent's hand face down (foretold, cast as a morph, put back by Brainstorm) is not named: no
     trail line on its handle, and the zone's known cards learned before it read "1 card left unseen ... since you
@@ -764,7 +796,15 @@ player's unrevealed move between its hidden zones or into exile face down, which
 moved, not who moved it: `1 card went from Rival's library to Rival's hand (not revealed)`. Left out: a draw, told
 apart when the event arrives (Player.doDraw on the call stack; the drawn mark is cleared at cleanup, before the next
 render), a card the engine showed the seat since the last settle (a typed tutor's reveal), and a card the seat may
-look at where it went (its own Praetor's Grasp). The play menu's spell cost is what the engine will charge now (`adjustedMana`: raises, commander tax,
+look at where it went (its own Praetor's Grasp). A move from a library or a hand into exile is held until the settle
+and told only if the card is then face down in exile and the seat may not look at it (the engine turns a hideaway or
+Praetor's Grasp card face down after the move event): `1 card went from Rival's library to exile face down (not
+revealed)`, the seat's own library too (a rival's Praetor's Grasp on it); a face-up exile is the engine's own log line.
+A card the seat knew that leaves this way is not named: as for any unseen exit, the known card "may have left".
+Such a line takes its place by event order: a held move records how many engine log entries there were when it
+moved, and the capture puts its line after those (after the spell that caused it), never before the log pull; cards
+of one effect (no log entry between their moves) make one line with the count (`SeatReadsTest`: a rival's foretell,
+the seat's own foretell and hideaway, a bulk exile, `theFaceDownExileLineFollowsTheSpellThatCausedIt`). The play menu's spell cost is what the engine will charge now (`adjustedMana`: raises, commander tax,
 static reductions; a reduction picked while paying, or one that reads targets not yet chosen, shows the base cost;
 a waterbend cost shows before any tapped helper;
 unchanged, the label is byte-identical). Tests: `SeatReadsTest`.
@@ -792,7 +832,10 @@ Elves or Sol Ring says nothing, and the opponent's side never does (INSPECT has 
 - `<your_deck>`: the deck's plan and list;
 - `<how_this_works>`: the engine, the step order and what PASS does (`PRIORITY_RULES`: passing on an empty stack moves
   the game on, so to attack the seat passes in its first main phase; passing with something on the stack lets it
-  resolve; an attack does not use the stack), the tools, answering by call and what an answer never given becomes;
+  resolve; an attack does not use the stack), the tools, answering by call and what an answer never given becomes
+  (`AnswerTool.faithfulInstructions`: not the field list, "think first" or "the call ends the decision", which the
+  `answer` function's own description says; 216 characters fewer, audit 12 change 6, answer-tool-v34; the legacy framing keeps
+  `instructions()` byte for byte);
 - `<reading_the_state>`: the guide;
 - `<reference>`: terms and keywords, the same in every format and in a puzzle. It named the Legacy eval pool's
   archetypes until harness-epoch-30, which told only a Legacy seat what it could face (review 2026-10-16).
@@ -811,9 +854,15 @@ frozen legacy profiles keep their old wording.
 **Said once, not in every message (harness-epoch-106, critique batch 3).** The faithful profile asks for a plan only
 while the seat has none and for the opponent profile only while it is empty (the seat replaces either when it wants);
 the ANSWER line is one sentence (no `set_plan` and lookup reminders); the yield is explained by its field's
-description, not a hint on every play ask; the mana caveat, NOT VISIBLE's fixed sentences and what a plan is are in the
+description, not a hint on every play ask, and a play ask outside the seat's own main phases ends with one line
+saying the field exists and that events still ask (`YIELD_LINE`, 107 characters, audit 12 change 8: no play ask
+mentioned it and the fake model never yielded); the mana caveat, NOT VISIBLE's fixed sentences and what a plan is are in the
 guide, and the plan line says how many turns ago it was stated; what is left of the lookup budget comes with each
-lookup's result, and the archive lines show each reveal once and every note (`NOTES_SHOWN`); the `<reference>`
+lookup's result, and the archive lines show each reveal once, none whose own event (`[E<n>] [private reveal to
+you]`) the same request already holds in its record or events (audit 12 change 3, evidence-tools-v9, `ContextMemory.revealsInState`; a
+record cut in a long game keeps the line, even when a later reveal with the same words is in it; a revealed hand
+spares only the strip of its own resolution, `shownByLastReveal`),
+and every note (`NOTES_SHOWN`); the `<reference>`
 glossary is not sent in the faithful profiles; a zone-change pick says where the card goes and which pick it is, a
 type list longer than `TYPE_MENU_MAX` is named (the types on the seat's own cards listed first) and checked against the
 legal list, and the mana-pool ask says what it pays and tells restricted or uncounterable mana apart. A model seat
@@ -874,7 +923,7 @@ sideboarded deck's every prompt does not carry it. An opponent's sideboard is ne
 - the state;
 - the decision with its numbered options, last.
 
-**The cache order (`CONTEXT_PROFILE=v5-cache`, opt-in; observation `observation-faithful-v46+cache-v2`).**
+**The cache order (`CONTEXT_PROFILE=v5-cache`, opt-in; observation `observation-faithful-v55+cache-v4`).**
 v4-faithful's knobs and blocks, in another order, so the provider's prompt cache can read most of each decision's
 message instead of writing it again (audit G: cache writes were two thirds of a game's bill, and 72% of the message
 was text that only grows, written again on every decision because the first bytes changed).
@@ -882,7 +931,14 @@ was text that only grows, written again on every decision because the first byte
   each event of the game log the seat was shown at an earlier decision, verbatim with its `[E<n>]` id
   (`GameHistory.renderSplit`), and the printed text of each card not in the seat's deck, added when first seen (the
   lines OPPONENT CARDS YOU HAVE SEEN and YOUR CARDS SINCE THE START held). No count, turn stamp or age is in it.
-- Then the state as v4-faithful prints it, with SINCE YOUR LAST DECISION and no GAME HISTORY; then the `<archive>` lines (ContextMemory puts
+- Then the state's v4-faithful blocks, with SINCE YOUR LAST DECISION and no GAME HISTORY, ordered from the most stable
+  to the least (cache-v3, audit 12 change 2, `SeatObservation.cacheOrderedState`), opened by the fixed line
+  `THE GAME NOW:` (cache-v4, `STATE_MARK`: the header no longer follows the record, so `eval/prefix_stability.py`
+  ends the record at the mark; a log without it, at the record's last two-space-indented line): the seat's notes, COMBAT, YOUR
+  PLAN, STACK, ESTIMATES, NOT VISIBLE, KNOWN IN HIDDEN ZONES, the opponents' blocks, the header, the seat's own block,
+  SPENT THIS TURN, SINCE YOUR LAST DECISION. A player's block keeps its lines together, its line of counts first; the
+  line multiset is unchanged. On a land played the state's shared prefix with the previous request went from 92 to
+  914 of 1,473 characters (`theCacheOrderPutsTheStablePartsFirst`). Then the `<archive>` lines (ContextMemory puts
   them after the state, `setArchiveAfter`: their entry number changes at every decision, so before the state they cut
   its unchanged lines out of the cached prefix); then the decision.
 - Each reveal is printed once, as the `[private reveal to you]` line of the history: every REVEALS TO YOU line was
@@ -1285,7 +1341,7 @@ unknown one falls back to a search, and results name the function (`rulesForFunc
 | `memory_search`, `memory_read` | the evidence archive of this game, which the brief summarises. A result shows each entry's first 240 characters, or the 240 around its first match when the match lies past them (evidence-tools-v5: each decision's whole prompt is one entry, and its head is the same turn and life header in every state). Within one match quality, reveals and notes are listed before the archived states, each kind in its order (evidence-tools-v6) |
 | `memory_note` | the seat's own notebook. A note over 2000 characters is refused by name before it spends a lookup, as is any argument too long for the executor (seat-tools-v12) |
 | `rules_lookup` | the comprehensive rules, effective date stated (`docs/harness/RULES-TOOL.md`). Offered only with `MEMORY_TOOLS=1` and `RULES_TOOL=1` together, so `run_batch.py` and `puzzle_solve.py` refuse `--rules-tool` without `--memory-tools` (alone it recorded `RULES_TOOL=1` for a benchmark pilot that never had the tool, 2026-10-20) |
-| `simulate` | the lookahead: what an option resolves to, on a copy of the game (`LOOKAHEAD-DESIGN.md`). The copy shuffles every library and re-deals each opponent's hand from its hand and library, so a preview reveals no hidden card (lookahead-preview-v6, `LookaheadProbeTest.hiddenCardsDoNotChangeThePreview`). While the seat aims a play it is making, `option` is a target's number and the play is previewed at it (lookahead-preview-v10, seat-tools-v11; g03 asked there and was refused). A preview restores the targets of every ability of the chain it aimed (`aPreviewLeavesNoTargetOnAnyAbilityOfTheChain`: Arc Trail's second target stayed set, and the real cast skipped asking for it). A mana ability is a step like any other and the report shows the mana pool (lookahead-preview-v12; g10's line "cast Heritage Druid twice, then tap Gaea's Cradle" was refused whole). A counterspell's preview is aimed at the spell on the copy's stack (the copier maps only cards and players, and a counter aimed at the card fizzled), and the report counts exile as well as graveyards (lookahead-preview-v15, g28: Force of Negation against Seam Rip was unavailable, then showed Seam Rip resolving; `aForceOfNegationPitchOnTheOpponentsTurnIsPreviewed`). A modal spell's target is previewed in the modes the seat chose: the copy takes the chained modes as its chosen list, read by one walk (`modeWalk`): the engine chains a copy of each chosen mode with the abilities that mode chains itself, so a mode starts where the one before it, as long as its own chain, ends, whatever mode text its own abilities carry (Bushwhack's fight, Erebos's Intervention's life gain). A modal spell the simulator plays as the copy's own version (an alternative cost, Wreck and Rebuild's flashback; a mode that counters a spell) is given those modes, targeted along each mode's whole chain (`carryModes`). Before, the copy had Forge's AI choose the modes again and put the seat's target on the AI's mode (lookahead-preview-v16, issue #395: every target of Barbed Lightning's player mode and Betrayal of Flesh's destroy mode was unavailable, "failed to target"; `aChosenModesTargetIsPreviewedInThatMode` and six more in `LookaheadProbeTest`). The walk reads all 538 `SP$ Charm` cards of the pinned card pool (no two modes of one share a text). Left: a mode chosen twice (repeatable modes) on such an alternative cast keeps one set of targets. The copy's seat is the engine AI's but pays as a harness seat, by the rules only, as the live seat does, in every use of the patch's harness-seat predicate (lookahead-preview-v17, v18 for the five of #432, `PlayerLookahead.isCopySeat`; g33 T2: Forge's AI would not spend Black Lotus on Time Walk, so Bilbo then Time Walk on Tundra, Lotus and Mox Ruby read "could NOT pay"; `blackLotusPaysForACheapSpellOnTheCopy`) |
+| `simulate` | the lookahead: what an option resolves to, on a copy of the game (`LOOKAHEAD-DESIGN.md`). The copy shuffles every library and re-deals each opponent's hand from its hand and library, so a preview reveals no hidden card (lookahead-preview-v6, `LookaheadProbeTest.hiddenCardsDoNotChangeThePreview`). While the seat aims a play it is making, `option` is a target's number and the play is previewed at it (lookahead-preview-v10, seat-tools-v11; g03 asked there and was refused). A preview restores the targets of every ability of the chain it aimed (`aPreviewLeavesNoTargetOnAnyAbilityOfTheChain`: Arc Trail's second target stayed set, and the real cast skipped asking for it). A mana ability is a step like any other and the report shows the mana pool (lookahead-preview-v12; g10's line "cast Heritage Druid twice, then tap Gaea's Cradle" was refused whole). A counterspell's preview is aimed at the spell on the copy's stack (the copier maps only cards and players, and a counter aimed at the card fizzled), and the report counts exile as well as graveyards (lookahead-preview-v15, g28: Force of Negation against Seam Rip was unavailable, then showed Seam Rip resolving; `aForceOfNegationPitchOnTheOpponentsTurnIsPreviewed`). A modal spell's target is previewed in the modes the seat chose: the copy takes the chained modes as its chosen list, read by one walk (`modeWalk`): the engine chains a copy of each chosen mode with the abilities that mode chains itself, so a mode starts where the one before it, as long as its own chain, ends, whatever mode text its own abilities carry (Bushwhack's fight, Erebos's Intervention's life gain). A modal spell the simulator plays as the copy's own version (an alternative cost, Wreck and Rebuild's flashback; a mode that counters a spell) is given those modes, targeted along each mode's whole chain (`carryModes`). Before, the copy had Forge's AI choose the modes again and put the seat's target on the AI's mode (lookahead-preview-v16, issue #395: every target of Barbed Lightning's player mode and Betrayal of Flesh's destroy mode was unavailable, "failed to target"; `aChosenModesTargetIsPreviewedInThatMode` and six more in `LookaheadProbeTest`). The walk reads all 538 `SP$ Charm` cards of the pinned card pool (no two modes of one share a text). Left: a mode chosen twice (repeatable modes) on such an alternative cast keeps one set of targets. The copy's seat is the engine AI's but pays as a harness seat, by the rules only, as the live seat does, in every use of the patch's harness-seat predicate (lookahead-preview-v17, v18 for the five of #432, `PlayerLookahead.isCopySeat`; g33 T2: Forge's AI would not spend Black Lotus on Time Walk, so Bilbo then Time Walk on Tundra, Lotus and Mox Ruby read "could NOT pay"; `blackLotusPaysForACheapSpellOnTheCopy`) | A play the real menu offers whose cost Forge's AI, the copy's payer, will not choose (a craft exiling a permanent of mana value 3 or more) is reported as that AI's refusal of the named cost part, not as "could not pay" (`PlayerLookahead.declinedCost`, lookahead-preview-v23; kw-tools/g-kw04 T32, whose real craft then paid). Said only at the first step of a line, for a play the menu's test payment paid (`menuTestedPayable`): at a later step, or for an untested play, the stop may really be the mana, and the old "could NOT pay for or play" wording stays.
 | `report_unclear_decision` | the model reports a confusing ask, which feeds the defect backlog |
 
 `rules_lookup`'s `term` takes a Glossary term of one or more words ("first strike": 318 of the 741 terms are more
@@ -1310,7 +1366,21 @@ Limits: 16 calls an ask, 1,000 a game. These are loop guards, not rationing.
 **A preview keeps what the seat knows (lookahead-preview-v19, harness-epoch-106, critique O4, U7).** `determinize`
 keeps the cards at the top of the seat's library that it knows in order (its library-top line) and only shuffles the
 rest, and keeps in an opponent's hand the cards KNOWN IN HIDDEN ZONES puts there, re-dealing only the rest from that
-hand plus library; every other player's hand is hidden, a teammate's too.
+hand plus library; every other player's hand is hidden, a teammate's too. It keeps as well the cards the seat itself
+scried to the bottom of its library (`SeatObservation.learnOwnBottom`, fed by the scry router; never shown), so a
+simulated draw cannot draw one while a card is left above it; only the middle is shuffled
+(`PlayerLookahead.SeatKnowledge`, `knowledgeOf`). That record is invalidated by events, never kept by matching names
+(`SeatObservation.noteOwnLibrary`; the zone event has no position, so the card's place before and after is read): it
+survives draws, mills and exiles from the top and cards put on top, and is dropped by a shuffle, any move within the
+library but the recording scry's own (a Ponder by anyone), a card entering other than on top (hideaway's rest, a
+tuck) or one leaving other than from the top (a tutor); a read also drops it when the bottom cards are not those
+objects by card id. Before, a name check kept it when a card of the same name landed at the bottom (another Island
+put under the scried one in a random order), and the copy pinned that real card
+(`cardsPutUnderTheScriedCardDropTheBottomRecord`, `aReorderAfterTheScryDropsTheBottomRecord`).
+The top of an opponent's library the seat looked at (Orcish Spy) is NOT kept: that library is all blanks in
+the copy (`aRivalsLibraryIsAllBlanksInTheCopyEvenAfterTheSeatLookedAtItsTop`). Its owner can reorder it unseen
+(Ponder's library-to-library moves, a scry), and a record checked by card names then pinned the real card the
+opponent chose in secret (review of the reverted cffde42c): knowledge lost, nothing leaked.
 A face-down card the seat may not look at (an opponent's morph, manifest or foretold card;
 `CardView.canFaceDownBeShownTo` asked of the live card) becomes an unknown vanilla 2/2 in the copy
 (`PlayerLookahead.neutralize`): same Card object, zone, controller, tapped state and counters, no
@@ -1960,6 +2030,14 @@ tax), each seat registered with its commander (`RegisteredPlayer.forCommander`),
 precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and D after A and B, each with its own
 `DECK_X`, `DECK_X_NAME` (default: the deck file's name), `CONTROLLER_X` (default `ai`), `SMART_MODEL_X` /
 `FAST_MODEL_X`, `AI_PROFILE_X` and `PLAN_X`, as A and B are built.
+- Both routes build these rules with `MultiSeat.rules`: headless, and the Forge window (`startGuiMatch` takes the
+  rules and the variant set from `guiMatchSetup(env, gpm, human)`, the only place they are built, and hands them to
+  `HostedMatch.startMatch`, which adds the variants to the rules). Before 2026-12-20 the window played a Commander pod
+  under Constructed rules (audit 15); the window's Commander game is unit-tested
+  (`MultiSeatTest.guiRouteRulesMatchHeadless` calls `guiMatchSetup`, and a source scan checks `startGuiMatch` builds
+  no rules or variants of its own), not yet played on a display. With no person seated, Forge goes on to the next
+  game only in Constructed (`HostedMatch`), so a Commander pod of model and AI seats plays one game: the launcher
+  page refuses more (`eval/launcher.py`).
 - The game line of such a game adds `n_players` and `players`, one entry per seat in seat order: `seat` (A-D), `name`,
   `controller`, `deck` (the file's name), `place` (1 the winner, then the reverse order of losses; seats that lose
   in one state-based check share a place, 1 + the seats that outlasted them, so the last losers of a drawn game

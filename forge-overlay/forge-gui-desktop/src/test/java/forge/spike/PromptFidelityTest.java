@@ -1121,6 +1121,60 @@ public class PromptFidelityTest {
         Assert.assertEquals(ctrl2.observer().ownTopText(), "", "a shuffle forgets the order");
     }
 
+    /** Audit item 1: Player.shuffle asks getController(), which while Rival controls the seat (Mindslaver) is Rival's
+     *  controller, so the seat's own cheatShuffle never ran. With chance leaving the same card on top the read-time id
+     *  check passed and the state named the top card of a shuffled library. The engine's shuffle event forgets it. */
+    @Test
+    public void aShuffleWhileRivalControlsTheSeatForgetsItsKnownTop() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Chain Lightning", me, ZoneType.Library);
+        card("Island", me, ZoneType.Library);
+        Recorder model = new Recorder("PICKS: 1");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        SeatObservation obs = ctrl.observer();
+        ctrl.arrangeForSurveil(new forge.game.card.CardCollection(me.getCardsIn(ZoneType.Library).get(0)));
+        Assert.assertEquals(obs.ownTopText(), "  library top (known to you, top first): 1) Chain Lightning\n", "fixture");
+        me.addController(g.getNextTimestamp(), rival);
+        Assert.assertNotSame(me.getController(), ctrl, "fixture: Rival's controller is in charge of the seat");
+        long seed = 0;   // a seed whose two-card shuffle keeps the order (Collections.shuffle draws nextInt(2))
+        while (new java.util.Random(seed).nextInt(2) != 1) seed++;
+        java.util.Random before = forge.util.MyRandom.getRandom();
+        try {
+            forge.util.MyRandom.setRandom(new java.util.Random(seed));
+            me.shuffle(null);
+        } finally {
+            forge.util.MyRandom.setRandom(before);
+        }
+        Assert.assertEquals(me.getCardsIn(ZoneType.Library).get(0).getName(), "Chain Lightning", "fixture: same top");
+        Assert.assertEquals(obs.ownTopText(), "", "a shuffle forgets the order, whoever's controller ran it");
+    }
+
+    /** Audit item 3: the seat's Portent aimed at Rival orders Rival's cards; what the seat knew of its OWN top stays. */
+    @Test
+    public void orderingARivalsLibraryKeepsTheSeatsOwnKnownTop() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Chain Lightning", me, ZoneType.Library);
+        card("Island", me, ZoneType.Library);
+        card("Forest", rival, ZoneType.Library);
+        card("Plains", rival, ZoneType.Library);
+        Card portent = card("Portent", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("PICKS: 1").on("preferred order", p -> "PICKS: 2,1");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        SeatObservation obs = ctrl.observer();
+        ctrl.arrangeForSurveil(new forge.game.card.CardCollection(me.getCardsIn(ZoneType.Library).get(0)));
+        Assert.assertEquals(obs.ownTopText(), "  library top (known to you, top first): 1) Chain Lightning\n", "fixture");
+        forge.game.card.CardCollection two = new forge.game.card.CardCollection(rival.getCardsIn(ZoneType.Library));
+        forge.game.card.CardCollectionView placed = ctrl.orderMoveToZoneList(two, ZoneType.Library,
+                portent.getFirstSpellAbility());
+        Assert.assertEquals(placed.size(), 2, "fixture: the seat ordered Rival's two cards");
+        for (Card c : two) rival.getZone(ZoneType.Library).remove(c);
+        for (Card c : placed) rival.getZone(ZoneType.Library).add(c, 0);
+        Assert.assertEquals(obs.ownTopText(), "  library top (known to you, top first): 1) Chain Lightning\n",
+                "Rival's cards are not the seat's library top");
+    }
+
     /** The seat says when it does not want to be asked: a PASS with
      *  YIELD: end-of-turn passes later empty-stack windows that turn, and an opponent's spell still asks. */
     @Test

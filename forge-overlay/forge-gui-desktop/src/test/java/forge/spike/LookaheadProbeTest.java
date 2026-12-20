@@ -927,6 +927,81 @@ public class LookaheadProbeTest {
         Assert.assertEquals(reports[1], reports[0], "the preview depends on the opponent's hidden hand");
     }
 
+    /** kw-tools/g-kw04 T32 (row 718): the menu offered Braided Net's craft (exile another artifact: Altar of the
+     *  Wretched, mana value 3) and the real play paid it, but the preview said the engine "could not pay for or play"
+     *  it. Forge's AI pays the copy's costs and will not exile a permanent of mana value 3 or more for a craft
+     *  (ComputerUtil.chooseExileFromList): the preview says that the copy's AI declined that cost, not that it is
+     *  unpayable. */
+    @Test
+    public void aCostTheCopysAiDeclinesIsNotCalledUnpayable() {
+        Game g = craftWorld();
+        Player me = g.getPlayers().get(0);
+        PlayerControllerLLM.PlayOptions po = testedMenu(g, me);
+        String report = PlayerLookahead.previewCast(g, me, craftOn(po.spells), 5L);
+        System.out.println("[LOOKAHEAD] " + report);
+        Assert.assertFalse(report.contains("could not pay"), report);
+        Assert.assertTrue(report.contains("declined") && report.contains("Exile") && report.contains("can pay it"), report);
+    }
+
+    /** Review of 56954efe: "the engine can pay it" is known only where the real menu's test payment paid this play.
+     *  With no menu test behind the preview (no seat menu built), the old wording stays: the copy's AI declining a
+     *  cost part says nothing about whether the play can be paid. */
+    @Test
+    public void aDeclinedCostIsCalledPayableOnlyWhenTheMenuTestedIt() {
+        Game g = craftWorld();
+        Player me = g.getPlayers().get(0);
+        java.util.List<forge.game.spellability.SpellAbility> spells =
+                PlayerControllerLLM.enumeratePlayOptions(me, false, true).spells;
+        String report = PlayerLookahead.previewCast(g, me, craftOn(spells), 5L);
+        System.out.println("[LOOKAHEAD] " + report);
+        Assert.assertFalse(report.contains("can pay it"), report);
+        Assert.assertTrue(report.contains("could not pay for or play"), report);
+    }
+
+    /** At a later step of a line the copy has changed (mana spent, a permanent gone): the stop may really be the
+     *  mana, and the menu's test was of the live state. The step keeps "could NOT pay for or play" (a Bolt first,
+     *  then the craft the menu tested). */
+    @Test
+    public void aDeclinedCostAtALaterStepKeepsTheOldWording() {
+        Game g = craftWorld();
+        Player me = g.getPlayers().get(0);
+        SeatObservationTest.card("Mountain", me, forge.game.zone.ZoneType.Battlefield);
+        SeatObservationTest.card("Lightning Bolt", me, forge.game.zone.ZoneType.Hand);
+        PlayerControllerLLM.PlayOptions po = testedMenu(g, me);
+        forge.game.spellability.SpellAbility bolt = null;
+        for (forge.game.spellability.SpellAbility a : po.spells) if (a.getHostCard().getName().equals("Lightning Bolt")) bolt = a;
+        Assert.assertNotNull(bolt, "fixture: the Bolt is on the menu");
+        String report = PlayerLookahead.previewLine(g, me, java.util.Arrays.asList(bolt, craftOn(po.spells)), 5L, null);
+        System.out.println("[LOOKAHEAD] " + report);
+        Assert.assertFalse(report.contains("can pay it"), report);
+        Assert.assertTrue(report.contains("could NOT pay for or play"), report);
+    }
+
+    /** Braided Net (craft: exile another artifact) beside Altar of the Wretched (mana value 3) and two lands. */
+    private static Game craftWorld() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = g.getPlayers().get(0);
+        SeatObservationTest.card("Braided Net", me, forge.game.zone.ZoneType.Battlefield);
+        SeatObservationTest.card("Altar of the Wretched", me, forge.game.zone.ZoneType.Battlefield);
+        SeatObservationTest.card("Island", me, forge.game.zone.ZoneType.Battlefield);
+        SeatObservationTest.card("Plains", me, forge.game.zone.ZoneType.Battlefield);
+        return g;
+    }
+
+    /** The seat's play menu built as the real window builds it (the test payment marks what it paid). */
+    private static PlayerControllerLLM.PlayOptions testedMenu(Game g, Player me) {
+        LineFindingProbeTest.Recorder model = new LineFindingProbeTest.Recorder("CHOICE: 1");
+        PlayerControllerLLM ctrl = LineFindingProbeTest.seat(g, model, model);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, false, true);
+        ctrl.menuSpells(po);
+        return po;
+    }
+
+    private static forge.game.spellability.SpellAbility craftOn(java.util.List<forge.game.spellability.SpellAbility> spells) {
+        for (forge.game.spellability.SpellAbility a : spells) if (a.isCraft()) return a;
+        throw new AssertionError("fixture: the menu's test payment did not pay the craft: " + spells);
+    }
+
     /** runs/c3/ant-storm-default T11: Chrome Mox imprinting Brainstorm pays {U} in the real game, and the preview
      *  of Ponder said the copy could not pay: the engine's copy drops imprinted cards. */
     @Test
@@ -1366,5 +1441,261 @@ public class LookaheadProbeTest {
         java.util.Set<Integer> hidden = PlayerLookahead.hiddenFromSeat(g, me, 1, java.util.Collections.emptyMap());
         Assert.assertFalse(hidden.contains(cards.get(0).getId()), "the known top card is hidden");
         Assert.assertTrue(hidden.contains(cards.get(1).getId()), "the card below the known top is not hidden");
+    }
+
+    /** A bare two-player game whose seat 0 has an LLM controller answering every pick with {@code answer}. */
+    static Player llmSeat(Game g, String answer) {
+        Player me = g.getPlayers().get(0);
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        try {
+            LineFindingProbeTest.Recorder model = new LineFindingProbeTest.Recorder(answer);
+            me.dangerouslySetController(new PlayerControllerLLM(g, me, new forge.ai.LobbyPlayerAi("Seat", null), "Seat", "",
+                    model, model, "llm"));
+        } finally { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+        return me;
+    }
+
+    /** The seat scries its top card to the bottom: no copy the preview makes may draw it while another card is left
+     *  above it (it was reshuffled into the unknown part). After a shuffle the seat knows nothing of the order, and
+     *  the copy shuffles everything again. An opponent's library the seat never saw stays blanks. */
+    @Test
+    public void aCardScriedToTheBottomStaysAtTheBottomOfTheCopy() {
+        Game g = SeatObservationTest.bareGame();
+        g.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, g.getPlayers().get(0));
+        Player me = llmSeat(g, "PICKS: NONE"), rival = g.getPlayers().get(1);
+        for (String n : new String[] {"Island", "Mountain", "Forest", "Plains"})
+            SeatObservationTest.card(n, me, forge.game.zone.ZoneType.Library);
+        for (int i = 0; i < 3; i++) SeatObservationTest.card("Thragtusk", rival, forge.game.zone.ZoneType.Library);
+        String scried = me.getCardsIn(forge.game.zone.ZoneType.Library).get(0).getName();
+        g.getAction().scry(java.util.Arrays.asList(me), 1, null);
+        java.util.List<forge.game.card.Card> lib = new java.util.ArrayList<>(me.getCardsIn(forge.game.zone.ZoneType.Library));
+        Assert.assertEquals(lib.get(lib.size() - 1).getName(), scried, "fixture: the scry sent it to the bottom");
+        for (int shuffled = 0; shuffled < 2; shuffled++) {
+            int drawnIt = 0;
+            for (int i = 0; i < 50; i++) {
+                forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(g);
+                Game copy = copier.makeCopy();
+                Player cs = copy.getPlayers().get(0);
+                Assert.assertTrue(PlayerLookahead.determinize(copy, cs, PlayerLookahead.knowledgeOf(me), copier));
+                for (forge.game.card.Card c : copy.getPlayers().get(1).getCardsIn(forge.game.zone.ZoneType.Library))
+                    Assert.assertEquals(c.getName(), PlayerLookahead.HIDDEN_CARD_NAME, "a card the seat never saw");
+                for (int d = 0; d < 3; d++)   // while another card is left above it
+                    for (forge.game.card.Card c : cs.drawCards(1)) if (c.getName().equals(scried)) drawnIt++;
+            }
+            if (shuffled == 0) Assert.assertEquals(drawnIt, 0, "a copy drew the card the seat put on the bottom");
+            else Assert.assertTrue(drawnIt > 0, "after a shuffle the copy must not keep it at the bottom");
+            me.shuffle(null);
+        }
+    }
+
+    /** The seat's Orcish Spy looks at the top three cards of Rival's library: the copy still has only blanks in
+     *  Rival's library and hand. A looked-at opponent top is not kept: Rival can reorder it unseen (Ponder, a scry),
+     *  and a record checked by names would then pin the real card Rival chose in secret (review of cffde42c). */
+    @Test
+    public void aRivalsLibraryIsAllBlanksInTheCopyEvenAfterTheSeatLookedAtItsTop() {
+        Game g = SeatObservationTest.bareGame();
+        g.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, g.getPlayers().get(0));
+        Player me = llmSeat(g, "PICKS: NONE"), rival = g.getPlayers().get(1);
+        for (String n : new String[] {"Lightning Bolt", "Counterspell", "Thragtusk", "Griselbrand", "Island", "Forest"})
+            SeatObservationTest.card(n, rival, forge.game.zone.ZoneType.Library);
+        SeatObservationTest.card("Brainstorm", rival, forge.game.zone.ZoneType.Hand);
+        forge.game.card.Card spy = SeatObservationTest.card("Orcish Spy", me, forge.game.zone.ZoneType.Battlefield);
+        forge.game.spellability.SpellAbility sa = spy.getSpellAbilities().stream()
+                .filter(forge.game.spellability.SpellAbility::isActivatedAbility).findFirst().orElseThrow();
+        sa.setActivatingPlayer(me);
+        sa.getTargets().add(rival);
+        g.getStack().add(sa);
+        g.getStack().resolveStack();
+        for (int i = 0; i < 20; i++) {
+            forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(g);
+            Game copy = copier.makeCopy();
+            Player cs = copy.getPlayers().get(0), cr = copy.getPlayers().get(1);
+            Assert.assertTrue(PlayerLookahead.determinize(copy, cs, PlayerLookahead.knowledgeOf(me), copier));
+            java.util.List<forge.game.card.Card> lib = new java.util.ArrayList<>(cr.getCardsIn(forge.game.zone.ZoneType.Library));
+            Assert.assertEquals(lib.size(), 6);
+            for (int k = 0; k < lib.size(); k++)
+                Assert.assertEquals(lib.get(k).getName(), PlayerLookahead.HIDDEN_CARD_NAME, "copy " + i + " position " + k);
+            for (forge.game.card.Card c : cr.getCardsIn(forge.game.zone.ZoneType.Hand))
+                Assert.assertEquals(c.getName(), PlayerLookahead.HIDDEN_CARD_NAME, "Rival's unseen hand");
+        }
+    }
+
+    /** A library for the seat, top first, then the seat's scry 1 sends the top card to the bottom. */
+    private static Player scriedToTheBottom(Game g, String... topFirst) {
+        g.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, g.getPlayers().get(0));
+        Player me = llmSeat(g, "PICKS: NONE");
+        for (String n : topFirst) SeatObservationTest.card(n, me, forge.game.zone.ZoneType.Library);
+        forge.game.card.Card scried = me.getCardsIn(forge.game.zone.ZoneType.Library).get(0);
+        g.getAction().scry(java.util.Arrays.asList(me), 1, null);
+        java.util.List<forge.game.card.Card> lib = new java.util.ArrayList<>(me.getCardsIn(forge.game.zone.ZoneType.Library));
+        Assert.assertSame(lib.get(lib.size() - 1), scried, "fixture: the scry sent it to the bottom");
+        Assert.assertEquals(PlayerLookahead.knowledgeOf(me).bottom, 1, "fixture: the seat knows its bottom card");
+        return me;
+    }
+
+    /** The names at the bottom of the seat's library in 50 fresh copies of the game. */
+    private static java.util.Set<String> copiedBottoms(Game g, Player me) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        for (int i = 0; i < 50; i++) {
+            forge.ai.simulation.GameCopier copier = new forge.ai.simulation.GameCopier(g);
+            Game copy = copier.makeCopy();
+            Player cs = copy.getPlayers().get(0);
+            Assert.assertTrue(PlayerLookahead.determinize(copy, cs, PlayerLookahead.knowledgeOf(me), copier));
+            java.util.List<forge.game.card.Card> lib = new java.util.ArrayList<>(cs.getCardsIn(forge.game.zone.ZoneType.Library));
+            out.add(lib.get(lib.size() - 1).getName());
+        }
+        return out;
+    }
+
+    /** Review BLOCKER on e21dc780: the seat scried an Island to the bottom, then a hideaway-like effect put the rest of
+     *  the cards it looked at (another Island and a Forest) under it in an order the seat did not choose. The record,
+     *  checked by names, held when the other Island landed at the bottom, and the copy pinned that real card. Now any
+     *  card entering the library other than on top drops it: the copies' bottoms vary. */
+    @Test
+    public void cardsPutUnderTheScriedCardDropTheBottomRecord() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = scriedToTheBottom(g, "Island", "Mountain", "Forest", "Island", "Plains", "Swamp");
+        java.util.List<forge.game.card.Card> lib = new java.util.ArrayList<>(me.getCardsIn(forge.game.zone.ZoneType.Library));
+        forge.game.card.Card forest = lib.get(1), island = lib.get(2);   // Mountain, Forest, Island, Plains, Swamp, Island
+        g.getAction().exile(lib.get(0), null, null);   // the hideaway card
+        g.getAction().moveToLibrary(forest, -1, null);   // the rest, "in a random order": the unlucky one
+        g.getAction().moveToLibrary(island, -1, null);
+        Assert.assertEquals(PlayerLookahead.knowledgeOf(me).bottom, 0, "cards went under the scried one: unknown order");
+        Assert.assertTrue(copiedBottoms(g, me).size() > 1, "the copy pinned the real bottom card");
+    }
+
+    /** Draws from the top keep what the seat knows of its bottom: the scried card is never drawn while another is left
+     *  above it. */
+    @Test
+    public void drawsFromTheTopKeepTheBottomRecord() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = scriedToTheBottom(g, "Island", "Mountain", "Forest", "Plains", "Swamp", "Wastes", "Desert");
+        forge.game.card.Card scried = me.getCardsIn(forge.game.zone.ZoneType.Library).get(6);
+        me.drawCards(3);
+        Assert.assertEquals(PlayerLookahead.knowledgeOf(me).bottom, 1, "three draws from the top");
+        Assert.assertEquals(copiedBottoms(g, me), java.util.Collections.singleton(scried.getName()));
+    }
+
+    /** A Ponder-like reorder of the top (library to library) after the scry drops the bottom record: it is kept only
+     *  through draws, mills and exiles from the top and cards put on top (lose knowledge rather than risk a leak). */
+    @Test
+    public void aReorderAfterTheScryDropsTheBottomRecord() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = scriedToTheBottom(g, "Island", "Mountain", "Forest", "Plains");
+        forge.game.card.Card second = me.getCardsIn(forge.game.zone.ZoneType.Library).get(1);
+        g.getAction().moveToLibrary(second, 0, null);
+        Assert.assertEquals(PlayerLookahead.knowledgeOf(me).bottom, 0);
+    }
+
+    /** The seat's known library top (its scry kept two cards, in its order) is checked by events, not by names: an
+     *  opponent's unseen reorder of those two (a fateseal) left the old name check dropping the first and keeping the
+     *  card the opponent chose to put on top, which the seat cannot know. */
+    @Test
+    public void anUnseenReorderOfTheSeatsKnownTopForgetsIt() {
+        Game g = SeatObservationTest.bareGame();
+        g.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, g.getPlayers().get(0));
+        Player me = llmSeat(g, "PICKS: 1,2");
+        for (String n : new String[] {"Lightning Bolt", "Counterspell", "Island", "Forest"})
+            SeatObservationTest.card(n, me, forge.game.zone.ZoneType.Library);
+        g.getAction().scry(java.util.Arrays.asList(me), 2, null);
+        SeatObservation obs = ((PlayerControllerLLM) me.getController()).observer();
+        Assert.assertEquals(obs.ownTopText(), "  library top (known to you, top first): 1) Lightning Bolt, 2) Counterspell\n",
+                "fixture: the scry kept both");
+        Assert.assertEquals(PlayerLookahead.knowledgeOf(me).bottom, 0, "fixture: nothing went to the bottom");
+        g.getAction().moveToLibrary(me.getCardsIn(forge.game.zone.ZoneType.Library).get(1), 0, null);   // Rival's choice
+        Assert.assertEquals(obs.ownTopText(), "", "the seat does not know the order a rival chose");
+        Assert.assertEquals(PlayerLookahead.knowledgeOf(me).top, 0);
+    }
+
+    /** The seat's own draws keep the rest of its known top; a card put on top of it (unseen order) forgets it. */
+    @Test
+    public void drawsKeepTheSeatsKnownTop() {
+        Game g = SeatObservationTest.bareGame();
+        g.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, g.getPlayers().get(0));
+        Player me = llmSeat(g, "PICKS: 1,2,3");
+        for (String n : new String[] {"Lightning Bolt", "Counterspell", "Island", "Forest"})
+            SeatObservationTest.card(n, me, forge.game.zone.ZoneType.Library);
+        g.getAction().scry(java.util.Arrays.asList(me), 3, null);
+        SeatObservation obs = ((PlayerControllerLLM) me.getController()).observer();
+        me.drawCards(1);
+        Assert.assertEquals(obs.ownTopText(), "  library top (known to you, top first): 1) Counterspell, 2) Island\n");
+        forge.game.card.Card bolt = me.getCardsIn(forge.game.zone.ZoneType.Hand).get(0);
+        g.getAction().moveToLibrary(me.getCardsIn(forge.game.zone.ZoneType.Library).get(2), 1, null);
+        Assert.assertEquals(obs.ownTopText(), "  library top (known to you, top first): 1) Counterspell\n",
+                "a card put second from the top: what is above it stays known");
+        Assert.assertNotNull(bolt);
+    }
+
+    /** A rival's effect moves the seat's known top two and leaves them in the SAME order (the second put on top,
+     *  then the new second): the ids on top match the record, so only the event rule drops it. The seat saw two
+     *  moves it did not choose; it cannot know the order was kept. */
+    @Test
+    public void aRivalsReorderThatKeepsTheOrderStillForgetsTheKnownTop() {
+        Game g = SeatObservationTest.bareGame();
+        g.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, g.getPlayers().get(0));
+        Player me = llmSeat(g, "PICKS: 1,2");
+        for (String n : new String[] {"Lightning Bolt", "Counterspell", "Island", "Forest"})
+            SeatObservationTest.card(n, me, forge.game.zone.ZoneType.Library);
+        g.getAction().scry(java.util.Arrays.asList(me), 2, null);
+        SeatObservation obs = ((PlayerControllerLLM) me.getController()).observer();
+        Assert.assertEquals(obs.ownTopText(), "  library top (known to you, top first): 1) Lightning Bolt, 2) Counterspell\n",
+                "fixture: the scry kept both");
+        java.util.List<forge.game.card.Card> before = new java.util.ArrayList<>(me.getCardsIn(forge.game.zone.ZoneType.Library));
+        g.getAction().moveToLibrary(me.getCardsIn(forge.game.zone.ZoneType.Library).get(1), 0, null);
+        g.getAction().moveToLibrary(me.getCardsIn(forge.game.zone.ZoneType.Library).get(1), 0, null);
+        Assert.assertEquals(me.getCardsIn(forge.game.zone.ZoneType.Library).subList(0, 2), before.subList(0, 2),
+                "fixture: the same two cards, in the same order");
+        Assert.assertEquals(obs.ownTopText(), "", "the seat cannot know a rival kept its order");
+        Assert.assertEquals(PlayerLookahead.knowledgeOf(me).top, 0);
+    }
+
+    /** The seat's known bottom card is exiled face down from the bottom and put back there: the bottom ids match the
+     *  record again, so only the event rule (a card left other than from the top) drops it. */
+    @Test
+    public void aCardExiledFromTheBottomDropsTheBottomRecord() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = scriedToTheBottom(g, "Island", "Mountain", "Forest", "Plains");
+        java.util.List<forge.game.card.Card> lib = new java.util.ArrayList<>(me.getCardsIn(forge.game.zone.ZoneType.Library));
+        forge.game.card.Card bottom = lib.get(lib.size() - 1);
+        forge.game.card.Card exiled = g.getAction().exile(bottom, null, null);
+        exiled.turnFaceDown(true);
+        g.getAction().moveToLibrary(exiled, -1, null);
+        lib = new java.util.ArrayList<>(me.getCardsIn(forge.game.zone.ZoneType.Library));
+        Assert.assertEquals(lib.get(lib.size() - 1).getId(), bottom.getId(), "fixture: the same card is at the bottom");
+        Assert.assertEquals(PlayerLookahead.knowledgeOf(me).bottom, 0, "the seat cannot know the same card came back");
+    }
+
+    /** Audit item 4: a rival exiles the middle card of the seat's known top three face down (a card the seat cannot
+     *  identify): the remaining names would say which card left, so the run from that place down is forgotten. */
+    @Test
+    public void aKnownTopCardExiledFaceDownForgetsTheRunBelowIt() {
+        Game g = SeatObservationTest.bareGame();
+        g.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, g.getPlayers().get(0));
+        Player me = llmSeat(g, "PICKS: 1,2,3");
+        for (String n : new String[] {"Lightning Bolt", "Counterspell", "Island", "Forest"})
+            SeatObservationTest.card(n, me, forge.game.zone.ZoneType.Library);
+        g.getAction().scry(java.util.Arrays.asList(me), 3, null);
+        SeatObservation obs = ((PlayerControllerLLM) me.getController()).observer();
+        Assert.assertEquals(obs.ownTopText(),
+                "  library top (known to you, top first): 1) Lightning Bolt, 2) Counterspell, 3) Island\n", "fixture");
+        forge.game.card.Card exiled = g.getAction().exile(me.getCardsIn(forge.game.zone.ZoneType.Library).get(1), null, null);
+        exiled.turnFaceDown(true);   // the engine turns it face down after the move, as Gonti's exile does
+        Assert.assertEquals(obs.ownTopText(), "  library top (known to you, top first): 1) Lightning Bolt\n",
+                "a card the seat cannot identify left the run: it does not know which, so the rest is gone");
+    }
+
+    /** The same exile face up: the seat sees which card left, and the rest of the run keeps its order. */
+    @Test
+    public void aKnownTopCardExiledFaceUpKeepsTheRestOfTheRun() {
+        Game g = SeatObservationTest.bareGame();
+        g.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, g.getPlayers().get(0));
+        Player me = llmSeat(g, "PICKS: 1,2,3");
+        for (String n : new String[] {"Lightning Bolt", "Counterspell", "Island", "Forest"})
+            SeatObservationTest.card(n, me, forge.game.zone.ZoneType.Library);
+        g.getAction().scry(java.util.Arrays.asList(me), 3, null);
+        SeatObservation obs = ((PlayerControllerLLM) me.getController()).observer();
+        obs.ownTopText();
+        g.getAction().exile(me.getCardsIn(forge.game.zone.ZoneType.Library).get(1), null, null);
+        Assert.assertEquals(obs.ownTopText(), "  library top (known to you, top first): 1) Lightning Bolt, 2) Island\n");
     }
 }
