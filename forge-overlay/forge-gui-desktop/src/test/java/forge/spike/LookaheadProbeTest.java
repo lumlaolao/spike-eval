@@ -106,6 +106,24 @@ public class LookaheadProbeTest {
         Assert.assertTrue(report.contains("engine's AI") && report.contains("a guess"), "the pick is flagged a guess: " + report);
     }
 
+    /** Review of audit 9, item 3: the note was added to every non-land preview, so a vanilla creature's said choices
+     *  were the engine AI's though nothing was chosen: it is said only when a copy's controller was asked. */
+    @Test
+    public void aVanillaCreaturePreviewHasNoEngineChoiceNote() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        forge.game.card.Card bears = SeatObservationTest.card("Grizzly Bears", me, forge.game.zone.ZoneType.Hand);
+        SeatObservationTest.card("Forest", me, forge.game.zone.ZoneType.Battlefield);
+        SeatObservationTest.card("Forest", me, forge.game.zone.ZoneType.Battlefield);
+        SeatObservationTest.card("Llanowar Elves", rival, forge.game.zone.ZoneType.Battlefield);
+        g.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, me);
+        forge.game.spellability.SpellAbility s = spellOn(bears);
+        s.setActivatingPlayer(me);
+        String report = PlayerLookahead.previewCast(g, me, s, 5L, rival.getName());
+        Assert.assertTrue(report.startsWith("if you cast Grizzly Bears"), "the preview played: " + report);
+        Assert.assertFalse(report.contains("engine's AI"), "nothing was chosen, so no note: " + report);
+    }
+
     /** runs/loop/g16 T8 (2026-10-18): two `simulate` calls failed with "Couldn't map Enroot (151)". Carnivorous
      *  Cultivator enters prepared: an effect remembers a copy of the card in its prepared-spell state that is in no
      *  zone the copier copies, so GameCopier.find threw, in the preview's copy and (g23) in the simulator's own. */

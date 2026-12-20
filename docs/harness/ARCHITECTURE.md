@@ -241,10 +241,12 @@ issue, not harness").** Whether something is offered is the engine's legality, n
 - A `simulate` preview copies the game with Forge's GameCopier, which threw on a card no copied zone holds (a prepared
   card's spell, Enroot), in the preview's copy and in the simulator's own internal ones. GameCopier is patched to skip
   such a card (epoch 58, ENGINE-PATCHES.md).
-- A `simulate` result whose line put anything on the copy's stack ends "Choices inside this line that you did not
+- A `simulate` result in which a copy player's controller was asked a choice while the line resolved ends "Choices inside this line that you did not
   specify, and all of the opponent's, were made by the engine's AI: a guess, not what will happen"
   (`AI_CHOICES_NOTE`, lookahead-preview-v22; audit 9, item 3: a Diabolic Edict preview read the opponent's pick as
-  fact). Which resolutions held a choice is not known cheaply, so any resolution says it.
+  fact). `PlayerLookahead.resolveCounting` runs the engine's own resolve loop with each copy player's controller a
+  `PreviewChoiceCounter` (the engine AI unchanged; every choose/confirm/order/... hook, generated from
+  PlayerControllerAi, sets a flag), so a vanilla creature's preview carries no note and an Edict's does.
 - A card may pay for its own ability (Mishra's Factory tapping itself for its {1} animate): Forge AI's mana chooser
   skipped an ability's own card, and a manland already animated this turn, as a taste (epoch 59, ENGINE-PATCHES.md).
   Not when both the ability and the mana ability tap the card (Rishadan Port cannot pay its own {1}; epoch 60,
