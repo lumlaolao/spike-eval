@@ -149,6 +149,31 @@ public class NoAnswerRuleTest {
         Assert.assertEquals(me.getLife() + rival.getLife(), 40);
     }
 
+    /** Audit 7, item 2: a divided spell whose targets were answered and whose split was invalid twice was split evenly
+     *  and cast, though the play could still be cancelled (lost targets on it cancel it). It is not made now. */
+    @Test
+    public void aLostSplitOfACancellablePlayCancelsIt() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card mountain = card("Mountain", me, ZoneType.Battlefield);
+        card("Grizzly Bears", rival, ZoneType.Battlefield);
+        card("Serra Angel", rival, ZoneType.Battlefield);
+        Card bolt = card("Forked Bolt", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("no idea")
+                .on("You have priority", GoldenChecksTest.choice("CAST Forked Bolt"))
+                .on("Choose TARGETS", GoldenChecksTest.picks("Grizzly Bears", "Serra Angel"))
+                .on("Split 2", p -> "ALLOC: 5, 5");
+        PlayerControllerLLM ctrl = seat(g, model, "llm");
+        String log = logOf(() -> Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "a lost split: the window passes"));
+        Assert.assertTrue(model.prompts.stream().anyMatch(p -> p.contains("Split 2")), "the split was asked: " + log);
+        Assert.assertFalse(log.contains("->even"), log);
+        Assert.assertTrue(log.contains("split(unparsed)->cancel play"), log);
+        Assert.assertEquals(g.getStack().size(), 0, "nothing was cast");
+        Assert.assertTrue(bolt.isInZone(ZoneType.Hand), "the card stays in hand");
+        Assert.assertFalse(mountain.isTapped(), "nothing was paid");
+        Assert.assertEquals(ctrl.playsNotMade(), 1);
+    }
+
     /** A2: an exception inside the priority hook became a PASS with no decision row, read as the model's pass. It writes
      *  an auto row naming the exception, which defect_analyzer fails on. */
     @Test

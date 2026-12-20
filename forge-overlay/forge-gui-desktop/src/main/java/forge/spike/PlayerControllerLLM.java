@@ -4773,6 +4773,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
                         divideTotal, EACH_TARGET_AT_LEAST_ONE);
                 if (alloc == null || alloc.size() != tp.size()
                         || alloc.stream().mapToInt(Integer::intValue).sum() != divideTotal) {
+                    // A play not yet made is not made on a lost split, as on lost targets (audit 7, item 2).
+                    if (cancellable) return targetUnanswered("split", splitLostCause(alloc), tl);
                     alloc = evenSplit(divideTotal, tp.size());
                     auto("split(unanswered)->even " + alloc + srcOf(sa));   // never silent (critique C18)
                 }
@@ -4991,6 +4993,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
                             EACH_TARGET_AT_LEAST_ONE);
                     if (alloc == null || alloc.size() != tl.size()
                             || alloc.stream().mapToInt(Integer::intValue).sum() != dt) {
+                        // A play not yet made is not made on a lost split, as on lost targets (audit 7, item 2).
+                        if (cancellable) return targetUnanswered("split", splitLostCause(alloc), tl);
                         alloc = evenSplit(dt, tl.size());
                         auto("split(unanswered)->even " + alloc + srcOf(sa));   // never silent (critique C18)
                     }
@@ -5017,6 +5021,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
     private boolean targetUnanswered;
     /** Set when the seat chose CANCEL on a multi-target ask of a play not yet made (critique C16). */
     private boolean targetCancelled;
+    /** Why a split was lost: no reply at all (the bridge) or one that could not be used. Where nothing can be
+     *  cancelled (a trigger on the stack), the even split stays: the engine has no default allocation of its own
+     *  (an unallocated divided target is a null portion) and an even split is fixed, not chosen. */
+    private String splitLostCause(List<Integer> alloc) {
+        return alloc == null && !answerLost() && lastReply == null ? "bridge-down" : "unparsed";
+    }
+
     private boolean targetUnanswered(String type, String cause, List<String> labels) {
         String what = type + "(" + cause + ")->cancel play";
         autoPicks++;
