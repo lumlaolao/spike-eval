@@ -336,6 +336,16 @@ def unscorable(rec, log_dir=None):
     return lost_decisions(rec, log_dir) > 0
 
 
+def is_pod(game):
+    """A game of three or four players (PLAYERS, MultiSeat.java): `n_players` above 2 or a `players` list of more
+    than two seats. Its winner may be seat C or D, so it is a placement, never an A-versus-B result: the two-player
+    rates (summarize_arms, summarize_paired, summarize_games' decisive and seat-bias counts) leave it out and say how
+    many they left out. Placement scoring is not built. The gates (identity, fallback, tool accounting) judge it."""
+    players = game.get("players")
+    return ((game.get("n_players") or 2) > 2
+            or (isinstance(players, list) and len(players) > 2))
+
+
 def scored_winner(game):
     """The winner a score reads: "invalid" for an unscorable game, else the line's."""
     return "invalid" if unscorable(game) else game.get("winner")
@@ -853,6 +863,9 @@ def p90(values):
 def summarize_games(games):
     counts = Counter()
     for g in games:
+        if is_pod(g):
+            counts["pod"] += 1      # a placement: neither decisive nor invalid as A versus B (is_pod)
+            continue
         w = scored_winner(g)
         if bridge_down_decisions(g):
             counts["bridge_down"] += 1  # invalid: a decision was the bridge's fallback, not the model's
@@ -955,6 +968,8 @@ def summarize_arms(games, crashed=(), log_dir=None):
                                 "unscorable": 0, "capped": 0, "no_winner": 0})
     pairs = set()
     for g in games:
+        if is_pod(g):
+            continue                # a placement, in no A-versus-B count (is_pod; summarize_paired counts it)
         w = g.get("winner")
         la, lb = arm_label(g, "a"), arm_label(g, "b")
         if unscorable(g):
@@ -1016,7 +1031,10 @@ def summarize_paired(games, resamples, bootstrap_seed):
     delta deliberately averages out."""
     by_seed = defaultdict(dict)
     dup = 0
+    pods = sum(1 for g in games if is_pod(g))
     for g in games:
+        if is_pod(g):
+            continue                # a placement, never a pair (is_pod)
         seed = g.get("seed")
         if seed is None:
             continue
@@ -1062,11 +1080,13 @@ def summarize_paired(games, resamples, bootstrap_seed):
         tallies["WW" if x1 + x2 == 2 else "LL" if x1 + x2 == 0 else "split"] += 1
 
     one_order = sum(1 for pair in by_seed.values() if len(pair) < 2)
+    # The pod games no A-versus-B rate of this result counts (is_pod): a key only when there are any.
+    pod_key = {"pod_games_left_out": pods} if pods else {}
     if not outcomes:
-        return {"n_pairs_complete": n_pairs, "n_pairs_used": 0,
-                "note": "no seed has both swap variants decisive",
-                "n_pairs_excluded_nondecisive": n_excluded_nondecisive,
-                "excluded_nondecisive_reasons": dict(reasons), "n_seeds_one_order": one_order}
+        return dict({"n_pairs_complete": n_pairs, "n_pairs_used": 0,
+                     "note": "no seed has both swap variants decisive",
+                     "n_pairs_excluded_nondecisive": n_excluded_nondecisive,
+                     "excluded_nondecisive_reasons": dict(reasons), "n_seeds_one_order": one_order}, **pod_key)
 
     rng = random.Random(bootstrap_seed)
     delta, lo, hi = paired_bootstrap(outcomes, resamples, rng)
@@ -1099,6 +1119,7 @@ def summarize_paired(games, resamples, bootstrap_seed):
         "resamples": resamples,
         "bootstrap_seed": bootstrap_seed,
     }
+    result.update(pod_key)
     return result
 
 
@@ -1726,6 +1747,13 @@ def describe_match_games(arms, paired):
             {"n_pairs_complete": 0, "n_pairs_used": 0, "match_description": True, "note": MATCH_PAIRED_NOTE})
 
 
+def _pod_key(games):
+    """{"pod_games_left_out": n} for the pod games (is_pod) no A-versus-B rate counts, {} when there are none (a
+    two-seat run's result is unchanged)."""
+    n = sum(1 for g in games if is_pod(g))
+    return {"pod_games_left_out": n} if n else {}
+
+
 def summarize_experiment(exp, label, parsed, resamples, bootstrap_seed, max_fallback_rate):
     games = exp["games"]
     crashed = own_crashes(parsed)
@@ -1736,7 +1764,7 @@ def summarize_experiment(exp, label, parsed, resamples, bootstrap_seed, max_fall
     paired = summarize_paired(games, resamples, bootstrap_seed)
     if exp["condition"].get("match"):
         arms, paired = describe_match_games(arms, paired)
-    return {
+    return dict({
         "id": exp["id"],
         "label": label,
         "condition": exp["condition"],
@@ -1756,7 +1784,7 @@ def summarize_experiment(exp, label, parsed, resamples, bootstrap_seed, max_fall
         "fallback_gate": summarize_fallback_gate(games, decisions, max_fallback_rate),
         "tool_accounting": summarize_tool_accounting(games, parsed["rows_by_file"]),
         "matches": summarize_matches(exp, parsed, log_dir),
-    }
+    }, **_pod_key(games))
 
 
 # Why a finished match is not scored, in the order the reasons are read: a game the model did not fully play (the
@@ -1916,7 +1944,7 @@ def build_summary(path, resamples, bootstrap_seed,
                                           for s in exp_summaries),
                   "n_pairs_used": 0, "pooled_refused": True, "note": REFUSED_NOTE}
 
-    return {
+    return dict({
         "dir": str(path),
         "games": games_summary,
         "arms": arms,
@@ -1941,7 +1969,7 @@ def build_summary(path, resamples, bootstrap_seed,
         # The match block of a one-experiment directory of match games (per experiment under experiments.by_id).
         "matches": exp_summaries[0]["matches"] if single and exp_summaries else None,
         "warnings": warnings,
-    }
+    }, **_pod_key(lines))
 
 
 # --------------------------------------------------------------- output
@@ -2048,7 +2076,8 @@ def print_games_block(g, indent=""):
           "decisions to a dead model bridge, %d to the model's context limit, %d with a log that failed to write)"
           % (indent, g.get("total", 0), g.get("decisive", 0), g.get("draw", 0),
              g.get("invalid", 0), g.get("no_game_line", 0), g.get("bridge_down", 0), g.get("context_limit", 0),
-             g.get("log_write_failed", 0)))
+             g.get("log_write_failed", 0))
+          + ("   (%d pod game(s): in none of these counts)" % g["pod"] if g.get("pod") else ""))
     if g.get("decisive") and g.get("seat1_wins") is not None:
         # Seat 1 = first player. Computed identity-aware: wins-by-A among
         # swap=false games plus wins-by-B among swap=true games. In a
@@ -2081,6 +2110,9 @@ def print_arms_and_paired(arms, p, indent="", matches=None):
         print_match_games(arms, matches, indent)
         return
     print("%s--- per-arm win rates (unpaired, decisive games only) ---" % indent)
+    if p.get("pod_games_left_out"):
+        print("%s%d pod game(s) of 3 or 4 players left out of every A-versus-B rate: a pod is a placement, "
+              "which is not scored" % (indent, p["pod_games_left_out"]))
     if not arms:
         print("%s(no decisive games)" % indent)
     for label, a in arms.items():

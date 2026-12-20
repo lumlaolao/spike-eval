@@ -812,6 +812,41 @@ def test_every_rate_says_which_games_and_pairs_it_left_out_and_why():
           "0 config-mismatch, 1 seed(s) in one order only" in out, out)
 
 
+def test_a_pods_games_are_left_out_of_the_two_player_win_rates():
+    """A pod (three or four players) was scored as seat A against seat B: a game seat C or D won fell into
+    `no_winner`, so A's win rate was its wins over the games A or B won, printed without a word. Placement is not
+    scored; a pod's games are now in no A-versus-B rate, and the result and the report say how many and why."""
+    def pod(seed, swap, winner):
+        g = dict(pod_identity_line(seed, swap), winner=winner)
+        return g
+    pods = [pod(1, False, "A"), pod(1, True, "C"), pod(2, False, "B"), pod(2, True, "D")]
+    check("a pod's games make no arm", aggregate.summarize_arms(pods) == {}, str(aggregate.summarize_arms(pods)))
+    p = aggregate.summarize_paired(pods, 200, 1)
+    check("nor a pair", (p["n_pairs_complete"], p.get("pod_games_left_out")) == (0, 4), str(p))
+    two = [game_line(5, False, "A"), game_line(5, True, "B")]
+    check("a two-seat game beside them is scored alone",
+          [(a["wins"], a["games"]) for a in aggregate.summarize_arms(two + pods).values()]
+          == [(a["wins"], a["games"]) for a in aggregate.summarize_arms(two).values()])
+    g = aggregate.summarize_games(pods)
+    check("the games block reads no pod winner", (g.get("decisive", 0), g.get("invalid", 0), g.get("pod"))
+          == (0, 0, 4), str(g))
+    check("a two-seat run's results carry no pod key",
+          "pod_games_left_out" not in aggregate.summarize_paired(two, 200, 1)
+          and "pod" not in aggregate.summarize_games(two))
+    with tempfile.TemporaryDirectory() as d:
+        for i, x in enumerate(pods):
+            write_jsonl(d, "game-%d-%d.jsonl" % (x["seed"], 1000 + i), [x])
+        s = aggregate.build_summary(Path(d), 200, 1)
+        check("the summary says how many pod games it left out", s.get("pod_games_left_out") == 4, str(s.keys()))
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            aggregate.print_human(s)
+        out = buf.getvalue()
+        check("the report says so in one line", out.count("pod game(s)") == 2
+              and "4 pod game(s) of 3 or 4 players left out of every A-versus-B rate" in out, out)
+        check("and prints no A-versus-B win rate", "Wilson95" not in out and "focal win rate" not in out, out)
+
+
 def test_a_concession_is_a_loss_for_the_conceder_and_counted():
     """The seat may concede (design full-play #4): the winner field already scores it; the arm counts concessions."""
     games = [{"winner": "B", "controller_a": "llm", "controller_b": "ai", "conceded_a": True, "conceded_b": False},
@@ -1532,6 +1567,7 @@ def main():
     test_a_match_whose_game_lines_differ_from_its_match_line_is_not_scored()
     test_a_directory_of_single_games_has_no_match_block()
     test_every_rate_says_which_games_and_pairs_it_left_out_and_why()
+    test_a_pods_games_are_left_out_of_the_two_player_win_rates()
     print()
     if FAILURES:
         print("FAILED: %d check(s): %s" % (len(FAILURES), ", ".join(FAILURES)))

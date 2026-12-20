@@ -2068,6 +2068,9 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   lines' `game_format`). Its model checks read a model seat C or D off its `players` entry as they read A and B: the
   fallback gate, the model-identity gate (`served_smart_c` and the like; a cited pod whose seat C names no served
   model fails) and the tool accounting's seat identity.
+  Its two-player rates leave a pod out (`is_pod`: the per-arm and paired win rates, the games block's decisive and
+  seat-bias counts), since its winner may be seat C or D, and say how many (`pod_games_left_out`, one report line);
+  placement scoring is not built.
 - `run_batch.py --players N --deck-c/-d --name-c/-d --controller-c/-d --smart-c/-d --fast-c/-d --ai-profile-c/-d`, and
   `--format commander`, are exploratory only: placement scoring is not built (the study's stage 5), and a panel is
   two-seat Constructed (`rating.py` and `panel_score.py` refuse a pod's games, `rating.pod_problems`). A seat C or D
