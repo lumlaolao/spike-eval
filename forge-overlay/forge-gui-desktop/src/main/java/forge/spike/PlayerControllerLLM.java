@@ -6791,8 +6791,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
             p("[ROUTER] order" + srcOf(source) + " -> " + destinationZone + (topDown ? " (top first)" : "") + ": " + log);
             if (topDown) {
                 lastTopOrder = log.toString(); lastTopOrderSa = source;
-                // Rearranging the top (Ponder) replaces those cards; a put-back (Brainstorm) goes above them.
-                observer.learnOwnTop(out, true,
+                // Rearranging the top (Ponder) replaces those cards; a put-back (Brainstorm) goes above them. Only
+                // the seat's own library: a Portent aimed at Rival orders Rival's cards, and learning them as the
+                // seat's top lost what it knew of its own (the read's id check then dropped the whole record).
+                boolean own = true;
+                for (Card c : opts) own &= c.getOwner() == getPlayer();
+                if (own) observer.learnOwnTop(out, true,
                         source != null && source.getApi() == ApiType.RearrangeTopOfLibrary ? opts.size() : 0);
                 java.util.Collections.reverse(out);
             }
