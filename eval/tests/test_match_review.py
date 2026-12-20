@@ -431,7 +431,9 @@ class LostSpellingTest(unittest.TestCase):
         rows = [dec("split", "auto", "split(unanswered)->even 2,1 [Pyrotechnics]"),
                 dec("target", "auto", "target(unanswered)->no target [Shock]"),
                 dec("ability-cost", "auto", "sacrifice-cost(lost)->not paid"),
-                dec("blockers", "auto", "blockers(illegal-twice)->none")]
+                dec("blockers", "auto", "blockers(illegal-twice)->none"),
+                dec("sacrifice", "auto", "sacrifice(unparsed)->cancel play [Goblin Bombardment]"),
+                dec("sacrifice", "auto", "sacrifice(bridge-down)->cancel play [Goblin Bombardment]")]
         for r in rows:
             self.assertEqual(mr.classify_auto(r), "LOST", r["fallback"])
         with tempfile.TemporaryDirectory() as d:

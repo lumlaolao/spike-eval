@@ -179,6 +179,9 @@ final class LlmCostDecision extends AiCostDecision {
                     typeList, COST_MESSAGE);
             if (tookCancel()) return null;
             if (pick != null && !pick.isEmpty()) return PaymentDecision.card(pick);
+            // The seat lost the ask on a play not yet committed: it logged "sacrifice(...)->cancel play" and
+            // picked nothing, so the play is not paid (no permanent picked by the harness).
+            if (amount > 0 && cancellable && manaFor == null && !isEffect()) return null;
             if (amount <= 0) return super.visit(cost); // nothing to choose (X=0): the engine's bookkeeping
             return firstLegal(candidates, need, "sacrifice", "empty pick");
         } catch (Exception e) {

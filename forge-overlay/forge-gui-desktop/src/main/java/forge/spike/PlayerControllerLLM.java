@@ -8757,6 +8757,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
             boolean canCancel = asCost && offerCostCancel;
             offerCostCancel = false;
             List<Integer> picks = decideCost("sacrifice", q, labels, min, max, canCancel);
+            // A lost answer on a cost of a play not yet made cancels the play, as a lost split or emerge sacrifice
+            // does: no permanent picked by the harness. An edict (nothing to cancel) keeps the fixed first-N.
+            if (picks == null && canCancel) {
+                auto("sacrifice(" + lostAnswerCause(picks) + ")->cancel play" + srcOf(sa));
+                return new CardCollection();
+            }
             if (picks == null) return firstN(opts, min, "sacrifice(unparsed)");
             if (canCancel && costCancelled) { p("[ROUTER] sacrifice" + srcOf(sa) + ": CANCEL (the play is not paid for)"); return new CardCollection(); }
             CardCollection out = new CardCollection();

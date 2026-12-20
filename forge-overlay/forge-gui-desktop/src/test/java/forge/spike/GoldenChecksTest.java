@@ -4329,6 +4329,53 @@ public class GoldenChecksTest {
         source(edict);
     }
 
+    /** A lost sacrifice-as-a-cost answer on a play the seat chose (nothing committed yet) cancels the play, as a lost
+     *  split or emerge sacrifice does: it used to sacrifice the first legal creature and activate. (A legacy seat with
+     *  no observation offers no cost cancel and keeps the first-N: LineFindingProbeTest pins it.) */
+    @Test
+    public void aLostSacrificeCostCancelsThePlay() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Goblin Bombardment", me, ZoneType.Battlefield);
+        Card angel = card("Serra Angel", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Goblin Bombardment"))
+                .on("SACRIFICE", p -> "PICKS: 9");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "the activation was offered");
+        int notMade = ctrl.playsNotMade();
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertTrue(model.prompts.stream().anyMatch(q -> q.contains("SACRIFICE")), log);
+        Assert.assertTrue(angel.isInZone(ZoneType.Battlefield) && bears.isInZone(ZoneType.Battlefield),
+                "nothing was sacrificed: " + log);
+        Assert.assertTrue(log.contains("sacrifice(unparsed)->cancel play"), log);
+        Assert.assertEquals(g.getStack().size(), 0, "nothing was activated");
+        Assert.assertEquals(ctrl.playsNotMade(), notMade + 1, "the play is counted as not made");
+    }
+
+    /** A lost edict answer (not a cost: nothing can be cancelled) keeps its fixed fallback, the first legal
+     *  permanent, logged as lost; only a cancellable cost's lost sacrifice cancels the play. */
+    @Test
+    public void aLostEdictSacrificeTakesTheFirstLegalPermanent() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card edict = card("Diabolic Edict", rival, ZoneType.Hand);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card lions = card("Savannah Lions", me, ZoneType.Battlefield);
+        Script model = new Script("PICKS: 1").on("SACRIFICE", p -> "PICKS: 9");
+        SpellAbility sa = edict.getFirstSpellAbility();
+        sa.setActivatingPlayer(rival);
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        forge.game.card.CardCollectionView[] got = new forge.game.card.CardCollectionView[1];
+        String log = LineFindingProbeTest.logOf(() -> got[0] = ctrl.choosePermanentsToSacrifice(sa, 1, 1,
+                new CardCollection(Arrays.asList(bears, lions)), "Sacrifice a creature"));
+        Assert.assertEquals(got[0].size(), 1, log);
+        Assert.assertEquals(got[0].getFirst(), bears, log);
+        Assert.assertTrue(log.contains("sacrifice(unparsed)"), log);
+        Assert.assertFalse(log.contains("cancel"), log);
+    }
+
     @Test
     public void cardsChosenForAnEffectAreTheModels() {
         Game g = bareGame(PhaseType.MAIN1);
