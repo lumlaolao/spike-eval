@@ -282,4 +282,60 @@ public class MultiSeatTest {
             LlmSpikeGui.servedModels.remove("Third/smart");
         }
     }
+
+    /** A pod's seats C and D carry per entry what the flat `_a`/`_b` fields carry for A and B: the AI profile, the
+     *  Decisions bridge's version on that lane, and the development-lane label on the Claude CLI lane; the line-level
+     *  `dev_lane` (the panel and score refusals' key) is stamped for a dev-lane seat C or D too. */
+    @Test
+    public void aPodEntryCarriesItsSeatsProfileAndLanes() {
+        Map<String, String> env = new HashMap<>();
+        env.put("PLAYERS", "4");
+        env.put("DECK_A_NAME", "Seat");
+        env.put("DECK_B_NAME", "Rival");
+        env.put("DECK_C_NAME", "Third");
+        env.put("DECK_D_NAME", "Fourth");
+        env.put("CONTROLLER_A", "ai");
+        env.put("CONTROLLER_B", "ai");
+        env.put("AI_PROFILE_B", " Reckless ");
+        env.put("CONTROLLER_C", "llm");
+        env.put("SMART_MODEL_C", "jev:acme/one");
+        env.put("FAST_MODEL_C", "jev:acme/one");
+        env.put("CONTROLLER_D", "llm");
+        env.put("SMART_MODEL_D", "claude-cli:x");
+        env.put("FAST_MODEL_D", "claude-cli:x");
+        String f = MultiSeat.gameLineFields(null, env, null, false, "x");
+        Assert.assertTrue(f.matches(".*\"seat\":\"B\"[^}]*\"ai_profile\":\"Reckless\"[^}]*}.*"), f);
+        Assert.assertTrue(f.matches(".*\"seat\":\"C\"[^}]*\"ai_profile\":\"\"[^}]*}.*"), f);
+        Assert.assertTrue(f.matches(".*\"seat\":\"C\"[^}]*\"decisions_bridge_version\":\""
+                + java.util.regex.Pattern.quote(DecisionsBridge.condition()) + "\"[^}]*}.*"), f);
+        Assert.assertTrue(f.matches(".*\"seat\":\"D\"[^}]*\"dev_lane\":\"" + ClaudeCliBridge.DEV_LANE + "\"[^}]*}.*"), f);
+        for (String seat : new String[] {"A", "B", "D"})
+            Assert.assertFalse(f.matches(".*\"seat\":\"" + seat + "\"[^}]*decisions_bridge_version[^}]*}.*"), seat + ": " + f);
+        for (String seat : new String[] {"A", "B", "C"})
+            Assert.assertFalse(f.matches(".*\"seat\":\"" + seat + "\"[^}]*dev_lane[^}]*}.*"), seat + ": " + f);
+        Assert.assertTrue(MultiSeat.anyDevLane(env), "a dev-lane seat D stamps the line's dev_lane");
+        env.put("CONTROLLER_D", "ai");
+        Assert.assertFalse(MultiSeat.anyDevLane(env), "an ai seat D on a claude-cli: spec is no model seat");
+        env.put("PLAYERS", "2");
+        env.put("CONTROLLER_D", "llm");
+        Assert.assertFalse(MultiSeat.anyDevLane(env), "a two-seat game reads only A and B");
+        env.put("CONTROLLER_A", "llm");
+        env.put("SMART_MODEL", "claude-cli:x");
+        Assert.assertTrue(MultiSeat.anyDevLane(env), "seat A as the flat line read it: SMART_MODEL, controller llm");
+    }
+
+    /** Each pod entry names the plan its seat was framed with, as plan_a / plan_b do for A and B. */
+    @Test
+    public void aPodEntryCarriesItsSeatsPlan() {
+        Map<String, String> env = fourSeats();
+        env.put("DECKLIST", "0");
+        env.put("PLAN_A", "plan of A");
+        env.put("PLAN_C", "go \"wide\"");
+        env.put("PLAN_D", "");   // the plan-free arm: an empty plan, not D's sidecar
+        build(env);
+        String f = MultiSeat.gameLineFields(null, env, null, false, "x");
+        Assert.assertTrue(f.matches(".*\"seat\":\"A\"[^}]*\"plan\":\"plan of A\"[^}]*}.*"), f);
+        Assert.assertTrue(f.matches(".*\"seat\":\"C\"[^}]*\"plan\":\"go \\\\\"wide\\\\\"\"[^}]*}.*"), f);
+        Assert.assertTrue(f.matches(".*\"seat\":\"D\"[^}]*\"plan\":\"\"[^}]*}.*"), f);
+    }
 }

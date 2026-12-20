@@ -1670,8 +1670,7 @@ public final class LlmSpikeGui {
                         + ",\"claude_cli_thinking_tokens_a\":\"" + ClaudeCliBridge.thinkingStamp() + "\"" : "")
                 + (cliB ? ",\"claude_cli_bridge_version_b\":\"" + ClaudeCliBridge.VERSION + "\""
                         + ",\"claude_cli_thinking_tokens_b\":\"" + ClaudeCliBridge.thinkingStamp() + "\"" : "")
-                + (devLane(System.getenv().getOrDefault("CONTROLLER_A", "llm"), smartASpec, fastASpec)
-                        || devLane(System.getenv().getOrDefault("CONTROLLER_B", "llm"), smartBSpec, fastBSpec)
+                + (MultiSeat.anyDevLane(System.getenv())
                         ? ",\"dev_lane\":\"" + ClaudeCliBridge.DEV_LANE + "\"" : "")
                 + ",\"harness_epoch\":\"" + HARNESS_EPOCH + "\""
                 + ",\"lookahead\":" + PlayerControllerLLM.lookaheadEnabled()
