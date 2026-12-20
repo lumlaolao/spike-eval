@@ -92,13 +92,20 @@ opens the PR (head fix/completeness), merge by push to main.
 No process with `forge.spike.LlmSpike` in its command line while the chain's two acceptance runs start (the first
 at its start, the second about 55 min in).
 
-## In progress: fix/answer-routing (worktree /home/user/wt-a7; based on fix/completeness; head b9ff25f0 + worker)
-Audit seven (reviews/audit-7-*). Done, unit-tested only: the review sheet counts every lost spelling
-(`LostSpellingTest`); a lost split, emerge sacrifice or cost-ability choice cancels a cancellable play; yield on a
-play answer refused; a plan-only reply reminded; unknown keep_untapped handle refused. A worker (started 08:14 UTC)
-is on: lost ordinary sacrifice-as-cost cancels; items 6 (lost chooseBinary default), 5 (lost mandatory target
-order), 10 (`copyKeepOnly` per sub-ability). Then: review, version stamps (answer-tool, epoch 115), closing chain,
-PR, merge.
+## In progress: fix/answer-routing (worktree /home/user/wt-a7; contains fix/completeness 3de0f201; head eb2d229a)
+Audit seven plus two reviews (reviews/audit-7-*, answer-routing-review-*). Unit-tested only, no acceptance yet (the
+machine is on the fix/completeness chain). What it does: the review sheet counts every lost spelling; a lost answer
+to a damage split or to ANY cost of a play that can still be cancelled (sacrifice, discard, exile, tap, crew,
+return, remove counters, reveal, collect evidence, forage, emerge) cancels the play through `costUnanswered`, one
+LOST row, no "FAILED to pay"; an effect's lost choice keeps its first-N; a lost ability-to-play ask takes the
+first; yield on a play is dropped with a truthful note; a stale keep_untapped handle is refused on a play only; a
+plan-only reply is reminded (and told when the plan was refused); a copy's keep mark is per part; lost binary and
+lost mandatory target pinned. Stamps moved: answer-tool-v33, harness-epoch-115. Second review's HIGH (crew) and
+three LOWs fixed in 12c481c2..f0557837, not re-reviewed.
+Next: when the fix/completeness chain is ALL DONE and merged, merge main into this branch, run the closing chain
+for it (copy wt-c6/chain.sh, want-string at harness-epoch-115), PR text prs/answer-routing.md, helper, merge.
+Audit 8 (read-only; stack text, hidden-move counts, tokens, commander, multiplayer, player counters) started 09:08.
+
 Then: re-record forge-PS_GRND (three hours of free search), more sweep blocks (fz9...).
 Owner decisions waiting (audits 2-3): the seat reports itself to the engine as an AI; the 500-decision turn cap.
 
