@@ -12555,8 +12555,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
                         for (Player p : c.getGoaded()) goaders.add(p.getName());
                         for (Player p : combat.getDefendingPlayers()) if (!c.isGoadedBy(p)) others.add(p.getName());
                         String by = String.join(" and ", goaders);
+                        // With no other player, it attacks one of its goaders: one player, so "or", never "and".
                         rules.add(name.apply(c) + " is goaded by " + by + ": it attacks " + (others.isEmpty()
-                                ? by + " this combat if able"
+                                ? String.join(" or ", goaders) + " this combat if able"
                                 : "this combat if able, and attacks " + String.join(" or ", others) + " (not " + by + ") if able"));
                     }
                     else {

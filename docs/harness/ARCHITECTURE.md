@@ -237,7 +237,8 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   lost an attack to "none" beside a creature that attacks each combat if able). The router line of a refused set
   names it ("none" for an empty one) and the reason (`CombatAsksTest`). A requirement to attack one player names
   that defender; a goaded creature names its goader and the other players it must prefer ("goaded by Rival: it
-  attacks this combat if able, and attacks Third (not Rival) if able"), or the goader when no other player remains.
+  attacks this combat if able, and attacks Third (not Rival) if able"), or the goader when no other player remains
+  (one of them, "attacks Rival or Third", when two goaded it: a creature attacks one player).
 - Asks that said too little (audit 9, item 6): the commander's zone-change replacement names the destination and asks
   "command zone instead?" (`replacementQuestion`; any other replacement question is rendered by `seatText`, no engine
   id); two piles say whether the chosen player separates the cards or picks a pile (`pilesTitle`); a counters division

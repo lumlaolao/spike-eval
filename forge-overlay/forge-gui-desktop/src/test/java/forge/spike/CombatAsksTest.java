@@ -264,6 +264,19 @@ public class CombatAsksTest {
         Assert.assertFalse(q.contains("a player other than"), "there is no other player:\n" + q);
     }
 
+    /** Three players, the Bears goaded by both opponents: no other player to attack, so it attacks one of its
+     *  goaders, and a creature attacks one player: "Rival or Third", never "Rival and Third". */
+    @Test
+    public void aCreatureGoadedByBothOpponentsAttacksOneOfThem() {
+        Game g = bareGame(PhaseType.COMBAT_DECLARE_ATTACKERS, 3);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1), third = g.getPlayers().get(2);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        bears.addGoad(g.getNextTimestamp(), rival);
+        bears.addGoad(g.getNextTimestamp(), third);
+        String q = firstAttackAsk(g, me);
+        Assert.assertTrue(q.contains("goaded by Rival and Third: it attacks Rival or Third this combat if able"), q);
+    }
+
     private static String firstAttackAsk(Game g, Player me) {
         GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1").on("declare attackers", p -> "PICKS: 1");
         forge.game.combat.Combat combat = new forge.game.combat.Combat(me);
