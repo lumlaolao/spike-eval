@@ -242,6 +242,52 @@ public class SurfaceCostChoicesTest {
         Assert.assertTrue(asked.stream().noneMatch(p -> p.contains("you must TAP")), "no tap ask: nothing to choose");
     }
 
+    /** Station with only a 0-power creature (sweep fz10, g-fz12): tapping Kiln Walker is legal and adds no
+     *  counters. The seat's candidates had Forge AI's power-above-0 filter, so the list was empty, the payment
+     *  fell to Forge's AI, which indexed an empty list, and a second call outside the catch killed the game. */
+    @Test
+    public void stationWithOnlyAZeroPowerCreatureIsPaid() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card ship = card("Warmaker Gunship", me, ZoneType.Battlefield);
+        Card walker = card("Kiln Walker", me, ZoneType.Battlefield);
+        Script model = new Script("CHOICE: 1").on("You have priority", choice("ACTIVATE Warmaker Gunship"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "Station was offered: " + decisions(model));
+        ctrl.playChosenSpellAbility(r.get(0));
+        while (!g.getStack().isEmpty()) g.getStack().resolveStack();
+        Assert.assertTrue(walker.isTapped(), "the 0-power creature paid Station: " + decisions(model));
+        Assert.assertEquals(ship.getCounters(forge.game.card.CounterEnumType.CHARGE), 0, "0 power: 0 counters");
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+        Assert.assertTrue(asked.stream().noneMatch(p -> p.contains("you must TAP")), "no tap ask: nothing to choose");
+    }
+
+    /** A 0-power and a 3-power creature: both are legal Station taps, so the seat is asked and sees both. */
+    @Test
+    public void stationOffersTheZeroPowerCreatureToo() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card ship = card("Warmaker Gunship", me, ZoneType.Battlefield);
+        Card walker = card("Kiln Walker", me, ZoneType.Battlefield);
+        card("Hill Giant", me, ZoneType.Battlefield);
+        Script model = new Script("CHOICE: 1")
+                .on("You have priority", choice("ACTIVATE Warmaker Gunship"))
+                .on("you must TAP", picks("Kiln Walker"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "Station was offered: " + decisions(model));
+        ctrl.playChosenSpellAbility(r.get(0));
+        while (!g.getStack().isEmpty()) g.getStack().resolveStack();
+        List<String> taps = new ArrayList<>();
+        for (String p : asked) if (p.contains("you must TAP")) taps.add(p);
+        Assert.assertEquals(taps.size(), 1, "the seat was asked which creature: " + decisions(model));
+        Assert.assertTrue(taps.get(0).contains("Kiln Walker") && taps.get(0).contains("Hill Giant"), taps.get(0));
+        Assert.assertTrue(walker.isTapped(), "the seat's pick paid Station: " + decisions(model));
+        Assert.assertEquals(ship.getCounters(forge.game.card.CounterEnumType.CHARGE), 0, "0 power: 0 counters");
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+    }
+
     /** With the Pole already tapped the ability cannot be paid, so it is not on the menu; the seat's tap part
      *  refuses it too, as Forge's human path does. */
     @Test

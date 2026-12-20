@@ -53,7 +53,6 @@ import forge.game.cost.CostReturn;
 import forge.game.cost.CostSacrifice;
 import forge.game.cost.CostTapType;
 import forge.game.cost.PaymentDecision;
-import forge.game.keyword.Keyword;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
@@ -943,7 +942,11 @@ final class LlmCostDecision extends AiCostDecision {
         } catch (Exception e) {
             if (candidates != null && candidates.size() >= need && need > 0)
                 return reserve(new CardCollection(candidates.subList(0, need)));
-            fellBack("tap-cost", e.getClass().getSimpleName());
+            // Not paid, with the fixed-fallback log: Forge's AI chose nothing here, so no ai= count. Before, the
+            // engine's pick ran again outside the catch and threw out of the payment (g-fz12).
+            PlayerControllerLLM seat = seat();
+            if (seat != null) seat.costDecisionDefault("tap-cost(" + e.getClass().getSimpleName() + ")->not paid");
+            return null;
         }
         return engineTap(cost);
     }
@@ -971,7 +974,9 @@ final class LlmCostDecision extends AiCostDecision {
         CardCollection typeList = CardLists.getValidCards(all, type.split(";"), source.getController(), source, ability);
         typeList = CardLists.filter(typeList, CardPredicates.CAN_TAP);
         if (!cost.canTapSource) typeList.remove(source);
-        if (ability.isKeyword(Keyword.STATION)) typeList = CardLists.filter(typeList, c -> c.getNetPower() > 0);
+        // No power filter for Station: Forge's AI skips 0-power creatures (ComputerUtil.chooseTapType), but the
+        // engine (CostTapType.canPay, the human path) accepts them, adding 0 counters. Filtered, the choice was
+        // hidden, and with only a 0-power creature the list was empty and Forge's AI threw (sweep fz10, g-fz12).
         return typeList;
     }
 
@@ -1069,7 +1074,14 @@ final class LlmCostDecision extends AiCostDecision {
     /** The engine's own pick, kept in {@code tapped}: the parent's exclusion set is private, so without
      *  this a later tap part could name a card an earlier one already took. */
     private PaymentDecision engineTap(CostTapType cost) {
-        PaymentDecision d = super.visit(cost);
+        PaymentDecision d;
+        try {
+            d = super.visit(cost);
+        } catch (RuntimeException e) {   // Forge's AI indexing an empty list: the payment fails, the game goes on
+            PlayerControllerLLM seat = seat();
+            if (seat != null) seat.costDecisionDefault("tap-cost(" + e.getClass().getSimpleName() + ")->not paid");
+            return null;
+        }
         if (d != null && d.cards != null) tapped.addAll(d.cards);
         return d;
     }
@@ -1131,13 +1143,5 @@ final class LlmCostDecision extends AiCostDecision {
     private PlayerControllerLLM seat() {
         return player.getController() instanceof PlayerControllerLLM
                 ? (PlayerControllerLLM) player.getController() : null;
-    }
-
-    /** The model-owned route failed and the engine's AI is about to choose. Never silent. */
-    private void fellBack(String kind, String why) {
-        try {
-            if (player.getController() instanceof PlayerControllerLLM)
-                ((PlayerControllerLLM) player.getController()).costDecisionFellBack(kind, why);
-        } catch (Exception ignore) { Swallow.note("LlmCostDecision.fellBack#1", ignore); }
     }
 }
