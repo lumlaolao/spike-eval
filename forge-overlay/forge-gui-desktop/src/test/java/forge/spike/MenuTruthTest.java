@@ -1877,4 +1877,75 @@ public class MenuTruthTest {
         Assert.assertTrue(model.prompts.stream().anyMatch(p -> decision(p).contains("Cyclonic Rift")),
                 "the overload cast was declined for the seat");
     }
+
+    /** {@code rival} casts {@code name} at the seat {@code me} (its one target), as the engine puts it on the stack. */
+    private static Card castAt(Game g, String name, Player rival, Player me) {
+        Card c = card(name, rival, ZoneType.Hand);
+        forge.game.spellability.SpellAbility sa = c.getFirstSpellAbility();
+        sa.setActivatingPlayer(rival);
+        sa.getTargets().add(me);
+        SeatReadsTest.cast(g, c, sa, rival);
+        return c;
+    }
+
+    /** Sweep fz23: Reflecting Mirror's "{X}, {T}" has X = twice the mana value of the target spell
+     *  (Targeted$CardManaCost/Twice). The test payment ran before a target was chosen, with X = 0, so it was called
+     *  castable beside two lands and Misguided Rage ({2}{R}: X = 6) and then FAILED to pay. Priced at each legal
+     *  target: with two lands it is not offered at all (no target's X fits the mana); with six it is castable and
+     *  pays, the Mirror and the six lands tapped. */
+    @Test
+    public void aCostXDefinedByTheTargetIsPricedAtTheLegalTargets() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card mirror = card("Reflecting Mirror", me, ZoneType.Battlefield);
+        List<Card> lands = new java.util.ArrayList<>();
+        for (int i = 0; i < 2; i++) lands.add(card("Mountain", me, ZoneType.Battlefield));
+        castAt(g, "Misguided Rage", rival, me);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Reflecting Mirror"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        Assert.assertFalse(named(po.spells, "Reflecting Mirror"), "castable at X = 6 with two lands");
+        Assert.assertFalse(named(modelMenu(ctrl, me), "Reflecting Mirror"), "offered at X = 6 with two lands");
+        for (int i = 0; i < 4; i++) lands.add(card("Mountain", me, ZoneType.Battlefield));
+        Assert.assertTrue(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Reflecting Mirror"),
+                "not castable with six lands");
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "passed");
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertFalse(log.contains("FAILED to pay"), log);
+        Assert.assertTrue(mirror.isTapped(), "the Mirror is untapped");
+        Assert.assertTrue(lands.stream().allMatch(Card::isTapped), "a land is untapped");
+        Assert.assertEquals(g.getStack().size(), 2, "the ability is not on the stack");
+    }
+
+    /** The same Mirror with two lands and two spells at the seat: Lava Spike ({R}: X = 2, payable) and Misguided
+     *  Rage (X = 6, not). The menu cannot know which the seat will target, so the play is offered untested, not
+     *  castable; aimed at the Rage (the first target offered, the stack's top) its payment fails as an untested
+     *  play (no FAILED line), the board unchanged. */
+    @Test
+    public void aCostXDefinedByTheTargetPayableAtSomeTargetsIsOfferedUntested() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card mirror = card("Reflecting Mirror", me, ZoneType.Battlefield);
+        Card m1 = card("Mountain", me, ZoneType.Battlefield), m2 = card("Mountain", me, ZoneType.Battlefield);
+        castAt(g, "Lava Spike", rival, me);
+        Card rage = castAt(g, "Misguided Rage", rival, me);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Reflecting Mirror"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        Assert.assertFalse(named(po.spells, "Reflecting Mirror"), "castable without knowing the target");
+        Assert.assertTrue(named(po.mightPay, "Reflecting Mirror"), "not on the untested list");
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "passed");
+        Assert.assertEquals(r.get(0).getHostCard(), mirror);
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertFalse(log.contains("FAILED to pay"), log);
+        Assert.assertTrue(log.contains("[ROUTER] play: untested play could not be paid: "), log);
+        Assert.assertFalse(mirror.isTapped() || m1.isTapped() || m2.isTapped(), "a permanent stayed tapped: mirror " + mirror.isTapped()
+                + ", lands " + m1.isTapped() + " " + m2.isTapped());
+        Assert.assertEquals(g.getStack().size(), 2, "the stack changed");
+        Assert.assertTrue(rage.isInZone(ZoneType.Stack));
+    }
 }

@@ -5681,6 +5681,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // of 2026-12-20, item 1).
         final boolean paidCosts;
         final boolean lostCost;
+        // payComputerCosts records no paid part, so the rollback's refund untaps nothing: a "{X}, {T}" whose mana
+        // then failed left its card tapped (Reflecting Mirror, sweep fz23). Its own {T} is undone below.
+        final Card tapsItself = sa.getPayCosts() != null && sa.getPayCosts().hasTapCost()
+                && sa.getHostCard() != null && !sa.getHostCard().isTapped() ? sa.getHostCard() : null;
         try {
             paidCosts = pay.payComputerCosts(decision);
         } finally {
@@ -5753,6 +5757,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         costCancelled = false;
         costUnanswered = false;
         sa.setSkip(true);
+        if (tapsItself != null && tapsItself.isTapped()) tapsItself.setTapped(false);
         // The engine's own rollback, not the engine routine's recovery, which moved the card back only when the zone it
         // was cast FROM was the Stack, so a failed cast from hand stayed in the Stack zone with nothing on the stack.
         // The rollback refunds the mana paid and clears the freeze but not the play it was for, so the stack is
@@ -11684,6 +11689,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
             if (payable && !alt && sa.getPayCosts() != null && !sa.getPayCosts().hasXInAnyCostPart())
                 payable = forge.game.cost.CostPayment.canPayAdditionalCosts(sa.getPayCosts(), sa, false);
             else if (payable && !alt && sa.getPayCosts() != null) payable = someXPayable(sa, me);
+            // A cost X the target defines (Reflecting Mirror's X, twice the target spell's mana value) read 0 with no
+            // target: castable only when the cost pays at every legal target; otherwise the untested list decides
+            // (withinManaBound prices the cheapest target; sweep fz23 FAILED to pay at X = 6 with two lands).
+            if (payable && costXByTarget(sa)) payable = atEveryLegalTarget(sa, () -> alt ? legallyPayable(sa, me, false)
+                    : seatCanPay(sa, me, 0, false)
+                      && forge.game.cost.CostPayment.canPayAdditionalCosts(sa.getPayCosts(), sa, false));
             // An X the seat announces and no mana pays is offered only when some X pays the rest of the cost: with
             // X unset the engine's test lets Sickening Shoal's "exile a black card with mana value X" pass on any
             // card in hand (CostExile.canPay), and the cast then failed at every X (sweep fz37).
@@ -11865,6 +11876,52 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return null;
     }
 
+    /** An X SVar the target defines ("Targeted$CardManaCost/Twice", "TargetedObjects$Amount",
+     *  "AllTargeted$..."): read from the chosen target, so 0 before one is chosen. */
+    static final java.util.regex.Pattern TARGET_DEFINED_X = java.util.regex.Pattern.compile("^[A-Za-z]*Target[A-Za-z]*\\$");
+    /** The most legal targets the menu prices one by one ({@link #atEveryLegalTarget}). */
+    static final int TARGET_SCAN = 24;
+
+    /** Whether {@code sa}'s cost has an X the seat does not announce and its target defines: Reflecting Mirror's
+     *  "{X}, {T}" with X twice the target spell's mana value. Priced with no target, X read 0 and the Mirror was
+     *  called castable beside two lands, then FAILED to pay at X = 6 (sweep fz23). */
+    static boolean costXByTarget(SpellAbility sa) {
+        Cost cost = sa.getPayCosts();
+        if (cost == null || !cost.hasXInAnyCostPart() || sa.isCopied() || sa.isWrapper()) return false;
+        String announce = sa.getParam("Announce");
+        if (announce != null)
+            for (String v : announce.split(",")) if ("X".equalsIgnoreCase(v.trim())) return false;
+        return TARGET_DEFINED_X.matcher(sa.getParamOrDefault("XAlternative", sa.getSVar("X"))).find();
+    }
+
+    /** The first part of {@code sa} that targets and has no target chosen yet, or null. */
+    static SpellAbility untargetedPart(SpellAbility sa) {
+        for (SpellAbility s = sa; s != null; s = s.getSubAbility())
+            if (s.usesTargeting() && s.getTargets().isEmpty()) return s;
+        return null;
+    }
+
+    /** Whether {@code test} holds with each legal target of {@code sa}'s untargeted part set in turn (taken off
+     *  again in finally); false when one fails or when the part takes more than one target or has more than
+     *  {@link #TARGET_SCAN} candidates (not tested: such a play goes to the untested list, not castable). */
+    static boolean atEveryLegalTarget(SpellAbility sa, java.util.function.BooleanSupplier test) {
+        SpellAbility s = untargetedPart(sa);
+        if (s == null) return test.getAsBoolean();
+        if (s.getMinTargets() > 1) return false;
+        List<forge.game.GameObject> legal = new ArrayList<>();
+        for (forge.game.GameObject o : targetCandidates(s, s.getTargetRestrictions())) if (s.canTarget(o)) legal.add(o);
+        if (legal.size() > TARGET_SCAN) return false;
+        for (forge.game.GameObject o : legal) {
+            s.getTargets().add(o);
+            try {
+                if (!test.getAsBoolean()) return false;
+            } finally {
+                s.resetTargets();
+            }
+        }
+        return true;
+    }
+
     /** For the mana bound only: {@code price} at the cheapest legal target when a cost-reduction static reads the
      *  spell's targets ("ReduceCost" with ValidTarget, not UnlessValidTarget): the menu has no target to read, so
      *  each candidate a reducer's ValidTarget names is set on its untargeted part in turn, priced, and taken off
@@ -11875,7 +11932,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
             java.util.function.Supplier<forge.game.mana.ManaCostBeingPaid> price) {
         forge.game.mana.ManaCostBeingPaid best = price.get();
         Card host = sa.getHostCard();
-        if (host == null || host.getGame() == null || !sa.isSpell()) return best;
+        // A cost X the target defines (costXByTarget) is priced at every legal target, the cheapest kept: the
+        // price with no target (X = 0) is not one the seat can pay at (Reflecting Mirror, sweep fz23).
+        SpellAbility byTarget = costXByTarget(sa) ? untargetedPart(sa) : null;
+        if (host == null || host.getGame() == null || (!sa.isSpell() && byTarget == null)) return best;
         List<forge.game.staticability.StaticAbility> reducers = new ArrayList<>();
         CardCollection where = new CardCollection(host.getGame().getCardsIn(
                 java.util.Arrays.asList(ZoneType.Battlefield, ZoneType.Stack, ZoneType.Command)));
@@ -11884,7 +11944,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
             for (forge.game.staticability.StaticAbility st : c.getStaticAbilities())
                 if ("ReduceCost".equals(st.getParam("Mode")) && st.hasParam("ValidTarget") && !st.hasParam("UnlessValidTarget"))
                     reducers.add(st);
-        if (reducers.isEmpty()) return best;
+        if (reducers.isEmpty() && byTarget == null) return best;
+        forge.game.mana.ManaCostBeingPaid untargeted = best;
+        if (byTarget != null) best = null;
         for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
             if (!s.usesTargeting() || !s.getTargets().isEmpty()) continue;
             for (forge.game.GameObject o : targetCandidates(s, s.getTargetRestrictions())) {
@@ -11894,17 +11956,17 @@ class PlayerControllerLLM extends PlayerControllerAi {
                     Card src = st.getHostCard();
                     named |= o.isValid(st.getParam("ValidTarget").split(","), src.getController(), src, s);
                 }
-                if (!named) continue;
+                if (!named && s != byTarget) continue;
                 s.getTargets().add(o);
                 try {
                     forge.game.mana.ManaCostBeingPaid at = price.get();
-                    if (manaNeeded(at) < manaNeeded(best)) best = at;
+                    if (best == null || manaNeeded(at) < manaNeeded(best)) best = at;
                 } finally {
                     s.resetTargets();
                 }
             }
         }
-        return best;
+        return best == null ? untargeted : best;
     }
 
     static boolean withinManaBound(SpellAbility sa, Player me) {
