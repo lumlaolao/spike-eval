@@ -225,6 +225,54 @@ public class CombatAsksTest {
         Assert.assertTrue(q.contains("you may attack with none"), "none is legal here:\n" + q);
     }
 
+    /** Three players, Public Enemy on Third's creature ("all creatures attack enchanted creature's controller each
+     *  combat if able"): the requirement names the defender, Third, not just "attacks this combat if able". */
+    @Test
+    public void aRequirementToAttackOnePlayerNamesThatPlayer() {
+        Game g = bareGame(PhaseType.COMBAT_DECLARE_ATTACKERS, 3);
+        Player me = g.getPlayers().get(0), third = g.getPlayers().get(2);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card elves = card("Llanowar Elves", third, ZoneType.Battlefield);
+        card("Public Enemy", third, ZoneType.Battlefield).attachToEntity(elves, null);
+        String q = firstAttackAsk(g, me);
+        Assert.assertTrue(q.contains("attacks Third this combat if able"), "the defender is named:\n" + q);
+        Assert.assertFalse(q.contains("attacks Rival"), "Rival is no requirement:\n" + q);
+    }
+
+    /** Three players, the Bears goaded by Rival: it attacks if able, and a player other than Rival (Third) if able;
+     *  the goader is named, not "the one who goaded it". */
+    @Test
+    public void aGoadedCreatureNamesWhoGoadedItAmongThreeSeats() {
+        Game g = bareGame(PhaseType.COMBAT_DECLARE_ATTACKERS, 3);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        bears.addGoad(g.getNextTimestamp(), rival);
+        String q = firstAttackAsk(g, me);
+        Assert.assertTrue(q.contains("goaded by Rival") && q.contains("attacks Third (not Rival) if able"),
+                "the goader and the defender it must prefer are named:\n" + q);
+    }
+
+    /** Two players, goaded by the only opponent: it must attack that opponent (no other player to prefer). */
+    @Test
+    public void aGoadedCreatureWithOnlyItsGoaderToAttackAttacksTheGoader() {
+        Game g = bareGame(PhaseType.COMBAT_DECLARE_ATTACKERS);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        bears.addGoad(g.getNextTimestamp(), rival);
+        String q = firstAttackAsk(g, me);
+        Assert.assertTrue(q.contains("goaded by Rival") && q.contains("attacks Rival this combat if able"), q);
+        Assert.assertFalse(q.contains("a player other than"), "there is no other player:\n" + q);
+    }
+
+    private static String firstAttackAsk(Game g, Player me) {
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1").on("declare attackers", p -> "PICKS: 1");
+        forge.game.combat.Combat combat = new forge.game.combat.Combat(me);
+        g.getPhaseHandler().setCombat(combat);
+        seat(g, model, model).declareAttackers(me, combat);
+        String q = model.prompts.stream().filter(x -> x.contains("declare attackers")).findFirst().orElse("");
+        return q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
+    }
+
     /** Three players, Ghostly Prison under Third only: the tax is stated for Third and not for Rival. */
     @Test
     public void theAttackTaxIsStatedPerDefender() {

@@ -235,7 +235,9 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   says "attacking with none is not legal here" instead of "you may attack with none" when the engine refuses an
   empty attack (`noneOffer`). Before, only the re-ask after a refused set named the rule (r-fz2/g-fz36: three games
   lost an attack to "none" beside a creature that attacks each combat if able). The router line of a refused set
-  names it ("none" for an empty one) and the reason (`CombatAsksTest`).
+  names it ("none" for an empty one) and the reason (`CombatAsksTest`). A requirement to attack one player names
+  that defender; a goaded creature names its goader and the other players it must prefer ("goaded by Rival: it
+  attacks this combat if able, and attacks Third (not Rival) if able"), or the goader when no other player remains.
 - Asks that said too little (audit 9, item 6): the commander's zone-change replacement names the destination and asks
   "command zone instead?" (`replacementQuestion`; any other replacement question is rendered by `seatText`, no engine
   id); two piles say whether the chosen player separates the cards or picks a pile (`pilesTitle`); a counters division

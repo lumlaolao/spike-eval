@@ -12547,8 +12547,17 @@ class PlayerControllerLLM extends PlayerControllerAi {
             for (Card c : legal) {
                 forge.game.combat.AttackRequirement req = ac.getRequirements().get(c);
                 if (req != null && req.hasRequirement()) {
-                    if (c.isGoaded())
-                        rules.add(name.apply(c) + " is goaded: it attacks this combat if able, a player other than the one who goaded it");
+                    if (c.isGoaded()) {
+                        // Rule 701.15b: it attacks if able, and a player other than its goader(s) if able; with no
+                        // other player to attack, that is the goader (a two-player game).
+                        List<String> goaders = new ArrayList<>(), others = new ArrayList<>();
+                        for (Player p : c.getGoaded()) goaders.add(p.getName());
+                        for (Player p : combat.getDefendingPlayers()) if (!c.isGoadedBy(p)) others.add(p.getName());
+                        String by = String.join(" and ", goaders);
+                        rules.add(name.apply(c) + " is goaded by " + by + ": it attacks " + (others.isEmpty()
+                                ? by + " this combat if able"
+                                : "this combat if able, and attacks " + String.join(" or ", others) + " (not " + by + ") if able"));
+                    }
                     else {
                         List<String> named = new ArrayList<>();
                         java.util.Set<Integer> counts = new java.util.HashSet<>();
