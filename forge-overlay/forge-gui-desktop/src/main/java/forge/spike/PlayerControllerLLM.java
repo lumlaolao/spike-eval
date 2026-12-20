@@ -4698,6 +4698,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
         boolean again = isOptional && sa != null && sa == keptSearching;
         zoneOrigin = origin;
         Card r = pickForZoneChange(destination, sa, fetchList, delayedReveal, selectPrompt, isOptional, again);
+        // A card the seat picked into its own library (a tutor's "shuffle and put that card on top"): its move is seen.
+        if (r != null && observer != null && destination == ZoneType.Library && r.getOwner() == getPlayer())
+            observer.notePickedToLibrary(r);
         boolean declined = r == null && fetchList != null && !fetchList.isEmpty();
         declinedPick = declined ? sa : null;
         keptSearching = declined && again ? sa : null;
@@ -8622,6 +8625,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  cardsToReturn == 0 (the kept 7 / free first draw) is a no-op — skip the line as noise. */
     @Override
     public CardCollectionView tuckCardsViaMulligan(CardCollectionView hand, int cardsToReturn) {
+        CardCollectionView out = tuckChoice(hand, cardsToReturn);
+        // LondonMulligan moves them to the bottom in this order, each below the last: the seat knows its bottom.
+        if (observer != null && out != null && !out.isEmpty()) observer.learnOwnBottom(new ArrayList<>(out), List.of());
+        return out;
+    }
+
+    private CardCollectionView tuckChoice(CardCollectionView hand, int cardsToReturn) {
         if (cardsToReturn <= 0 || hand == null) return super.tuckCardsViaMulligan(hand, cardsToReturn);
         clearLast();
         List<Card> opts = new ArrayList<>(hand);

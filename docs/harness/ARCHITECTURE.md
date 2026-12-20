@@ -683,6 +683,16 @@ collapsing only repeats in a row.
     (a rival's face-down exile, a rival's hand) takes the known cards below it too, settled at the next read
     (`settleTopLeaves`): the names left would say which card went; a visible leave (a draw, a face-up exile)
     keeps the rest (`aKnownTopCardExiledFaceDownForgetsTheRunBelowIt`).
+  - *Why a tutored top card and the bottomed cards are known* (observation-faithful-v56): a tutor that
+    shuffles and then puts the card the seat picked on top (Vampiric Tutor) left no known top, since the
+    shuffle forgot the order and nothing learned the new one. The pick is noted by card id
+    (`notePickedToLibrary`, from `chooseSingleCardForZoneChange`) and its move onto the top makes it the known top
+    (`aTutoredCardPutOnTopIsTheKnownTop`). The cards the seat put on the bottom (a scry, the London mulligan's
+    `tuckCardsViaMulligan`, which the engine moves to the bottom in the returned order, each below the last) are
+    shown as `library bottom (known to you, bottom last): A, B` under the top, only when not empty, by the same
+    events as the top: a shuffle forgets them, a draw from the top keeps them, a read forgets them when the bottom
+    cards are not these objects (`londonMulliganBottomsAreTheKnownBottom`). Only the faithful profile builds the
+    observer, so legacy profiles are unchanged.
   - *Why a move out of a hidden zone waits for the next read* (`settleHiddenExits`, audit 4 item 1): a card
     that leaves an opponent's hand face down (foretold, cast as a morph, put back by Brainstorm) is not named: no
     trail line on its handle, and the zone's known cards learned before it read "1 card left unseen ... since you

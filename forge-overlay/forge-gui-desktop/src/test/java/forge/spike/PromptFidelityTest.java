@@ -1121,6 +1121,60 @@ public class PromptFidelityTest {
         Assert.assertEquals(ctrl2.observer().ownTopText(), "", "a shuffle forgets the order");
     }
 
+    /** A tutor that shuffles and puts the found card on top (Vampiric Tutor): the seat chose the card, so it knows
+     *  its top card, as a player at the table does. The shuffle forgot the old order and nothing learned the new top. */
+    @Test
+    public void aTutoredCardPutOnTopIsTheKnownTop() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (String n : new String[] {"Island", "Mountain", "Lightning Bolt", "Forest", "Chain Lightning"})
+            card(n, me, ZoneType.Library);
+        Card tutor = card("Vampiric Tutor", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("DECISION:", GoldenChecksTest.choiceWith("Lightning Bolt"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        SeatObservation obs = ctrl.observer();
+        forge.game.spellability.SpellAbility sa = tutor.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        forge.game.ability.AbilityUtils.resolve(sa);
+        Assert.assertEquals(me.getCardsIn(ZoneType.Library).get(0).getName(), "Lightning Bolt", "fixture: the seat's pick");
+        Assert.assertEquals(obs.ownTopText(), "  library top (known to you, top first): 1) Lightning Bolt\n",
+                "the seat put the tutored card on top after the shuffle");
+        me.shuffle(null);
+        Assert.assertEquals(obs.ownTopText(), "", "a later shuffle forgets it");
+    }
+
+    /** The London mulligan puts the cards the seat picked on the bottom of its library, each below the last: the seat
+     *  knows them and their order until a shuffle. Only a known top was shown, so the state forgot them. */
+    @Test
+    public void londonMulliganBottomsAreTheKnownBottom() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        String[] names = {"Island", "Mountain", "Forest", "Plains", "Swamp", "Lightning Bolt", "Chain Lightning",
+            "Grizzly Bears", "Ponder", "Counterspell", "Giant Growth", "Llanowar Elves", "Shock", "Opt", "Duress",
+            "Dark Ritual", "Brainstorm"};
+        for (int i = 0; i < names.length; i++) card(names[i], me, i < 7 ? ZoneType.Hand : ZoneType.Library);
+        Recorder model = new Recorder("PICKS: 1,2");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        SeatObservation obs = ctrl.observer();
+        forge.game.mulligan.LondonMulligan m = new forge.game.mulligan.LondonMulligan(me, false);
+        m.mulligan();
+        Assert.assertEquals(obs.ownBottomText(), "  library bottom (known to you, bottom last): "
+                + me.getCardsIn(ZoneType.Library).get(me.getCardsIn(ZoneType.Library).size() - 1).getName() + "\n",
+                "one card bottomed by the first mulligan");
+        m.mulligan();   // the hand is shuffled back: the old bottom is forgotten, two new cards go under
+        java.util.List<Card> lib = new java.util.ArrayList<>(me.getCardsIn(ZoneType.Library));
+        Assert.assertEquals(me.getCardsIn(ZoneType.Hand).size(), 5, "fixture: seven drawn, two bottomed");
+        String expect = "  library bottom (known to you, bottom last): " + lib.get(lib.size() - 2).getName() + ", "
+                + lib.get(lib.size() - 1).getName() + "\n";
+        Assert.assertEquals(obs.ownBottomText(), expect, "the two bottomed cards, in the engine's order");
+        Assert.assertEquals(obs.ownTopText(), "", "nothing is known of the top");
+        me.drawCard();
+        Assert.assertEquals(obs.ownBottomText(), expect, "a draw from the top keeps the known bottom");
+        me.shuffle(null);
+        Assert.assertEquals(obs.ownBottomText(), "", "a shuffle forgets it");
+    }
+
     /** Audit item 1: Player.shuffle asks getController(), which while Rival controls the seat (Mindslaver) is Rival's
      *  controller, so the seat's own cheatShuffle never ran. With chance leaving the same card on top the read-time id
      *  check passed and the state named the top card of a shuffled library. The engine's shuffle event forgets it. */
