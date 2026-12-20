@@ -126,6 +126,16 @@ Batch 2 chain at 13:35 UTC: replay at epoch 115 as expected (no drift), records 
 acceptance, gauntlets and sweeps running (about 15:45 UTC). PR text drafted: prs/batch-2.md (fill HEAD_SHA,
 JAVA_N, PY_N, KW_LINE, SWEEP_LINE).
 
+## Batch 4: fix/launcher-commander (worktree /home/user/wt-l15; on top of perf/request-cost 6cdcb966)
+Audit 15 (reviews/audit-15-*): the Forge-window route played Commander under Constructed rules (the owner's main
+launcher request); seats A/B misnamed; colliding seat names crashed after "Started"; no price check; commentary
+went to a log file; the token was served to any loopback client. Fixed in 46bbb44f..72d0514e, each test red first
+(the window route builds its rules through MultiSeat; an unpriced model needs a separate tick; /api/feed; the
+token only through the printed URL). NOT verifiable here: a real Forge window (no display). A read-only review
+started 15:00 UTC. Not done: controls for reasoning effort, lookahead, memory tools, bo3.
+Batch 3 (perf/request-cost) is stamped (0a3460a2: epoch 116, observation v55, answer tool v34, evidence-tools v9,
+lookahead v23, cache-v4), has the work plan updated (6cdcb966) and PR text drafted (prs/batch-3.md).
+
 ## In progress: fix/answer-routing (worktree /home/user/wt-a7; contains fix/completeness 3de0f201; head eb2d229a)
 Audit seven plus two reviews (reviews/audit-7-*, answer-routing-review-*). Unit-tested only, no acceptance yet (the
 machine is on the fix/completeness chain). What it does: the review sheet counts every lost spelling; a lost answer
