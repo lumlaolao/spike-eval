@@ -549,11 +549,14 @@ collapsing only repeats in a row.
   - *Why the library top is checked on every render:* it is the seat's knowledge, not engine truth, so
     it may never claim more than the seat knows. Drawn cards drop off, a shuffle (the controller's
     `cheatShuffle` hook, delegated unchanged) forgets it, and anything that stops matching is forgotten.
-  - *Why a move out of a hidden zone waits for the next read* (`settleHiddenExits`, audit 4 item 1): a known card
+  - *Why a move out of a hidden zone waits for the next read* (`settleHiddenExits`, audit 4 item 1): a card
     that leaves an opponent's hand face down (foretold, cast as a morph, put back by Brainstorm) is not named: no
-    trail line on its handle, and the zone's known cards read "since then 1 card left unseen ... any of these may be
-    gone" (the preview no longer keeps them); a card it can identify where it lands (cast face up, discarded) drops
-    by name. The engine turns a foretold card face down after the zone event, so this is decided at the next read.
+    trail line on its handle, and the zone's known cards learned before it read "1 card left unseen ... since you
+    learned of these, so any of them may be gone" (the preview no longer keeps them); a card it can identify where it
+    lands (cast face up, discarded) drops by name. Every such exit counts, sighted card or not, so the note never
+    says that a known card left; a card seen returning to the hand afterwards is listed plainly (each known card
+    keeps the zone's unseen-exit count at the time it was learned). The engine turns a foretold card face down after
+    the zone event, so this is decided at the next read, or before the same card's next move (events apply in order).
 - Objects are named by handles (`@12`), never by engine ids.
 - **Every fact in it is asked of the engine, the way Forge's own AI asks, never re-derived by the
   harness.** Re-deriving is how the seat came to be told less than Forge AI knows.

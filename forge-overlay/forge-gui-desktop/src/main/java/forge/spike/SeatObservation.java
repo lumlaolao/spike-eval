@@ -454,6 +454,9 @@ final class SeatObservation {
         final ZoneType zone;
         int count;
         int turn;
+        /** The zone's unseen-exit count ({@link #unseenExits}) when the seat learned this card; a later unseen exit
+         *  makes it "may be gone". */
+        int since;
         KnownLoc(String name, Player owner, ZoneType zone) { this.name = name; this.owner = owner; this.zone = zone; }
     }
     /** Keyed "ownerName|zone|name" (an object gets a new engine id across a zone change, so identity
@@ -558,7 +561,14 @@ final class SeatObservation {
         try {
             if (ev == null || ev.card() == null) return;
             Tracked t = byEngineId.get(ev.card().getId());
-            if (t == null) return; // never sighted: nothing to sever, a future sighting is fresh
+            if (t == null) {
+                // Never sighted: nothing to sever. But a move out of a hidden zone still counts as an unseen exit when
+                // the seat cannot identify the card where it lands, exactly as for a known card, or the note's
+                // presence would say a known card left.
+                if (ev.from() != null && !zoneViewVisible(ev.from()))
+                    hiddenExits.add(new HiddenExit(ev.card().getId(), null, ev.from(), ev.to(), ""));
+                return;
+            }
             t.pendingNew = true;
             if (!zoneViewVisible(ev.from()) || !zoneViewVisible(ev.to())) t.linkAllowed = false;
             // Where it went, for as long as we could watch it. This is the object-level half of
@@ -583,8 +593,8 @@ final class SeatObservation {
         }
     }
     private final List<HiddenExit> hiddenExits = new ArrayList<>();
-    /** "Rival's hand" -> how many cards left it unseen while the seat knew cards in it (a foretell, a morph cast, a
-     *  Brainstorm put-back): any known card of that zone may be the one that left. */
+    /** "Rival's hand" -> how many cards have left it unseen (a foretell, a morph cast, a Brainstorm put-back), sighted
+     *  or not: a known card of that zone learned before the latest of them may be the one that left. */
     private final Map<String, Integer> unseenExits = new HashMap<>();
 
     /** Settles the pending moves out of hidden zones. A card the seat can identify where it went (cast face up,
@@ -606,10 +616,7 @@ final class SeatObservation {
                 }
                 Player owner = playerFromView(x.from.player());
                 if (owner == null || owner == viewer) continue;
-                String group = owner.getName() + "'s " + zoneWord(x.from.zoneType());
-                boolean any = false;
-                for (KnownLoc k : knownHidden.values()) any |= k.owner == owner && k.zone == x.from.zoneType();
-                if (any) unseenExits.merge(group, 1, Integer::sum);
+                unseenExits.merge(owner.getName() + "'s " + zoneWord(x.from.zoneType()), 1, Integer::sum);
             } catch (Exception e) { Swallow.note("SeatObservation.settleHiddenExits#2", e); }
         }
     }
@@ -638,7 +645,11 @@ final class SeatObservation {
     private void addKnown(String name, Player owner, ZoneType zone) {
         if (name == null || name.isEmpty() || owner == null || zone == null) return;
         KnownLoc k = knownHidden.get(knownKey(name, owner, zone));
-        if (k == null) { k = new KnownLoc(name, owner, zone); knownHidden.put(knownKey(name, owner, zone), k); }
+        if (k == null) {
+            k = new KnownLoc(name, owner, zone);
+            k.since = unseenExits.getOrDefault(owner.getName() + "'s " + zoneWord(zone), 0);
+            knownHidden.put(knownKey(name, owner, zone), k);
+        }   // another copy joining a "may be gone" entry keeps it "may be gone": knowledge may only be lost
         k.count++;
         k.turn = safeTurn();
     }
@@ -731,7 +742,7 @@ final class SeatObservation {
         pruneEmptyHands();
         Map<String, List<String>> out = new HashMap<>();
         for (KnownLoc k : knownHidden.values())
-            if (k.owner != viewer && k.zone == ZoneType.Hand && !unseenExits.containsKey(k.owner.getName() + "'s hand"))
+            if (k.owner != viewer && k.zone == ZoneType.Hand && !mayBeGone(k))
                 for (int i = 0; i < Math.max(1, k.count); i++) out.computeIfAbsent(k.owner.getName(), n -> new ArrayList<>()).add(k.name);
         return out;
     }
@@ -755,7 +766,22 @@ final class SeatObservation {
     /** A hand with no cards holds none of the cards the seat knew in it. */
     private void pruneEmptyHands() {
         knownHidden.values().removeIf(k -> k.zone == ZoneType.Hand && k.owner.getCardsIn(ZoneType.Hand).isEmpty());
-        unseenExits.keySet().removeIf(g -> { for (KnownLoc k : knownHidden.values()) if ((k.owner.getName() + "'s " + zoneWord(k.zone)).equals(g)) return false; return true; });
+    }
+
+    /** True when a card left this known card's zone unseen after the seat learned it was there. */
+    private boolean mayBeGone(KnownLoc k) {
+        return unseenExits.getOrDefault(k.owner.getName() + "'s " + zoneWord(k.zone), 0) > k.since;
+    }
+
+    private static void appendKnown(StringBuilder b, List<KnownLoc> ks) {
+        boolean first = true;
+        for (KnownLoc k : ks) {
+            if (!first) b.append(", ");
+            first = false;
+            b.append(k.name);
+            if (k.count > 1) b.append(" x").append(k.count);
+            b.append(" (T").append(k.turn).append(')');
+        }
     }
 
     private String knownHiddenText() {
@@ -771,20 +797,20 @@ final class SeatObservation {
                 + "and it is dropped once you see the card leave):\n");
         for (Map.Entry<String, List<KnownLoc>> e : groups.entrySet()) {
             b.append("  ").append(e.getKey()).append(": ");
-            boolean first = true;
+            List<KnownLoc> plain = new ArrayList<>(), stale = new ArrayList<>();
+            int oldest = Integer.MAX_VALUE;
             for (KnownLoc k : e.getValue()) {
-                if (!first) b.append(", ");
-                first = false;
-                b.append(k.name);
-                if (k.count > 1) b.append(" x").append(k.count);
-                b.append(" (T").append(k.turn).append(')');
+                if (mayBeGone(k)) { stale.add(k); oldest = Math.min(oldest, k.since); } else plain.add(k);
             }
-            Integer gone = unseenExits.get(e.getKey());
-            if (gone != null) {
-                List<KnownLoc> ks = e.getValue();
-                b.append(" -- since then ").append(gone).append(gone == 1 ? " card" : " cards").append(" left unseen (face down or")
-                 .append(" to a hidden zone), so any of these may be gone; it now holds ")
-                 .append(ks.get(0).owner.getCardsIn(ks.get(0).zone).size()).append(" cards");
+            appendKnown(b, plain);
+            if (!stale.isEmpty()) {
+                KnownLoc k0 = stale.get(0);
+                int gone = unseenExits.getOrDefault(e.getKey(), 0) - oldest;
+                b.append(plain.isEmpty() ? "" : "; but ").append(gone).append(gone == 1 ? " card" : " cards")
+                 .append(" left unseen (face down or to a hidden zone) since you learned of these, so any of them may be")
+                 .append(" gone: ");
+                appendKnown(b, stale);
+                b.append("; it now holds ").append(k0.owner.getCardsIn(k0.zone).size()).append(" cards");
             }
             b.append('\n');
         }

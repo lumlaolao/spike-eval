@@ -1498,6 +1498,73 @@ public class SeatObservationTest {
         Assert.assertTrue(renders[0].contains("left unseen"), renders[0]);
     }
 
+    /** Moves {@code c} from its zone to {@code to} of its owner (or the stack) and fires the engine's event. */
+    private static void move(SeatObservation o, Card c, ZoneType to) {
+        Player owner = c.getOwner();
+        Zone from = c.getZone(), dest = to == ZoneType.Stack ? owner.getGame().getStackZone() : owner.getZone(to);
+        from.remove(c);
+        dest.add(c);
+        o.onZoneChange(new GameEventCardChangeZone(c, from, dest));
+    }
+
+    /** The whole hand was seen (Thoughtseize), then the rival drew a card the seat never saw. One card leaving face
+     *  down reads the same whether it was that unknown card or a known one: the presence of the note must not say
+     *  that a known card left (review of 3943690e, HIGH). */
+    @Test
+    public void anUnseenExitReadsTheSameWhetherOrNotTheCardWasKnown() {
+        String[] renders = new String[2], previews = new String[2];
+        for (int i = 0; i < 2; i++) {
+            Game g = knownHandWorld();
+            Player rival = g.getPlayers().get(1);
+            SeatObservation o = observerFor(g, 0);
+            Card saw = null;
+            for (Card c : new ArrayList<>(rival.getCardsIn(ZoneType.Hand))) {
+                o.describe(c, true);
+                if (c.getName().equals("Saw It Coming")) saw = c;
+            }
+            Card drawn = card("Lightning Bolt", rival, ZoneType.Library);
+            move(o, drawn, ZoneType.Hand);   // an unseen draw: nothing about the known cards changes
+            String plain = render(o, "");
+            Assert.assertTrue(plain.contains("Saw It Coming") && !plain.contains("left unseen"), plain);
+            Assert.assertEquals(o.knownInHands().get(rival.getName()).size(), 3, String.valueOf(o.knownInHands()));
+            foretell(o, i == 0 ? drawn : saw);
+            renders[i] = render(o, "");
+            previews[i] = String.valueOf(o.knownInHands());
+        }
+        Assert.assertEquals(renders[0], renders[1], "the state says whether the card that left face down was known");
+        Assert.assertEquals(previews[0], previews[1], "the preview says whether a known card left");
+        Assert.assertTrue(renders[0].contains("left unseen") && renders[0].contains("Saw It Coming"), renders[0]);
+        Assert.assertEquals(previews[0], "{}");
+    }
+
+    /** A known card that leaves publicly and comes back publicly after an unseen exit is known again, listed plainly;
+     *  the cards known only from before the unseen exit stay under the note (review of 3943690e, LOW 3). */
+    @Test
+    public void aKnownCardReturningInPublicAfterAnUnseenExitIsListedPlainly() {
+        Game g = knownHandWorld();
+        Player rival = g.getPlayers().get(1);
+        SeatObservation o = observerFor(g, 0);
+        Card angel = null, plains = null;
+        for (Card c : new ArrayList<>(rival.getCardsIn(ZoneType.Hand))) {
+            o.describe(c, true);
+            if (c.getName().equals("Exalted Angel")) angel = c;
+            if (c.getName().equals("Plains")) plains = c;
+        }
+        move(o, angel, ZoneType.Battlefield);
+        render(o, "");
+        foretell(o, plains);
+        render(o, "");
+        move(o, angel, ZoneType.Hand);
+        String r = render(o, "");
+        String line = r.substring(r.indexOf(rival.getName() + "'s hand:"));
+        line = line.substring(0, line.indexOf('\n'));
+        int note = line.indexOf("left unseen");
+        Assert.assertTrue(note > 0, line);
+        Assert.assertTrue(line.indexOf("Exalted Angel") >= 0 && line.indexOf("Exalted Angel") < note, line);
+        Assert.assertTrue(line.indexOf("Saw It Coming") > note, line);
+        Assert.assertEquals(o.knownInHands().get(rival.getName()), List.of("Exalted Angel"));
+    }
+
     /** The same for a morph cast (face down before it moves) and a put-back onto the library (hidden to hidden). A
      *  public move out (a discard) still drops the name, as {@link #seenMovesIntoHiddenZonesAreKnownThenInvalidated}
      *  pins. */
