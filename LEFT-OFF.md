@@ -190,17 +190,16 @@ fix/scoring-truth, epoch 115) after fix/completeness is merged.
 Then: re-record forge-PS_GRND (three hours of free search), more sweep blocks (fz9...).
 Owner decisions waiting (audits 2-3): the seat reports itself to the engine as an AI; the 500-decision turn cap.
 
-## Batch 7 ready: fix/pod-seat-checks a08b3310 (worktree /home/user/wt-b7; on top of fix/leftovers c1feb973; Python only)
-Pod seats C and D in the identity gate, served attribution, tool accounting and the lost-decision reader; rating.py
-and panel_score.py refuse pods; aggregate leaves pods out of A-versus-B rates; a note when the served model differs
-from the one asked. Reviewed (reviews/review-batch-7-pods-*), findings fixed. PR text: prs/batch-7.md (fill
-HEAD_SHA, JAVA_N, PY_N). Lands after batch 5: merge main in, TIER=full acceptance only (no Java changed), helper,
-merge.
-
-## Batch 8 in progress: feat/pod-seat-fields (worktree /home/user/wt-b8; on top of a08b3310; Java, log-only, additive)
-A worker is adding per-seat plan, AI profile, decisions-bridge version and dev lane to the `players` entries, and
-recording every distinct served model per seat and tier (a field only when a game saw more than one) with a note
-in the identity summary. No stamp. Then review; chain = acceptance, three gauntlet arms, two sweep blocks.
+## Batches 7+8 ready as ONE landing: feat/pod-seat-fields 4a1d4a28 (worktree /home/user/wt-b8; contains
+## fix/pod-seat-checks a08b3310; on top of fix/leftovers c1feb973)
+Python: pod seats C and D in the identity gate, served attribution, tool accounting and the lost-decision reader;
+rating.py and panel_score.py refuse pods; aggregate leaves pods out of A-versus-B rates; notes when the served model
+differs from the one asked or changed within a game. Java, log-only: each `players` entry carries plan, ai_profile,
+decisions_bridge_version, dev_lane; `LlmSpikeGui.noteServed` keeps every served id; line-level dev_lane covers C/D.
+Both reviewed (reviews/review-batch-7-pods-*, review-batch-8-pod-fields-*), findings fixed. No stamp.
+PR text: prs/batch-7.md (fill HEAD_SHA, JAVA_N, PY_N, KW_LINE, SWEEP_LINE). After batch 5 merges: in wt-b8
+`git merge origin/main`, push, start /tmp/claude-0/s/443346542116/scratchpad/wt-b8/chain.sh detached (final
+acceptance, three gauntlet arms, sweeps fz1 and fz2; about 50 min), then helper (head feat/pod-seat-fields), merge.
 
 ## Later candidate (changes the observation, needs a stamp)
 - London mulligan bottoms and a tutored top are not recorded as cards the seat knows.
