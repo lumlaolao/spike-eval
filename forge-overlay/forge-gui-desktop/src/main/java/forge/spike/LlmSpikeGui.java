@@ -415,8 +415,11 @@ public final class LlmSpikeGui {
      *  trampler over one blocker is asked amounts under the legacy rules too; the preview's copy holds blanks
      *  for an opponent's unseen and face-down cards and marks a result that read one (lookahead-preview-v21,
      *  seat-tools-v14); a revealed face-down card the game no longer finds reads "a face-down card".
+     *  115 (2026-12-20, answer routing): the answer tool's yield note, keep_untapped refusal on a play and plan
+     *  reminders (answer-tool-v33); a lost cost answer of a play (the crew tap and emerge included) cancels it
+     *  with one LOST row and no engine payment in its place, and the lost-cost flag ends with the play routine.
      */
-    static final String HARNESS_EPOCH = "harness-epoch-114";
+    static final String HARNESS_EPOCH = "harness-epoch-115";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */

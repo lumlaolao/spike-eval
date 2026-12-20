@@ -101,8 +101,12 @@ final class AnswerTool {
      *  each sideboard card's rules text, the framing of games 2 and 3 is rebuilt from that game's deck with the match
      *  so far first, and after a drawn game the play-or-draw ask says the previous game was a draw.
      *  v32 (2026-12-19, free sweep): the answer line of a type named with `card` says it names a type (it said "the
-     *  exact card name"), and of a pick with a CANCEL row says the row goes alone, not as one of the N. */
-    static final String VERSION = "answer-tool-v32";
+     *  exact card name"), and of a pick with a CANCEL row says the row goes alone, not as one of the N.
+     *  v33 (2026-12-20, answer routing): a yield on a play keeps the play and drops the yield with a note; a
+     *  keep_untapped on a play naming none of the seat's permanents is refused with the reason (on a pass it is
+     *  ignored); a reply that only set the plan is reminded with PLAN_THEN_ANSWER, or PLAN_REFUSED_THEN_ANSWER
+     *  when no set_plan of it was accepted. */
+    static final String VERSION = "answer-tool-v33";
     static final String NAME = "answer";
     static final String SET_PLAN = "set_plan";
     /** Model rounds one answer ask may take: the lookup rounds, the answer, one correction, one reminder. */
