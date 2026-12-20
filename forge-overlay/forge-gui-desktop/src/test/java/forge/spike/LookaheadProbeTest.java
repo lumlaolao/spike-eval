@@ -87,6 +87,25 @@ public class LookaheadProbeTest {
         Assert.assertTrue(report.contains("life " + a.getLife() + " -> " + (a.getLife() - 3)), "seat B's preview: " + report);
     }
 
+    /** Audit 9, item 3: a Diabolic Edict preview read "lost Llanowar Elves" as fact, though the opponent's pick was
+     *  the copy's engine AI's. The result says choices inside the line were the engine's guess. */
+    @Test
+    public void aPreviewSaysTheEnginesAiMadeTheChoicesInsideTheLine() {
+        Game g = SeatObservationTest.bareGame();
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        forge.game.card.Card edict = SeatObservationTest.card("Diabolic Edict", me, forge.game.zone.ZoneType.Hand);
+        SeatObservationTest.card("Swamp", me, forge.game.zone.ZoneType.Battlefield);
+        SeatObservationTest.card("Swamp", me, forge.game.zone.ZoneType.Battlefield);
+        SeatObservationTest.card("Llanowar Elves", rival, forge.game.zone.ZoneType.Battlefield);
+        SeatObservationTest.card("Grizzly Bears", rival, forge.game.zone.ZoneType.Battlefield);
+        g.getPhaseHandler().devModeSet(forge.game.phase.PhaseType.MAIN1, me);
+        forge.game.spellability.SpellAbility s = spellOn(edict);
+        s.setActivatingPlayer(me);
+        String report = PlayerLookahead.previewCast(g, me, s, 5L, rival.getName());
+        Assert.assertTrue(report.contains("left the battlefield"), "the Edict resolved on the copy: " + report);
+        Assert.assertTrue(report.contains("engine's AI") && report.contains("a guess"), "the pick is flagged a guess: " + report);
+    }
+
     /** runs/loop/g16 T8 (2026-10-18): two `simulate` calls failed with "Couldn't map Enroot (151)". Carnivorous
      *  Cultivator enters prepared: an effect remembers a copy of the card in its prepared-spell state that is in no
      *  zone the copier copies, so GameCopier.find threw, in the preview's copy and (g23) in the simulator's own. */

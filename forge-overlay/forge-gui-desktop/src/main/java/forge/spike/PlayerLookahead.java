@@ -428,6 +428,8 @@ final class PlayerLookahead {
     /** The name of the blank an opponent's unseen hand, library or sideboard card becomes in the copy. */
     static final String HIDDEN_CARD_NAME = "Unknown card";
     /** Ends a preview whose simulation moved an opponent's blank or changed an opponent's hidden zone. */
+    static final String AI_CHOICES_NOTE = ". Choices inside this line that you did not specify, and all of the"
+            + " opponent's, were made by the engine's AI: a guess, not what will happen";
     static final String HIDDEN_NOTE = ". An opponent's hidden card was involved: its real effect is unknown";
 
     /** The name of Card's paper-card field; a test points it at a missing field to make the swap fail. */
@@ -773,7 +775,7 @@ final class PlayerLookahead {
             for (Player p : simGame.getPlayers()) forgetRevealed(p);   // only what this line reveals counts
             StringBuilder b = new StringBuilder("if you ");
             String stopped = null, delta = "";
-            boolean sacrifice = false;
+            boolean sacrifice = false, resolvedAny = false;
             for (int i = 0; i < liveOptions.size(); i++) {
                 forge.game.spellability.SpellAbility o = liveOptions.get(i);
                 String label;
@@ -827,6 +829,7 @@ final class PlayerLookahead {
                     stopped = label;
                     break;
                 }
+                resolvedAny |= simGame.getStack().size() > 0;
                 GameSimulator.resolveStack(simGame, stackResolver(sim, seat));
                 b.append(i == 0 ? "" : ", then ")
                  .append(isLand ? "play " : (o.isSpell() ? "cast " : "activate ")).append(label)
@@ -846,6 +849,10 @@ final class PlayerLookahead {
                  .append(" on the copy, so the line stops there");
             // A cost with a choice in it (sacrifice a creature) was paid by the engine on the copy.
             if (sacrifice) b.append(". The engine chose what to sacrifice for this preview; in the real play YOU choose");
+            // Whatever resolved on the copy was resolved by the copy's engine AI: the opponent's picks (a Diabolic
+            // Edict's sacrifice) and any of the seat's own the line did not specify. Which of them were choices is not
+            // known cheaply (the copy's controllers are the engine's), so any resolution says so (audit 9, item 3).
+            if (resolvedAny) b.append(AI_CHOICES_NOTE);
             if (blanksBefore != null && (!blanksBefore.equals(opponentsHiddenZones(simGame, COPY_SEAT.get()))
                     || readABlank(simGame))) b.append(HIDDEN_NOTE);
             return b.toString();
