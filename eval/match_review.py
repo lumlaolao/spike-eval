@@ -112,8 +112,8 @@ LOG_PATTERNS = (("AI fallback", r"\[FALLBACK->AI\]"), ("exception", r"Exception"
 # Harness log lines that are a decision taken, lost or hidden, or a retry (audit 14 item 8): (class, name, pattern).
 # A play offered that the stack then refused and a state that did not render are LOG (the harness broke); an engine
 # refusal of the seat's attack is the model's illegal answer, refused with a reason and re-asked: SLOW, never a defect.
-LOG_CLASSED = (("LOG", "a play offered with no legal target (paid, then the stack refused it)",
-                r"paid but has no legal target -> the stack refused it"),
+LOG_CLASSED = (("LOG", "a play offered with no legal target (the stack refused it)",
+                r"has no legal target -> the stack refuse[sd] it"),
                ("LOST", "second block set illegal: the fallback blocks stood",
                 r"\[BLOCK-INVALID\] the second block set was not legal either"),
                ("LOG", "state did not render: the seat was not asked", r"the state did not render: not asked"),

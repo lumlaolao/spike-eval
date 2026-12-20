@@ -184,6 +184,7 @@ class MatchReviewTest(unittest.TestCase):
     def test_harness_log_lines_are_on_the_sheet_in_their_class(self):
         # Audit 14 item 8, each line as PlayerControllerLLM's p() writes it.
         log = ("[A] [ROUTER] play: cast Lightning Bolt @12 paid but has no legal target -> the stack refused it\n"
+               "[A] [ROUTER] play: cast Murder @13 has no legal target -> the stack refuses it, nothing was paid\n"
                "[A] [BLOCK-INVALID] the second block set was not legal either (Grizzly Bears must block)\n"
                "[BRIDGE A/smart] the state did not render: not asked; the decision takes its fixed legal option\n"
                "[A] [ROUTER] pay_with: dropped Forest is tapped\n"

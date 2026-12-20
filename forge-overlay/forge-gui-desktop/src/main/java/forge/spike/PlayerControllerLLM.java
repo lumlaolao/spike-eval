@@ -5769,6 +5769,20 @@ class PlayerControllerLLM extends PlayerControllerAi {
                     + "target had no legal choice, so nothing was played.";
             return true;
         }
+        // Short of its minimum targets, the stack refuses the play (MagicStack.add): undone here, before anything is
+        // paid, as the human path's setupTargets fails before payCost. Paid first, the rollback refunds mana and {T}
+        // only (no CostPart.refund for a sacrifice, discard, exile or life): Bone Splinters left its creature
+        // sacrificed and its card in hand (LineFindingProbeTest).
+        if (!sa.isCopied() && unmetTargetPart(sa) != null) {
+            p("[ROUTER] play: " + labelOf(sa) + " has no legal target -> the stack refuses it, nothing was paid");
+            failedPlay(chosenKey);
+            if (observer != null)   // critique A26
+                cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and it had no legal target, so nothing "
+                        + "was paid and nothing was played.";
+            playsNotMade++;
+            rollBack(sa, asChosen, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
+            return true;
+        }
 
         final boolean refreeze = game.getStack().isFrozen();
         game.getStack().freezeStack(sa);

@@ -387,7 +387,7 @@ public class LineFindingProbeTest {
         Recorder pass = new Recorder(PLAY);
         PlayerControllerLLM ctrl = seat(g, pass, pass);
         String log = logOf(() -> ctrl.playChosenSpellAbility(cast));
-        Assert.assertTrue(log.contains("the stack refused it"), log);
+        Assert.assertTrue(log.contains("the stack refuses it, nothing was paid"), log);
         Assert.assertEquals(ctrl.playsNotMade(), 1);
         Assert.assertEquals(g.getStack().size(), 0);
         // Rolled back (harness-epoch-70): Murder is in hand again and its mana refunded, the Swamps untapped.
@@ -412,9 +412,61 @@ public class LineFindingProbeTest {
         Recorder pass = new Recorder(PLAY);
         PlayerControllerLLM ctrl = seat(g, pass, pass);
         String log = logOf(() -> ctrl.playChosenSpellAbility(ab));
-        Assert.assertTrue(log.contains("the stack refused it"), log);
+        Assert.assertTrue(log.contains("the stack refuses it, nothing was paid"), log);
         Assert.assertEquals(g.getStack().size(), 0);
         Assert.assertFalse(assassin.isTapped(), "the refused ability's card stayed tapped");
+    }
+
+    /** Bone Splinters ({@code Cost$ B Sac<1/Creature>}) aimed at the seat's only creature, which it then sacrifices
+     *  as the cost: targets are chosen before costs (CR 601.2c-h), so the spell is cast with every cost paid and,
+     *  its only target gone, does nothing on resolution (608.2b) and goes to the graveyard. Never the mixed state of
+     *  a rollback that refunds the mana only: the creature sacrificed and the card back in hand. */
+    @Test
+    public void aSpellWhoseTargetIsSacrificedAsItsCostIsCastAndDoesNothing() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card swamp = card("Swamp", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card splinters = card("Bone Splinters", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script(PLAY)
+                .on("You have priority", GoldenChecksTest.choiceWith("CAST Bone Splinters"))
+                .on("TARGET", GoldenChecksTest.choiceWith("Grizzly Bears"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "Bone Splinters was offered");
+        String log = logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertTrue(swamp.isTapped(), "{B} was not spent: " + log);
+        Assert.assertTrue(g.getCardState(bears).isInZone(ZoneType.Graveyard), "the creature was not sacrificed: " + log);
+        Assert.assertFalse(g.getCardState(splinters).isInZone(ZoneType.Hand), "the spell went back to hand: " + log);
+        Assert.assertEquals(ctrl.playsNotMade(), 0, log);
+        GoldenChecksTest.resolveAll(g);
+        Assert.assertTrue(g.getCardState(splinters).isInZone(ZoneType.Graveyard), "the spell is not in the graveyard");
+        Assert.assertEquals(g.getStack().size(), 0);
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+    }
+
+    /** Bone Splinters handed to the play path with no target chosen (as the Royal Assassin above): the stack refuses
+     *  a spell short of its minimum targets, so the play is undone. It is undone before anything is paid, as the
+     *  human path's setupTargets fails before payCost: paid first, the rollback refunded the {B} only and the
+     *  sacrificed creature stayed in the graveyard with the card back in hand (no CostSacrifice.refund). */
+    @Test
+    public void aPlayShortOfItsTargetsIsUndoneBeforeItsSacrificeIsPaid() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card swamp = card("Swamp", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card splinters = card("Bone Splinters", me, ZoneType.Hand);
+        SpellAbility sa = splinters.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        Recorder pass = new Recorder(PLAY);
+        PlayerControllerLLM ctrl = seat(g, pass, pass);
+        String log = logOf(() -> ctrl.playChosenSpellAbility(sa));
+        Assert.assertEquals(ctrl.playsNotMade(), 1, log);
+        Assert.assertEquals(g.getStack().size(), 0);
+        Assert.assertTrue(g.getCardState(splinters).isInZone(ZoneType.Hand), "the card left the hand: " + log);
+        Assert.assertTrue(g.getCardState(bears).isInZone(ZoneType.Battlefield), "the creature was sacrificed: " + log);
+        Assert.assertFalse(swamp.isTapped(), "the Swamp stayed tapped: " + log);
+        Assert.assertEquals(me.getManaPool().totalMana(), 0, "the {B} floats: " + log);
     }
 
     /** A spliced cast that fails to pay is the splice set's failure, not the card's (#392): the plain cast stays on the

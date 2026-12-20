@@ -98,6 +98,7 @@ class GauntletScanTest(unittest.TestCase):
     def test_harness_log_lines_are_defects_and_an_engine_refused_attack_is_not(self):
         # Audit 14 item 8, each line as PlayerControllerLLM's p() writes it.
         for bad in ("[kw00] [ROUTER] play: cast Lightning Bolt @12 paid but has no legal target -> the stack refused it",
+                    "[kw00] [ROUTER] play: cast Murder @13 has no legal target -> the stack refuses it, nothing was paid",
                     "[kw00] [BLOCK-INVALID] the second block set was not legal either (Grizzly Bears must block)",
                     "[BRIDGE kw00/smart] the state did not render: not asked; the decision takes its fixed legal option",
                     "[kw00] [ROUTER] pay_with: dropped Forest is tapped",

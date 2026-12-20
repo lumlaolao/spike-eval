@@ -129,6 +129,12 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   untested list's bound (`withinManaBound`) prices the same least X (`anXPlayIsPricedAtTheLeastXThatHasATarget`). A
   play dropped, cancelled or rolled back before the stack forgets its announced X (`forgetX`), or the next menu read
   the stale X and hid the cast (`aDroppedCastForgetsItsXSoTheNextMenuStillOffersIt`; review of f48aa9c2).
+  A play that reaches `playChosenSpellAbility` short of its minimum targets is undone there before anything is
+  paid (the human path's `setupTargets` fails before `payCost`): the seat pays through `payComputerCosts`, which
+  records no paid part, so a rollback after payment refunds mana and its own {T} only, and a sacrifice, discard,
+  exile or life stayed paid (Bone Splinters: its creature sacrificed, the card back in hand;
+  `aPlayShortOfItsTargetsIsUndoneBeforeItsSacrificeIsPaid`). A target the cost itself removes is no refusal: the
+  spell is cast and does nothing (CR 608.2b; `aSpellWhoseTargetIsSacrificedAsItsCostIsCastAndDoesNothing`).
   The mode ask runs after X is announced, so it counts at that X (a mode is a child of the Charm, whose X
   `Count$xPaid` reads). After the targets are set and before any cost is paid, `carryOut` checks every part's
   target count (`unmetTargetPart`: only a minimum not met, counted with the card's cast spell set to the spell
