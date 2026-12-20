@@ -1114,6 +1114,11 @@ final class SeatObservation {
             try { if (c.isOnAdventure()) s.append(" [on an adventure: may be cast as the creature]"); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#8", ignore); }
             try { if (c.isForetold()) s.append(" [foretold]"); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#9", ignore); }
             try { if (c.isPlotted()) s.append(" [plotted]"); } catch (Exception ignore) { Swallow.note("SeatObservation.describe#10", ignore); }
+            try {
+                Card w = zt == ZoneType.Exile ? c.getExiledWith() : null;
+                if (w != null && w.isInZone(ZoneType.Battlefield) && w.getExiledCards().contains(c))
+                    s.append(" [exiled with ").append(shortRef(w)).append("]");
+            } catch (Exception ignore) { Swallow.note("SeatObservation.describe#11", ignore); }
         }
         s.append(" @").append(t.handle);
         if (t.showWas(safeTurn())) s.append(" (was @").append(t.predecessor).append(')');
@@ -1140,6 +1145,18 @@ final class SeatObservation {
             for (Card i : c.getImprintedCards()) imp.add(identityKnown(i) ? shortRef(i) : "a face-down card");
             if (!imp.isEmpty()) b.append(" [imprinted: ").append(String.join(", ", imp)).append(']');
         } catch (Exception ignore) { Swallow.note("SeatObservation.chosen#7", ignore); }
+        // What it holds in exile "until it leaves the battlefield" (Banishing Light, Oblivion Ring, Fiend Hunter): the
+        // engine's exiled-with link, public for a face-up card (audit 6, item 2). Imprinted cards are listed above.
+        try {
+            List<String> held = new ArrayList<>();
+            int faceDown = 0;
+            for (Card e : c.getExiledCards()) {
+                if (!e.isInZone(ZoneType.Exile) || c.getImprintedCards().contains(e)) continue;
+                if (identityKnown(e)) held.add(shortRef(e)); else faceDown++;
+            }
+            if (faceDown > 0) held.add(faceDown == 1 ? "a face-down card" : faceDown + " face-down cards");
+            if (!held.isEmpty()) b.append(" [exiled with it: ").append(String.join(", ", held)).append(']');
+        } catch (Exception ignore) { Swallow.note("SeatObservation.chosen#8", ignore); }
         return b.toString();
     }
 

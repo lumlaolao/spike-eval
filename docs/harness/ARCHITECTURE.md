@@ -635,6 +635,9 @@ collapsing only repeats in a row.
 turn or the turn before reads `Counterspell {U}{U} @3 (drawn T5)`; one returned or fetched reads `(to your hand from
 the battlefield T5)` (`SeatObservation.noteToOwnHand`; not the opening hand; an opponent's view gets no mark;
 `SeatObservationTest.theSeatIsToldWhatItDrewAndWhatCameToItsHand`).
+**What a permanent holds in exile is shown (2026-12-20, audit 6 item 2).** The engine's exiled-with link:
+`Banishing Light [untapped] [exiled with it: Grizzly Bears @2] @1`, and in exile `Grizzly Bears ... [exiled with
+Banishing Light @1]`; a face-down one is "a face-down card" (`SeatObservationTest.aPermanentNamesTheCardsExiledWithIt`).
 **Every public facet of the state is shown (2026-10-16, observation-faithful-v35).** Probed facet by facet against the
 engine's state (`SeatObservationTest.everyPublicStateFacetIsShown`, `whatAPermanentRemembersIsShown`,
 `aSuspendedCardShowsItsTimeCounters`): counters, damage, attachments, loyalty, tapped, summoning sickness, face-down and

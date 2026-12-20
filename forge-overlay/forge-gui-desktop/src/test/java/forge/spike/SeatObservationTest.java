@@ -1894,4 +1894,27 @@ public class SeatObservationTest {
         String t = render(theirs, "");
         Assert.assertFalse(t.contains("drawn") || t.contains("from the battlefield"), "an opponent saw the mark:\n" + t);
     }
+
+    /** Audit 6, item 2: a permanent holding cards "until it leaves the battlefield" (Banishing Light, Oblivion Ring,
+     *  Fiend Hunter) did not say what it holds, and the exiled card did not say what holds it. Face-up exile is
+     *  public; a face-down exiled card stays anonymous. */
+    @Test
+    public void aPermanentNamesTheCardsExiledWithIt() {
+        Game g = bareGame();
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, me);
+        Card light = card("Banishing Light", rival, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", me, ZoneType.Exile);
+        Card hidden = card("Lightning Bolt", me, ZoneType.Exile);
+        hidden.turnFaceDown(true);
+        for (Card c : new Card[] {bears, hidden}) { light.addExiledCard(c); c.setExiledWith(light); }
+        String r = render(observerFor(g, 1), "");
+        String lightLine = r.substring(r.lastIndexOf('\n', r.indexOf("Banishing Light")), r.indexOf('\n', r.indexOf("Banishing Light")));
+        Assert.assertTrue(lightLine.contains("Grizzly Bears"), "the Light does not name what it exiled: " + lightLine);
+        Assert.assertFalse(lightLine.contains("Lightning Bolt"), "a face-down exiled card was named: " + lightLine);
+        Assert.assertTrue(lightLine.contains("a face-down card"), "the face-down one is not counted: " + lightLine);
+        String mine = render(observerFor(g, 0), "");
+        String ex = mine.substring(mine.indexOf("exile("), mine.indexOf('\n', mine.indexOf("exile(")));
+        Assert.assertTrue(ex.matches(".*Grizzly Bears[^,]*Banishing Light.*"), "the exiled card does not say what holds it: " + ex);
+    }
 }
