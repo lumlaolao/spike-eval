@@ -750,9 +750,11 @@ final class SeatObservation {
      *  mark, so the next render, often a turn later, cannot tell. Settled at the next {@link #capture}: a card the
      *  seat can identify in hand was revealed, and that reveal is told. */
     private static final class HiddenMove {
-        final int engineId, turn; final Player who; final ZoneType from, to;
-        HiddenMove(int engineId, int turn, Player who, ZoneType from, ZoneType to) {
+        final int engineId, turn, logMark; final Player who; final ZoneType from, to;
+        /** {@code logMark}: how many engine log entries there were at the move, so its line follows them. */
+        HiddenMove(int engineId, int turn, Player who, ZoneType from, ZoneType to, int logMark) {
             this.engineId = engineId; this.turn = turn; this.who = who; this.from = from; this.to = to;
+            this.logMark = logMark;
         }
     }
     private final List<HiddenMove> hiddenMoves = new ArrayList<>();
@@ -776,7 +778,9 @@ final class SeatObservation {
             if (f == ZoneType.Library && t == ZoneType.Hand && drawing()) return;
             int turn = safeTurn();
             if (turn < 1) return;   // the opening hand and mulligans
-            hiddenMoves.add(new HiddenMove(ev.card().getId(), turn, who, f, t));
+            int mark = 0;
+            try { mark = game.getGameLog().size(); } catch (Exception e) { Swallow.note("SeatObservation.noteHiddenMove#mark", e); }
+            hiddenMoves.add(new HiddenMove(ev.card().getId(), turn, who, f, t, mark));
         } catch (Exception e) { Swallow.note("SeatObservation.noteHiddenMove", e); }
     }
 
@@ -803,7 +807,8 @@ final class SeatObservation {
             if (shown.contains(m.engineId) || c != null && identityKnown(c)) continue;
             // A face-up exile is in the engine's own log; a card no longer in exile went on, and is told there.
             if (m.to == ZoneType.Exile && (c == null || !c.isFaceDown() || !c.isInZone(ZoneType.Exile))) continue;
-            if (run != null && run.who == m.who && run.from == m.from && run.to == m.to && run.turn == m.turn) { n++; continue; }
+            if (run != null && run.who == m.who && run.from == m.from && run.to == m.to && run.turn == m.turn
+                    && run.logMark == m.logMark) { n++; continue; }
             if (run != null) hiddenMoveLine(run, n);
             run = m;
             n = 1;
@@ -818,7 +823,20 @@ final class SeatObservation {
         String msg = m.to == ZoneType.Exile
                 ? cards + " went from " + whose + zoneWord(m.from) + " to exile face down (not revealed)"
                 : cards + " went from " + whose + zoneWord(m.from) + " to " + whose + zoneWord(m.to) + " (not revealed)";
-        stream.add(new GameHistory.Ev(stream.size() + 1, m.turn, GameLogEntryType.INFORMATION, msg));
+        heldLines.add(new HeldLine(m.logMark, m.turn, msg));
+    }
+
+    /** A settled unrevealed-move line waiting for its place in the stream: after the engine log entries that were
+     *  there when the move happened (the spell that caused it), before the ones logged after. */
+    private record HeldLine(int logMark, int turn, String msg) {}
+    private final List<HeldLine> heldLines = new ArrayList<>();
+
+    /** Adds the held lines whose move came before engine log entry {@code logIndex} (all of them for MAX_VALUE). */
+    private void flushHeldLines(int logIndex) {
+        while (!heldLines.isEmpty() && heldLines.get(0).logMark() <= logIndex) {
+            HeldLine l = heldLines.remove(0);
+            stream.add(new GameHistory.Ev(stream.size() + 1, l.turn(), GameLogEntryType.INFORMATION, l.msg()));
+        }
     }
 
     /** A move out of a zone the seat cannot see, waiting for {@link #settleHiddenExits}. */
@@ -1674,9 +1692,13 @@ final class SeatObservation {
         settleHiddenMoves();
         List<GameLogEntry> all;
         try { all = game.getGameLog().getAllEntries(); } catch (Exception e) { Swallow.note("SeatObservation.capture#r1", e); return; }
-        if (consumedLogEntries > all.size()) consumedLogEntries = 0; // log was reset (new game on same object)
+        if (consumedLogEntries > all.size()) {   // log was reset (new game on same object)
+            consumedLogEntries = 0;
+            flushHeldLines(Integer.MAX_VALUE);
+        }
         Map<Integer, Card> byId = null;
         for (int i = consumedLogEntries; i < all.size(); i++) {
+            flushHeldLines(i);   // a held move's line after the log entries that were there when it moved
             GameLogEntry e = all.get(i);
             if (e.type() == GameLogEntryType.TURN) {
                 int parsed = GameHistory.parseTurn(LlmSpikeGui.oneLine(e.message()));
@@ -1691,6 +1713,7 @@ final class SeatObservation {
             stream.add(new GameHistory.Ev(stream.size() + 1, currentTurn, e.type(), msg));
         }
         consumedLogEntries = all.size();
+        flushHeldLines(Integer.MAX_VALUE);
     }
 
     private Map<Integer, Card> cardsById() {

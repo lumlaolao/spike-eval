@@ -541,4 +541,88 @@ public class SeatReadsTest {
         Assert.assertTrue(seen.contains("Exalted Angel") && !seen.contains("other face"), seen);
         Assert.assertTrue(r.contains("1 token):"), r);
     }
+
+    /** Foretells the first card in {@code who}'s hand: the special action, resolved at once as the engine does. */
+    private static Card foretell(Game g, Player who, String name) {
+        Card c = card(name, who, ZoneType.Hand);
+        SpellAbility sa = c.getAllSpellAbilities().stream().filter(SpellAbility::isForetelling).findFirst().orElseThrow();
+        sa.setActivatingPlayer(who);
+        sa.resolve();
+        Assert.assertTrue(c.isForetold() || who.getCardsIn(ZoneType.Exile).size() == 1, "fixture: foretold");
+        Card gone = who.getCardsIn(ZoneType.Exile).get(0);
+        Assert.assertTrue(gone.isFaceDown(), "fixture: foretold face down");
+        return gone;
+    }
+
+    /** Rival foretells a card: the seat's history says a card went from Rival's hand to exile face down, unnamed. */
+    @Test
+    public void aRivalsForetellLeavesAFaceDownExileLine() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player rival = g.getPlayers().get(1);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, rival);
+        SeatObservation o = SeatObservationTest.observerFor(g, 0);
+        SeatObservationTest.render(o, "");
+        foretell(g, rival, "Saw It Coming");
+        String h = history(o);
+        Assert.assertTrue(h.contains("1 card went from Rival's hand to exile face down (not revealed)"), h);
+        Assert.assertFalse(h.contains("Saw It Coming"), h);
+    }
+
+    /** The seat's own foretell and its own hideaway: it knows the card, so no "(not revealed)" line. */
+    @Test
+    public void theSeatsOwnForetellAndHideawayLeaveNoUnrevealedLine() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (String n : new String[] {"Griselbrand", "Lightning Bolt", "Counterspell", "Island", "Forest"})
+            card(n, me, ZoneType.Library);
+        SeatObservation o = SeatObservationTest.observerFor(g, 0);
+        SeatObservationTest.render(o, "");
+        foretell(g, me, "Saw It Coming");
+        Assert.assertFalse(history(o).contains("(not revealed)"), history(o));
+        Card land = card("Windbrisk Heights", me, ZoneType.Hand);
+        g.getAction().moveToPlay(land, me, null, null);
+        g.getTriggerHandler().runWaitingTriggers();
+        g.getStack().addAllTriggeredAbilitiesToStack();
+        g.getStack().resolveStack();
+        Assert.assertEquals(me.getCardsIn(ZoneType.Exile).size(), 2, "fixture: hideaway exiled a card");
+        Assert.assertFalse(history(o).contains("(not revealed)"), history(o));
+    }
+
+    /** Three of Rival's library cards exiled face down by one effect: one line with the count. */
+    @Test
+    public void aBulkFaceDownExileGivesOneLineWithTheCount() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player rival = g.getPlayers().get(1);
+        for (String n : new String[] {"Griselbrand", "Lightning Bolt", "Counterspell", "Island"})
+            card(n, rival, ZoneType.Library);
+        SeatObservation o = SeatObservationTest.observerFor(g, 0);
+        SeatObservationTest.render(o, "");
+        forge.game.card.CardCollection three = new forge.game.card.CardCollection(rival.getCardsIn(ZoneType.Library).subList(0, 3));
+        for (Card c : g.getAction().exile(three, null, null)) { c.turnFaceDown(true); c.addMayLookFaceDownExile(rival); }
+        String h = history(o);
+        Assert.assertTrue(h.contains("3 cards went from Rival's library to exile face down (not revealed)"), h);
+        Assert.assertEquals(h.split("\\(not revealed\\)", -1).length - 1, 1, h);
+    }
+
+    /** The face-down exile line comes after the line of the spell that caused it, not before (the held move was
+     *  settled before the capture pulled the engine's log). */
+    @Test
+    public void theFaceDownExileLineFollowsTheSpellThatCausedIt() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, rival);
+        card("Griselbrand", me, ZoneType.Library);
+        card("Island", me, ZoneType.Library);
+        SeatObservation o = SeatObservationTest.observerFor(g, 0);
+        SeatObservationTest.render(o, "");
+        Card grasp = card("Praetor's Grasp", rival, ZoneType.Hand);
+        SpellAbility sa = grasp.getFirstSpellAbility();
+        sa.getTargets().add(me);
+        cast(g, grasp, sa, rival);
+        g.getStack().resolveStack();
+        String h = history(o);
+        int spell = h.indexOf("Praetor's Grasp"), line = h.indexOf("(not revealed)");
+        Assert.assertTrue(spell >= 0 && line >= 0, h);
+        Assert.assertTrue(spell < line, "the unrevealed line precedes the spell that caused it:\n" + h);
+    }
 }

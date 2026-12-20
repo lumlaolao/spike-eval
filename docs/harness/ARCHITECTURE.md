@@ -792,7 +792,11 @@ look at where it went (its own Praetor's Grasp). A move from a library or a hand
 and told only if the card is then face down in exile and the seat may not look at it (the engine turns a hideaway or
 Praetor's Grasp card face down after the move event): `1 card went from Rival's library to exile face down (not
 revealed)`, the seat's own library too (a rival's Praetor's Grasp on it); a face-up exile is the engine's own log line.
-A card the seat knew that leaves this way is not named: as for any unseen exit, the known card "may have left". The play menu's spell cost is what the engine will charge now (`adjustedMana`: raises, commander tax,
+A card the seat knew that leaves this way is not named: as for any unseen exit, the known card "may have left".
+Such a line takes its place by event order: a held move records how many engine log entries there were when it
+moved, and the capture puts its line after those (after the spell that caused it), never before the log pull; cards
+of one effect (no log entry between their moves) make one line with the count (`SeatReadsTest`: a rival's foretell,
+the seat's own foretell and hideaway, a bulk exile, `theFaceDownExileLineFollowsTheSpellThatCausedIt`). The play menu's spell cost is what the engine will charge now (`adjustedMana`: raises, commander tax,
 static reductions; a reduction picked while paying, or one that reads targets not yet chosen, shows the base cost;
 a waterbend cost shows before any tapped helper;
 unchanged, the label is byte-identical). Tests: `SeatReadsTest`.
