@@ -495,7 +495,138 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(len(calls), 1)
 
 
+def _normal(p, tmp):
+    """A plan's environment, argv, unset list and directory with the scratch path and the run stamp made generic."""
+    s = json.dumps({x: p[x] for x in ("route", "argv", "env", "unset", "cwd")}, sort_keys=True).replace(tmp, "<tmp>")
+    return json.loads(re.sub(r"\d{8}T\d{6}Z", "<stamp>", s))
+
+
+class ConditionControlsTest(unittest.TestCase):
+    """The page's reasoning effort, simulate and memory-tool controls, and the cost estimate."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo, self.forge, self.env = scratch(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def plan(self, **choices):
+        return launcher.plan(choices, self.repo, self.forge, dict(self.env))
+
+    def forms(self):
+        m = "openrouter:acme/m1"
+        return {"play-vs-llm": dict(format="constructed", players=2, games=1, consent_openrouter=True,
+                                    seats=[seat("human", "burn"), seat("llm", "ur-delver", m)]),
+                "forge-window": dict(format="constructed", players=2, games=1, consent_openrouter=True,
+                                     seats=[seat("ai", "burn"), seat("llm", "ur-delver", m)])}
+
+    def test_the_default_form_plans_exactly_what_it_did_before_the_controls_for_each_route(self):
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "launcher_default_plans.json")) as f:
+            before = json.load(f)["routes"]
+        for route, form in self.forms().items():
+            for extra in ({}, {"reasoning_effort": "default", "simulate": True, "memory_tools": True}):
+                p = self.plan(**dict(form, **extra))
+                self.assertEqual(p["problems"], [], (route, extra))
+                self.assertEqual(_normal(p, self.tmp.name), before[route], (route, extra))
+
+    def test_a_reasoning_effort_is_set_once_for_every_model_seat_of_a_forge_window_game(self):
+        m = "openrouter:acme/m1"
+        p = self.plan(format="constructed", players=2, consent_openrouter=True, reasoning_effort="high",
+                      seats=[seat("llm", "burn", m), seat("llm", "ur-delver", m)])
+        self.assertEqual(p["problems"], [])
+        self.assertEqual(p["env"]["SMART_REASONING_EFFORT"], "high")
+        self.assertNotIn("SMART_REASONING_EFFORT", p["unset"])
+        self.assertIn("SMART_REASONING_EFFORT=high", p["command"])
+        self.assertTrue(any("SMART_REASONING_EFFORT=high" in x and "every model seat" in x for x in p["notes"]),
+                        p["notes"])
+        for bad in ("turbo", "", 3):
+            q = self.plan(format="constructed", players=2, consent_openrouter=True, reasoning_effort=bad,
+                          seats=[seat("ai"), seat("llm", "ur-delver", m)])
+            if bad == "":
+                self.assertEqual(q["problems"], [])   # "" is the default, unset
+                self.assertIn("SMART_REASONING_EFFORT", q["unset"])
+            else:
+                self.assertTrue(any("reasoning effort" in x for x in q["problems"]), (bad, q["problems"]))
+
+    def test_an_effort_needs_an_openrouter_seat_and_a_level_a_listed_model_accepts(self):
+        q = self.plan(format="constructed", players=2, reasoning_effort="low", seats=[seat("ai"), seat("random")])
+        self.assertTrue(any("openrouter:" in x and "reasoning effort" in x for x in q["problems"]), q["problems"])
+        q = self.plan(format="constructed", players=2, consent_openrouter=True, consent_unpriced=True,
+                      reasoning_effort="minimal",
+                      seats=[seat("ai"), seat("llm", "burn", "openrouter:openai/gpt-6-luna")])
+        self.assertTrue(any("minimal" in x and "openai/gpt-6-luna" in x for x in q["problems"]), q["problems"])
+
+    def test_simulate_and_memory_tools_can_each_be_turned_off_and_nothing_else_changes(self):
+        form = self.forms()["forge-window"]
+        base = self.plan(**form)["env"]
+        for key, var in (("simulate", "LOOKAHEAD"), ("memory_tools", "MEMORY_TOOLS")):
+            p = self.plan(**dict(form, **{key: False}))
+            self.assertEqual(p["problems"], [])
+            self.assertEqual(p["env"][var], "0")
+            diff = {k for k in set(base) | set(p["env"]) if base.get(k) != p["env"].get(k)} - {"EVAL_OUT"}
+            self.assertEqual(diff, {var}, key)
+            self.assertTrue(any("%s=0" % var in x for x in p["notes"]), p["notes"])
+            q = self.plan(**dict(form, **{key: "false"}))
+            self.assertTrue(any(key.replace("_", " ") in x for x in q["problems"]), q["problems"])
+
+    def test_play_vs_llm_refuses_a_changed_condition_with_its_reason(self):
+        form = self.forms()["play-vs-llm"]
+        for extra in ({"reasoning_effort": "high"}, {"simulate": False}, {"memory_tools": False}):
+            p = self.plan(**dict(form, **extra))
+            self.assertTrue(any("play-vs-llm.sh" in x and "pilot condition" in x for x in p["problems"]),
+                            (extra, p["problems"]))
+
+    def test_the_cost_estimate_scales_the_documented_luna_figures_by_price_and_by_games(self):
+        luna = launcher.LUNA_BUDGET_PRICE
+        one = launcher.cost_estimate([luna], 1)
+        self.assertIn("rough estimate", one)
+        self.assertIn("$0.094", one)
+        self.assertIn("$0.02 to $0.38", one)
+        three = launcher.cost_estimate([luna], 3)
+        self.assertIn("$0.28 for 3 games", three)
+        five = launcher.cost_estimate([{"prompt": 1e-06, "completion": 4e-06}], 1)   # 5x input, 4x output
+        self.assertIn("$0.47", five)
+        two = launcher.cost_estimate([luna, luna], 2)   # two model seats, two games
+        self.assertIn("$0.19 a game", two)
+        self.assertIn("$0.38 for 2 games", two)
+        p = self.plan(**self.forms()["forge-window"])
+        self.assertTrue(any("rough estimate" in x and "$0.094" in x for x in p["notes"]), p["notes"])
+        p = self.plan(format="constructed", players=2, seats=[seat("ai"), seat("random")])
+        self.assertFalse(any("estimate" in x for x in p["notes"]))
+
+    def test_the_luna_reference_price_is_the_price_tables_budget_row(self):
+        real = launcher.cost_report.price_of(launcher.budget_table(str(evalpath.EVAL.parent)),
+                                             "openrouter:openai/gpt-6-luna")
+        self.assertEqual((real["prompt"], real["completion"]),
+                         (launcher.LUNA_BUDGET_PRICE["prompt"], launcher.LUNA_BUDGET_PRICE["completion"]))
+
+    def test_the_launch_log_starts_with_the_command_and_the_settings(self):
+        p = self.plan(**dict(self.forms()["forge-window"], simulate=False, reasoning_effort="high"))
+        out = os.path.join(self.tmp.name, "runs")
+        p = dict(p, argv=["true"], cwd=self.tmp.name, env=dict(p["env"], EVAL_OUT=out))
+        started = launcher.start_process(p, {"PATH": os.environ.get("PATH", "")})
+        launcher.PROCS[started["log"]].wait()
+        with open(started["log"]) as f:
+            head = f.read().splitlines()[:4]
+        self.assertTrue(head[0].startswith("launcher: cd "), head)
+        self.assertTrue(any("SMART_REASONING_EFFORT=high" in x and "LOOKAHEAD=0" in x and "MEMORY_TOOLS=1" in x
+                            for x in head), head)
+
+
 class PageTest(unittest.TestCase):
+    def test_the_condition_controls_are_on_the_page_sent_and_default_as_before(self):
+        page = launcher.PAGE.read_text(encoding="utf-8")
+        self.assertIn('<input type="checkbox" id="simulate" checked>', page)
+        self.assertIn('<input type="checkbox" id="memory_tools" checked>', page)
+        self.assertIn('<option value="default" selected>', page)
+        for e in launcher.run_batch.EFFORTS:
+            self.assertIn('<option value="%s">' % e, page)
+        for k in ("reasoning_effort: $(\"reasoning_effort\").value", "simulate: $(\"simulate\").checked",
+                  "memory_tools: $(\"memory_tools\").checked"):
+            self.assertIn(k, page)
+        self.assertIn("not every model accepts every level", page)
+        self.assertIn("every model seat", page)
+
     def test_the_unpriced_tick_is_never_pre_ticked_is_sent_and_resets_after_a_launch(self):
         page = launcher.PAGE.read_text(encoding="utf-8")
         self.assertIn('<input type="checkbox" id="consent_unpriced">', page)

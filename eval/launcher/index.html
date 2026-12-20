@@ -57,6 +57,25 @@
     </div>
   </section>
 
+  <section class="card">
+    <strong>Model seats</strong> <span class="muted">(the same for every model seat; a person against one model in
+      constructed, played through play-vs-llm.sh, takes these at their defaults only)</span>
+    <div class="row">
+      <label class="f">Reasoning effort <select id="reasoning_effort">
+        <option value="default" selected>default (unset: the provider's own)</option>
+        <option value="none">none</option><option value="minimal">minimal</option><option value="low">low</option>
+        <option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option>
+        <option value="max">max</option></select>
+        <span class="h">sets SMART_REASONING_EFFORT for every model seat; not every model accepts every level</span></label>
+    </div>
+    <div class="tick"><input type="checkbox" id="simulate" checked>
+      <label for="simulate">Simulate tool <span class="muted">(LOOKAHEAD: the model can try an option and see what
+        would happen before it chooses; off, it has no simulate tool)</span></label></div>
+    <div class="tick"><input type="checkbox" id="memory_tools" checked>
+      <label for="memory_tools">Memory tools <span class="muted">(MEMORY_TOOLS: the model can look things up and keep
+        notes during the game)</span></label></div>
+  </section>
+
   <section class="seats" id="seats"></section>
 
   <section class="card">
@@ -192,7 +211,9 @@ function choices() {
   }
   return {format: $("format").value, players: n, games: $("games").value, seats,
     consent_openrouter: $("consent_openrouter").checked, consent_claude_cli: $("consent_claude_cli").checked,
-    consent_unpriced: $("consent_unpriced").checked, commentary: $("commentary").checked, why: $("why").checked};
+    consent_unpriced: $("consent_unpriced").checked, commentary: $("commentary").checked, why: $("why").checked,
+    reasoning_effort: $("reasoning_effort").value, simulate: $("simulate").checked,
+    memory_tools: $("memory_tools").checked};
 }
 
 function show(plan) {
@@ -263,7 +284,8 @@ async function init() {
     renderSeats(); replan();
   });
   $("players").addEventListener("change", () => { renderSeats(); replan(); });
-  for (const id of ["games", "consent_openrouter", "consent_claude_cli", "consent_unpriced", "commentary", "why"]) {
+  for (const id of ["games", "consent_openrouter", "consent_claude_cli", "consent_unpriced", "commentary", "why",
+                    "reasoning_effort", "simulate", "memory_tools"]) {
     $(id).addEventListener("input", replan);
     $(id).addEventListener("change", replan);
   }

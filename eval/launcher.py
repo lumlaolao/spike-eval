@@ -11,7 +11,10 @@ Two routes, both play and never a benchmark score:
   run-llm-spike.sh in the Forge checkout. Its games get their conditions here as play-vs-llm.sh gives them: every
   key of run_batch.RUN_DEFINING_KEYS and CITED_FORCED_KEYS (and CTX_/PZL_/FORK_ names) is stripped from the
   environment except a seed and the Claude CLI effort (window_strip, the list play-vs-llm.sh unsets), then the
-  panels' pilot condition is set (eval/tests/test_launchers.py, kind "strips").
+  panels' pilot condition is set (eval/tests/test_launchers.py, kind "strips"). The page's model-seat controls
+  change that condition for every model seat alike: a reasoning effort (SMART_REASONING_EFFORT), and the simulate tool
+  (LOOKAHEAD) and memory tools (MEMORY_TOOLS) off; left at their defaults the plan is what it was before them
+  (eval/tests/launcher_default_plans.json). play-vs-llm.sh takes the pilot condition only, so a change is refused there.
 
 Consent is never defaulted, written or remembered: OPENROUTER_ALLOW_EGRESS=1 and CLAUDE_CLI_SEAT=1 enter one launch's
 environment only when the person ticks the page's box for that launch (or already set them in their own shell or
@@ -84,6 +87,13 @@ TICK_UNPRICED = "This model has no known price; play anyway"
 # CLAUDE.md's cost section: what a model game costs, for scale beside a picked model's price.
 LUNA_GAME_COST = ("For scale: a one-tier GPT-6 Luna game against Forge's AI cost $0.094 on average (median $0.067, "
                   "range $0.02 to $0.38) and took 18 minutes on average, measured on 32 games.")
+LUNA_GAME_USD = (0.094, 0.02, 0.38)   # mean, low, high of those 32 games (CLAUDE.md's cost section)
+# The price those games were billed at: GPT-6 Luna's budget row in eval/pricing/prices.json (a test checks it), the
+# reference cost_estimate scales by.
+LUNA_BUDGET_PRICE = {"prompt": 2e-07, "completion": 1e-06}
+# The page's model-seat condition controls: (choice key, the variable the JVM reads, what it is called on the page).
+# Both default on, as the panels' pilot condition has them; "off" sets the variable to 0.
+TOOL_SWITCHES = (("simulate", "LOOKAHEAD", "simulate tool"), ("memory_tools", "MEMORY_TOOLS", "memory tools"))
 # Kept from the person's shell on the forge-window route although run_batch strips it: run_batch strips a price
 # ceiling to keep a scored run's condition pinned, and a launcher game is never scored; the ceiling is a cost safety.
 PASSED_THROUGH = ("OPENROUTER_MAX_PRICE",)
@@ -231,6 +241,25 @@ def _usd_per_m(per_token):
     return "$%.2f" % v if v >= 0.01 else "$%.4g" % v
 
 
+def _usd(v):
+    return "$%.2f" % v if v >= 0.005 else "under $0.01"
+
+
+def cost_estimate(rows, games):
+    """A rough cost for a launch: CLAUDE.md's measured GPT-6 Luna game cost scaled, per model seat, by the larger of
+    its input and output price ratios to Luna's, summed over the seats and multiplied by the games. Not a cap: no
+    budget stops a game on these routes."""
+    ratio = sum(max(float(r["prompt"]) / LUNA_BUDGET_PRICE["prompt"],
+                    float(r["completion"]) / LUNA_BUDGET_PRICE["completion"]) for r in rows)
+    mean, low, high = (ratio * v for v in LUNA_GAME_USD)
+    text = "A rough estimate of what this launch costs: about %s a game (%s to %s)" % (_usd(mean), _usd(low),
+                                                                                      _usd(high))
+    if games > 1:
+        text += ", about %s for %d games" % (_usd(mean * games), games)
+    return text + (". Scaled by price from GPT-6 Luna's measured games (mean $0.094, range $0.02 to $0.38 a game, "
+                   "32 games); nothing caps a game's spending here, so a long game can cost more.")
+
+
 def plan(choices, repo, forge_home, env):
     """What a launch would run: {"route", "argv", "env", "unset", "cwd", "command", "problems", "notes"}.
 
@@ -258,6 +287,20 @@ def plan(choices, repo, forge_home, env):
     if games < 1:
         problems.append("Games must be a whole number from 1 up (got %s)." % choices.get("games"))
         games = 1
+    effort = choices.get("reasoning_effort")
+    if effort in (None, "", "default"):
+        effort = None
+    elif effort not in run_batch.EFFORTS:
+        problems.append("'%s' is not a reasoning effort the harness sends; pick default or one of %s."
+                        % (effort, ", ".join(run_batch.EFFORTS)))
+        effort = None
+    switches = {}
+    for key, var, label in TOOL_SWITCHES:
+        on = choices.get(key, True)
+        if not isinstance(on, bool):
+            problems.append("The %s setting is on or off (got %r)." % (label, on))
+            on = True
+        switches[var] = on
     model_default = default_model(repo)
     secret = read_secrets(repo)
 
@@ -331,7 +374,7 @@ def plan(choices, repo, forge_home, env):
                             % ("s" if len(remote) > 1 else "", " and ".join(remote),
                                "" if len(remote) > 1 else "s", TICK_OPENROUTER))
         table = budget_table(repo)
-        unpriced = []
+        unpriced, priced = [], []
         for s in models:
             if not s["model"].startswith(OPENROUTER_PREFIXES):
                 continue
@@ -341,6 +384,7 @@ def plan(choices, repo, forge_home, env):
                              "tokens (its dearest endpoint, as run_batch budgets; eval/pricing/prices.json, "
                              "checked %s)." % (s["seat"], _usd_per_m(row["prompt"]), _usd_per_m(row["completion"]),
                                                row.get("checked", "on an unknown date")))
+                priced.append(row)
             except (TypeError, KeyError, ValueError):
                 unpriced.append(s["seat"])
         if unpriced and _ticked(choices, "consent_unpriced"):
@@ -351,6 +395,8 @@ def plan(choices, repo, forge_home, env):
                             "this game costs cannot be told. Tick \"%s\" to play it anyway, or pick a priced model."
                             % (" and ".join(unpriced), TICK_UNPRICED))
         notes.append(LUNA_GAME_COST)
+        if priced:
+            notes.append(cost_estimate(priced, games))
         if not env.get("OPENROUTER_API_KEY") and not secret.get("OPENROUTER_API_KEY"):
             problems.append("No OpenRouter key found: put OPENROUTER_API_KEY=... in secrets.env (secrets.env.example "
                             "shows the line); the launch reads it there and the page never shows it.")
@@ -363,6 +409,23 @@ def plan(choices, repo, forge_home, env):
             problems.append("Seat %s uses claude-cli:, which runs Claude Code on your own subscription (local "
                             "development, never scored). Tick \"%s\" (it sets CLAUDE_CLI_SEAT=1 for this launch "
                             "only)." % (" and ".join(local), TICK_CLAUDE))
+
+    if effort and not remote:
+        problems.append("A reasoning effort is sent only by an openrouter: model seat (no other lane sends it), and "
+                        "this game has none: set reasoning effort to default.")
+    for s in models:
+        ok = run_batch.MODEL_EFFORTS.get(s["model"].split(":", 1)[1].lower()) if effort else None
+        if ok and effort not in ok:
+            problems.append("Seat %s: the reasoning effort %s is not a level %s accepts (it takes %s)."
+                            % (s["seat"], effort, s["model"].split(":", 1)[1], ", ".join(ok)))
+    condition = " ".join(["SMART_REASONING_EFFORT=" + effort if effort else "SMART_REASONING_EFFORT unset"]
+                         + ["%s=%s" % (var, "1" if on else "0") for var, on in switches.items()])
+    if models:
+        notes.append("Model seats play with %s: %s, the same for every model seat; the simulate tool "
+                     "(LOOKAHEAD) lets the model try an option before it chooses, the memory tools (MEMORY_TOOLS) "
+                     "let it look things up and keep notes during the game." % (condition, "the provider's default "
+                     "reasoning effort" if not effort else "reasoning effort " + effort))
+    changed = bool(effort) or not all(switches.values())
 
     forge = forge_home or ""
     if not forge or not os.path.isdir(forge):
@@ -383,6 +446,10 @@ def plan(choices, repo, forge_home, env):
     if fmt == "constructed" and n == 2 and kinds == ["human", "llm"]:
         person = seats[0] if seats[0]["kind"] == "human" else seats[1]
         bot = seats[1] if person is seats[0] else seats[0]
+        if changed:
+            problems.append("play-vs-llm.sh (a person against one model) plays the panels' pilot condition only: "
+                            "the provider's default reasoning effort, the simulate tool and the memory tools on. "
+                            "Set those back to their defaults for this game.")
         if person["seat"] == "B":
             notes.append("play-vs-llm.sh seats the person at A; your deck and the model's stay as you picked them.")
         argv = ["bash", os.path.join(repo, "play-vs-llm.sh"), "--deck", person["deck"], "--vs", bot["deck"],
@@ -419,6 +486,11 @@ def plan(choices, repo, forge_home, env):
                 game["DECK_%s_NAME" % s["seat"]] = name if named.count(name) < 2 else "%s (%s)" % (name, s["seat"])
             if s["kind"] == "llm" and s["model"]:
                 game["SMART_MODEL_" + s["seat"]] = game["FAST_MODEL_" + s["seat"]] = s["model"]
+        if effort:
+            game["SMART_REASONING_EFFORT"] = effort   # one variable: the smart tier of every model seat
+        for var, on in switches.items():
+            if not on:
+                game[var] = "0"
         game.update(MATCH_GAMES=str(games), TRANSCRIPTS="1", EVAL_OUT=os.path.join(repo, "runs", "launcher", stamp))
         game.update(out_env)
         cp = env.get("FORGE_CP_FILE") or "/tmp/forge_cp.txt"
@@ -443,7 +515,7 @@ def plan(choices, repo, forge_home, env):
     result["command"] = "cd %s && env %s %s" % (shlex.quote(result["cwd"]), " ".join(
         shlex.quote(a) for a in unset_args + ["%s=%s" % kv for kv in sorted(result["env"].items())]),
         " ".join(shlex.quote(a) for a in result["argv"]))
-    result.update(problems=problems, notes=notes)
+    result.update(problems=problems, notes=notes, condition=condition)
     return result
 
 
@@ -477,6 +549,9 @@ def start_process(p, env):
     log = os.path.join(logdir, "launcher-%s.log" % datetime.datetime.now().strftime("%Y%m%dT%H%M%S"))
     kw = {"start_new_session": True} if os.name == "posix" else {}
     with open(log, "ab") as fh:
+        fh.write(("launcher: %s\nlauncher: model seats' condition: %s\n" % (
+            p.get("command", ""), p.get("condition", ""))).encode("utf-8"))
+        fh.flush()
         proc = subprocess.Popen(p["argv"], cwd=p["cwd"], env=env, stdout=fh, stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, **kw)
     PROCS[log] = proc
