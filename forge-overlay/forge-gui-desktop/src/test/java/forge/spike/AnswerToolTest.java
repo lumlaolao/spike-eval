@@ -250,6 +250,20 @@ public class AnswerToolTest {
         Assert.assertNull(cast.profile);
         Assert.assertEquals(AnswerTool.validate(play, String.format(filled, 3, "none")).answer.yieldUntil, null, "PASS with none");
         Assert.assertEquals(AnswerTool.validate(play, String.format(filled, 3, "end-of-turn")).answer.yieldUntil, "end-of-turn");
+        // Audit 7, item 7: a play that also says yield had its play applied and the yield dropped, while the tool result
+        // echoed "YIELD: end-of-turn". Review of 2026-12-20, item 5: refusing it cost a model that fills the field by
+        // habit its play after two tries; the play is applied, the yield dropped, and the result says so truthfully.
+        AnswerTool.Result both = AnswerTool.validate(play, String.format(filled, 1, "end-of-turn"));
+        Assert.assertNotNull(both.answer, "a yield on a play does not refuse the play: " + both.error);
+        Assert.assertEquals(both.answer.option, Integer.valueOf(1));
+        Assert.assertNull(both.answer.yieldUntil, "the yield is dropped");
+        Assert.assertTrue(both.answer.note != null && both.answer.note.contains("`yield` was not recorded")
+                && both.answer.note.contains("PASS only (option 3)"), String.valueOf(both.answer.note));
+        AnswerTool.Ask yAsk = new AnswerTool.Ask(play, true);
+        NativeTools.Turn yTurn = calls(new NativeTools.Call("y1", "answer", "{\"option\":1,\"yield\":\"end-of-turn\"}"));
+        Assert.assertEquals(AnswerTool.converse("DECISION", yAsk, (u, m, tools, allow, r) -> yTurn, null, (x, y) -> { }), "CHOICE: 1");
+        String yRes = yAsk.transcript.get(yAsk.transcript.size() - 1).getAsJsonObject().get("content").getAsString();
+        Assert.assertTrue(yRes.contains("`yield` was not recorded") && !yRes.contains("YIELD:"), yRes);
         // The schema's first yield value is the neutral one a model that fills every field takes.
         com.google.gson.JsonArray e = new AnswerTool.Ask(play, false).definitions().get(0).getAsJsonObject()
                 .getAsJsonObject("function").getAsJsonObject("parameters").getAsJsonObject("properties")
@@ -422,6 +436,105 @@ public class AnswerToolTest {
         Assert.assertEquals(rounds[0], 1 + AnswerTool.MAX_NUDGES);
     }
 
+    /** Review of 2026-12-20, item 6: a reply whose only call, set_plan, was refused (a plan too long) was reminded
+     *  "The plan is recorded", which was untrue. The reminder says the call was refused. */
+    @Test
+    public void aRefusedSetPlanIsNotRemindedAsRecorded() {
+        StringBuilder goal = new StringBuilder();
+        while (goal.length() <= AnswerTool.PLAN_GOAL_CHARS) goal.append("Race in the air. ");
+        String plan = "{\"goal\":\"" + goal + "\",\"next\":\"Cast the flyer.\"}";
+        AnswerTool.Ask ask = new AnswerTool.Ask(AnswerTool.Spec.one(3), false);
+        ask.spec.plan = true;
+        List<String> plans = new ArrayList<>();
+        ask.planSink = plans::add;
+        List<String> seen = new ArrayList<>();
+        AnswerTool.converse("DECISION", ask, (user, messages, tools, allow, r) -> {
+            seen.add(messages);
+            return calls(new NativeTools.Call("p" + seen.size(), "set_plan", plan));
+        }, null, (req, res) -> { });
+        Assert.assertTrue(plans.isEmpty(), "the plan was refused");
+        String second = seen.get(1).replace("\\u0060", "`");
+        Assert.assertFalse(second.contains("The plan is recorded"), second);
+        Assert.assertTrue(second.contains("was not recorded"), second);
+    }
+
+    /** Second review of 2026-12-20, item 3: a reply with two set_plan calls, the first refused and the second accepted,
+     *  was told the plan was not recorded, because ANY refused result counted. The plan is recorded, and the
+     *  reminder says so. */
+    @Test
+    public void aRefusedThenAcceptedSetPlanIsRemindedAsRecorded() {
+        StringBuilder goal = new StringBuilder();
+        while (goal.length() <= AnswerTool.PLAN_GOAL_CHARS) goal.append("Race in the air. ");
+        String tooLong = "{\"goal\":\"" + goal + "\",\"next\":\"Cast the flyer.\"}";
+        String fine = "{\"goal\":\"Race in the air.\",\"next\":\"Cast the flyer.\"}";
+        AnswerTool.Ask ask = new AnswerTool.Ask(AnswerTool.Spec.one(3), false);
+        ask.spec.plan = true;
+        List<String> plans = new ArrayList<>();
+        ask.planSink = plans::add;
+        List<String> seen = new ArrayList<>();
+        AnswerTool.converse("DECISION", ask, (user, messages, tools, allow, r) -> {
+            seen.add(messages);
+            return seen.size() == 1 ? calls(new NativeTools.Call("p1", "set_plan", tooLong), new NativeTools.Call("p2", "set_plan", fine))
+                    : calls(new NativeTools.Call("a1", "answer", "{\"option\":2}"));
+        }, null, (req, res) -> { });
+        Assert.assertEquals(plans.size(), 1, "the second plan was recorded");
+        String second = seen.get(1).replace("\\u0060", "`");
+        String reminder = second.substring(second.lastIndexOf("\"role\":\"user\""));   // the first call's own ERROR stays
+        Assert.assertFalse(reminder.contains("was not recorded"), reminder);
+        Assert.assertTrue(reminder.contains(AnswerTool.PLAN_THEN_ANSWER), reminder);
+    }
+
+    /** A provider's reply of tool calls alone has null content (NativeTools.parse, Turn.ofCalls); the plan-only
+     *  reminder (1495ab59) audited that content, and the seat's audit row (jsonEscape) threw on it, so the decision
+     *  ended in a NullPointerException and the play passed ("play(err:NullPointerException)->PASS", seen in
+     *  ProposeActionsTest.aRefusalNeverReadIsNotNoted). The reminder is sent and the audit row is written. */
+    @Test
+    public void aPlanOnlyReplyWithNoContentIsRemindedWithoutAnError() {
+        String plan = "{\"goal\":\"g\",\"next\":\"n\"}";
+        AnswerTool.Ask ask = new AnswerTool.Ask(AnswerTool.Spec.one(3), false);
+        ask.spec.plan = true;
+        int[] round = {0};
+        List<String> rows = new ArrayList<>();
+        String reply = AnswerTool.converse("DECISION", ask, (user, messages, tools, allow, r) ->
+                round[0]++ == 0 ? NativeTools.Turn.ofCalls(List.of(new NativeTools.Call("p1", "set_plan", plan)))
+                        : NativeTools.Turn.ofCalls(List.of(new NativeTools.Call("a1", "answer", "{\"option\":2}"))),
+                null, (req, res) -> rows.add(LlmSpikeGui.jsonEscape(req) + " -> " + LlmSpikeGui.jsonEscape(res)));
+        Assert.assertEquals(reply, "CHOICE: 2");
+        Assert.assertEquals(ask.via, "nudged");
+        Assert.assertTrue(rows.stream().anyMatch(r -> r.contains("NUDGE: only")), String.valueOf(rows));
+    }
+
+    /** Audit 7, item 9: a reply that called only `set_plan` got no reminder, so it burned rounds until MAX_ROUNDS and
+     *  the decision was lost with reason "rounds". It is reminded as a reply that calls nothing is, counted against
+     *  MAX_NUDGES, and the reminder says the plan was recorded. */
+    @Test
+    public void aReplyThatCallsOnlySetPlanIsRemindedToAnswer() {
+        String plan = "{\"goal\":\"Race in the air.\",\"next\":\"Cast the flyer.\"}";
+        AnswerTool.Ask ask = new AnswerTool.Ask(AnswerTool.Spec.one(3), false);
+        ask.spec.plan = true;
+        int[] rounds = {0};
+        List<String> seen = new ArrayList<>();
+        String text = AnswerTool.converse("DECISION", ask, (user, messages, tools, allow, r) -> {
+            rounds[0]++;
+            seen.add(messages);
+            return calls(new NativeTools.Call("p" + rounds[0], "set_plan", plan));
+        }, null, (req, res) -> { });
+        Assert.assertNull(text);
+        Assert.assertEquals(rounds[0], 1 + AnswerTool.MAX_NUDGES, "reminded MAX_NUDGES times, then lost");
+        Assert.assertEquals(ask.lostReason, "no-call");
+        Assert.assertTrue(seen.get(1).contains(AnswerTool.PLAN_THEN_ANSWER.replace("`", "\\u0060"))
+                || seen.get(1).contains(AnswerTool.PLAN_THEN_ANSWER), seen.get(1));
+
+        AnswerTool.Ask then = new AnswerTool.Ask(AnswerTool.Spec.one(3), false);
+        then.spec.plan = true;
+        int[] round = {0};
+        String reply = AnswerTool.converse("DECISION", then, (user, messages, tools, allow, r) ->
+                round[0]++ == 0 ? calls(new NativeTools.Call("p1", "set_plan", plan))
+                        : calls(new NativeTools.Call("a1", "answer", "{\"option\":2}")), null, (req, res) -> { });
+        Assert.assertEquals(reply, "CHOICE: 2");
+        Assert.assertEquals(then.via, "nudged");
+    }
+
     /** A play can say which mana sources stay untapped when it is paid, by handle; an empty list or no list
      *  means the seat is asked when the choice matters. */
     @Test
@@ -461,8 +574,30 @@ public class AnswerToolTest {
         Assert.assertTrue(bad.error != null && bad.error.contains("@99"), String.valueOf(bad.error));
         // Not a play: the field is ignored, as keep_untapped is.
         Assert.assertNull(AnswerTool.validate(AnswerTool.Spec.one(3), "{\"option\":1,\"pay_with\":[{\"source\":\"@99\"}]}").answer.payWith);
+        // Audit 7, item 8: keep_untapped handles were never checked against what was shown; a stale one was ignored.
+        AnswerTool.Result stale = AnswerTool.validate(play, "{\"option\":1,\"keep_untapped\":[\"@12\",\"@99\"]}");
+        Assert.assertTrue(stale.error != null && stale.error.contains("`keep_untapped` names @99"), String.valueOf(stale.error));
+        // Review of 2026-12-20, item 5: on a PASS the field has no effect, so a stale handle does not refuse the pass.
+        AnswerTool.Result pass = AnswerTool.validate(play, "{\"option\":3,\"keep_untapped\":[\"@99\"]}");
+        Assert.assertNotNull(pass.answer, "a pass is not refused for keep_untapped: " + pass.error);
+        Assert.assertNull(pass.answer.keepUntapped);
+        Assert.assertEquals(AnswerTool.validate(play, "{\"option\":1,\"keep_untapped\":[\"@16\"]}").answer.keepUntapped, List.of(16));
         // Declared in the schema, items naming a source and its mana.
         Assert.assertTrue(AnswerTool.fixedDefinition().toString().contains("\"pay_with\""), "pay_with is not declared");
+    }
+
+    /** Audit 10 item 3: one schema serves a two-player game, a game of three or four and a match, and the concede
+     *  description said conceding "ends it at once": false in a pod (the game goes on without the seat) and silent
+     *  in a match (the next game is still played if the match is not decided). It is true in all three. */
+    @Test
+    public void theConcedeDescriptionIsTrueInAPodAndAMatch() {
+        String d = AnswerTool.CONCEDE_RULE;
+        Assert.assertFalse(d.contains("ends it at once"), d);
+        Assert.assertTrue(d.contains("you lose this game at once"), d);
+        // "with more than two players the others play on" was false once two seats remain in a pod (review).
+        Assert.assertFalse(d.contains("more than two players"), d);
+        Assert.assertTrue(d.contains("if more than one other player is still in the game, they play on without you"), d);
+        Assert.assertTrue(d.contains("match"), d);
     }
 
     /** The seat may concede (design full-play #4): a `concede` field on the play ask only, not a numbered option, so

@@ -52,7 +52,7 @@ def write_block(d, deck_sha, results, controller_a="llm", smart_a=PILOT, control
                  "fast_a": smart_a if controller_a == "llm" else None,
                  "deck_sha": deck_sha, "engine_sha": ENGINE, "overlay_sha": "o" * 12,
                  "context_profile": "v4-faithful", "context_sha": "c" * 12, "harness_epoch": "harness-epoch-5",
-                 "plan_execute": False}
+                 "plan_execute": False, "discipline": "cited"}
             if controller_a == "llm":
                 g.update(DOC["pilot_condition"]["fields"])
             g.update(kw)
@@ -167,15 +167,38 @@ class TestMirrorPanel(unittest.TestCase):
         self.assertEqual(ps.reasoning_effort([{"reasoning_effort_a": "high"}] * 2), "high")
         self.assertEqual(ps.reasoning_effort([{"reasoning_effort_a": "high"}, {}]), ["high", "provider-default"])
 
-    def test_pooled_ci_is_the_stratified_variance(self):
+    def test_pooled_ci_is_the_stratified_variance_with_seeds_as_n(self):
+        # 4 won games of 8 per cell, over 4 seeds: n is the seed count (audit 11), not the game count
         panel_run(self.root, "mirror", default_wins=4, sanity=ZERO_ARMS)
         r = self.score()
-        p = (4 + 0.5) / 9
-        se = math.sqrt(16 * p * (1 - p) / 8) / 16
+        p = (2 + 0.5) / 5
+        se = math.sqrt(16 * p * (1 - p) / 4) / 16
         self.assertAlmostEqual(r["pooled"]["se"], se)
+        self.assertEqual(r["pooled"]["ci95_stratified_seeds"], [0.5 - ps.Z * se, 0.5 + ps.Z * se])
         lo, hi = r["pooled"]["ci95_bootstrap"]
         self.assertTrue(lo <= 0.5 <= hi)
         self.assertTrue(r["valid"], r["problems"] + r["gate_failures"] + r["sanity"]["violations"])
+
+    def test_the_headline_interval_clusters_a_seeds_two_seat_orders(self):
+        """Audit 11 item 1: 16 cells x 10 seeds, 5 seeds won in both orders and 5 lost in both. Counting the 20 games
+        as independent gives [44.5, 55.5]; the seed bootstrap gives about [42.5, 58.1]. The headline interval is at
+        least as wide as the seed bootstrap's."""
+        panel, pool = ps.load_panel(PANELS, "mirror")[:2]
+        ten = {7800 + i: ("A", "A") if i < 5 else ("B", "B") for i in range(10)}
+        for c in panel["cells"]:
+            write_block(self.root / c["id"], ps.cell_deck_sha(c, pool), ten)
+        r = ps.score_panel(self.root, "mirror", PANELS, resamples=2000)
+        p = r["pooled"]
+        lo, hi = p["ci95_bootstrap"]
+        self.assertLess(lo, 0.44)
+        self.assertLessEqual(p["ci95"][0], lo)
+        self.assertGreaterEqual(p["ci95"][1], hi)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ps.print_human(r)
+        line = [x for x in out.getvalue().splitlines() if x.startswith("pooled")][0]
+        self.assertIn("seed-clustered 95%% CI %s" % ps._ci(p["ci95"]), line)
+        self.assertNotIn("[44.5, 55.5]", out.getvalue())
 
     def test_worst_best_and_cells_below_half_are_reported(self):
         panel_run(self.root, "mirror", wins_by_cell={"doomsday": 0, "elves": 8}, sanity=ZERO_ARMS)
@@ -226,6 +249,122 @@ class TestMirrorPanel(unittest.TestCase):
         self.assertEqual(r["status"], "INCOMPLETE")
         self.assertIn("different seed sets", " ".join(r["incomplete"]))
         self.assertEqual((r["games_played"], r["games_expected"]), (15 * 8 + 2, 16 * 100))
+
+    def test_a_block_valid_only_on_a_prefix_of_the_published_seeds(self):
+        """Audit 11 item 4: the panels file promises a smaller block plays a prefix of the published list (in its
+        order). A common subset that skips a seed is not that block: NOT A PREFIX, naming the skipped seed."""
+        panel_run(self.root, "mirror", sanity=ZERO_ARMS)
+        for f in self.root.rglob("game-7803-*.jsonl"):
+            f.unlink()
+        r = self.score()
+        self.assertEqual(r["status"], "VALID", r["incomplete"])            # 7800..7802: a prefix
+        for f in self.root.rglob("game-7801-*.jsonl"):
+            f.unlink()
+        r = self.score()                                                     # 7800, 7802: 7801 skipped
+        self.assertFalse(r["valid"])
+        self.assertEqual(r["status"], "NOT A PREFIX")
+        self.assertEqual(r["seeds_not_prefix"], {"missing": [7801]})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ps.print_human(r)
+        self.assertIn("7801", out.getvalue().splitlines()[-1])
+
+    def test_a_game_with_two_different_results_is_listed_and_not_valid(self):
+        """Audit 11 item 5: aggregate keeps the latest of two results for one (seed, seat order) silently. A loss and
+        a later win for the same game: the report names the cell, the game and both files, and is not VALID. An
+        identical duplicate stays a note."""
+        panel_run(self.root, "mirror", sanity=ZERO_ARMS)
+        first = self.root / "burn" / "game-7802-1000.jsonl"            # identity A lost seed 7802 unswapped
+        g = json.loads(first.read_text())
+        (self.root / "burn" / "game-7802-5000.jsonl").write_text(json.dumps(g) + "\n")   # the same loss again
+        r = self.score()
+        self.assertEqual(r["status"], "VALID")
+        self.assertEqual(len(r["duplicate_notes"]), 1)
+        g["winner"] = "A"
+        (self.root / "burn" / "game-7802-6000.jsonl").write_text(json.dumps(g) + "\n")   # a later win
+        r = self.score()
+        self.assertEqual(r["status"], "NOT VALID")
+        bad = [x for x in r["problems"] if "different results" in x]
+        self.assertEqual(len(bad), 1, r["problems"])
+        for part in ("burn", "seed 7802", "game-7802-1000.jsonl", "game-7802-6000.jsonl"):
+            self.assertIn(part, bad[0])
+
+    def test_a_panel_played_exploratory_is_never_valid(self):
+        """Audit 11 item 6: the scorer never read `discipline`, so a panel played with run_batch --exploratory (its
+        smoke test) under the pinned pilot fields scored VALID. One exploratory block is enough."""
+        panel_run(self.root, "mirror", sanity=ZERO_ARMS)
+        for f in (self.root / "burn").glob("game-*.jsonl"):
+            g = json.loads(f.read_text())
+            f.write_text(json.dumps(dict(g, discipline="exploratory")) + "\n")
+        r = self.score()
+        self.assertFalse(r["valid"])
+        self.assertEqual(r["status"], "EXPLORATORY")
+        self.assertEqual(r["exploratory_blocks"], ["burn"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ps.print_human(r)
+        self.assertIn("EXPLORATORY", out.getvalue().splitlines()[-1])
+        self.assertIn("burn", out.getvalue())
+
+    def test_every_problem_line_prints_whatever_the_status(self):
+        """A block both exploratory and with no random arm printed only the exploratory line: the "no random
+        baseline in" line printed under that status alone."""
+        panel_run(self.root, "mirror")                       # no sanity arms: no random baseline
+        for f in (self.root / "burn").glob("game-*.jsonl"):
+            f.write_text(json.dumps(dict(json.loads(f.read_text()), discipline="exploratory")) + "\n")
+        r = self.score()
+        self.assertEqual(r["status"], "EXPLORATORY")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ps.print_human(r)
+        self.assertIn("exploratory (discipline=exploratory) blocks: burn", out.getvalue())
+        self.assertIn("no random baseline in: ", out.getvalue())
+
+    def test_a_game_line_with_no_discipline_stamp_is_not_valid(self):
+        """run_batch always stamps discipline; a game line with none came from another launcher, so it read as not
+        exploratory and the panel could score VALID."""
+        panel_run(self.root, "mirror", sanity=ZERO_ARMS)
+        for f in (self.root / "burn").glob("game-*.jsonl"):
+            g = json.loads(f.read_text())
+            g.pop("discipline")
+            f.write_text(json.dumps(g) + "\n")
+        r = self.score()
+        self.assertFalse(r["valid"])
+        self.assertEqual((r["status"], r["unstamped_blocks"]), ("UNSTAMPED", ["burn"]))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ps.print_human(r)
+        self.assertIn("UNSTAMPED", out.getvalue().splitlines()[-1])
+        self.assertIn("no discipline stamp", out.getvalue())
+
+    def test_the_headline_lines_carry_the_strict_score_and_every_arms_invalid_games(self):
+        """Audit 11 item 3 (the headline mode is the owner's decision): the decisive score drops capped games, so
+        A-A, A-B, B-cap, B-cap, cap-cap reads 50% decisive and 30% strict. The headline lines print the strict score
+        beside the decisive one and, per arm, the capped / crashed / other invalid games of those started."""
+        panel_run(self.root, "mirror", sanity=ZERO_ARMS)
+        sha = DOC["deck_pool"][1]["sha12"]
+        write_block(self.root / "burn", sha, {7800: ("A", "A"), 7801: ("A", "B"), 7802: ("B", "invalid"),
+                                              7803: ("B", "invalid")}, capped=False)
+        for seed in (7802, 7803):
+            f = self.root / "burn" / ("game-%d-1001.jsonl" % seed)
+            f.write_text(json.dumps(dict(json.loads(f.read_text()), capped=True)) + "\n")
+        write_block(self.root / "elves", DOC["deck_pool"][[d["name"] for d in DOC["deck_pool"]].index("elves")]
+                    ["sha12"], {7803: ("B", "crash")})
+        write_block(self.root / "doomsday", DOC["deck_pool"][[d["name"] for d in DOC["deck_pool"]].index("doomsday")]
+                    ["sha12"], {7803: ("B", "invalid")})
+        r = self.score()
+        self.assertAlmostEqual(r["cells"]["burn"]["win_rate"], 3 / 6)
+        self.assertAlmostEqual(r["cells"]["burn"]["strict_score"], 3 / 8)
+        self.assertEqual(r["pooled"]["invalid_games"]["model"],
+                         {"capped": 2, "crashed": 1, "other_invalid": 1, "started": 128, "published": 1600})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ps.print_human(r)
+        lines = out.getvalue().splitlines()
+        i = [k for k, x in enumerate(lines) if x.startswith("pooled")][0]
+        self.assertIn("strict %s" % ps._pc(r["pooled"]["strict_pooled"]), lines[i])
+        self.assertIn("pilot: 2 capped, 1 crashed, 1 other invalid of 128 started (1600 published)", lines[i + 1])
+        self.assertIn("random arm: 0 capped, 0 crashed, 0 other invalid of 128 started", lines[i + 1])
 
     def test_a_seed_played_in_one_seat_order_is_incomplete_not_valid(self):
         panel_run(self.root, "mirror", sanity=ZERO_ARMS)
@@ -591,13 +730,33 @@ class TestScorerArithmetic(unittest.TestCase):
             panel_run(tmp, "cross", default_wins=6, control_wins=2, sanity=ZERO_ARMS)
             r = ps.score_panel(tmp, "cross", PANELS, resamples=60)
             m, cells = r["margin"], r["margin"]["n_cells"]
-            pm, pc = (6 + 0.5) / 9, (2 + 0.5) / 9
-            se = math.sqrt(cells * (pm * (1 - pm) / 8 + pc * (1 - pc) / 8)) / cells
+            # n is each arm's seed count (4 seeds; audit 11), the score 6/8 and 2/8
+            pm, pc = (3 + 0.5) / 5, (1 + 0.5) / 5
+            se = math.sqrt(cells * (pm * (1 - pm) / 4 + pc * (1 - pc) / 4)) / cells
             self.assertAlmostEqual(m["se"], se)
-            self.assertAlmostEqual(m["ci95"][0], 0.5 - ps.Z * se)
-            self.assertAlmostEqual(m["ci95"][1], 0.5 + ps.Z * se)
+            self.assertAlmostEqual(m["ci95_stratified_seeds"][0], 0.5 - ps.Z * se)
+            self.assertAlmostEqual(m["ci95_stratified_seeds"][1], 0.5 + ps.Z * se)
             lo, hi = m["ci95_bootstrap"]   # a model - control margin of 0.5, not the sum (1.0)
             self.assertTrue(0.3 < lo <= 0.5 <= hi < 0.7, m["ci95_bootstrap"])
+            # the headline margin interval is the hull of both seed-clustered intervals
+            self.assertEqual(m["ci95"], [min(lo, 0.5 - ps.Z * se), max(hi, 0.5 + ps.Z * se)])
+
+    def test_the_margin_interval_clusters_seeds_in_both_arms(self):
+        # Audit 11 item 1 for the margin: 10 seeds, each won or lost in both orders, in pilot and control
+        with tempfile.TemporaryDirectory() as tmp:
+            panel, pool = ps.load_panel(PANELS, "cross")[:2]
+            ten = {7800 + i: ("A", "A") if i < 5 else ("B", "B") for i in range(10)}
+            for c in panel["cells"]:
+                write_block(Path(tmp) / c["id"], ps.cell_deck_sha(c, pool), ten)
+                write_block(Path(tmp) / (c["id"] + ps.CONTROL_SUFFIX), ps.cell_deck_sha(c, pool), ten,
+                            controller_a="ai")
+            m = ps.score_panel(tmp, "cross", PANELS, resamples=2000)["margin"]
+            lo, hi = m["ci95_bootstrap"]
+            self.assertLessEqual(m["ci95"][0], lo)
+            self.assertGreaterEqual(m["ci95"][1], hi)
+            # the per-game formula (each arm's 20 games as n, both arms' variance added) is narrower
+            per_game = ps.Z * math.sqrt(16 * 2 * 0.25 / 20) / 16
+            self.assertGreater(m["ci95"][1] - m["ci95"][0], 2 * per_game)
 
 
 class TestMatchGamesRefused(unittest.TestCase):

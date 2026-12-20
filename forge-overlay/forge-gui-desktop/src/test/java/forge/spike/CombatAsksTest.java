@@ -1,0 +1,476 @@
+package forge.spike;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+import forge.game.Game;
+import forge.game.card.Card;
+import forge.game.card.CardCollection;
+import forge.game.phase.PhaseType;
+import forge.game.player.Player;
+import forge.game.player.PlayerActionConfirmMode;
+import forge.game.zone.ZoneType;
+import forge.util.Localizer;
+
+import org.testng.Assert;
+import org.testng.ITestResult;
+import org.testng.annotations.AfterClass;
+import org.testng.annotations.AfterMethod;
+import org.testng.annotations.BeforeClass;
+import org.testng.annotations.BeforeMethod;
+import org.testng.annotations.Test;
+
+import static forge.spike.LineFindingProbeTest.bareGame;
+import static forge.spike.LineFindingProbeTest.card;
+import static forge.spike.LineFindingProbeTest.seat;
+
+/** Audit 9 (combat answers, the passed-spot key, simulate, multiplayer): each test is built from the audit's card and
+ *  board, written red first. */
+public class CombatAsksTest {
+    private final List<String> asked = new ArrayList<>();
+
+    @BeforeClass
+    public void quickRetries() { QuickRetries.on(); }
+
+    @AfterClass(alwaysRun = true)
+    public void realRetries() { QuickRetries.off(); }
+
+    @BeforeClass
+    public void init() { new LineFindingProbeTest().initializeModel(); }
+
+    @BeforeMethod
+    public void faithful() {
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        asked.clear();
+        PlayerControllerLLM.TEST_ASK_TAP = asked::add;
+    }
+
+    @AfterMethod(alwaysRun = true)
+    public void everyAskKeepsTheContract(ITestResult result) {
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null;
+        PlayerControllerLLM.TEST_ASK_TAP = null;
+        if (!result.isSuccess()) return;
+        AskContract.check(result.getName(), asked);
+    }
+
+    /** The seat says yes to Butcher Orgg's "divide as you choose", as the engine asks it (Combat.assignAttackersDamage). */
+    private static void acceptDivide(PlayerControllerLLM ctrl, Card orgg) {
+        Assert.assertTrue(ctrl.confirmStaticApplication(orgg, PlayerActionConfirmMode.AlternativeDamageAssignment,
+                Localizer.getInstance().getMessage("lblAssignCombatDamageAsChoose", orgg.getTranslatedName()), null),
+                "the seat accepted the division");
+    }
+
+    /** Audit 9, item 1: an unblocked Butcher Orgg whose division was accepted, the opponent holding one 1/1. The
+     *  defending player was no option without trample (one creature: "one legal split"), so all 6 went to the 1/1. */
+    @Test
+    public void anUnblockedOrggDividesAmongTheCreatureAndThePlayer() {
+        Game g = bareGame(PhaseType.COMBAT_DAMAGE);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card orgg = card("Butcher Orgg", me, ZoneType.Battlefield);
+        Card elves = card("Llanowar Elves", rival, ZoneType.Battlefield);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("COMBAT DAMAGE ASSIGNMENT", p -> "ALLOC: 1, 5");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        acceptDivide(ctrl, orgg);
+        Map<Card, Integer> r = ctrl.assignCombatDamage(orgg, new CardCollection(elves), null, 6, rival, true);
+        Assert.assertTrue(model.asked("COMBAT DAMAGE ASSIGNMENT"), "the division was asked");
+        Assert.assertEquals(r.get(elves), Integer.valueOf(1), "one on the Elves: " + r);
+        Assert.assertEquals(r.get(null), Integer.valueOf(5), "five to the defending player: " + r);
+    }
+
+    /** Blocked by Grizzly Bears, the division accepted: the player is an option with no trample and no lethal-first
+     *  rule (the Bears may take nothing). */
+    @Test
+    public void aBlockedOrggMaySkipItsBlocker() {
+        Game g = bareGame(PhaseType.COMBAT_DAMAGE);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card orgg = card("Butcher Orgg", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card elves = card("Llanowar Elves", rival, ZoneType.Battlefield);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("COMBAT DAMAGE ASSIGNMENT", p -> "ALLOC: 0, 1, 5");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        acceptDivide(ctrl, orgg);
+        Map<Card, Integer> r = ctrl.assignCombatDamage(orgg, new CardCollection(Arrays.asList(bears, elves)), null, 6, rival, true);
+        Assert.assertEquals(model.prompts.stream().filter(q -> q.contains("COMBAT DAMAGE ASSIGNMENT")).count(), 1L,
+                "the split was used as given, not sent back: " + r);
+        Assert.assertEquals(r.getOrDefault(bears, 0), Integer.valueOf(0), "nothing on the Bears: " + r);
+        Assert.assertEquals(r.get(elves), Integer.valueOf(1), "one on the Elves: " + r);
+        Assert.assertEquals(r.get(null), Integer.valueOf(5), "five to the defending player: " + r);
+    }
+    private static Card walker(String name, Player p, int loyalty) {
+        Card c = card(name, p, ZoneType.Battlefield);
+        c.addCounterInternal(forge.game.card.CounterEnumType.LOYALTY, loyalty, p, false, null, null);
+        return c;
+    }
+
+    /** Audit 9, item 2: Thrasta (trample over planeswalkers) attacks Jace Beleren (loyalty 3), blocked by Grizzly
+     *  Bears; the engine passes the planeswalker in the blocker list and the player as the defender. Its lethal was
+     *  toughness-based ("lethal damage: 0") and a split skipping it went to the player. Lethal is its loyalty, it is
+     *  labelled the attacked planeswalker, and a split that skips it is sent back with the reason. */
+    @Test
+    public void tramplingOverAPlaneswalkerNeedsItsLoyaltyFirst() {
+        Game g = bareGame(PhaseType.COMBAT_DAMAGE);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card thrasta = card("Thrasta, Tempest's Roar", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card jace = walker("Jace Beleren", rival, 3);
+        List<String> asks = new ArrayList<>();
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1").on("COMBAT DAMAGE ASSIGNMENT", p -> {
+            asks.add(p); return asks.size() == 1 ? "ALLOC: 2, 0, 5" : "ALLOC: 2, 3, 2"; });
+        Map<Card, Integer> r = seat(g, model, model).assignCombatDamage(thrasta, new CardCollection(Arrays.asList(bears, jace)),
+                null, 7, rival, true);
+        String first = asks.get(0).substring(asks.get(0).lastIndexOf("DECISION:"));
+        Assert.assertFalse(first.contains("lethal damage: 0"), "a planeswalker's lethal is its loyalty:\n" + first);
+        Assert.assertTrue(first.contains("the attacked planeswalker"), "labelled as the attacked permanent:\n" + first);
+        Assert.assertFalse(first.contains("blocked by 2"), "the planeswalker is not a blocker:\n" + first);
+        Assert.assertEquals(asks.size(), 2, "the split that skipped the planeswalker was sent back: " + r);
+        Assert.assertTrue(asks.get(1).contains("loyalty"), "with the reason:\n" + asks.get(1));
+        Assert.assertEquals(r.get(jace), Integer.valueOf(3), "three on Jace: " + r);
+        Assert.assertEquals(r.get(null), Integer.valueOf(2), "two to the player: " + r);
+        for (String a : asks) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("[A-Za-z]+ \\(\\d+\\)")
+                    .matcher(a.substring(a.lastIndexOf("DECISION:")));
+            Assert.assertFalse(m.find(), "no engine id in the ask: " + (m.find(0) ? m.group() : ""));
+        }
+    }
+
+    /** An ordinary trampler attacking a planeswalker with a blocker in front: the excess goes to the planeswalker
+     *  (the engine's defender), labelled the attacked permanent, not the player. Pin. */
+    @Test
+    public void anOrdinaryTramplersExcessGoesToTheAttackedPlaneswalker() {
+        Game g = bareGame(PhaseType.COMBAT_DAMAGE);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card dreadmaw = card("Colossal Dreadmaw", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card jace = walker("Jace Beleren", rival, 3);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1").on("COMBAT DAMAGE ASSIGNMENT", p -> "ALLOC: 2, 4");
+        Map<Card, Integer> r = seat(g, model, model).assignCombatDamage(dreadmaw, new CardCollection(bears), null, 6, jace, true);
+        String q = model.prompts.get(model.prompts.size() - 1);
+        q = q.substring(q.lastIndexOf("DECISION:"));
+        Assert.assertTrue(q.contains("Jace Beleren") && q.contains("the attacked permanent"), q);
+        Assert.assertEquals(r.get(null), Integer.valueOf(4), "four trample over to the defender, Jace: " + r);
+    }
+
+    /** A trampler attacking a battle, blocked: the excess goes to the battle, labelled the attacked permanent. Pin. */
+    @Test
+    public void aTramplersExcessGoesToTheAttackedBattle() {
+        Game g = bareGame(PhaseType.COMBAT_DAMAGE);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card dreadmaw = card("Colossal Dreadmaw", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card battle = card("Invasion of Zendikar", rival, ZoneType.Battlefield);
+        battle.addCounterInternal(forge.game.card.CounterEnumType.DEFENSE, 3, rival, false, null, null);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1").on("COMBAT DAMAGE ASSIGNMENT", p -> "ALLOC: 2, 4");
+        Map<Card, Integer> r = seat(g, model, model).assignCombatDamage(dreadmaw, new CardCollection(bears), null, 6, battle, true);
+        String q = model.prompts.get(model.prompts.size() - 1);
+        q = q.substring(q.lastIndexOf("DECISION:"));
+        Assert.assertTrue(q.contains("Invasion of Zendikar") && q.contains("the attacked permanent"), q);
+        Assert.assertEquals(r.get(null), Integer.valueOf(4), "four trample over to the battle: " + r);
+        Assert.assertEquals(PlayerControllerLLM.lethalDamage(dreadmaw, battle), 3, "a battle's lethal is its defense");
+    }
+    /** Audit 9, item 4: under Propaganda the attackers ask never stated the cost (it was asked per attacker only after
+     *  the declaration). The ask now says what attacking the taxing player costs, read from the engine. */
+    @Test
+    public void theAttackersAskStatesTheAttackTax() {
+        Game g = bareGame(PhaseType.COMBAT_DECLARE_ATTACKERS);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Forest", me, ZoneType.Battlefield);
+        card("Forest", me, ZoneType.Battlefield);
+        card("Propaganda", rival, ZoneType.Battlefield);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1").on("declare attackers", p -> "PICKS: none");
+        seat(g, model, model).declareAttackers(me, new forge.game.combat.Combat(me));
+        String q = model.prompts.stream().filter(x -> x.contains("declare attackers")).findFirst().orElse("");
+        q = q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
+        Assert.assertTrue(q.contains("Attacking Rival costs {2} per attacker"), "the tax is stated:\n" + q);
+    }
+
+    /** Three players, Ghostly Prison under Third only: the tax is stated for Third and not for Rival. */
+    @Test
+    public void theAttackTaxIsStatedPerDefender() {
+        Game g = bareGame(PhaseType.COMBAT_DECLARE_ATTACKERS, 3);
+        Player me = g.getPlayers().get(0), third = g.getPlayers().get(2);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Forest", me, ZoneType.Battlefield);
+        card("Forest", me, ZoneType.Battlefield);
+        card("Ghostly Prison", third, ZoneType.Battlefield);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1").on("declare attackers", p -> "PICKS: none");
+        seat(g, model, model).declareAttackers(me, new forge.game.combat.Combat(me));
+        String q = model.prompts.stream().filter(x -> x.contains("declare attackers")).findFirst().orElse("");
+        q = q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
+        Assert.assertTrue(q.contains("Attacking Third costs {2} per attacker"), "Third's tax is stated:\n" + q);
+        Assert.assertFalse(q.contains("Attacking Rival costs"), "Rival has none:\n" + q);
+    }
+    /** Brainwash on one of three attackers: only that one pays, so the tax is not "per attacker"; the creature that
+     *  pays is named by its handle (review of audit 9: the line read "costs {3} per attacker"). */
+    @Test
+    public void anAttackTaxOnSomeAttackersNamesThem() {
+        Game g = bareGame(PhaseType.COMBAT_DECLARE_ATTACKERS);
+        Player me = g.getPlayers().get(0);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Savannah Lions", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        for (int i = 0; i < 3; i++) card("Forest", me, ZoneType.Battlefield);
+        Card brainwash = card("Brainwash", g.getPlayers().get(1), ZoneType.Battlefield);
+        brainwash.attachToEntity(bears, null);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1").on("declare attackers", p -> "PICKS: none");
+        PlayerControllerLLM seat = seat(g, model, model);
+        seat.declareAttackers(me, new forge.game.combat.Combat(me));
+        String q = model.prompts.stream().filter(x -> x.contains("declare attackers")).findFirst().orElse("");
+        q = q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
+        Assert.assertFalse(q.contains("per attacker"), "one of three pays, not every attacker:\n" + q);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("Attacking Rival costs \\{3\\} for Grizzly Bears @(\\d+)\\.")
+                .matcher(q);
+        Assert.assertTrue(m.find(), "the creature that pays is named by its handle:\n" + q);
+        Assert.assertTrue(java.util.regex.Pattern.compile("attached: Brainwash @\\d+\\] @" + m.group(1) + "\\b").matcher(q).find(),
+                "the handle is the enchanted Bears' in the menu:\n" + q);
+    }
+
+    /** The engine has a block tax too (Qal Sisma Behemoth: "can't block unless you pay {2}"): the blockers ask states
+     *  it, as the attackers ask states an attack tax. */
+    @Test
+    public void theBlockersAskStatesTheBlockTax() {
+        Game g = bareGame(PhaseType.COMBAT_DECLARE_BLOCKERS);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        g.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_BLOCKERS, rival);
+        card("Qal Sisma Behemoth", me, ZoneType.Battlefield);
+        card("Forest", me, ZoneType.Battlefield);
+        card("Forest", me, ZoneType.Battlefield);
+        Card lions = card("Savannah Lions", rival, ZoneType.Battlefield);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("BLOCKS: NONE");
+        forge.game.combat.Combat combat = new forge.game.combat.Combat(rival);
+        combat.addAttacker(lions, me);
+        seat(g, model, model).declareBlockers(me, combat);
+        String q = model.prompts.stream().filter(x -> x.contains("declare blockers")).findFirst().orElse("");
+        q = q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
+        Assert.assertTrue(q.contains("Blocking with Qal Sisma Behemoth costs {2}"), "the block tax is stated:\n" + q);
+    }
+    /** Audit 9, item 5: a window is passed unasked only when the IDENTICAL spot was passed. The passed-spot key read
+     *  each permanent's id, tapped state, counters and P/T, so an opponent's unmorph of a face-down 2/2 into
+     *  Whipcorder (a 2/2) with an empty stack, a marked damage point, an aura moved between two equal creatures and a
+     *  floating mana of another colour all collided with the spot passed before, and the seat's window was skipped. */
+    @Test
+    public void aDifferentSpotIsAskedNotPassedAsTheSame() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, rival);
+        Card mountain = card("Mountain", me, ZoneType.Battlefield);
+        card("Lightning Bolt", me, ZoneType.Hand);
+        Card morph = card("Whipcorder", rival, ZoneType.Battlefield);
+        morph.turnFaceDown(true);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card bears2 = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card pacifism = card("Pacifism", rival, ZoneType.Battlefield);
+        pacifism.attachToEntity(bears, null);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("PASS"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "the seat passed");
+        int asked = model.prompts.size();
+        Assert.assertTrue(asked > 0, "the first window was asked");
+        ctrl.chooseSpellAbilityToPlay();
+        Assert.assertEquals(model.prompts.size(), asked, "the identical spot is passed unasked (pin)");
+        forge.game.mana.Mana green = new forge.game.mana.Mana(forge.card.MagicColor.GREEN, mountain, null, rival);
+        String[] what = {"the unmorph", "a marked damage point", "the aura moved", "a mana of another colour"};
+        Runnable[] change = {
+            () -> morph.turnFaceUp(false, null),
+            () -> bears2.setDamage(1),
+            () -> pacifism.attachToEntity(bears2, null),
+            () -> rival.getManaPool().addMana(new forge.game.mana.Mana(forge.card.MagicColor.RED, mountain, null, rival)),
+        };
+        for (int i = 0; i < change.length; i++) {
+            if (i == 3) rival.getManaPool().addMana(green);
+            ctrl.chooseSpellAbilityToPlay();
+            asked = model.prompts.size();
+            change[i].run();
+            if (i == 3) rival.getManaPool().removeMana(green);
+            ctrl.chooseSpellAbilityToPlay();
+            Assert.assertEquals(model.prompts.size(), asked + 1, "after " + what[i] + " the window is asked");
+        }
+    }
+    /** Review of audit 9, item 5: the key still missed a keyword gained until end of turn (Jump resolved on a Grizzly
+     *  Bears, nothing left on the stack), a player's energy, the monarch, the seat's hand contents at the same size
+     *  and a graveyard's contents at the same size: each is a new spot, asked; the unchanged spot is still passed. */
+    @Test
+    public void aGainedKeywordAndOtherHiddenChangesAreANewSpot() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        g.getPhaseHandler().devModeSet(PhaseType.MAIN1, rival);
+        card("Mountain", me, ZoneType.Battlefield);
+        card("Lightning Bolt", me, ZoneType.Hand);
+        Card shock = card("Shock", me, ZoneType.Library);
+        Card bolt2 = card("Lightning Bolt", me, ZoneType.Library);
+        Card bears = card("Grizzly Bears", rival, ZoneType.Battlefield);
+        Card jump = card("Jump", rival, ZoneType.Hand);
+        Card giant = card("Hill Giant", rival, ZoneType.Graveyard);
+        Card ogre = card("Gray Ogre", rival, ZoneType.Library);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choice("PASS"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "the seat passed");
+        int asked = model.prompts.size();
+        ctrl.chooseSpellAbilityToPlay();
+        Assert.assertEquals(model.prompts.size(), asked, "the identical spot is passed unasked (pin)");
+        String[] what = {"flying gained until end of turn", "an energy counter", "the monarch",
+            "the seat's hand at the same size", "a graveyard at the same size"};
+        Runnable[] change = {
+            () -> {
+                forge.game.spellability.SpellAbility sa = jump.getFirstSpellAbility();
+                sa.setActivatingPlayer(rival);
+                sa.getTargets().add(bears);
+                forge.game.ability.AbilityUtils.resolve(sa);
+                Assert.assertTrue(bears.hasKeyword(forge.game.keyword.Keyword.FLYING), "Jump resolved");
+                Assert.assertTrue(g.getStack().isEmpty(), "nothing left on the stack");
+            },
+            () -> rival.addCounterInternal(forge.game.card.CounterEnumType.ENERGY, 1, rival, false, null, null),
+            () -> g.setMonarch(rival),
+            () -> {
+                Card inHand = me.getCardsIn(ZoneType.Hand).get(0);
+                g.getAction().moveTo(ZoneType.Library, inHand, null, null);
+                g.getAction().moveTo(ZoneType.Hand, inHand == shock ? bolt2 : shock, null, null);
+            },
+            () -> {
+                g.getAction().moveTo(ZoneType.Library, giant, null, null);
+                g.getAction().moveTo(ZoneType.Graveyard, ogre, null, null);
+            },
+        };
+        for (int i = 0; i < change.length; i++) {
+            ctrl.chooseSpellAbilityToPlay();
+            asked = model.prompts.size();
+            change[i].run();
+            ctrl.chooseSpellAbilityToPlay();
+            Assert.assertEquals(model.prompts.size(), asked + 1, "after " + what[i] + " the window is asked");
+        }
+    }
+
+    private static String decision(GoldenChecksTest.Script model, String needle) {
+        for (int i = model.prompts.size() - 1; i >= 0; i--) {
+            String q = model.prompts.get(i);
+            q = q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
+            if (q.contains(needle)) return q;
+        }
+        return "";
+    }
+
+    private static void noEngineId(String q) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("[A-Za-z] \\(\\d+\\)").matcher(q);
+        Assert.assertFalse(m.find(), "no engine id in the ask:\n" + q);
+    }
+
+    /** Audit 9, item 6: the commander's zone-change replacement passed the engine's question as is: "hand or library"
+     *  with no word of which, and the card's toString carried the engine id. */
+    @Test
+    public void theCommanderReplacementSaysWhereItWouldGo() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card cmdr = card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card host = card("Island", me, ZoneType.Battlefield);
+        String desc = "If a commander would be put into its owner's hand or library from anywhere, its owner may put it"
+                + " into the command zone instead.";
+        forge.game.replacement.ReplacementEffect re = forge.game.replacement.ReplacementHandler.parseReplacement(
+                "Event$ Moved | ValidCard$ Card.IsCommander | Secondary$ True | Optional$ True | OptionalDecider$ You"
+                + " | CommanderMoveReplacement$ True | Destination$ Hand,Library | Description$ " + desc, host, true);
+        re.setOverridingAbility(forge.game.ability.AbilityFactory.getAbility(
+                "DB$ ChangeZone | Origin$ Battlefield | Destination$ Command | Defined$ ReplacedCard", host));
+        forge.game.spellability.SpellAbility esa = re.ensureAbility();
+        Map<forge.game.ability.AbilityKey, Object> rp = forge.game.ability.AbilityKey.mapFromAffected(cmdr);
+        rp.put(forge.game.ability.AbilityKey.Destination, ZoneType.Library);
+        esa.setReplacingObject(forge.game.ability.AbilityKey.OriginalParams, rp);
+        String question = Localizer.getInstance().getMessage("lblApplyCardReplacementEffectToCardConfirm",
+                host.getName(), cmdr.toString(), desc);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1");
+        seat(g, model, model).confirmReplacementEffect(re, esa, cmdr, question);
+        String q = model.prompts.isEmpty() ? "" : model.prompts.get(model.prompts.size() - 1);
+        q = q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
+        Assert.assertTrue(q.contains("library") && !q.contains("hand or library"), "which destination:\n" + q);
+        Assert.assertTrue(q.contains("command zone instead"), "what is decided:\n" + q);
+        noEngineId(q);
+    }
+
+    /** Fact or Fiction: the opponent who separates the piles is asked under the engine's title "Chooser:" with no
+     *  word of what the chosen player does. */
+    @Test
+    public void factOrFictionsSeparatorAskSaysWhatTheChosenPlayerDoes() {
+        Game g = bareGame(PhaseType.MAIN1, 3);
+        Player me = g.getPlayers().get(0);
+        Card fof = card("Fact or Fiction", me, ZoneType.Hand);
+        forge.game.spellability.SpellAbility piles = fof.getFirstSpellAbility().getSubAbility();
+        piles.setActivatingPlayer(me);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1");
+        seat(g, model, model).chooseSingleEntityForEffect(new forge.util.collect.FCollection<>(me.getOpponents()), null, piles,
+                Localizer.getInstance().getMessage("lblChooser") + ":", false, null, null);
+        String q = model.prompts.isEmpty() ? "" : model.prompts.get(model.prompts.size() - 1);
+        q = q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
+        String title = q.contains("[") ? q.substring(0, q.indexOf('[')) : q;   // the card's own text follows in brackets
+        Assert.assertTrue(title.contains("separates"), "what the chosen opponent does:\n" + q);
+    }
+
+    /** Blessing of Frost (divide +1/+1 counters among creatures chosen, no targets): each "how many on this one" ask
+     *  stated neither the total left nor how many cards follow. */
+    @Test
+    public void aCountersDivisionAskStatesWhatRemains() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card elves = card("Llanowar Elves", me, ZoneType.Battlefield);
+        Card lions = card("Savannah Lions", me, ZoneType.Battlefield);
+        Card blessing = card("Blessing of Frost", me, ZoneType.Hand);
+        forge.game.spellability.SpellAbility sa = blessing.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1").on("distribute counters", p -> "PICKS: 1,2,3");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        Map<String, Object> params = new java.util.HashMap<>();
+        params.put("CounterType", forge.game.card.CounterEnumType.P1P1);
+        ctrl.chooseCardsForEffect(new CardCollection(Arrays.asList(bears, elves, lions)), sa,
+                "Choose any number of creatures you control to distribute counters to", 0, 3, false, params);
+        params.put("Target", bears);
+        ctrl.chooseNumber(sa, Localizer.getInstance().getMessage("lblHowManyCountersThis", bears.getTranslatedName()), 1, 4, params);
+        String q = decision(model, "COUNTERS: put how many");
+        Assert.assertTrue(q.contains("4 remaining +1/+1 counters"), "the total left:\n" + q);
+        Assert.assertTrue(q.contains("2 more cards to follow"), "the cards to come:\n" + q);
+        noEngineId(q);
+    }
+    /** Audit 9, "not checked" (a): "add two mana in any combination of colours" (Market Festival, ManaEffect's
+     *  specifyManaCombo). Not overridden, the inherited AI method asked chooseColor per mana, which the seat answers,
+     *  so the model chose; but each ask read only "Choose a color", with no word that it was one of two. Each ask now
+     *  says which mana of how many and what was chosen so far. */
+    @Test
+    public void aManaCombinationIsTheSeatsPickByPick() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card festival = card("Market Festival", me, ZoneType.Battlefield);
+        forge.game.spellability.SpellAbility sa = festival.getFirstSpellAbility();
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 2");
+        Map<Byte, Integer> r = seat(g, model, model).specifyManaCombo(sa, forge.card.ColorSet.fromNames("W", "U", "B", "R", "G"), 2, false);
+        Assert.assertEquals(r.values().stream().mapToInt(Integer::intValue).sum(), 2, "two mana: " + r);
+        Assert.assertEquals(r.size(), 1, "both the colour the model named: " + r);
+        String q1 = decision(model, "mana 1 of 2"), q2 = decision(model, "mana 2 of 2");
+        Assert.assertFalse(q1.isEmpty() || q2.isEmpty(), "each ask says which mana of how many: " + model.prompts.size());
+    }
+    /** Audit 9, not checked (b): a player who has lost a four-player game (Game.onPlayerLost takes it out of
+     *  getPlayers()): its permanents leave, it is no attack target or spell target, and the seat's state says it is
+     *  out rather than leaving it unmentioned. */
+    @Test
+    public void aPlayerWhoLostIsOutEverywhere() {
+        Game g = bareGame(PhaseType.MAIN1, 4);
+        Player me = g.getPlayers().get(0), third = g.getPlayers().get(2);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Mountain", me, ZoneType.Battlefield);
+        Card bolt = card("Lightning Bolt", me, ZoneType.Hand);
+        Card thirdsBears = card("Grizzly Bears", third, ZoneType.Battlefield);
+        third.setLife(0, null);
+        g.onPlayerLost(third);
+        Assert.assertFalse(thirdsBears.isInZone(ZoneType.Battlefield), "its permanents left the game");
+        forge.game.combat.Combat combat = new forge.game.combat.Combat(me);
+        Assert.assertFalse(combat.getDefendingPlayers().contains(third), "no attack target");
+        forge.game.spellability.SpellAbility sa = bolt.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        // The candidates the seat's target ask offers (the engine's list); canTarget alone does not read who is in.
+        Assert.assertFalse(sa.getTargetRestrictions().getAllCandidates(sa, true).contains(third), "no spell target");
+        String state = new SeatObservation(g, me).render("Seat", ContextProfile.V4_FAITHFUL, "", null, 0);
+        Assert.assertTrue(state.contains("Third") && state.contains("has lost"), "the state says Third is out:\n" + state);
+    }
+}

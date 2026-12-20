@@ -331,6 +331,23 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  clears it, and a cancel answer sets {@link #costCancelled} for the cost decision to read. */
     boolean offerCostCancel = false;
     boolean costCancelled = false;
+    /** Set where a cost answer of a play not yet made was lost and the play is cancelled for it (the LOST row is
+     *  written there): the play routine then ends it as a lost target does, no failed payment (review of
+     *  2026-12-20, item 2). */
+    boolean costUnanswered = false;
+    /** The play routine's costs are being decided and the play may still be cancelled ({@code offerCancel}): a lost
+     *  answer asked outside a cost part's own offer (the emerge or offering sacrifice, asked while the mana is worked
+     *  out) cancels the play only then (second review of 2026-12-20, item 2). */
+    private boolean playMayCancel = false;
+    /** The window ({@link #cancelKey}) whose next ask passes after a lost cost answer cancelled a play in it. */
+    private String passAfterLostCost;
+
+    /** A cost answer of a cancellable play was lost: {@code what} is logged once as the lost row and the play is
+     *  not made (the caller returns its "not paid" answer). */
+    void costUnanswered(String what) {
+        auto(what);
+        costUnanswered = true;
+    }
     /** A pass the MODEL asked for (`yield` on a PASS, offered under the faithful profile): until it ends, quiet
      *  windows are passed for the seat and logged as `yield:` window rows ({@link #yieldWake} says what is not
      *  quiet). This replaces the harness's own guesses about which windows matter with the seat's. */
@@ -1087,7 +1104,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
         try {
             Card h = sa.getHostCard();
             String text = flat(h.getOracleText());
-            return " [" + safeName(h) + (text.isEmpty() ? "" : ": " + text) + "]" + targetNote(sa, getPlayer());
+            // A rules-internal ask (the legend rule) has a blank host card: no empty " []" (audit 10 item 9).
+            String name = safeName(h);
+            if ((name == null || name.isEmpty()) && text.isEmpty()) return targetNote(sa, getPlayer());
+            return " [" + name + (text.isEmpty() ? "" : ": " + text) + "]" + targetNote(sa, getPlayer());
         } catch (Exception e) { return srcOf(sa); }
     }
     /** {@link #srcAsk} for an ask the engine hands a card instead of an ability. */
@@ -1235,17 +1255,30 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (zone.isEmpty() && alt.isEmpty() && basic) {
             String mc = null;
             try { mc = costStr(host); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.faithfulSaLabel#6", ignore); }
+            forge.card.mana.ManaCost adj = adjustedMana(sa);
+            if (adj != null) mc = adj.isZero() ? "{0}" : adj.toString();
             return hostRef + (mc == null ? "" : " " + mc) + body;
         }
         String cost = "";
-        try { if (sa.getPayCosts() != null) cost = plainFilters(paidCostString(sa).replace("CARDNAME", name).replaceFirst("^\\{0\\},?\\s*", "").trim()); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.faithfulSaLabel#7", ignore); }
+        try { if (sa.getPayCosts() != null) cost = plainFilters(paidCostString(sa, adjustedMana(sa)).replace("CARDNAME", name).replaceFirst("^\\{0\\},?\\s*", "").trim()); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.faithfulSaLabel#7", ignore); }
         return hostRef + (zone.isEmpty() ? "" : " from " + zone) + (alt.isEmpty() ? "" : " (" + alt + ")")
                 + " — cost: " + (cost.isEmpty() ? "none" : cost) + body;
     }
     /** The cast's cost as it will be paid: the coloured mana a Defiler's life payment takes off (the spell's
      *  pips to reduce, CostAdjustment) is left out. The menu read "cost: {W}, Pay 2 life" for a Savannah Lions
      *  that cost 2 life and no mana. */
-    static String paidCostString(SpellAbility sa) {
+    static String paidCostString(SpellAbility sa) { return paidCostString(sa, null); }
+
+    /** {@link #paidCostString(SpellAbility)} with the mana part {@code adjusted} when it is not null (the cost the
+     *  engine will charge now: {@link #adjustedMana}). */
+    static String paidCostString(SpellAbility sa, forge.card.mana.ManaCost adjusted) {
+        if (adjusted != null) {
+            List<String> parts = new ArrayList<>();
+            if (!adjusted.isZero() && !adjusted.isNoCost()) parts.add(adjusted.toString());
+            for (forge.game.cost.CostPart part : sa.getPayCosts().getCostParts())
+                if (!(part instanceof forge.game.cost.CostPartMana)) parts.add(part.toString());
+            return parts.isEmpty() ? "{0}" : String.join(", ", parts);
+        }
         // Harmonize's reduction is chosen during the cast: the label says it, or {5}{R}{R} beside four lands reads
         // as unpayable.
         if (sa.isHarmonize()) return sa.getPayCosts().toSimpleString() + ", {X} less if you tap a creature you control of power X";
@@ -1261,6 +1294,46 @@ class PlayerControllerLLM extends PlayerControllerAi {
             } else parts.add(part.toString());
         }
         return String.join(", ", parts);
+    }
+    /** A spell's mana cost as the engine will charge it now, or null when that is its printed cost (the menu text
+     *  is then what it always was) or depends on a choice not made yet. The raises and the commander tax
+     *  (CostAdjustment.adjust on the Cost; the tax is added there only once the card is on the stack, so here it
+     *  is added as the engine will: twice the casts from the command zone) and the static reductions
+     *  (CostAdjustment.adjust on the mana, test mode). Thalia made Brainstorm {1}{U} and the menu said {U}
+     *  (audit 8, suspect 3). Delve, convoke, improvise, assist, emerge, offering and harmonize reduce by what the
+     *  player picks while paying: base cost; a waterbend cost, before any helper. A reduction that reads the targets sees none chosen yet: base. */
+    static forge.card.mana.ManaCost adjustedMana(SpellAbility sa) {
+        try {
+            Card host = sa.getHostCard();
+            Player who = sa.getActivatingPlayer();
+            if (host == null || who == null || sa.getPayCosts() == null || !sa.isSpell()) return null;
+            if (host.hasKeyword(Keyword.DELVE) || host.hasKeyword(Keyword.CONVOKE) || host.hasKeyword(Keyword.IMPROVISE)
+                    || host.hasKeyword(Keyword.ASSIST) || sa.isEmerge() || sa.isOffering() || sa.isHarmonize()
+                    || sa.hasParam("TapCreaturesForMana")) return null;
+            forge.game.mana.ManaCostBeingPaid base = new forge.game.mana.ManaCostBeingPaid(sa.getPayCosts().getTotalMana());
+            for (String pip : sa.getPipsToReduce()) base.decreaseShard(forge.card.mana.ManaCostShard.parseNonGeneric(pip), 1);
+            boolean was = PRICING_FOR_SNAPSHOT;
+            PRICING_FOR_SNAPSHOT = true;
+            forge.game.mana.ManaCostBeingPaid m;
+            try {
+                forge.game.cost.Cost raised = forge.game.cost.CostAdjustment.adjust(sa.getPayCosts(), sa, false);
+                m = new forge.game.mana.ManaCostBeingPaid(raised.getTotalMana());
+                forge.game.zone.Zone from = host.getCastFrom();
+                if (host.isCommander() && host.isInZone(ZoneType.Command) && (from == null || !from.is(ZoneType.Command))) {
+                    int tax = who.getCommanderCast(host) * 2;
+                    if (tax > 0) m.increaseGenericMana(tax);
+                }
+                // A waterbend cost is paid partly by tapping, chosen while paying (like convoke): the reduction
+                // pass would count every untapped helper (Water Whip read {2}{U}{U} beside three creatures), so it
+                // runs with no waterbend and the cost shows before any helper ({5}{U}{U}).
+                Integer wb = sa.getMaxWaterbend();
+                if (wb != null && wb > 0) sa.setMaxWaterbend((forge.game.cost.Cost) null);
+                try { forge.game.cost.CostAdjustment.adjust(m, sa, who, null, true, false); }
+                finally { if (wb != null && wb > 0) sa.setMaxWaterbend(raised); }
+            } finally { PRICING_FOR_SNAPSHOT = was; }
+            forge.card.mana.ManaCost adj = m.toManaCost(), printed = base.toManaCost();
+            return adj.toString().equals(printed.toString()) ? null : adj;
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.adjustedMana", e); return null; }
     }
     /** What PASS does in this window (critique P5): "PASS (do nothing)" in every window did not say that passing on
      *  an empty stack moves the game on, or that passing with something on the stack lets it resolve. */
@@ -2798,8 +2871,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  card with an AlternateAdditionalCost keyword) — the forced-only-legal short-circuit
      *  below means the routing costs nothing on that hot path. WHETHER to play hostCard at all
      *  was already decided upstream by chooseSingleEntityForEffect + confirmAction (both already
-     *  routed), so there's no decline option here either — matches the default AI's own
-     *  never-null behavior whenever abilities is non-empty. */
+     *  routed), so there's no decline option here either; a LOST answer takes the first way
+     *  ({@link #abilityToPlayLost}). */
     @Override
     public SpellAbility getAbilityToPlay(Card hostCard, List<SpellAbility> abilities, ITriggerEvent triggerEvent) {
         clearLast();
@@ -2813,14 +2886,22 @@ class PlayerControllerLLM extends PlayerControllerAi {
             String q = observer != null ? "Choose how to play " + host + ": which way of casting it, or which cost."
                     : "Choose HOW to play " + host + " -- pick the specific cast mode / cost variant.";
             int c = decideOne(bridgeFor("ability-to-play"), "ability-to-play", q, labels, null);
-            if (c == -2) { auto("ability-to-play(bridge-down)->first[" + host + "]"); return abilities.get(0); }
-            if (c < 0) { auto("ability-to-play(unparsed)->first[" + host + "]"); return abilities.get(0); }
+            if (c < 0) return abilityToPlayLost(c == -2 ? "bridge-down" : "unparsed", host, abilities);
             p("[ROUTER] ability-to-play: " + labels.get(c));
             return abilities.get(c);
         } catch (Exception e) {
-            auto("ability-to-play(err)->first[" + host + "]");
-            return abilities.get(0);
+            return abilityToPlayLost("err", host, abilities);
         }
+    }
+
+    /** A lost "which way to play it" answer takes the first way, logged as lost. The hook reaches this seat only
+     *  from effects: PlayEffect (null skips a cast the effect makes), DiscoverEffect (null puts the card in hand, a
+     *  choice of its own) and ChangeZoneEffect (reads no null); PlaySpellAbility, where null would cancel the
+     *  seat's own play, is the human controller's. So null is never the harmless cancel here (review of
+     *  2026-12-20, item 4; it replaced a stack-frame test of the caller). */
+    private SpellAbility abilityToPlayLost(String cause, String host, List<SpellAbility> abilities) {
+        auto("ability-to-play(" + cause + ")->first[" + host + "]");
+        return abilities.get(0);
     }
 
     @Override
@@ -2861,11 +2942,11 @@ class PlayerControllerLLM extends PlayerControllerAi {
                     : c.getName() + " (" + c.getNetPower() + "/" + c.getNetToughness() + ")");
             if (!proposesCombat()) p("[ROUTER] attackers: " + legal.size() + " can attack -> " + routeLabel(smart.getModel(), rnd != null));
             if (proposesCombat()) {   // no outlook: it names which attackers could be blocked by what
-                proposeAttackers(attacker, combat, legal, labels, attackersQuestion(combat, legal, false));
+                proposeAttackers(attacker, combat, legal, labels, attackersQuestion(combat, legal, false, taxName()));
                 return;
             }
             // Shared question template (single source; the ai-teacher seat rebuilds byte-identically).
-            String question = attackersQuestion(combat, legal, true);
+            String question = attackersQuestion(combat, legal, true, taxName());
             // The engine re-asks until the declaration is legal (PhaseHandler: validateAttackers), so a set it
             // refuses (Silent Arbiter's one attacker, a creature that must attack) looped for a seat that kept
             // its answer (authored puzzles x_0, x_15, x_18 searched for hours). Asked once more with the reason;
@@ -3177,7 +3258,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return c == 0;
     }
 
-    /** Shield counters an effect gives, divided among what it affects (CR 122.1c). */
+    /** A damage shield ("the next N damage ... is prevented", or dealt elsewhere: Harm's Way, Shining Shoal) divided
+     *  among the targets about to be dealt more damage than it covers (ReplacementHandler, DivideShield). The faithful
+     *  ask said "divide N shield counters" and never showed the damage each target was about to be dealt (audit 10
+     *  item 2); it now says what is divided, each target's incoming damage and the total. Legacy keeps its bytes. */
     @Override
     public Map<GameEntity, Integer> divideShield(Card effectSource, Map<GameEntity, Integer> affected, int shieldAmount) {
         clearLast();
@@ -3187,9 +3271,19 @@ class PlayerControllerLLM extends PlayerControllerAi {
         List<Integer> alloc = null;
         if (ents.size() > 1 && (smartOk() || fastOk())) {
             List<String> labels = new ArrayList<>();
-            for (GameEntity e : ents) labels.add(labelOf(e));
-            alloc = decideAllocation(bridgeFor("shield"), "SHIELD: divide " + shieldAmount + " shield counters from "
-                    + labelOf(effectSource) + " among these.", labels, shieldAmount);
+            int incoming = 0;
+            for (GameEntity e : ents) {
+                Integer d = affected.get(e);
+                incoming += d == null ? 0 : d;
+                labels.add(observer == null ? labelOf(e) : labelOf(e) + " (about to be dealt " + (d == null ? 0 : d) + " damage)");
+            }
+            String q = observer == null
+                    ? "SHIELD: divide " + shieldAmount + " shield counters from " + labelOf(effectSource) + " among these."
+                    : "DAMAGE SHIELD (" + (effectSource == null ? "an effect" : refOf(effectSource)) + "): it replaces the"
+                      + " next " + shieldAmount + " damage (prevents it, or deals it elsewhere, as its text says). These are"
+                      + " about to be dealt " + incoming + " damage in all, more than it covers: divide the " + shieldAmount
+                      + " damage it replaces among them.";
+            alloc = decideAllocation(bridgeFor("shield"), q, labels, shieldAmount);
             if (alloc != null && (alloc.size() != ents.size() || alloc.stream().mapToInt(Integer::intValue).sum() != shieldAmount)) alloc = null;
             if (alloc != null) evalDec("shield", ents.size(), -1, tierOf(true), 0, null, labels);
         }
@@ -3793,6 +3887,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // Every other ask names its DECISION; the one-chat history keeps an earlier ask from that
             // line on, so without it a block kept its whole stale state (PromptFidelityTest contract).
             if (observer != null) prompt = prompt.replace("\nCOMBAT — declare blockers.", "\nDECISION: COMBAT — declare blockers.");
+            String blockTax = blockTaxText(defender.getGame(), attackers, blockers);
+            if (!blockTax.isEmpty()) prompt = prompt.contains(" End with EXACTLY: BLOCKS:")
+                    ? prompt.replace(" End with EXACTLY: BLOCKS:", blockTax + " End with EXACTLY: BLOCKS:") : prompt + blockTax;
             if (blockCorrection != null)
                 prompt += "\n\nThe blocks you declared are not legal (the engine says: " + blockCorrection + "). Declare blockers again.";
             p("[ROUTER] blockers: " + attackers.size() + " atk / " + blockers.size() + " blk -> " + routeLabel(smart.getModel(), rnd != null));
@@ -3920,6 +4017,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
             boolean ownMain = phh.isPlayerTurn(me) && (phh.is(PhaseType.MAIN1) || phh.is(PhaseType.MAIN2));
             String winKey = phh.getTurn() + "|" + phh.getPhase() + "|" + safeStackTop(me.getGame());
             if (!winKey.equals(cancelKey)) { cancelKey = winKey; cancels = 0; windowFailures = 0; cancelNote = null; failedInWindow.clear(); unpayableSeen.clear(); }
+            // A play whose cost answer was lost passes its window, as a lost target does (its row is written).
+            if (passAfterLostCost != null) {
+                boolean same = passAfterLostCost.equals(winKey);
+                passAfterLostCost = null;
+                if (same) return PASS;
+            }
             if (observer != null && cancels + windowFailures >= WINDOW_LOOP_GUARD) {
                 p("[ROUTER] play: loop guard: " + windowFailures + " failed and " + cancels + " cancelled plays in this window -> PASS");
                 return skipWindow("loop-guard", 0);
@@ -4051,7 +4154,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
             // The stack is part of the spot: without it, passing on the opponent's Ponder also passed
             // on their Show and Tell in the same phase (same menu), and Force of Will was never
             // offered. The random arm is a uniform baseline over every window, so it is never deduped.
-            String sig = turn + "|" + phh.getPhase() + "|" + safeStackTop(me.getGame()) + "|" + boardDigest(me.getGame()) + "|" + menuStr;
+            // Neither zero-model arm reads the key: the floor arm never reaches this menu and the random arm skips
+            // the key entirely (not even built, so the canaries cannot move with it).
+            String sig = rnd != null ? "" : turn + "|" + phh.getPhase() + "|" + safeStackTop(me.getGame()) + "|" + boardDigest(me.getGame(), me) + "|" + menuStr;
             if (rnd == null && sig.equals(lastAskSig) && lastWasPass) return skipWindow("last-sig", options.size()); // identical spot we already passed on
             lastAskSig = sig;
 
@@ -4485,7 +4590,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             LLMBridge b = smartOk() ? smart : fast;
             List<String> labels = new ArrayList<>();
             for (T t : opts) labels.add(labelOf(t));
-            String q = (title == null || title.isEmpty() ? "Choose one" : title) + srcAsk(sa);
+            String q = pilesTitle(sa, title) + srcAsk(sa);
             // The engine names the seat by its label: "Choose card(s) to put on top of Seat library" (Thassa's Oracle,
             // runs/loop/g08); the seat is "you" everywhere else.
             if (observer != null) q = q.replace(getPlayer().getName() + "'s library", "your library")
@@ -4503,6 +4608,19 @@ class PlayerControllerLLM extends PlayerControllerAi {
             return noAnswer("entity", "err:" + e.getClass().getSimpleName(), opts, isOptional, sa);
         }
     }
+
+    /** Two piles (Fact or Fiction): the engine asks which player separates the cards, then which chooses a pile, both
+     *  under the title "Chooser:". The ask says what the chosen player does (audit 9, item 6). */
+    private String pilesTitle(SpellAbility sa, String title) {
+        String t = title == null || title.isEmpty() ? "Choose one" : title;
+        if (sa == null || sa.getApi() != forge.game.ability.ApiType.TwoPiles
+                || !t.startsWith(forge.util.Localizer.getInstance().getMessage("lblChooser"))) return t;
+        boolean separator = sa.hasParam("Separator") && (!sa.hasParam("Chooser") || pilesSeparatorAsked != sa);
+        pilesSeparatorAsked = separator ? sa : null;
+        return separator ? "TWO PILES: choose the player who separates the cards into two piles."
+                : "TWO PILES: choose the player who chooses one of the two piles.";
+    }
+    private SpellAbility pilesSeparatorAsked;
 
     /** Route the reanimation / tutor target: "which card leaves this zone" (Reanimate, Animate Dead,
      *  Entomb, Unmarked Grave, fetch effects...). THE key strategic pick for the reanimator deck. */
@@ -4779,6 +4897,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
                         divideTotal, EACH_TARGET_AT_LEAST_ONE);
                 if (alloc == null || alloc.size() != tp.size()
                         || alloc.stream().mapToInt(Integer::intValue).sum() != divideTotal) {
+                    // A play not yet made is not made on a lost split, as on lost targets (audit 7, item 2).
+                    if (cancellable) return targetUnanswered("split", lostAnswerCause(alloc), tl);
                     alloc = evenSplit(divideTotal, tp.size());
                     auto("split(unanswered)->even " + alloc + srcOf(sa));   // never silent (critique C18)
                 }
@@ -4931,7 +5051,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 }
                 if (sa.getMaxTargets() > 1 || sa.isDividedAsYouChoose()) {
                     List<String> many = new ArrayList<>();
-                    for (forge.game.GameObject ge : cands) many.add(copyTargetLabel(ge));
+                    for (forge.game.GameObject ge : cands) many.add(copyTargetLabel(sa, ge));
                     chooseManyTargets(sa, cands, many, sa.getMinTargets(), cancellable);
                     if (targetUnanswered || targetCancelled) return false;
                     continue;
@@ -4942,7 +5062,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 boolean noTarget = sa.getMinTargets() == 0 && copyCount(sa) <= 0;   // a copy keeps its count
                 if ((cands.size() > 1 || noTarget) && okFor("target")) {
                     List<String> labels = new ArrayList<>();
-                    for (forge.game.GameObject ge : cands) labels.add(copyTargetLabel(ge));
+                    for (forge.game.GameObject ge : cands) labels.add(copyTargetLabel(sa, ge));
                     if (cancellable) labels.add(CANCEL_LABEL);
                     // type=null here -> decideOne never logs internally (incl. its decline branch), so
                     // EVERY exit from this call, including the "optional -> no target" one below, must be
@@ -4997,6 +5117,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
                             EACH_TARGET_AT_LEAST_ONE);
                     if (alloc == null || alloc.size() != tl.size()
                             || alloc.stream().mapToInt(Integer::intValue).sum() != dt) {
+                        // A play not yet made is not made on a lost split, as on lost targets (audit 7, item 2).
+                        if (cancellable) return targetUnanswered("split", lostAnswerCause(alloc), tl);
                         alloc = evenSplit(dt, tl.size());
                         auto("split(unanswered)->even " + alloc + srcOf(sa));   // never silent (critique C18)
                     }
@@ -5023,6 +5145,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
     private boolean targetUnanswered;
     /** Set when the seat chose CANCEL on a multi-target ask of a play not yet made (critique C16). */
     private boolean targetCancelled;
+    /** Why an answer was lost: no reply at all (the bridge) or one that could not be used. Where a split can't be
+     *  cancelled (a trigger on the stack), the even split stays: the engine has no default allocation of its own
+     *  (an unallocated divided target is a null portion) and an even split is fixed, not chosen. */
+    private String lostAnswerCause(Object answer) {
+        return answer == null && !answerLost() && lastReply == null ? "bridge-down" : "unparsed";
+    }
+
     private boolean targetUnanswered(String type, String cause, List<String> labels) {
         String what = type + "(" + cause + ")->cancel play";
         autoPicks++;
@@ -5437,9 +5566,23 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // Every cost part is decided before any is paid, so a cost ask can still cancel the play,
         // as a target ask can (runs/loop/g06, g07); the menu is asked again, up to the window's loop guard.
         final LlmCostDecision decision = new LlmCostDecision(ai, sa, false);
-        if (observer != null && rnd == null && cancels + windowFailures < WINDOW_LOOP_GUARD) decision.offerCancel();
+        playMayCancel = observer != null && rnd == null && cancels + windowFailures < WINDOW_LOOP_GUARD;
+        if (playMayCancel) decision.offerCancel();
         costCancelled = false;
-        if (pay.payComputerCosts(decision)) {
+        costUnanswered = false;
+        // The lost-cost flag lives only while this play's costs are decided: read once here and cleared on every exit,
+        // so an effect payment later ("unless pays", ward) is never refused as this play's lost answer (second review
+        // of 2026-12-20, item 1).
+        final boolean paidCosts;
+        final boolean lostCost;
+        try {
+            paidCosts = pay.payComputerCosts(decision);
+        } finally {
+            lostCost = costUnanswered;
+            costUnanswered = false;
+            playMayCancel = false;
+        }
+        if (paidCosts) {
             if (untested != null) untestedPaid.merge(seat, 1, Integer::sum);
             // The stack refuses a play with no legal target left ("Couldn't add to stack, failed to target").
             boolean reaches = sa.isCopied() || sa.isManaAbility() || game.getStack().hasLegalTargeting(sa);
@@ -5470,6 +5613,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
             cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + " and then cancelled it when asked to pay its cost. Choose again.";
             actionIntent = null;
             p("[ROUTER] play: cancelled " + labelOf(sa) + " at its cost -> re-ask");
+        } else if (lostCost) {
+            // No answer, not the seat's cancel and not a refused payment: the window passes, as after a lost target;
+            // the play is not marked failed and the seat is not told the engine refused it (its LOST row is written).
+            playsNotMade++;
+            actionIntent = null;
+            passAfterLostCost = cancelKey;
+            p("[ROUTER] play: " + labelOf(sa) + " not made (its cost got no answer) -> PASS");
         } else {
             // An untested try may fail (the menu said so); a tested play that fails is a harness defect.
             if (untested != null) {
@@ -5495,6 +5645,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             }
         }
         costCancelled = false;
+        costUnanswered = false;
         sa.setSkip(true);
         // The engine's own rollback, not the engine routine's recovery, which moved the card back only when the zone it
         // was cast FROM was the Stack, so a failed cast from hand stayed in the Stack zone with nothing on the stack.
@@ -6145,7 +6296,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // CR 707.10c: a copy keeps its number of targets and the division; only WHICH objects may change. The
         // ask is for the objects alone: the count is fixed to the original's, and the split carried over.
         copyOrig = new java.util.IdentityHashMap<>();
-        copyKeepOnly = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        copyKeepOnly = new java.util.IdentityHashMap<>();
         for (SpellAbility s = copy; s != null; s = s.getSubAbility())
             if (s.usesTargeting() && !s.getTargets().isEmpty()) copyOrig.put(s, s.getTargets().clone());
         boolean ok;
@@ -6165,8 +6316,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
 
     /** While retargetCopy asks: each targeted part of the copy and its original targets (with their division). */
     private java.util.Map<SpellAbility, forge.game.spellability.TargetChoices> copyOrig;
-    /** The original targets of a copy being retargeted that are no longer legal new targets: still keepable. */
-    private java.util.Set<forge.game.GameObject> copyKeepOnly;
+    /** Per targeted part of a copy being retargeted, its original targets that are no longer legal new targets for
+     *  that part: still keepable. Per part: an object illegal for one part may be legal for another (audit 7 #10). */
+    private java.util.Map<SpellAbility, java.util.Set<forge.game.GameObject>> copyKeepOnly;
     /** A copy's candidates: the legal new targets, then each original target that is not one, which may still be
      *  kept (CR 707.10c: an unchanged target stays even if illegal; only a newly chosen one must be legal). */
     private List<forge.game.GameObject> withCopyOriginals(SpellAbility sa, List<forge.game.GameObject> cands) {
@@ -6174,13 +6326,17 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (orig == null) return cands;
         List<forge.game.GameObject> out = cands == null ? new ArrayList<>() : new ArrayList<>(cands);
         for (forge.game.GameObject o : orig)
-            if (!out.contains(o)) { out.add(o); copyKeepOnly.add(o); }
+            if (!out.contains(o)) {
+                out.add(o);
+                copyKeepOnly.computeIfAbsent(sa, k -> java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>())).add(o);
+            }
         return out;
     }
     /** A target's label, marked when it is a copy's original target kept though no longer legal. */
-    private String copyTargetLabel(forge.game.GameObject ge) {
+    private String copyTargetLabel(SpellAbility sa, forge.game.GameObject ge) {
         String l = targetLabel(ge);
-        return copyKeepOnly != null && copyKeepOnly.contains(ge) ? l + " (keep: no longer a legal target)" : l;
+        java.util.Set<forge.game.GameObject> keep = copyKeepOnly == null ? null : copyKeepOnly.get(sa);
+        return keep != null && keep.contains(ge) ? l + " (keep: no longer a legal target)" : l;
     }
     /** The original's number of targets when {@code sa} is part of a copy being retargeted, else -1. */
     private int copyCount(SpellAbility sa) {
@@ -6298,6 +6454,23 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return true;
     }
 
+    /** A trigger's host's visible state: its counters ("name xN" joined with ", " as the observation writes them,
+     *  "none" when it has none) and a creature's power/toughness. The host is the trigger's source permanent (the
+     *  last known one for a dies trigger), never the engine's triggering card: one Blood Artist's two triggers for
+     *  two dying creatures have one host (the review of 2117e27d). */
+    private static String hostState(Card c) {
+        if (c == null) return "";
+        try {
+            List<String> out = new ArrayList<>();
+            if (c.getCounters() != null)
+                for (com.google.common.collect.Multiset.Entry<CounterType> e : c.getCounters().entrySet())
+                    if (e.getCount() > 0) out.add(e.getElement().getName() + " x" + e.getCount());
+            java.util.Collections.sort(out);
+            String counters = "counters " + (out.isEmpty() ? "none" : String.join(", ", out));
+            return c.isCreature() ? c.getNetPower() + "/" + c.getNetToughness() + ", " + counters : counters;
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.hostState#r1", e); return ""; }
+    }
+
     @Override
     public List<SpellAbility> orderSimultaneousSa(List<SpellAbility> activePlayerSAs) {
         clearLast();
@@ -6312,9 +6485,23 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 // Ten storm copies are the same until each gets its target, which comes after the order: an order
                 // of identical items changes nothing, so it is not a choice (as exile has no order).
                 // Compared without the "@n" handles: each copy is its own card object, with its own handle.
+                // Two permanents' triggers of one text are not copies: the same label can hide different counters
+                // (two Hangarback Walkers of one size, 1 and 3 counters: 1 and 3 Thopters). They are interchangeable
+                // when one host triggered each, or when the hosts' visible state (counters, P/T) matches; otherwise
+                // asked, each label naming its host by handle and its state (audit 10 item 10, its review).
                 if (observer != null && labels.stream().map(l -> l.replaceAll(" @\\d+", "")).distinct().count() == 1) {
-                    auto("trigger-order(forced: " + n + " identical, any order is the same)->as-is");
-                    return new ArrayList<>(activePlayerSAs);
+                    List<Card> hosts = new ArrayList<>();
+                    for (SpellAbility sa : activePlayerSAs) hosts.add(sa.getHostCard());
+                    List<String> state = new ArrayList<>();
+                    for (Card h : hosts) state.add(hostState(h));
+                    boolean oneHost = hosts.stream().map(h -> h == null ? -1 : h.getId()).distinct().count() == 1;
+                    if (oneHost || state.stream().distinct().count() == 1) {
+                        auto("trigger-order(forced: " + n + " identical, any order is the same)->as-is");
+                        return new ArrayList<>(activePlayerSAs);
+                    }
+                    for (int i = 0; i < n; i++)
+                        labels.set(i, labels.get(i) + " (its source " + (hosts.get(i) == null ? "?" : refOf(hosts.get(i)))
+                                + ": " + state.get(i) + ")");
                 }
                 // Storm makes copies, not triggers; the faithful question says which (and gives no advice).
                 boolean copies = activePlayerSAs.stream().allMatch(SpellAbility::isCopied);
@@ -6339,6 +6526,18 @@ class PlayerControllerLLM extends PlayerControllerAi {
     @Override
     public CardCollectionView chooseCardsForEffect(CardCollectionView sourceList, SpellAbility sa, String title,
             int min, int max, boolean isOptional, Map<String, Object> params) {
+        CardCollectionView out = chooseCardsForEffectAsked(sourceList, sa, title, min, max, isOptional, params);
+        // The cards a counters division without targets is spread over: its "how many on this one" asks say how many
+        // follow (audit 9, item 6).
+        if (sa != null && sa.getApi() == forge.game.ability.ApiType.PutCounter && sa.isDividedAsYouChoose() && !sa.usesTargeting()) {
+            counterDivisionFor = sa;
+            counterDivisionCards = out == null ? new ArrayList<>() : new ArrayList<>(out);
+        }
+        return out;
+    }
+
+    private CardCollectionView chooseCardsForEffectAsked(CardCollectionView sourceList, SpellAbility sa, String title,
+            int min, int max, boolean isOptional, Map<String, Object> params) {
         clearLast();
         if (sourceList == null || sourceList.isEmpty()) return new CardCollection();   // nothing to choose from
         List<Card> opts = new ArrayList<>(sourceList);
@@ -6359,6 +6558,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
             if (canCancel && picks != null && costCancelled) { p("[ROUTER] cost" + srcOf(sa) + ": CANCEL (the play is not paid for)"); return new CardCollection(); }
             // decideMany's null covers BOTH bridge-down AND still-unparseable-after-retry, and never logs
             // itself either way — the isOptional branch must not silently vanish (the C5 double-failure shape).
+            // A cost of a play not yet made (CANCEL offered) cancels the play on a lost answer: no cards picked by the
+            // harness (review of 2026-12-20, item 3). An effect's choice (nothing to cancel) keeps its fixed answer.
+            if (picks == null && canCancel) {
+                costUnanswered("cards-for-effect(" + lostAnswerCause(picks) + ")->cancel play" + srcOf(sa));
+                return new CardCollection();
+            }
             if (picks == null) {
                 if (isOptional) { auto("cards-for-effect(unparsed-or-dead)->decline"); return new CardCollection(); }
                 return firstN(opts, min, "cards-for-effect(unparsed)");
@@ -6646,8 +6851,30 @@ class PlayerControllerLLM extends PlayerControllerAi {
             SpellAbility effectSA, GameEntity affected, String question) {
         // The engine supplies the same question to the human controller. Do not inspect
         // replacement internals or mutate the affected object while answering it.
-        return optionalDecision("confirm-replacement", effectSA,
-                question == null ? "Apply this optional replacement effect?" : question);
+        return optionalDecision("confirm-replacement", effectSA, replacementQuestion(replacementEffect, effectSA, affected, question));
+    }
+
+    /** The replacement's question as the seat reads it: engine ids rendered as handles; the commander's zone-change
+     *  replacement says where the card would go and that the choice is the command zone instead (audit 9, item 6: it
+     *  read "hand or library" with no word of which). */
+    private String replacementQuestion(forge.game.replacement.ReplacementEffect re, SpellAbility effectSA, GameEntity affected,
+            String question) {
+        try {
+            if (re != null && re.hasParam("CommanderMoveReplacement") && effectSA != null) {
+                Object rp = effectSA.getReplacingObject(forge.game.ability.AbilityKey.OriginalParams);
+                Object dest = rp instanceof Map ? ((Map<?, ?>) rp).get(forge.game.ability.AbilityKey.Destination) : null;
+                Object card = rp instanceof Map ? ((Map<?, ?>) rp).get(forge.game.ability.AbilityKey.Affected) : affected;
+                if (dest instanceof ZoneType && card instanceof Card) {
+                    Card c = (Card) card;
+                    String zone = ((ZoneType) dest).name().toLowerCase(java.util.Locale.ROOT);
+                    String whose = c.getOwner() == getPlayer() ? "your " : c.getOwner().getName() + "'s ";
+                    return "COMMANDER: " + (observer != null ? labelOf(c) : c.getName()) + " would be put into " + whose + zone
+                            + ". Put it into the command zone instead? Yes: the command zone. No: it goes to " + whose + zone + ".";
+                }
+            }
+        } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.replacementQuestion", e); }
+        if (question == null) return "Apply this optional replacement effect?";
+        return observer != null ? seatText(question) : question;
     }
 
     /** BidLife's invitation to top the high bid (BidLifeEffect asks every player each round). The
@@ -6782,9 +7009,28 @@ class PlayerControllerLLM extends PlayerControllerAi {
 
     @Override
     public int chooseNumber(SpellAbility sa, String title, int min, int max, Map<String, Object> params) {
-        // Engine params contain internal objects/AI hints, not additional legal alternatives.
+        // Engine params contain internal objects/AI hints, not additional legal alternatives. A counters division
+        // without targets (CountersPutEffect, one card at a time) is said in full: the total left, the counter, the
+        // card and how many cards follow (audit 9, item 6).
+        try {
+            if (params != null && params.get("Target") instanceof Card && sa != null && sa.isDividedAsYouChoose()
+                    && !sa.usesTargeting() && sa.getApi() == forge.game.ability.ApiType.PutCounter) {
+                Card t = (Card) params.get("Target");
+                Object ct = params.get("CounterType");
+                String kind = ct instanceof forge.game.card.CounterType ? ((forge.game.card.CounterType) ct).getName() + " " : "";
+                int at = counterDivisionFor == sa ? counterDivisionCards.indexOf(t) : -1;
+                int more = at < 0 ? -1 : counterDivisionCards.size() - at - 1;
+                title = "COUNTERS: put how many of the " + max + " remaining " + kind + "counters on "
+                        + (observer != null ? labelOf(t) : t.getName()) + "?"
+                        + (more > 0 ? " (" + more + " more card" + (more == 1 ? "" : "s") + " to follow)"
+                           : more == 0 ? " (the last card: it takes the rest)" : "");
+            }
+        } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.chooseNumber#division", e); }
         return chooseNumber(sa, title, min, max);
     }
+    /** The cards a counters division without targets is spread over, in the order the engine asks (audit 9, item 6). */
+    private SpellAbility counterDivisionFor;
+    private List<Card> counterDivisionCards = new ArrayList<>();
 
     @Override
     public int chooseNumber(SpellAbility sa, String title, List<Integer> options, Player relatedPlayer) {
@@ -6805,6 +7051,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
     @Override
     public boolean chooseBinary(SpellAbility sa, String question, BinaryChoiceType kind, Boolean defaultValue) {
         clearLast();
+        // Lost: the engine's own default, else the second label. No kind has a "no", so no one cautious value (audit 7 #6).
         boolean fallback = Boolean.TRUE.equals(defaultValue);
         if (!fastOk()) { auto("binary(no-model)->" + fallback); return fallback; }
         // Same true/false ordering as PlayerControllerHuman's confirmation dialog.
@@ -6946,6 +7193,24 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  model was not asked about is a decision the HARNESS took: that is how four Painter's Servant
      *  colour choices in runs/loop/g06 were taken with no row a reader could tell apart from a
      *  forced one (match_review counts "forced" as free and reports the rest as other-automatic). */
+    @Override
+    public Map<Byte, Integer> specifyManaCombo(SpellAbility sa, ColorSet colorSet, int manaAmount, boolean different) {
+        // "Add N mana in any combination of colours" (ManaEffect): one colour per mana, each the seat's (chooseColor),
+        // as the inherited method did, but each ask says which mana of how many and what is chosen so far: it read only
+        // "Choose a color" (audit 9, not checked (a)).
+        Map<Byte, Integer> result = new java.util.LinkedHashMap<>();
+        List<String> so = new ArrayList<>();
+        for (int i = 0; i < manaAmount; i++) {
+            String msg = "mana " + (i + 1) + " of " + manaAmount + " in any combination" + (different ? " of different colors" : "")
+                    + (so.isEmpty() ? "" : " (chosen so far: " + String.join(", ", so) + ")");
+            byte chosen = chooseColor(msg, sa, colorSet);
+            result.merge(chosen, 1, Integer::sum);
+            so.add(MagicColor.toLongString(chosen));
+            if (different) colorSet = ColorSet.fromMask(colorSet.getColor() - chosen);
+        }
+        return result;
+    }
+
     @Override
     public byte chooseColor(String message, SpellAbility sa, ColorSet colors) {
         clearLast();
@@ -7589,8 +7854,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
         List<String> labels = new ArrayList<>();
         for (SpellAbility a : usable) labels.add(labelOf(a));
         List<SpellAbility> out = new ArrayList<>();
-        for (int i : askMany("opening-hand", "OPENING HAND: these cards in your hand can be used as the game "
-                + "begins. Choose which to use (any number, none is allowed).", labels, 0, labels.size()))
+        // The engine uses the returned list in its order (GameAction, rule 103.6): the faithful ask says so, and the
+        // seat's order is kept (audit 10 item 8). Legacy keeps its bytes.
+        String q = "OPENING HAND: these cards in your hand can be used as the game begins. Choose which to use (any "
+                + "number, none is allowed)" + (observer != null ? ", in the order you want them used: the order you give"
+                + " is the order they are used." : ".");
+        for (int i : askMany("opening-hand", q, labels, 0, labels.size()))
             out.add(usable.get(i));
         return out;
     }
@@ -7733,9 +8002,17 @@ class PlayerControllerLLM extends PlayerControllerAi {
     @Override
     public boolean confirmStaticApplication(Card hostCard, PlayerActionConfirmMode mode, String message, String logic) {
         clearLast();
-        return askOne("confirm-static", (message == null || message.isEmpty() ? "Apply this optional effect?" : fit(message))
+        boolean yes = askOne("confirm-static", (message == null || message.isEmpty() ? "Apply this optional effect?" : fit(message))
                 + (hostCard != null ? " (" + labelOf(hostCard) + ")" : ""), java.util.Arrays.asList("Yes", "No"), null, 1) == 0;   // no answer: No (critique A20)
+        // Butcher Orgg's "divide as you choose", accepted: the damage ask that follows offers the defending player with
+        // no trample and no lethal-first rule (audit 9, item 1). The engine passes no flag for it to assignCombatDamage.
+        if (mode == PlayerActionConfirmMode.AlternativeDamageAssignment && hostCard != null && message != null)
+            divideAsYouChoose = yes && message.equals(forge.util.Localizer.getInstance().getMessage(
+                    "lblAssignCombatDamageAsChoose", hostCard.getTranslatedName())) ? hostCard : null;
+        return yes;
     }
+    /** The attacker whose "divide its combat damage as you choose" the seat just accepted (Butcher Orgg), read once. */
+    private Card divideAsYouChoose;
 
     /** "Discard N cards unless you discard a card of a type": the seat picks the cards. */
     @Override
@@ -8339,13 +8616,17 @@ class PlayerControllerLLM extends PlayerControllerAi {
     public Map<Card, Integer> assignCombatDamage(Card attacker, CardCollectionView blockers, CardCollectionView remaining,
             int damageDealt, GameEntity defender, boolean overrideOrder) {
         clearLast();
+        boolean divide = divideAsYouChoose != null && divideAsYouChoose.equals(attacker);
+        divideAsYouChoose = null;
         try {
+            if (divide && blockers != null && !blockers.isEmpty() && damageDealt > 0 && defender != null)
+                return assignFreeDivision(attacker, blockers, damageDealt, defender, true);
             // One blocker: its split is free under either rules (no order to keep), so a trampler gives it any amount
             // from lethal up and tramples the rest; it was offered only "max trample" or "all to the blocker" under the
             // legacy rules (audit 4, item 6).
             boolean oneBlocker = blockers != null && blockers.size() == 1;
             if ((overrideOrder || oneBlocker) && blockers != null && !blockers.isEmpty() && damageDealt > 0) {
-                Map<Card, Integer> free = assignFreeDivision(attacker, blockers, damageDealt, defender);
+                Map<Card, Integer> free = assignFreeDivision(attacker, blockers, damageDealt, defender, false);
                 if (free != null) return free;
             }
             if (oneBlocker) { // no trample, or not enough damage to trample over: one legal split
@@ -8378,27 +8659,41 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  blocker has lethal. Asked as amounts, not as an order with damage cascading lethal-first, which hid every other
      *  legal split (found writing rules puzzles, batch 5). Null when there is only one legal split (a single blocker
      *  without trample, or not enough damage to trample over); an answer that cannot be used cascades lethal-first. */
-    private Map<Card, Integer> assignFreeDivision(Card attacker, CardCollectionView blockers, int damageDealt, GameEntity defender) {
+    private Map<Card, Integer> assignFreeDivision(Card attacker, CardCollectionView blockers, int damageDealt, GameEntity defender,
+            boolean divide) {
+        if (divide) return assignAsYouChoose(attacker, blockers, damageDealt, defender);
         List<Card> bl = new ArrayList<>(blockers);
         boolean trample = defender != null && attacker.hasKeyword(Keyword.TRAMPLE);
         List<Integer> lethal = new ArrayList<>();
         int lethalSum = 0;
         for (Card b : bl) { int l = lethalDamage(attacker, b); lethal.add(l); lethalSum += l; }
         if (bl.size() == 1 && (!trample || lethalSum >= damageDealt)) return null;
+        // Trample over planeswalkers: the engine passes the attacked planeswalker last in this list and its controller
+        // as the defender. It is the attacked permanent, not a blocker; its lethal is its loyalty (audit 9, item 2).
+        java.util.function.Predicate<Card> attacked = c -> !c.isCreature() && c.isPlaneswalker();
+        int nBlockers = 0;
+        for (Card b : bl) if (!attacked.test(b)) nBlockers++;
         List<String> labels = new ArrayList<>();
-        for (int i = 0; i < bl.size(); i++) labels.add(cardLabel(bl.get(i)) + " (lethal damage: " + lethal.get(i) + ")");
+        for (int i = 0; i < bl.size(); i++) labels.add(cardLabel(bl.get(i)) + (attacked.test(bl.get(i))
+                ? " (the attacked planeswalker: lethal damage is its loyalty, " + lethal.get(i) + ")"
+                : " (lethal damage: " + lethal.get(i) + ")"));
+        boolean overWalker = nBlockers < bl.size();
         // The defender by its label (a planeswalker or battle is not "the defending player"; critique P35).
         String defName = observer != null && defender != null ? labelOf(defender) : String.valueOf(defender);
-        String defRole = defender instanceof Player ? "the defending player" : "the attacked permanent";
+        String defRole = defender instanceof Player ? (overWalker ? "the planeswalker's controller" : "the defending player")
+                : "the attacked permanent";
         if (trample) labels.add(defName + " (" + (observer != null ? defRole : "the defending player")
-                + ": only once every blocker above has lethal)");
+                + ": only once every " + (overWalker ? "permanent" : "blocker") + " above has lethal)");
         final int nb = bl.size();
         java.util.function.Function<List<Integer>, String> rule = a -> {
             if (!trample || a.get(nb) == 0) return null;
             for (int i = 0; i < nb; i++)
                 if (a.get(i) < lethal.get(i))
-                    return "with trample, damage goes to the player only once every blocker has lethal ("
-                            + safeName(bl.get(i)) + " needs " + lethal.get(i) + ").";
+                    return attacked.test(bl.get(i))
+                            ? "with trample over planeswalkers, damage goes to the player only once the attacked planeswalker"
+                              + " has lethal damage, its loyalty (" + labelOrName(bl.get(i)) + " needs " + lethal.get(i) + ")."
+                            : "with trample, damage goes to the player only once every blocker has lethal ("
+                              + labelOrName(bl.get(i)) + " needs " + lethal.get(i) + ").";
             return null;
         };
         // A blocker that blocks several attackers divides its damage among them: the roles were always stated as an
@@ -8411,7 +8706,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
                   + " attacking creatures. Divide it as you choose among them. Give an amount for each, in the order listed, summing to "
                   + damageDealt + "."
                 : "COMBAT DAMAGE ASSIGNMENT: " + who + " deals " + damageDealt + " combat damage"
-                + (nb > 1 ? " and is blocked by " + nb + " creatures" : " to its blocker " + safeName(bl.get(0)))
+                + (nBlockers > 1 ? " and is blocked by " + nBlockers + " creatures"
+                   : nBlockers == 1 ? " to its blocker " + labelOrName(bl.get(0)) : "")
+                + (overWalker ? ", attacking the planeswalker " + labelOrName(bl.get(nb - 1)) + " with trample over planeswalkers" : "")
                 + ". Divide it as you choose among the blockers" + (trample ? " and, with trample, " + (observer != null ? defRole : "the defending player") : "")
                 + ". Give an amount for each, in the order listed, summing to " + damageDealt + ".";
         boolean noModel = rnd == null && !smartOk() && !fastOk();   // no budget left: not asked (critique A29)
@@ -8435,6 +8732,48 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 : safeName(e.getKey())) + "=" + e.getValue()).collect(java.util.stream.Collectors.joining(", ")));
         return r;
     }
+
+    /** "Divided as you choose among defending player and/or any number of creatures they control" (Butcher Orgg),
+     *  accepted: the engine passes every creature the defending player controls (blocking or not) and that player as
+     *  the defender. Any amounts sum to the damage: no trample needed for the player, no lethal-first rule (audit 9,
+     *  item 1: one creature and no trample was "one legal split", all on the creature). An unusable answer sends all
+     *  of it to the defending player, a fixed legal split. */
+    private Map<Card, Integer> assignAsYouChoose(Card attacker, CardCollectionView creatures, int damageDealt, GameEntity defender) {
+        List<Card> bl = new ArrayList<>(creatures);
+        Combat cb = attacker.getGame().getCombat();
+        List<String> labels = new ArrayList<>();
+        for (Card c : bl) {
+            boolean blocks = false;
+            try { blocks = cb != null && cb.getBlockers(attacker).contains(c); } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.assignAsYouChoose#1", e); }
+            labels.add(cardLabel(c) + (blocks ? " (blocking it)" : " (not blocking)"));
+        }
+        String defName = observer != null ? labelOf(defender) : String.valueOf(defender);
+        labels.add(defName + " (the defending player)");
+        String who = observer != null ? labelOf(attacker) : safeName(attacker);
+        String q = "COMBAT DAMAGE ASSIGNMENT: " + who + " deals " + damageDealt + " combat damage. You chose to divide it as"
+                + " you choose among the defending player and any number of creatures they control: any amounts, no lethal"
+                + " damage needed first. Give an amount for each, in the order listed, summing to " + damageDealt + ".";
+        boolean noModel = rnd == null && !smartOk() && !fastOk();
+        List<Integer> a = noModel ? null : decideAllocation(fastOk() ? fast : smart, q, labels, damageDealt, x -> null);
+        boolean used = a != null && a.size() == labels.size() && a.stream().mapToInt(Integer::intValue).sum() == damageDealt;
+        Map<Card, Integer> r = new java.util.HashMap<>();
+        if (used) {
+            for (int i = 0; i < bl.size(); i++) if (a.get(i) > 0) r.put(bl.get(i), a.get(i));
+            if (a.get(bl.size()) > 0) r.put(null, a.get(bl.size()));
+        } else {
+            r.put(null, damageDealt);
+            autoPicks++;
+            p("[AUTO-LEGAL] damage-assign(" + (noModel ? "no-budget" : "unusable") + ")->all to the defending player");
+        }
+        evalDec("damage-assign", labels.size(), used ? 0 : -1, used ? tierOf(!fastOk()) : "auto", 0,
+                used ? null : "damage-assign(as-you-choose," + (noModel ? "no-budget" : "unusable") + ")->defender", labels);
+        p("[ROUTER] damage-assign(as you choose): " + r.entrySet().stream().map(e -> (e.getKey() == null ? String.valueOf(defender)
+                : safeName(e.getKey())) + "=" + e.getValue()).collect(java.util.stream.Collectors.joining(", ")));
+        return r;
+    }
+
+    /** A card as the seat reads it (no engine id) when there is an observation, else its name. */
+    private String labelOrName(Card c) { return observer != null ? labelOf(c) : c.getName(); }
 
     /** Multi-blocker damage split, model-prioritized (see assignCombatDamage's javadoc above).
      *  Returns a lethal-first assignment in the model's (or, on failure, the engine's) blocker
@@ -8716,9 +9055,17 @@ class PlayerControllerLLM extends PlayerControllerAi {
             for (Card c : opts) labels.add(cardLabel(c));
             List<Integer> pick = decideCost("sacrifice", "COST: to cast " + labelOf(sa) + " you SACRIFICE one of these; the cost is"
                     + " reduced by its mana value" + (sa.isOffering() ? " (offering)" : " (emerge)") + ". Choose which.", labels, 1, 1, false);
-            Card c = pick != null && pick.size() == 1 ? opts.get(pick.get(0)) : most;
-            if (pick == null || pick.size() != 1) auto("sacrifice(unparsed, emerge)->the largest reduction");
-            return new CardCollection(c);
+            // A lost answer sacrifices nothing: without the creature the payment refuses and the cast is not made
+            // (audit 7, item 3: the largest reduction was a permanent picked by the harness).
+            if (pick == null || pick.size() != 1) {
+                if (!playMayCancel) {   // nothing to cancel: the payment refuses with no creature, the play is not made
+                    auto("sacrifice(" + lostAnswerCause(pick) + ", " + (sa.isEmerge() ? "emerge" : "offering") + ")->none" + srcOf(sa));
+                    return new CardCollection();
+                }
+                costUnanswered("sacrifice(" + lostAnswerCause(pick) + ", " + (sa.isEmerge() ? "emerge" : "offering") + ")->cancel cast" + srcOf(sa));
+                return new CardCollection();
+            }
+            return new CardCollection(opts.get(pick.get(0)));
         }
         if (opts.size() <= min) return firstN(opts, min, "sacrifice(forced)" + srcOf(sa)); // whole set forced, no real choice
         try {
@@ -8740,6 +9087,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
             boolean canCancel = asCost && offerCostCancel;
             offerCostCancel = false;
             List<Integer> picks = decideCost("sacrifice", q, labels, min, max, canCancel);
+            // A lost answer on a cost of a play not yet made cancels the play, as a lost split or emerge sacrifice
+            // does: no permanent picked by the harness. An edict (nothing to cancel) keeps the fixed first-N.
+            if (picks == null && canCancel) {
+                costUnanswered("sacrifice(" + lostAnswerCause(picks) + ")->cancel play" + srcOf(sa));
+                return new CardCollection();
+            }
             if (picks == null) return firstN(opts, min, "sacrifice(unparsed)");
             if (canCancel && costCancelled) { p("[ROUTER] sacrifice" + srcOf(sa) + ": CANCEL (the play is not paid for)"); return new CardCollection(); }
             CardCollection out = new CardCollection();
@@ -9368,25 +9721,87 @@ class PlayerControllerLLM extends PlayerControllerAi {
     /** What makes a new spot even when the stack top and the menu look the same again: every player's
      *  life, poison, zone sizes and mana pool, the stack's size, and each permanent by id with its tapped
      *  state, counters and power/toughness. Sizes alone (until 2026-10-16, review LOW) missed an untap,
-     *  a counter or a pump between two windows, and the second window was passed for the seat. */
-    static String boardDigest(Game g) {
+     *  a counter or a pump between two windows, and the second window was passed for the seat. The review of audit 9
+     *  added each permanent's keywords and abilities (flying until end of turn at the same P/T), every player counter
+     *  (energy, experience, rad), the monarch, the initiative and the city's blessing, each stack item's source and
+     *  targets, the seat's hand by id and each graveyard by id. Every set and map is read in a sorted order; a zone
+     *  the seat cannot see (an opponent's hand, a library) only by its size. {@code seat} null: no hand contents. */
+    static String boardDigest(Game g) { return boardDigest(g, null); }
+
+    static String boardDigest(Game g, Player seat) {
         StringBuilder b = new StringBuilder();
         try {
             b.append(g.getStack().size()).append(';');
+            for (forge.game.spellability.SpellAbilityStackInstance si : g.getStack()) {
+                SpellAbility sa = si.getSpellAbility();
+                b.append(sa.getHostCard() == null ? "-" : sa.getHostCard().getId()).append(':').append(sa.getId()).append('>');
+                List<String> tg = new ArrayList<>();
+                for (SpellAbility s = sa; s != null; s = s.getSubAbility())
+                    if (s.getTargets() != null) for (Object o : s.getTargets())
+                        tg.add(o instanceof Card ? "c" + ((Card) o).getId() : o instanceof Player ? "p" + ((Player) o).getId()
+                                : o instanceof SpellAbility ? "s" + ((SpellAbility) o).getId() : String.valueOf(o));
+                b.append(tg).append(' ');
+            }
+            b.append(';').append(g.getMonarch() == null ? "-" : g.getMonarch().getId()).append(',')
+             .append(g.getHasInitiative() == null ? "-" : g.getHasInitiative().getId()).append(';');
             for (Player pl : g.getPlayers()) {
                 b.append(pl.getLife()).append(',').append(pl.getPoisonCounters()).append(',')
+                 .append(sortedCounters(pl.getCounters())).append(pl.hasBlessing() ? "B," : ",")
                  .append(pl.getCardsIn(ZoneType.Hand).size()).append(',')
                  .append(pl.getCardsIn(ZoneType.Graveyard).size()).append(',')
                  .append(pl.getCardsIn(ZoneType.Exile).size()).append(',')
+                 .append(pl == seat ? sortedIds(pl.getCardsIn(ZoneType.Hand)) : "").append(',')
+                 .append(idsInOrder(pl.getCardsIn(ZoneType.Graveyard))).append(',')
                  .append(pl.getCardsIn(ZoneType.Library).size()).append(',')
-                 .append(pl.getManaPool().totalMana()).append('[');
-                for (Card c : pl.getCardsIn(ZoneType.Battlefield))
-                    b.append(c.getId()).append(c.isTapped() ? "t" : "u").append(c.getCounters())
-                     .append(c.isCreature() ? c.getNetPower() + "/" + c.getNetToughness() : "").append(' ');
+                 .append(pl.getManaPool().totalMana());
+                // The pool's colours, not only its total (audit 9, item 5).
+                for (byte col : forge.card.MagicColor.WUBRGC) b.append(',').append(pl.getManaPool().getAmountOfColor(col));
+                b.append('[');
+                // Each permanent's current name and face (an unmorph into an equal 2/2), damage marked and what it is
+                // attached to (an aura moved between two equal creatures): audit 9, item 5. The key is never shown.
+                for (Card c : pl.getCardsIn(ZoneType.Battlefield)) {
+                    GameEntity at = c.getEntityAttachedTo();
+                    b.append(c.getId()).append(c.isTapped() ? "t" : "u").append(c.isFaceDown() ? "d" : "f")
+                     .append(c.getName()).append(sortedCounters(c.getCounters())).append(abilityKey(c))
+                     .append(c.isCreature() ? c.getNetPower() + "/" + c.getNetToughness() + "d" + c.getDamage() : "")
+                     .append(at == null ? "" : "@" + at.getId()).append(' ');
+                }
                 b.append("];");
             }
         } catch (Exception ignore) { Swallow.note("LlmSpikeGui.boardDigest#1", ignore); }
         return b.toString();
+    }
+
+    private static String sortedCounters(com.google.common.collect.Multiset<forge.game.card.CounterType> m) {
+        java.util.TreeMap<String, Integer> t = new java.util.TreeMap<>();
+        for (com.google.common.collect.Multiset.Entry<forge.game.card.CounterType> e : m.entrySet())
+            t.put(e.getElement().getName(), e.getCount());
+        return t.toString();
+    }
+
+    private static String sortedIds(Iterable<Card> cs) {
+        List<Integer> ids = new ArrayList<>();
+        for (Card c : cs) ids.add(c.getId());
+        java.util.Collections.sort(ids);
+        return ids.toString();
+    }
+
+    /** A graveyard's order is the game's own (and public): kept as is. */
+    private static String idsInOrder(Iterable<Card> cs) {
+        StringBuilder b = new StringBuilder();
+        for (Card c : cs) b.append(c.getId()).append(' ');
+        return b.toString();
+    }
+
+    /** A permanent's keywords, abilities, statics and triggers as it has them now, sorted. */
+    private static String abilityKey(Card c) {
+        List<String> k = new ArrayList<>();
+        for (forge.game.keyword.KeywordInterface kw : c.getKeywords()) k.add("k" + kw.getOriginal());
+        for (SpellAbility sa : c.getSpellAbilities()) k.add("a" + sa.getDescription());
+        for (forge.game.staticability.StaticAbility st : c.getStaticAbilities()) k.add("s" + st);
+        for (forge.game.trigger.Trigger tr : c.getTriggers()) k.add("t" + tr);
+        java.util.Collections.sort(k);
+        return k.toString();
     }
 
     /** The model's reply without its answer and tag lines: what it said about why. */
@@ -9718,6 +10133,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  attacker has deathtouch (CR 702.2c). Whether the damage would kill (indestructible, protection, a shield
      *  counter, a doubler) does not enter: rules pilot RP_156-RP_160 forced splits the rules allow. */
     static int lethalDamage(Card attacker, Card blocker) {
+        // A planeswalker in the list (trample over planeswalkers) or a battle: its loyalty or defense less damage
+        // already assigned this step (CR 702.19c, 702.19e); it was toughness-based, 0 (audit 9, item 2).
+        if (!blocker.isCreature() && blocker.isPlaneswalker()) return Math.max(0, blocker.getCurrentLoyalty() - blocker.getTotalAssignedDamage());
+        if (!blocker.isCreature() && blocker.isBattle()) return Math.max(0, blocker.getCurrentDefense() - blocker.getTotalAssignedDamage());
         int l = Math.max(0, blocker.getLethalDamage());
         return attacker != null && attacker.hasKeyword(Keyword.DEATHTOUCH) ? Math.min(l, 1) : l;
     }
@@ -11996,7 +12415,19 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  numbers, byte for byte. Against more it names every opponent's life and poison (each attacker's target
      *  is asked after, as "Where does ... attack?") and gives the engine outlook against each, from the
      *  attackers that may attack that one. {@code outlook} adds the lookahead outlook where the seat shows it. */
+    /** A creature as an attack-tax line names it: its name and the handle the attackers menu shows. */
+    private java.util.function.Function<Card, String> taxName() {
+        return observer == null ? Card::getName : c -> c.getName() + " @" + observer.handleOf(c);
+    }
+
     static String attackersQuestion(Combat combat, CardCollection legal, boolean outlook) {
+        return attackersQuestion(combat, legal, outlook, Card::getName);
+    }
+
+    /** {@link #attackersQuestion(Combat, CardCollection, boolean)}, naming a creature that pays an attack tax with
+     *  {@code name} (the seat's handle where it has an observer). */
+    static String attackersQuestion(Combat combat, CardCollection legal, boolean outlook,
+            java.util.function.Function<Card, String> name) {
         List<Player> defenders = new ArrayList<>(combat.getDefendingPlayers());
         boolean anyInfect = false;
         for (Card c : legal)
@@ -12005,7 +12436,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             Player d = defenders.get(0);
             // Poison-aware lethal: a life-total-only hint actively misleads an infect/poison deck (SF-1).
             return buildAttackersQuestion(d.getName(), d.getLife(), poisonOf(d), anyInfect,
-                    outlook ? attackersCeiling(legal, d, combat) : "");
+                    outlook ? attackersCeiling(legal, d, combat) : "") + attackTaxText(combat, legal, name);
         }
         StringBuilder b = new StringBuilder("COMBAT: declare attackers. You may attack any of " + defenders.size()
                 + " opponents: ");
@@ -12018,6 +12449,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
          .append(profile().faithfulObservation ? " next. An opponent at 0 life or 10 poison loses"
                  : " next. LETHAL: an opponent at 0 life or 10 poison loses")   // legacy bytes kept
          .append(anyInfect ? " (infect attackers deal poison, not life loss)" : "").append(".");
+        b.append(attackTaxText(combat, legal, name));
         // The engine outlook against each opponent, from the attackers that may attack that one.
         if (outlook) {
             for (Player d : defenders) {
@@ -12028,6 +12460,62 @@ class PlayerControllerLLM extends PlayerControllerAi {
                         " OUTLOOK against " + d.getName() + " (engine, all unblocked):"));
             }
         }
+        return b.toString();
+    }
+
+    /** The attack tax (Propaganda, Ghostly Prison, Sphere of Safety) for each defender that has one, from the engine's
+     *  own computation (CombatUtil.getAttackCost, per attacker): " Attacking Rival costs {2} per attacker." The pay ask
+     *  after the declaration stays; the declaration was asked without the cost (audit 9, item 4). Empty with no tax.
+     *  "Per attacker" only when every creature that may attack that defender pays the one cost; otherwise the creatures
+     *  that pay are named by {@code name} (Brainwash on one of three: " costs {3} for Grizzly Bears @2."). */
+    static String attackTaxText(Combat combat, CardCollection legal, java.util.function.Function<Card, String> name) {
+        StringBuilder b = new StringBuilder();
+        try {
+            forge.game.Game game = combat.getAttackingPlayer().getGame();
+            for (forge.game.GameEntity d : combat.getDefenders()) {
+                java.util.LinkedHashMap<String, List<String>> byCost = new java.util.LinkedHashMap<>();
+                int n = 0;
+                for (Card c : legal) {
+                    if (!CombatUtil.canAttack(c, d)) continue;
+                    n++;
+                    forge.game.cost.Cost cost = CombatUtil.getAttackCost(game, c, d);
+                    if (cost == null || cost.isOnlyManaCost() && cost.getTotalMana().isZero()) continue;
+                    byCost.computeIfAbsent(cost.toSimpleString(), k -> new ArrayList<>()).add(name.apply(c));
+                }
+                if (byCost.isEmpty()) continue;
+                String who = d instanceof Card ? ((Card) d).getName() : d.getName();
+                b.append(" Attacking ").append(who).append(" costs ");
+                if (byCost.size() == 1 && byCost.values().iterator().next().size() == n) b.append(byCost.keySet().iterator().next()).append(" per attacker.");
+                else b.append(byCost.entrySet().stream().map(e -> e.getKey() + " for " + String.join(", ", e.getValue()))
+                        .collect(java.util.stream.Collectors.joining("; "))).append('.');
+            }
+        } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.attackTaxText", e); }
+        return b.toString();
+    }
+
+    /** The block tax (Qal Sisma Behemoth, War Cadence) from the engine's CombatUtil.getBlockCost, per blocker:
+     *  " Blocking with X costs {2}." (or per attacker when the costs differ). The pay ask after the declaration stays
+     *  (audit 9, item 4). Empty with no tax. */
+    static String blockTaxText(forge.game.Game game, Iterable<Card> attackers, Iterable<Card> blockers) {
+        StringBuilder b = new StringBuilder();
+        try {
+            for (Card bl : blockers) {
+                java.util.LinkedHashMap<String, List<String>> byCost = new java.util.LinkedHashMap<>();
+                int n = 0;
+                for (Card a : attackers) {
+                    n++;
+                    forge.game.cost.Cost cost = CombatUtil.getBlockCost(game, bl, a);
+                    if (cost == null || cost.isOnlyManaCost() && cost.getTotalMana().isZero()) continue;
+                    byCost.computeIfAbsent(cost.toSimpleString(), k -> new ArrayList<>()).add(a.getName());
+                }
+                if (byCost.isEmpty()) continue;
+                if (byCost.size() == 1 && byCost.values().iterator().next().size() == n)
+                    b.append(" Blocking with ").append(bl.getName()).append(" costs ").append(byCost.keySet().iterator().next()).append('.');
+                else for (Map.Entry<String, List<String>> e : byCost.entrySet())
+                    b.append(" Blocking ").append(String.join(" or ", e.getValue())).append(" with ").append(bl.getName())
+                     .append(" costs ").append(e.getKey()).append('.');
+            }
+        } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.blockTaxText", e); }
         return b.toString();
     }
 

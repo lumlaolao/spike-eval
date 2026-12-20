@@ -18,9 +18,10 @@ What it reports (eval/research/2026-10-15-scoring-design.md sections 1.2, 1.6, 1
              seeds (both seat orders of a seed resampled together: they share the shuffle; critique E11);
              the Wilson interval, which counts every game as an independent trial, is kept beside it.
   pooled     the mean over cells, every cell weighted equally whatever its game count, with the
-             stratified CI (Var = sum p_m(1-p_m)/n_m / M^2, p_m Jeffreys-smoothed so a 0/n cell does
-             not claim zero variance) and a cluster bootstrap that resamples seeds (both seat orders
-             together) within each cell. Plus the worst and best cell and the number of cells whose
+             seed-clustered 95% CI: the hull of a cluster bootstrap that resamples seeds (both seat
+             orders together) within each cell and the stratified normal interval with n_m = the
+             cell's seed count (Var = sum p_m(1-p_m)/n_m / M^2, p_m Jeffreys-smoothed so a 0/n cell
+             does not claim zero variance; audit 11: n_m was the game count). Plus the worst and best cell and the number of cells whose
              CI lies wholly below 50% by both intervals.
   margin     cross panel only: WR(pilot on d vs AI on d') - WR(AI on d vs AI on d') per cell,
              pooled the same way; it removes the matchup's own asymmetry.
@@ -36,11 +37,13 @@ Validity: every cell must exist and hold one experiment whose identity B is the 
 game lines carry the cell's pinned deck_sha; an llm pilot must have played under the panels file's
 `pilot_condition` (refused otherwise, whatever the flags); the pilot must be the same player with the same
 settings in every cell (rating.check_conditions); aggregate.py's fallback and harness-decided gates
-must pass per cell; the sanity arms (sanity_arms.py) must not beat the floor in any cell; and every
+must pass per cell; no game may have two files with different results (each is named); the sanity arms (sanity_arms.py) must not beat the floor in any cell; and every
 game read must belong to one benchmark version (benchmark_version.py), which the report carries. The verdict
-(`status`) is NOT VALID for any of these; else INCOMPLETE when a cell is missing, a played seed has one seat order, or
-the played cells hold different seeds (the pool is then not seed-paired), or a played cell has no score; else NO
-RANDOM BASELINE when the random sanity arm is not on the pilot's seeds in both orders in every cell (no baseline for
+(`status`) is NOT VALID for any of these; else UNSTAMPED when a game line carries no `discipline` stamp (run_batch.py
+always stamps it: another launcher played it); else EXPLORATORY when a block's games are stamped discipline=exploratory
+(run_batch.py --exploratory, the panel's smoke test); else INCOMPLETE when a cell is missing, a played seed has one seat order, or
+the played cells hold different seeds (the pool is then not seed-paired), or a played cell has no score; else NOT A
+PREFIX when the played seeds are not a prefix of the published list (pilot or control); else NO RANDOM BASELINE when the random sanity arm is not on the pilot's seeds in both orders in every cell (no baseline for
 STR_norm); else VALID. A cell with a
 game whose pilot lost a decision to a dead model bridge is refused (rating.bridge_down_problems): a panel seed is
 replayed, never dropped.
@@ -205,6 +208,10 @@ def read_block(run_dir, expected_deck_sha=None, expected_b=None, expected_a=None
         "games": games,
         "wins": wins, "decisive": decisive, "draws": draws, "started": started,
         "crashed": len(charged),
+        # The games the decisive score leaves out, by reason (audit 11 item 3): a capped game (the wall-clock cap; its
+        # winner is "invalid") and any other game line with no winner. A crash is `crashed`.
+        "capped": sum(1 for g in games if g.get("capped")),
+        "other_invalid": sum(1 for g in games if not g.get("capped") and g.get("winner") not in ("A", "B", "draw")),
         # Every file with no game line, charged or not: the count sanity_arms.outcomes prints for an arm directory.
         "no_game_line_files": len(parsed["crashed"]),
         "win_rate": wins / decisive if decisive else None,
@@ -215,6 +222,10 @@ def read_block(run_dir, expected_deck_sha=None, expected_b=None, expected_a=None
         "one_seat_order": one_order,
         "clusters": [w for _, w in sorted(by_seed.items(), key=lambda kv: str(kv[0]))],
         "fallback_gate": aggregate.summarize_fallback_gate(games, decisions, aggregate.DEFAULT_MAX_FALLBACK_RATE),
+        # Two results for one (seed, seat order): aggregate keeps the latest file's (audit 11 item 5). Different
+        # outcomes are listed and make the panel NOT VALID; an identical rerun is a note.
+        "duplicates": [dict(d, dropped=Path(d["dropped"]).name, kept=Path(d["kept"]).name)
+                       for d in exp.get("duplicates") or []],
     }
 
 
@@ -223,6 +234,19 @@ def cell_point(block, score):
     if score == "strict":
         return block["strict_score"], block["started"]
     return block["win_rate"], block["decisive"]
+
+
+def cell_seeds(block, score):
+    """How many seeds (clusters: both seat orders of a seed share the shuffle, critique E11) hold a game `score`
+    counts: the n of the stratified interval (audit 11; the game count treated a seed's two orders as independent)."""
+    return sum(1 for ws in block["clusters"]
+               if any(score == "strict" or x in ("A", "B") for x in ws))
+
+
+def hull(*cis):
+    """The smallest interval holding every given interval (None ones skipped); None when none is given."""
+    cis = [c for c in cis if c]
+    return [min(c[0] for c in cis), max(c[1] for c in cis)] if cis else None
 
 
 def _cluster_score(winners_lists, score):
@@ -248,7 +272,8 @@ def resample_point(block, score, rng):
 # --------------------------------------------------------------- pooling
 
 def stratified(points):
-    """Equal-weight mean of (p, n) cells and its normal CI from the stratified variance."""
+    """Equal-weight mean of (p, n) cells and its normal CI from the stratified variance. The panel passes n = the cell's
+    seed count (cell_seeds), so a seed's two seat orders are one cluster, as in the seed bootstrap."""
     pts = [(p, n) for p, n in points if p is not None and n]
     if not pts:
         return {"score": None, "ci95": None, "se": None, "n_cells": 0}
@@ -326,7 +351,7 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
 
     cells, out_cells, missing, problems, all_games = {}, {}, [], [], []
     incomplete, played_seeds, control_played, random_ok = [], {}, {}, {}
-    pilot_games = []
+    pilot_games, arm_dirs_read = [], []
     for c in panel["cells"]:
         cid = c["id"]
         dsha = cell_deck_sha(c, pool)
@@ -362,6 +387,7 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
         for arm in sanity_arms.ARMS:
             b = read_block(sanity_arms.arm_dir(root / cid, arm), dsha, expected_b=opponent)
             arm_blocks[arm] = b
+            arm_dirs_read.append(b)
             if b is not None:
                 all_games += b["games"]
                 stray = sorted(set(b["seeds"]) - panel_seeds) if panel_seeds else []
@@ -385,7 +411,7 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
             p, n = cell_point(block, score)
             row.update({k: block[k] for k in ("dir", "pilot", "wins", "decisive", "draws", "started", "crashed",
                                                "win_rate", "wilson95", "strict_score", "seat1_share")})
-            row["score"], row["n"] = p, n
+            row["score"], row["n"], row["n_seeds"] = p, n, cell_seeds(block, score)
             row["ci95_seeds"] = cell_ci(block, score, resamples, bootstrap_seed, cid)
             fg = block["fallback_gate"]
             row["fallback_gate"] = {"failed": fg["failed"], "harness_failed": fg["harness_failed"],
@@ -395,13 +421,41 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
             ctl = roles["control"]
             cp, cn = cell_point(ctl, score)
             row["control"] = {"wins": ctl["wins"], "decisive": ctl["decisive"], "started": ctl["started"],
-                              "win_rate": ctl["win_rate"], "strict_score": ctl["strict_score"], "score": cp, "n": cn}
+                              "win_rate": ctl["win_rate"], "strict_score": ctl["strict_score"], "score": cp, "n": cn,
+                              "n_seeds": cell_seeds(ctl, score)}
             if block is not None and row["score"] is not None and cp is not None:
                 row["margin"] = row["score"] - cp
         if arm_blocks["random"] is not None:
             row["random_score"] = cell_point(arm_blocks["random"], score)[0]
         out_cells[cid] = row
 
+    # A block run_batch played with --exploratory (the panel's smoke test) is never a score (audit 11 item 6).
+    exploratory = sorted({Path(b["dir"]).name for roles in cells.values() for b in roles.values()
+                          if b is not None and any(g.get("discipline") == "exploratory" for g in b["games"])}
+                         | {Path(b["dir"]).name for b in arm_dirs_read if b is not None
+                            and any(g.get("discipline") == "exploratory" for g in b["games"])})
+    # run_batch stamps every game line it launches; a line with no `discipline` came from another launcher, whose
+    # provenance nothing checked: never a score.
+    unstamped = sorted({Path(b["dir"]).name for roles in cells.values() for b in roles.values()
+                        if b is not None and any(g.get("discipline") is None for g in b["games"])}
+                       | {Path(b["dir"]).name for b in arm_dirs_read if b is not None
+                          and any(g.get("discipline") is None for g in b["games"])})
+    duplicate_notes = []
+    for cid, roles in cells.items():
+        for role, b in roles.items():
+            files = {}   # (seed, swap, game_no) -> {file name: winner}, every file of a game read twice or more
+            for d in (b or {}).get("duplicates") or []:
+                f = files.setdefault((d["seed"], d["swap"], d.get("game_no")), {})
+                f[d["dropped"]], f[d["kept"]] = d["dropped_winner"], d["kept_winner"]
+            for (seed, swap, _), f in sorted(files.items(), key=lambda kv: str(kv[0])):
+                what = "%s%s seed %s %s: %s" % (cid, "" if role == "model" else " " + role, seed,
+                                                "swapped" if swap else "unswapped",
+                                                ", ".join("%s (%s)" % kv for kv in sorted(f.items())))
+                if len(set(f.values())) > 1:
+                    problems.append("one game has different results, %s; the scorer keeps the latest file's: "
+                                    "remove the wrong file(s)" % what)
+                else:
+                    duplicate_notes.append("%s; the same result in each, counted once" % what)
     pilots = sorted({r["pilot"] for r in out_cells.values() if r.get("pilot")})
     if len(pilots) > 1:
         problems.append("cells were played by different pilots: %s" % ", ".join(pilots))
@@ -420,7 +474,9 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
         raise PanelError("; ".join(mixing))
 
     scored = {cid: r for cid, r in out_cells.items() if r.get("score") is not None}
-    pooled = stratified([(r["score"], r["n"]) for r in scored.values()])
+    # Seeds as n (audit 11 item 1): a seed's two seat orders are one cluster, as in the cell CI and the bootstrap.
+    pooled = stratified([(r["score"], r["n_seeds"]) for r in scored.values()])
+    pooled["ci95_stratified_seeds"] = pooled["ci95"]
     if scored:
         worst = min(scored, key=lambda k: scored[k]["score"])
         best = max(scored, key=lambda k: scored[k]["score"])
@@ -431,6 +487,20 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
                                                     and r["ci95_seeds"] and r["ci95_seeds"][1] < 0.5)})
     pooled["ci95_bootstrap"] = bootstrap(cells, score, resamples, bootstrap_seed,
                                          lambda rep: _mean([x.get("model") for x in rep.values()]))
+    # The headline interval: the hull of the seed bootstrap and the seeds-as-n normal interval (the bootstrap alone
+    # reads a 0/n cell as certain; the normal interval alone can be narrower than the bootstrap).
+    pooled["ci95"] = hull(pooled["ci95_bootstrap"], pooled["ci95_stratified_seeds"])
+    pooled["ci95_method"] = "seed-clustered: hull of the seed bootstrap and the stratified interval with seeds as n"
+    published_games = len(panel_seeds) * (2 if pairs else 1) * len(panel["cells"]) if panel_seeds else None
+    pooled["invalid_games"] = {}
+    for role in ("model", "control", "random"):
+        bs = [roles.get(role) for roles in cells.values() if roles.get(role) is not None]
+        if bs:
+            pooled["invalid_games"][role] = {
+                "capped": sum(b["capped"] for b in bs), "crashed": sum(b["crashed"] for b in bs),
+                "other_invalid": sum(b["other_invalid"] for b in bs), "started": sum(b["started"] for b in bs),
+                "published": (published_games if role != "control" else
+                              len(control_seeds) * (2 if pairs else 1) * len(panel["cells"]))}
     pooled["strict_pooled"] = _mean([r.get("strict_score") for r in scored.values()])
     pooled["decisive_pooled"] = _mean([r.get("win_rate") for r in scored.values()])
 
@@ -441,19 +511,21 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
             m = len(ms)
             var = 0.0
             for r in ms.values():
-                for p, n in ((r["score"], r["n"]), (r["control"]["score"], r["control"]["n"])):
+                for p, n in ((r["score"], r["n_seeds"]), (r["control"]["score"], r["control"]["n_seeds"])):
                     pt = (p * n + 0.5) / (n + 1.0)
                     var += pt * (1 - pt) / n
             se = math.sqrt(var) / m
             mean = sum(r["margin"] for r in ms.values()) / m
             worst = min(ms, key=lambda k: ms[k]["margin"])
             best = max(ms, key=lambda k: ms[k]["margin"])
-            margin = {"score": mean, "se": se, "ci95": [mean - Z * se, mean + Z * se], "n_cells": m,
+            margin = {"score": mean, "se": se, "ci95_stratified_seeds": [mean - Z * se, mean + Z * se], "n_cells": m,
                       "worst_cell": [worst, ms[worst]["margin"]], "best_cell": [best, ms[best]["margin"]],
                       "ci95_bootstrap": bootstrap(
                           cells, score, resamples, bootstrap_seed + 1,
                           lambda rep: _mean([x["model"] - x["control"] for x in rep.values()
                                              if x.get("model") is not None and x.get("control") is not None]))}
+            margin["ci95"] = hull(margin["ci95_bootstrap"], margin["ci95_stratified_seeds"])
+            margin["ci95_method"] = pooled["ci95_method"]
 
     # Anchors and STR_norm.
     randoms = [r.get("random_score") for r in out_cells.values()]
@@ -494,6 +566,17 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
                           % "/".join(str(n) for n in sizes))
     if len(set(control_played.values())) > 1:
         incomplete.append("the controls played different seed sets: the margin is not seed-paired")
+    # A smaller block is a prefix of the published list, in its order (panels file, SCORING.md): the next pilot plays
+    # the same seeds. A common subset that skips a published seed is not that block (audit 11 item 4).
+    not_prefix = {}
+    for key, played_sets, published in (("missing", seed_sets, panel["seeds"] if panel_seeds else None),
+                                        ("control_missing", set(control_played.values()),
+                                         panel["control"]["seeds"] if is_cross else None)):
+        if published and len(played_sets) == 1:
+            got = set(next(iter(played_sets)))
+            skipped = [x for x in parse_seed_spec(published)[:len(got)] if x not in got]
+            if skipped:
+                not_prefix[key] = skipped
     unscored = sorted(cid for cid in played_seeds if out_cells[cid].get("score") is None)
     unscored += sorted(cid + CONTROL_SUFFIX for cid in control_played
                        if (out_cells[cid].get("control") or {}).get("score") is None)
@@ -508,8 +591,14 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
     random_baseline = wr_random is not None and all(random_ok.values())
     if problems or sanity_violations or gate_failures or mixing:
         status = "NOT VALID"
+    elif unstamped:
+        status = "UNSTAMPED"
+    elif exploratory:
+        status = "EXPLORATORY"
     elif not complete:
         status = "INCOMPLETE"
+    elif not_prefix:
+        status = "NOT A PREFIX"
     elif not random_baseline:
         status = "NO RANDOM BASELINE"
     else:
@@ -535,12 +624,16 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
                    "cells_without_arms": sorted(set(out_cells) - set(sanity_rows))},
         "gate_failures": gate_failures,
         "problems": problems,
+        "duplicate_notes": duplicate_notes,
+        "exploratory_blocks": exploratory,
+        "unstamped_blocks": unstamped,
         "missing": missing,
         "incomplete": incomplete,
         "games_played": played,
         "games_expected": per_cell * len(out_cells) if per_cell else None,
         "seeds_per_cell": {"played": len(next(iter(seed_sets))) if len(seed_sets) == 1 else None,
                            "published": len(panel_seeds) if panel_seeds else None},
+        "seeds_not_prefix": not_prefix,
         "random_baseline_present": random_baseline,
         "cells_without_random_baseline": sorted(cid for cid, ok in random_ok.items() if not ok),
         "complete": complete,
@@ -556,6 +649,12 @@ VERDICT_TEXT = {
     "INCOMPLETE": "INCOMPLETE: a cell is missing or unscored, or the cells are not seed-paired in both seat orders",
     "NO RANDOM BASELINE": "NO RANDOM BASELINE: the random sanity arm is not on the pilot's seeds in every cell, so "
                           "STR_norm has no baseline; not a headline score",
+    "UNSTAMPED": "UNSTAMPED: game lines with no discipline stamp (not launched by run_batch.py) are never a "
+                 "score",
+    "EXPLORATORY": "EXPLORATORY: games stamped discipline=exploratory (run_batch.py --exploratory, the panel's smoke "
+                   "test) are never a score",
+    "NOT A PREFIX": "NOT A PREFIX: the cells hold a common subset of the published seeds that is not a prefix of the "
+                    "published list, so the block is not the one the next pilot plays",
     "NOT VALID": "NOT VALID (see above)",
 }
 
@@ -589,18 +688,28 @@ def print_human(r):
             _pc(c["seat1_share"]), "-" if c.get("margin") is None else "%+.1f" % (100 * c["margin"]),
             "" if not c["sanity"] else "  sanity %s" % ("ok" if c["sanity"]["ok"] else "VIOLATED")))
     p = r["pooled"]
-    print("pooled (equal weight over %d cells): %s  stratified 95%% CI %s  bootstrap %s" % (
-        p["n_cells"], _pc(p["score"]), _ci(p["ci95"]), _ci(p["ci95_bootstrap"])))
-    print("        decisive-only %s   strict %s" % (_pc(p["decisive_pooled"]), _pc(p["strict_pooled"])))
+    # The headline lines: the score, its interval, the decisive and the strict score side by side, and per arm the games
+    # the decisive score leaves out (audit 11 item 3: which mode heads the report is the owner's decision).
+    print("pooled (equal weight over %d cells): %s  seed-clustered 95%% CI %s  | decisive %s  strict %s  (seed "
+          "bootstrap %s, stratified with seeds as n %s)" % (
+              p["n_cells"], _pc(p["score"]), _ci(p["ci95"]), _pc(p["decisive_pooled"]), _pc(p["strict_pooled"]),
+              _ci(p["ci95_bootstrap"]), _ci(p.get("ci95_stratified_seeds"))))
+    names = {"model": "pilot", "control": "AI-vs-AI control", "random": "random arm"}
+    print("        not in the decisive score: " + ("; ".join(
+        "%s: %d capped, %d crashed, %d other invalid of %d started (%s published)"
+        % (names[k], v["capped"], v["crashed"], v["other_invalid"], v["started"], v["published"] or "?")
+        for k, v in (p.get("invalid_games") or {}).items()) or "no games"))
     if p.get("worst_cell"):
         print("spread: worst %s %s, best %s %s, %d cell(s) with both CIs wholly below 50%%" % (
             p["worst_cell"][0], _pc(p["worst_cell"][1]), p["best_cell"][0], _pc(p["best_cell"][1]),
             p["n_cells_ci_below_half"]))
     m = r["margin"]
     if m:
-        print("margin over AI-vs-AI control: %+.1f pts  stratified 95%% CI [%+.1f, %+.1f]  bootstrap %s; worst %s %+.1f, "
-              "best %s %+.1f" % (100 * m["score"], 100 * m["ci95"][0], 100 * m["ci95"][1], _ci(m["ci95_bootstrap"]),
-                                 m["worst_cell"][0], 100 * m["worst_cell"][1], m["best_cell"][0], 100 * m["best_cell"][1]))
+        print("margin over AI-vs-AI control: %+.1f pts  seed-clustered 95%% CI [%+.1f, %+.1f]  (seed bootstrap %s, "
+              "stratified with seeds as n %s); worst %s %+.1f, best %s %+.1f"
+              % (100 * m["score"], 100 * m["ci95"][0], 100 * m["ci95"][1], _ci(m["ci95_bootstrap"]),
+                 _ci(m["ci95_stratified_seeds"]), m["worst_cell"][0], 100 * m["worst_cell"][1], m["best_cell"][0],
+                 100 * m["best_cell"][1]))
     a = r["anchors"]
     print("anchors: WR_random %s, WR_AImirror %s (%s)" % (_pc(a["wr_random"]), _pc(a["wr_ai_mirror"]),
                                                           a["wr_ai_mirror_source"]))
@@ -616,6 +725,12 @@ def print_human(r):
         "; no arms in: %s" % ", ".join(s["cells_without_arms"]) if s["cells_without_arms"] else ""))
     for x in s["violations"] + r["gate_failures"] + r["problems"]:
         print("  - " + x)
+    if r.get("exploratory_blocks"):
+        print("exploratory (discipline=exploratory) blocks: %s" % ", ".join(r["exploratory_blocks"]))
+    if r.get("unstamped_blocks"):
+        print("no discipline stamp (not launched by run_batch.py) in blocks: %s" % ", ".join(r["unstamped_blocks"]))
+    for x in r.get("duplicate_notes") or []:
+        print("  - note: duplicate " + x)
     if r["missing"]:
         print("missing: %s" % ", ".join(r["missing"]))
     for x in r["incomplete"]:
@@ -624,8 +739,12 @@ def print_human(r):
     played = "%d of %s games" % (r["games_played"], r["games_expected"] or "?")
     if sp["played"] is not None:
         played += "; %d of %s published seeds in every played cell" % (sp["played"], sp["published"] or "?")
-    if r["status"] == "NO RANDOM BASELINE":
+    if r["cells_without_random_baseline"]:      # every problem that applies, whatever the status
         print("no random baseline in: %s" % ", ".join(r["cells_without_random_baseline"]))
+    if r.get("seeds_not_prefix"):
+        played += "; skipped published seeds: %s" % "; ".join(
+            "%s %s" % ("control" if k == "control_missing" else "pilot", v[:10])
+            for k, v in r["seeds_not_prefix"].items())
     print("verdict: %s (%s)" % (VERDICT_TEXT[r["status"]], played))
 
 

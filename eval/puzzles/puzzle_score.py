@@ -371,6 +371,59 @@ def _mean(xs):
     return sum(xs) / len(xs) if xs else None
 
 
+FLOOR_ARMS = ("random", "pass", "first", "ai")
+
+
+def epochs_of(rows):
+    """The attempts' one harness epoch, or None (unstamped, or a mix group_attempts refuses)."""
+    e = {r.get("harness_epoch") for r in rows}
+    return e.pop() if len(e) == 1 else None
+
+
+def stale_floors(manifest, attempts, epoch):
+    """[{id, epochs: {arm: epoch or None}}] for every scored puzzle whose stored floors (the suite's `baselines`) were
+    not measured at the attempts' harness epoch: no `harness_epoch` on the record (every floor stored before audit 11,
+    2026-12-20) or another one. A margin over such a floor mixes two harnesses (forge-PS_STX4: random stored near 0,
+    9 of 40 at epoch 111)."""
+    recs = {r["id"]: r for r in manifest["puzzles"]}
+    out = []
+    for pid in sorted(attempts):
+        base = recs[pid].get("baselines") or {}
+        eps = {arm: (base[arm] or {}).get("harness_epoch") for arm in FLOOR_ARMS if arm in base}
+        if epoch is None or any(e != epoch for e in eps.values()):
+            out.append({"id": pid, "epochs": eps})
+    return out
+
+
+def withhold_floors(rep):
+    """Strip every number a stale floor enters (the margin, the floors, normalized) from a report: what is left is
+    the raw solve rate. The report says why (rep['floors_withheld'])."""
+    a = rep["aggregate"]
+    a["headline"] = {"name": a["headline"]["name"], "value": None, "withheld": "stale floors"}
+    for key in ("pass@1", "pass^2", "pass^k", "pass@k"):
+        if key in a:
+            a[key]["floors"] = None
+    a.pop("normalized", None)
+    for b in [a["solved"]["all"]] + list(a["solved"]["by_tier"].values()) + list(
+            a["solved"].get("by_tier_v2", {}).values()):
+        b["floors"] = None
+    for r in rep["puzzles"]:
+        r["margin"] = None
+    rep["floors_withheld"] = True
+    return rep
+
+
+def stale_floors_text(rep, suite_path="SUITE"):
+    st = rep["stale_floors"]
+    seen = sorted({str(e) for x in st for e in x["epochs"].values()}, key=str)
+    ids = ",".join(x["id"] for x in st)
+    return ("STALE FLOORS: %d puzzle(s) have floors not measured at the attempts' epoch %s (floor epochs: %s): %s. "
+            "Re-measure them: python3 eval/puzzles/puzzle_baselines.py run --suite %s --ids %s --baselines-only "
+            "--write <new suite>" % (len(st), rep.get("harness_epoch") or "unstamped",
+                                     ", ".join("none recorded" if e == "None" else e for e in seen), ids,
+                                     suite_path, ids))
+
+
 def bootstrap_ci(rows, stat, n_boot=2000, seed=0):
     """Percentile 95% CI of stat(rows) over puzzles resampled with replacement."""
     if not rows:
@@ -528,6 +581,7 @@ def score(manifest, rows, split, k=4, solver=None, n_boot=2000, seed=0, ids=None
         "split": split, "solver": solvers[0] if solvers else None,
         # A subset (--ids) is a pilot: it proves the chain, and is never the split's PUZ score.
         "pilot": bool(manifest.get("pilot")) or ids is not None,
+        "stale_floors": stale_floors(manifest, attempts, epochs_of(flat)),
         "aggregate": aggregate(puzzles, k, n_boot, seed),
         "budget": budget(flat),
         "integrity": integrity(flat),
@@ -764,18 +818,28 @@ def render(rep):
               + "".join("  %s=%s" % (k, rep[k]) for k in ("call_timeout_ms", "max_tokens")
                         if rep.get(k) not in (None, NO_MANIFEST))]
     h = a["headline"]
-    lines.append("  " + ("solve rate" if dev else "headline") + " %-28s %s  95%% CI %s (clustered %s)   floors: random 0.000, PASS %s, first %s"
-                 % (h["name"], _fmt(h["value"]), _ci(h["ci95"]), _ci(h.get("ci95_clustered")), _fmt(h["floors"]["pass"]),
-                    _fmt(h["floors"]["first"])))
+    withheld = rep.get("floors_withheld")
+    if rep.get("stale_floors") and not withheld:
+        lines.append("  !!! STALE FLOORS ALLOWED BY FLAG (--allow-stale-floors): every margin and floor below mixes two "
+                     "harnesses: " + stale_floors_text(rep, rep.get("suite_path") or "SUITE"))
+    if withheld:
+        lines.append("  headline margin withheld (REFUSED): " + stale_floors_text(rep, rep.get("suite_path") or "SUITE")
+                     + "; or pass --allow-stale-floors. The raw solve rate follows, with no floor.")
+    else:
+        lines.append("  " + ("solve rate" if dev else "headline") + " %-28s %s  95%% CI %s (clustered %s)   floors: random 0.000, PASS %s, first %s"
+                     % (h["name"], _fmt(h["value"]), _ci(h["ci95"]), _ci(h.get("ci95_clustered")), _fmt(h["floors"]["pass"]),
+                        _fmt(h["floors"]["first"])))
     for key in ("pass@1", "pass^2", "pass^k", "pass@k"):
         if key in a:
             b = a[key]
             extra = ("  (if independent %s)" % _fmt(b["if_independent"])) if "if_independent" in b else ""
             if b.get("ci95_wilson"):
                 extra += "  (Wilson %s)" % _ci(b["ci95_wilson"])
-            lines.append("  %-37s %s  95%% CI %s   floors: random %s, PASS %s, first %s%s"
-                         % ("pass@k (any of k solves)" if key == "pass@k" else key, _fmt(b["value"]), _ci(b["ci95"]), _fmt(b["floors"]["random"]),
-                            _fmt(b["floors"]["pass"]), _fmt(b["floors"]["first"]), extra))
+            fl = ("floors: withheld (stale)" if b["floors"] is None else "floors: random %s, PASS %s, first %s"
+                  % (_fmt(b["floors"]["random"]), _fmt(b["floors"]["pass"]), _fmt(b["floors"]["first"])))
+            lines.append("  %-37s %s  95%% CI %s   %s%s"
+                         % ("pass@k (any of k solves)" if key == "pass@k" else key, _fmt(b["value"]), _ci(b["ci95"]),
+                            fl, extra))
     if a["pass@1"].get("ci95_clustered"):
         lines.append("  pass@1 clustered 95%% CI %s; smallest difference two runs of this size detect: %s"
                      % (_ci(a["pass@1"]["ci95_clustered"]),
@@ -798,9 +862,11 @@ def render(rep):
     s = a["solved"]
     for name, b in [("all", s["all"])] + [("tier " + t, b) for t, b in s["by_tier"].items()] + [
             ("tier v2 " + t, b) for t, b in s.get("by_tier_v2", {}).items()]:
-        lines.append("  solved %-30s %d/%d  95%% CI %s Wilson %s   expected floors: random %.2f, PASS %.2f, first %.2f"
-                     % (name, b["solved"], b["of"], _ci(b["ci95"]), _ci(b["ci95_wilson"]), b["floors"]["random"],
-                        b["floors"]["pass"], b["floors"]["first"]))
+        fl = ("expected floors: withheld (stale)" if b["floors"] is None else
+              "expected floors: random %.2f, PASS %.2f, first %.2f"
+              % (b["floors"]["random"], b["floors"]["pass"], b["floors"]["first"]))
+        lines.append("  solved %-30s %d/%d  95%% CI %s Wilson %s   %s"
+                     % (name, b["solved"], b["of"], _ci(b["ci95"]), _ci(b["ci95_wilson"]), fl))
     b = rep.get("budget") or {}
     if b.get("recorded"):
         lines.append("  budget per attempt (median; total): " + ", ".join(
@@ -842,6 +908,9 @@ def main(argv=None):
                     "(default --suite)")
     ap.add_argument("--paired-bootstrap", type=int, default=10000, help="resamples for the paired interval")
     ap.add_argument("--paired-seed", type=int, default=7, help="RNG seed for the paired interval")
+    ap.add_argument("--allow-stale-floors", action="store_true",
+                    help="print the margin over floors not measured at the attempts' harness epoch, under a loud "
+                         "STALE FLOORS line (default: withhold it and exit 1)")
     ap.add_argument("results", nargs="+")
     a = ap.parse_args(argv)
     if a.k < 1:
@@ -873,6 +942,12 @@ def main(argv=None):
     except Refused as e:
         print("REFUSED: %s" % e, file=sys.stderr)
         return 2
+    rep["suite_path"] = a.suite
+    # Floors from another harness epoch (audit 11): the margin is withheld unless the flag lets it through. A pilot
+    # (--ids) proves the chain, not a score: it withholds the margin too but exits 0.
+    stale_refused = bool(rep["stale_floors"]) and not a.allow_stale_floors
+    if stale_refused:
+        withhold_floors(rep)
     print(render(rep))
     if a.paired_with:
         try:
@@ -902,7 +977,7 @@ def main(argv=None):
         print(render_twins(rep["twins"]))
     if a.json:
         Path(a.json).write_text(json.dumps(rep, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    return 0
+    return 1 if stale_refused and not rep["pilot"] else 0
 
 
 if __name__ == "__main__":

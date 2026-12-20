@@ -415,8 +415,11 @@ public final class LlmSpikeGui {
      *  trampler over one blocker is asked amounts under the legacy rules too; the preview's copy holds blanks
      *  for an opponent's unseen and face-down cards and marks a result that read one (lookahead-preview-v21,
      *  seat-tools-v14); a revealed face-down card the game no longer finds reads "a face-down card".
+     *  115 (2026-12-20, answer routing): the answer tool's yield note, keep_untapped refusal on a play and plan
+     *  reminders (answer-tool-v33); a lost cost answer of a play (the crew tap and emerge included) cancels it
+     *  with one LOST row and no engine payment in its place, and the lost-cost flag ends with the play routine.
      */
-    static final String HARNESS_EPOCH = "harness-epoch-114";
+    static final String HARNESS_EPOCH = "harness-epoch-115";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */
@@ -1266,7 +1269,11 @@ public final class LlmSpikeGui {
     /** {@link #cardText(Deck)}, with each card's type line after its cost when {@code typeLine} ("  Lava Spike {R} |
      *  Sorcery - Arcane — ..."): a puzzle's solver reads Arcane, Equipment or Aura nowhere else (#391). That form also
      *  drops a land's "no cost" and the card script's literal line breaks ("\n"), which the deck form still prints. */
-    static String cardText(Deck d, boolean typeLine) {
+    static String cardText(Deck d, boolean typeLine) { return cardText(d, typeLine, false); }
+
+    /** {@link #cardText(Deck, boolean)}, with a double-faced card's other face when {@code otherFaces}: only the
+     *  faithful profiles' prompts carry it; the legacy profiles' prompt bytes are frozen. */
+    static String cardText(Deck d, boolean typeLine, boolean otherFaces) {
         if (d == null) return "";
         try {
             java.util.TreeMap<String, String> lines = new java.util.TreeMap<>();
@@ -1297,6 +1304,8 @@ public final class LlmSpikeGui {
                             t = t.replaceAll("\\s+", " ").trim();
                             b.append(" — ").append(t);
                         }
+                        String other = otherFaces ? SeatObservation.otherFace(r, false) : null;
+                        if (other != null) b.append(" // other face: ").append(other);
                     }
                 } catch (Exception ignore) { Swallow.note("LlmSpikeGui.cardText#1", ignore); }
                 lines.put(n, b.toString());
@@ -1315,7 +1324,7 @@ public final class LlmSpikeGui {
                 + "YOUR DECKLIST (you know your own deck's contents; only the draw order is hidden): " + list;
         // Card rules text, from Forge's own card DB, so the model reads what its cards do rather
         // than recalling them. Same DECKLIST gate (this IS the decklist's expansion).
-        String text = cardText(d);
+        String text = cardText(d, false, PlayerControllerLLM.profile().faithfulObservation);
         if (!text.isEmpty()) plan += "\nYOUR CARDS (what each card in your deck does):\n" + text;
         return plan;
     }

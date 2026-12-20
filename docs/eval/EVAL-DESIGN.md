@@ -23,12 +23,14 @@ strength, decision quality, tactics, plan adherence, and not-punting?**
 The two traps it is designed around, both already observed in this repo:
 
 1. **Decision accuracy is not strength.** Student v0 hit 88.1% decision-match vs
-   its Forge-AI teacher (`runs/stage2-eval/replay-vs-forgeai.txt`, replay over
-   `d1-selfplay` states) yet is recorded at a 10.0% win rate in the
-   Delver-vs-Forge-AI-Burn anchor matchup, where the *same teacher piloting the
-   same deck* wins 28.6% (ceiling control; both figures from the 2026-07-24
-   stage-2 tracking notes — the win-rate runs live in the main checkout, not
-   this worktree, so re-measure before re-quoting). PokerBench found the same
+   its Forge-AI teacher (Wilson [86.3, 89.6], n=1500; floor: PASS-only scores
+   78.2%, §1.1; `runs/stage2-eval/replay-vs-forgeai.txt`, replay over
+   `d1-selfplay` states, not kept in this repository) yet won 10% (5 of 50,
+   Wilson [4.3, 21.4]; §1.1) in the Delver-vs-Forge-AI-Burn anchor matchup,
+   where the *same teacher piloting the same deck* won 28.6% (ceiling control).
+   The 28.6% has no n, interval or run directory in this repository: measured
+   once (2026-07-24 stage-2 tracking notes), no run kept; re-measure before
+   quoting it, or the 10%. PokerBench found the same
    dissociation — Brief B via `docs/training-feasibility.md` §2 (removed 2026-10-20; in git history). Agreement
    metrics are diagnostics, never headline results.
 2. **The current eval cannot detect a student surpassing its teacher.** Every

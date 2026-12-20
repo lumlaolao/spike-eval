@@ -78,7 +78,9 @@ These were nested types of LlmSpikeGui.java until 2026-12-19, so dated notes cit
   Since harness-epoch-14 no reachable decision falls back to it (section 15). Since harness-epoch-40 no decision of
   any mechanic is left to it either: exert, enlist, splice onto Arcane, coin-flip calls, shield counters, dice
   (ignore, reroll, modify, swap; planar dice), stickers, contraptions, attractions, multiple starting hands and assist
-  were Forge AI's ("not in eval decks") and are the seat's, each with a golden check. *Why it mattered:* an
+  were Forge AI's ("not in eval decks") and are the seat's, each with a golden check. The shield is a damage
+  shield (Harm's Way's next 2 damage), not counters: its faithful ask (`divideShield`, audit 10) says what it
+  replaces, each target's incoming damage and the total. *Why it mattered:* an
   inherited AI method does not count on `[TALLY] ai=`, so a game that reached one showed ai=0.
 
 **A legal action is never hidden (owner, 2026-10-17: "if it's a legal action we don't disallow it, that's a model
@@ -214,6 +216,25 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   second blocker" or "lethal plus one, trample the rest" were never on offer. The legacy rules (orderCombatants true)
   keep the declared order; a single blocker's split is free under them too, so a trampler over one blocker is asked
   amounts there as well (audit 4 item 6: it was offered only "max trample" or "all to the blocker").
+  Audit 9 (2026-12-20): an accepted "divide as you choose" (Butcher Orgg; remembered from `confirmStaticApplication`)
+  is asked as free amounts over every creature the engine passes, blocking or not, and the defending player, with no
+  trample and no lethal-first rule (`assignAsYouChoose`; one creature was "one legal split"). Trample over
+  planeswalkers (Thrasta) lists the attacked planeswalker with the blockers: `lethalDamage` is its loyalty (a battle's
+  its defense) less damage already assigned, it is labelled the attacked planeswalker, not a blocker, and a split
+  that skips it is refused with that reason. An ordinary trampler's excess over a blocker goes to the attacked
+  planeswalker or battle, labelled the attacked permanent (`CombatAsksTest`).
+- The attackers ask states an attack tax for each defender that has one (`attackTaxText`, from
+  CombatUtil.getAttackCost: "Attacking Rival costs {2} per attacker"), and the blockers ask a block tax
+  (`blockTaxText`, CombatUtil.getBlockCost); the pay ask after the declaration stays (audit 9, item 4). "Per
+  attacker" only when every creature that may attack that defender pays the one cost; otherwise the line names the
+  creatures that pay by handle (Brainwash on one of three: "costs {3} for Grizzly Bears @1"; the ai-teacher's rebuild,
+  with no observer, names them by name).
+- Asks that said too little (audit 9, item 6): the commander's zone-change replacement names the destination and asks
+  "command zone instead?" (`replacementQuestion`; any other replacement question is rendered by `seatText`, no engine
+  id); two piles say whether the chosen player separates the cards or picks a pile (`pilesTitle`); a counters division
+  without targets asks "put how many of the N remaining +1/+1 counters on <card> (M more cards to follow)", the cards
+  recorded from the `chooseCardsForEffect` that picked them. "Add N mana in any combination of colours"
+  (`specifyManaCombo`) is one model colour pick per mana, each saying "mana i of N" and what was chosen so far.
   The prover's search arm branches over the splits. A divided spell's or ability's
   split gives each chosen target at least 1 (CR 601.2d), so it takes at most as many targets as its total; before
   epoch 64 a model or prover split of [2 0] was taken, and Rolling Thunder for 2 could aim at three targets. "Lethal" is the rule's (CR 702.19b:
@@ -222,6 +243,12 @@ issue, not harness").** Whether something is offered is the engine's legality, n
 - A `simulate` preview copies the game with Forge's GameCopier, which threw on a card no copied zone holds (a prepared
   card's spell, Enroot), in the preview's copy and in the simulator's own internal ones. GameCopier is patched to skip
   such a card (epoch 58, ENGINE-PATCHES.md).
+- A `simulate` result in which a copy player's controller was asked a choice while the line resolved ends "Choices inside this line that you did not
+  specify, and all of the opponent's, were made by the engine's AI: a guess, not what will happen"
+  (`AI_CHOICES_NOTE`, lookahead-preview-v22; audit 9, item 3: a Diabolic Edict preview read the opponent's pick as
+  fact). `PlayerLookahead.resolveCounting` runs the engine's own resolve loop with each copy player's controller a
+  `PreviewChoiceCounter` (the engine AI unchanged; every choose/confirm/order/... hook, generated from
+  PlayerControllerAi, sets a flag), so a vanilla creature's preview carries no note and an Edict's does.
 - A card may pay for its own ability (Mishra's Factory tapping itself for its {1} animate): Forge AI's mana chooser
   skipped an ability's own card, and a manland already animated this turn, as a taste (epoch 59, ENGINE-PATCHES.md).
   Not when both the ability and the mana ability tap the card (Rishadan Port cannot pay its own {1}; epoch 60,
@@ -282,7 +309,14 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   candidates is paid with those, by the harness (since harness-epoch-40): left to Forge's AI, the pick could be
   refused (it declined to exile Altar of the Wretched for a craft, so the payment failed);
 - the priority menu is PASS only (nothing castable, activatable or playable), or this exact spot (turn,
-  phase, stack, board, menu) was already passed;
+  phase, stack, board, menu) was already passed; the board part (`boardDigest`) holds each permanent's id, name, face
+  (down or up), tapped state, counters, P/T, damage marked and what it is attached to, and each pool's colours, so an
+  unmorph into an equal 2/2 or an aura moved is a new spot (audit 9, item 5). Since the review of audit 9 it also
+  holds each permanent's keywords, abilities, statics and triggers (flying gained until end of turn), every player
+  counter (energy, experience, rad), the monarch, the initiative and the city's blessing, each stack item's source
+  and targets by id, the seat's own hand by id and each graveyard by id; every map and set is read sorted, and a
+  zone the seat cannot see (an opponent's hand, a library) only by its size. The zero-model arms never read it: the
+  floor exits before it (no budget) and the random arm does not even build the key;
 - a play that failed to pay, was forbidden by a static or was refused by the stack for want of a target is not
   offered again in the same window (turn, phase, top of the stack), as Forge's AI skips a failed ability: the
   seat was offered the same unpayable play 999 times. A spliced cast's failure is keyed on its splice set, so the
@@ -424,7 +458,12 @@ The stack says what each item is and does: a spell or ability "not yet resolved"
 copies the engine will make ("trigger of Tendrils of Agony: Storm (...) -> makes 9 copies"), and none of Forge's debug
 notes. Identical items (a batch of storm copies, whose targets come after) have no order to choose and are not asked
 (harness-epoch-33). *Why:* Luna read "1 pending" as a choice it was owed, and was asked to order ten storm copies
-labelled like the card in hand (C3 ANT).
+labelled like the card in hand (C3 ANT). Same-text triggers are identical when one host triggered each (one Blood
+Artist for two dying creatures: the engine's triggering card is the creature, not the source) or when their hosts'
+visible state (counters, power/toughness; the last known host for a dies trigger) matches: two Hangarback Walkers of one
+size with 1 and 3 counters are asked, each label naming its host by handle and its state (audit 10 and its review).
+The random arm draws at such an ask (a pair that was forced before now draws from the arm), so the random canary pin
+holds only while seed 42 meets no such pair; the acceptance run shows whether it does.
 
 **Targets on the stack and announced values (2026-10-16, harness-epoch-34):** when the stack is a spell's only target
 zone ("counter target spell", Stifle), its choices are the spells and abilities on the stack themselves, as the human
@@ -499,8 +538,36 @@ pays a coloured symbol: a creature or artifact tapped for waterbend pays {1}, as
 **When the model gives no usable answer:** one rule for every cause (no budget left, the turn's loop guard, a dead
 bridge, a lost or unreadable answer, a hook that threw): the do-nothing option where one exists (PASS, no attack, no
 block, decline, keep on top), a play not yet made is not made (its target ask had CANCEL on the list: the window
-passes, `target(<cause>)->cancel play`), and the first legal option only where a choice is mandatory (a split of
-divided damage: even, `split(unanswered)->even`; a Phyrexian payment: its first option, mana). Never a land drop or
+passes, `target(<cause>)->cancel play`; so does a lost split of its divided amount, `split(<cause>)->cancel play`, a
+lost emerge/offering sacrifice when the play routine offered the cancel, `sacrifice(<cause>, emerge)->cancel cast` (the
+engine's payment also refuses an emerge with nothing sacrificed, even with mana for the unreduced cost; with no cancel
+offered the pick is `->none` and the payment refuses), and, on a seat that offers the cost cancel, any lost cost pick:
+`sacrifice(<cause>)->cancel play`, `cards-for-effect(<cause>)->cancel play` (discard, exile, tap, reveal, the crew or
+teamwork tap by total power and the other card costs), `<kind>-cost(short)->cancel play`,
+`remove-counters-cost(lost)->cancel play` for a counter's kind, `<kind>-cost(lost)->not paid`: audit 7 and the reviews
+of 2026-12-20). Such a lost cost sets `costUnanswered`: one LOST row, the part is not asked again and not paid (no
+engine tap in its place), LlmCostDecision refuses the payment, and the play routine ends the play as a lost target does
+(the window passes, no "FAILED to pay" line, the play not marked failed nor the seat told the engine refused it). The
+play routine reads and clears the flag in a `finally` around the payment, so it never outlives the play and a later
+effect payment ("unless pays", ward) is not refused as that play's lost answer. The first legal option is
+taken only where a choice is mandatory (a split of divided damage nothing can cancel: even, `split(unanswered)->even`;
+a Phyrexian payment: its first option, mana; an edict's sacrifice: the first N, `sacrifice(unparsed)`; an effect's
+choice of cards: the first N, `cards-for-effect(unparsed)`; a lost "which way to play it" ask: the first way,
+`ability-to-play(<cause>)->first`, because the hook reaches the seat only from effects, where null would skip a cast
+the effect makes or put a discovered card in hand). A lost mandatory target nothing can
+cancel (a trigger, an effect) takes the first of the opponents-first order (the opponents' objects, then the rest,
+then the seat's own): a fixed, card-blind rule, so a lost pump lands on an opponent's creature as a lost removal does;
+the reverse would put a lost removal, which is not undone, on the seat's own permanent (audit 7 item 5, pinned by
+`aLostMandatoryTargetTakesTheOpponentsObjectFirst`). A lost binary choice takes the engine's own default for the spot
+(Untap, TapOrUntap), else the second label: the eight kinds are neutral pairs with no "no" among them, so there is no
+one cautious value (audit 7 item 6, pinned). A copy's "keep: no longer a legal target" mark is per targeted part.
+A reply that calls only `set_plan` is reminded as one that calls nothing (`PLAN_THEN_ANSWER`, or
+`PLAN_REFUSED_THEN_ANSWER` when that call was refused, on the `MAX_NUDGES` count). A `yield` on a play answer other than
+PASS is dropped, the play made, and the tool result says the yield was not recorded (`Answer.note`); a `keep_untapped`
+handle the seat was not shown is refused with a correction on a play and ignored on a PASS, where the field does
+nothing. The review sheet counts a row as LOST by its `lost_reason` field or by a spelling in
+`match_review.LOST_REASONS` (a test keeps that list and `NOT_LOST_REASONS` covering every spelling the Java writes).
+Never a land drop or
 an attack, never Forge's AI, never an option read out of the model's plan text (the "plan-named" fallbacks went in
 harness-epoch-30, review M2). The row's fallback names the cause and what was done (`entity(no-budget)->decline`,
 never "->first" for a decline; `noAnswer`, `noAnswerCause`). The floor and random arms keep their fixed policies (land
@@ -675,6 +742,32 @@ hand size 5` when it is not seven; a graveyard of two or more cards reads `grave
 last): ...` (`aMaximumHandSizeOtherThanSevenIsShown`, `theGraveyardSaysWhichEndIsTheTop`). A graveyard longer
 than the profile's cap keeps its newest cards and opens `(+N older not shown; profile cap C)` (it dropped the
 top before; `aCappedGraveyardKeepsItsNewestCards`; no shipped faithful profile caps it, the legacy line is untouched).
+**How a spell was cast, other faces, tokens, turn order (2026-12-20, audit 8, observation-faithful-v54).** Each
+only when true. A spell on the stack carries the optional costs paid and its alternative cost from the engine's
+record (`castMarks`: `[kicked]`, `[multikicked 2]`, `[buyback]`, `[entwined]`, `[cast for its overload cost]`), and a
+zone other than the hand with the exile its keyword applies (`[cast from graveyard: flashback; exiled as it leaves
+the stack]`); a copied spell is `[copy]` with the optional costs it shares (rule 707.10: `[copy] [kicked]`). A transforming, modal, meld, flip or adventure card's other face, from the
+card database (`otherFace`; CardRules.getOracleText keeps the main part only): inspect's `other face:` line (none
+on a face-down card the seat may look at, already shown by its real face) and `// other face: ...` in the
+seen-cards block and the faithful profiles' deck text (`cardText(d, typeLine, otherFaces)`: the legacy profiles'
+deck text is frozen and has none). `[ring-bearer]` among the statuses. A token's own
+text in a `TOKENS YOU HAVE SEEN (... N tokens)` block (a Treasure was a name), `[token copy of X]` for a
+CopyPermanent token that shows X's face (same name, face up: a copy of a face-down morph carries the hidden card's
+paper card but copies the nameless 2/2, and names nothing).
+A player who has lost a multiplayer game is named, `OUT OF THE GAME: Third (has lost; their cards left the game)`
+(Game.getLostPlayers; it left getPlayers(), so it was simply unmentioned; audit 9). Its cards are gone and it is no
+attack or target candidate, from the engine (pinned in `CombatAsksTest`).
+With three or more players, `TURN ORDER (active player first): you, Rival, Third, Fourth` from
+Game.getPlayersInTurnOrder (reversed when the engine's is). The player line's `| drew N this turn` beyond the draw
+step's card (the active player from 2, another player from 1) and `| extra turns queued N`. In the history, another
+player's unrevealed move between its hidden zones or into exile face down, which Forge does not log, worded by what
+moved, not who moved it: `1 card went from Rival's library to Rival's hand (not revealed)`. Left out: a draw, told
+apart when the event arrives (Player.doDraw on the call stack; the drawn mark is cleared at cleanup, before the next
+render), a card the engine showed the seat since the last settle (a typed tutor's reveal), and a card the seat may
+look at where it went (its own Praetor's Grasp). The play menu's spell cost is what the engine will charge now (`adjustedMana`: raises, commander tax,
+static reductions; a reduction picked while paying, or one that reads targets not yet chosen, shows the base cost;
+a waterbend cost shows before any tapped helper;
+unchanged, the label is byte-identical). Tests: `SeatReadsTest`.
 **Every public facet of the state is shown (2026-10-16, observation-faithful-v35).** Probed facet by facet against the
 engine's state (`SeatObservationTest.everyPublicStateFacetIsShown`, `whatAPermanentRemembersIsShown`,
 `aSuspendedCardShowsItsTimeCounters`): counters, damage, attachments, loyalty, tapped, summoning sickness, face-down and
@@ -840,6 +933,10 @@ In a pod of three or four the game goes on for the others (rule 800.4a: the engi
 cards and gives priority only to players still in the game); the pod line's `players[]` entry for that seat has
 `reason` "Conceded" (the engine's loss reason) and its place, so no extra field is written. The play hook of a
 player who has lost passes with no model ask (a guard at its top; `ConcedeTest` plays the three-seat case).
+The field's description (`AnswerTool.CONCEDE_RULE`, one schema for every game kind) is true in each (audit 10):
+"you lose this game at once (if more than one other player is still in the game, they play on without you; a match
+goes on if this loss does not decide it)"; it said the concession "ends it at once", then "with more than two players
+the others play on", false when two seats remain in a pod.
 - *Why a field, not a numbered option:* the random arm picks uniformly among the numbered options and the floor arm
   never builds the menu, so the zero-model arms never concede and the canaries do not move.
 - *Why the model may:* a player facing a lost game concedes; the seat had to play out every lost turn at full cost.
@@ -861,7 +958,8 @@ one game exactly as before: no new field on any line (`MatchTest.aSingleGameWrit
   index, `gameError`). The JSONL and the log stay one file per match; the log marks each game's start with
   `[MATCH] game N of 3 starts (match <match_id>)` (never in a single game), by which `eval/defect_analyzer.py`
   reconciles the log's asks with each game's rows.
-- *What carries on purpose* (`MatchMemory`): each earlier game's result (who won, on which turn, how the loser lost)
+- *What carries on purpose* (`MatchMemory`): each earlier game's result (who won, on which turn, how the loser lost; after a draw
+  every player who lost and why, under the faithful profile: audit 10)
   and the opponent cards each seat saw (`SeatObservation.seenOpponentNames`: only what that seat could identify, by
   owner, so its own card the opponent stole is not one and a face-down permanent is not named).
   From game 2 the seat's deck framing opens with `MATCH SO FAR`; nothing else carries.
@@ -1863,8 +1961,10 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
 `DECK_X`, `DECK_X_NAME` (default: the deck file's name), `CONTROLLER_X` (default `ai`), `SMART_MODEL_X` /
 `FAST_MODEL_X`, `AI_PROFILE_X` and `PLAN_X`, as A and B are built.
 - The game line of such a game adds `n_players` and `players`, one entry per seat in seat order: `seat` (A-D), `name`,
-  `controller`, `deck` (the file's name), `place` (1 the winner, then the reverse order of losses; null for a seat
-  still playing when the game ended without a winner), `eliminated_turn` (the turn in progress at the first game event
+  `controller`, `deck` (the file's name), `place` (1 the winner, then the reverse order of losses; seats that lose
+  in one state-based check share a place, 1 + the seats that outlasted them, so the last losers of a drawn game
+  share 1 (audit 10: `MultiSeat.Places` notes a loser when its outcome is set, and the engine sets every loser's
+  outcome in a check before removing any); null for a seat still playing when the game ended without a winner), `eliminated_turn` (the turn in progress at the first game event
   after the loss: the engine records the order of losses, not their turns), `reason` (`won`, the engine's
   `GameLossReason`, or `draw` / `capped` / `error`), `bridge_down_decisions` and the seat's models as the two-player
   line has them per seat (`smart`, `fast`, `served_smart`, `served_fast`, `reasoning_effort`, `temperature`; `none`
@@ -2317,7 +2417,10 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   - damage order, the mana keep, card naming, modes, targets, cost picks and empty choices no longer
     fall back to it;
   - nor do the twenty choices it used to make outright: Fact or Fiction piles, opening-hand abilities,
-    colours, counter kinds, replacement order, edicts, clash, combat taxes and others.
+    colours, counter kinds, replacement order, edicts, clash, combat taxes and others. The opening-hand
+    abilities are used in the order the seat lists them (the engine resolves the returned list in order),
+    and the faithful ask says so (audit 10). The legend rule's ask is the engine's question (it names the
+    legend and says the rest go to the graveyard); its blank internal source no longer adds an empty " []".
   - Delve is asked the same way: in the real payment, how many cards (any number up to the generic part)
     and which; an affordability test counts every card, unasked. So are an "up to" cost reduction (Mana
     Matrix: the whole reduction while pricing; asked inside the menu it re-entered the snapshot and overflowed,

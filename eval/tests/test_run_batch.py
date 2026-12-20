@@ -9,6 +9,7 @@ condition-aware resume. Nothing here launches a JVM or contacts a model.
 """
 
 import argparse
+import contextlib
 import datetime
 import io
 import json
@@ -1726,6 +1727,19 @@ class TestPanelLaunch(unittest.TestCase):
             self.assertEqual(a.budget_root, str(root))
             self.assertIsNone(a.cross_pin)
 
+    def test_an_exploratory_panel_is_the_smoke_test_and_says_it_never_scores_valid(self):
+        # Audit 11 item 6: acceptance's scoring stage smoke-tests a panel with --exploratory, so it is not refused;
+        # the launch says its games are stamped exploratory and panel_score scores them EXPLORATORY, never VALID.
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            root, plan = run_batch.plan_panel(panel_args(exploratory=True))
+        self.assertEqual(len(plan), 16)
+        self.assertIn("EXPLORATORY", err.getvalue())
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            run_batch.plan_panel(panel_args())
+        self.assertNotIn("EXPLORATORY", err.getvalue())
+
     def test_the_cross_panel_adds_a_control_on_four_times_the_seeds(self):
         root, plan = run_batch.plan_panel(panel_args(panel="cross", seeds=[7800, 7801]))
         self.assertEqual([k for k, _, _ in plan[:2]], ["pilot", "control"])
@@ -1839,6 +1853,17 @@ class TestSanityArmLaunch(unittest.TestCase):
     def test_the_fake_model_is_priced_at_zero_so_a_budget_admits_it(self):
         prices = run_batch.cost_report.load_prices()
         self.assertEqual(run_batch.cost_report.price_of(prices, "openrouter:fake/harness-model")["prompt"], 0.0)
+
+    def test_the_budget_charges_a_game_with_missing_usage_the_documented_mean(self):
+        # Audit 11 item 8: a model row with no token fields priced $0, so the budget guard under-counted. A game with
+        # such a row is charged at least the documented per-game mean (CLAUDE.md, cost section).
+        with tempfile.TemporaryDirectory() as tmp:
+            spec = "openrouter:deepseek/deepseek-v4.1-flash"
+            write_game(Path(tmp), "game-1-1.jsonl", {"t": "decision", "seat": "Identity-A", "tier": "smart"},
+                       game_line(1, False, smart_a=spec, fast_a=spec))
+            spent, started = run_batch.spent_and_started(Path(tmp))
+            self.assertEqual(started, 1)
+            self.assertGreaterEqual(spent, run_batch.cost_report.MISSING_USAGE_GAME_USD)
 
     def test_a_panel_budget_counts_every_directory_under_its_root(self):
         with tempfile.TemporaryDirectory() as tmp:

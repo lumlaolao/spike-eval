@@ -82,6 +82,15 @@ Forge enforces ("Win" or "Survive" by turn N).
     arithmetic, long lines, adversarial, multi-turn, restraint). Hidden information is not tagged.
 
 An active puzzle needs the three floor baselines (random, pass, first), a verified line and a tier.
+
+**Floors carry their epoch** (audit 11, 2026-12-20). Each baseline record `puzzle_baselines.py run` (re)measures
+stores `harness_epoch`, the one epoch its rows were played at (none for a mix). `puzzle_score.py` withholds every
+number a floor enters (the headline margin, the floors, `normalized`, each puzzle's `margin`) when a scored puzzle's
+floor has no epoch or another epoch than the attempts': it names the puzzles, prints the `run --ids ...
+--baselines-only` command that re-measures them, prints the raw solve rate with no floor, and exits 1 (0 for a pilot,
+`--ids`). `--allow-stale-floors` prints the margin under a loud `STALE FLOORS ALLOWED BY FLAG` line. Every floor
+stored before that day has no epoch: no suite has a quotable margin until its free arms are re-measured
+(`docs/harness/WORK-PLAN.md` item 7).
 Random must solve it at most 20% of the time; anything easier measures luck and is dropped.
 
 ## Building a suite

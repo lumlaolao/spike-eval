@@ -21,6 +21,7 @@ import forge.game.GameLogEntry;
 import forge.game.GameLogEntryType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
+import forge.game.card.CardCollectionView;
 import forge.game.combat.Combat;
 import forge.game.combat.CombatUtil;
 import forge.game.phase.PhaseType;
@@ -967,6 +968,58 @@ public class GoldenChecksTest {
                 "the creature the seat named was sacrificed");
     }
 
+    /** Audit 7, item 3: a lost emerge sacrifice (the ask invalid twice) sacrificed the creature with the largest
+     *  reduction, a permanent picked by the harness. The cast is not made: nothing is sacrificed or paid. */
+    @Test
+    public void aLostEmergeSacrificeCancelsTheCast() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        lands(me, "Island", "Island", "Island", "Island", "Island", "Island");
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Llanowar Elves", me, ZoneType.Battlefield);
+        Card fiend = card("Elder Deep-Fiend", me, ZoneType.Hand);
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("(Emerge)"))
+                .on("you SACRIFICE one of these", p -> "PICKS: 9");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "the emerge was offered");
+        int notMade = ctrl.playsNotMade();
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertTrue(model.prompts.stream().anyMatch(q -> q.contains("you SACRIFICE one of these")), log);
+        Assert.assertFalse(log.contains("the largest reduction"), log);
+        Assert.assertTrue(log.contains("sacrifice(unparsed, emerge)->cancel cast"), log);
+        Assert.assertTrue(has(me, ZoneType.Battlefield, "Grizzly Bears") && has(me, ZoneType.Battlefield, "Llanowar Elves"),
+                "nothing was sacrificed");
+        Assert.assertTrue(fiend.isInZone(ZoneType.Hand), "the card stays in hand");
+        Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().noneMatch(Card::isTapped), "nothing was paid");
+        Assert.assertEquals(ctrl.playsNotMade(), notMade + 1, "the play is counted as not made");
+    }
+
+    /** Review of 2026-12-20, item 1: with mana for the UNREDUCED cost (seven Islands for {5}{U}{U}) a lost pick
+     *  must still cancel the cast. An empty emerge pick does not cast with no sacrifice (ComputerUtilMana.payManaCost
+     *  refuses an emerge with nothing sacrificed first), so the cancel is the seat's own, checked end to end: nothing
+     *  tapped, the card still in hand, the stack empty. */
+    @Test
+    public void aLostEmergeSacrificeCancelsTheCastEvenWhenTheFullCostIsPayable() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        lands(me, "Island", "Island", "Island", "Island", "Island", "Island", "Island");
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Llanowar Elves", me, ZoneType.Battlefield);
+        Card fiend = card("Elder Deep-Fiend", me, ZoneType.Hand);
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("(Emerge)"))
+                .on("you SACRIFICE one of these", p -> "PICKS: 9");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "the emerge was offered");
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertTrue(log.contains("sacrifice(unparsed, emerge)->cancel cast"), log);
+        Assert.assertTrue(fiend.isInZone(ZoneType.Hand), "the card stays in hand: " + log);
+        Assert.assertTrue(g.getStack().isEmpty(), "the stack is empty: " + log);
+        Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().noneMatch(Card::isTapped), "nothing tapped: " + log);
+        Assert.assertTrue(has(me, ZoneType.Battlefield, "Grizzly Bears"), "nothing was sacrificed");
+    }
+
     @Test
     public void awakenAnimatesALand() {
         Game g = bareGame(PhaseType.MAIN1);
@@ -1128,7 +1181,10 @@ public class GoldenChecksTest {
         Card lions = card("Savannah Lions", me, ZoneType.Battlefield);
         card("Beast Mode", me, ZoneType.Hand);
         Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Beast Mode"))
-                .on("optional additional costs", p -> "PICKS: 1").on("Choose the TARGET", choiceWith("Grizzly Bears"));
+                .on("optional additional costs", p -> "PICKS: 1").on("Choose the TARGET", choiceWith("Grizzly Bears"))
+                // Which creatures tap is the seat's: answered (it was left to the default reply, a lost answer whose
+                // engine tap paid it; a lost answer now cancels the play, second review of 2026-12-20, item 1).
+                .on("you must TAP untapped creatures", picks("Grizzly Bears"));
         playAndResolve(seat(g, model, model), g, "Beast Mode with teamwork");
         Assert.assertTrue(bears.isTapped() || lions.isTapped(), "a creature was tapped for teamwork");
         Assert.assertEquals(bears.getCounters(forge.game.card.CounterEnumType.P1P1), 1, "teamwork paid: a +1/+1 counter");
@@ -1882,6 +1938,65 @@ public class GoldenChecksTest {
         Assert.assertTrue(giant.isTapped(), "the Giant crewed");
         Assert.assertFalse(bears.isTapped(), "the Bears did not");
         Assert.assertTrue(copter.isCreature(), "the Copter is a creature");
+    }
+
+    /** Second review of 2026-12-20, item 1: a lost crew answer cancels the play as every other lost cost answer does.
+     *  The total-power path never checked it: the lost row was written, an empty pick came back, and the crew was
+     *  asked again (two LOST rows when both were lost). Now: one LOST row, no second ask, nothing tapped. */
+    @Test
+    public void aLostCrewAnswerCancelsThePlayWithOneRow() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card copter = card("Smuggler's Copter", me, ZoneType.Battlefield);
+        Card giant = card("Hill Giant", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        int[] asks = {0};
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Crew"))
+                .on("total power 1 or more", p -> { asks[0]++; return "PICKS: 9"; });
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "the crew was offered");
+        int notMade = ctrl.playsNotMade();
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertEquals(asks[0], 2, "the lost crew answer was asked again (one ask, its reminder): " + log);
+        Assert.assertEquals(log.split("->cancel play", -1).length - 1, 1, log);
+        Assert.assertFalse(log.contains("power short"), log);
+        Assert.assertFalse(giant.isTapped() || bears.isTapped(), "nothing was tapped: " + log);
+        Assert.assertEquals(g.getStack().size(), 0, "nothing was activated: " + log);
+        Assert.assertFalse(copter.isCreature(), "the Copter was not crewed");
+        Assert.assertEquals(ctrl.playsNotMade(), notMade + 1, "the play is counted as not made: " + log);
+    }
+
+    /** Second review of 2026-12-20, item 1: the lost-cost flag ends with the play routine. A lost first crew answer
+     *  with an answered second ask paid the crew and left the flag set, so a later "unless you discard a card"
+     *  payment the seat answered properly was refused as lost. Shown through behaviour: after the play (cancelled
+     *  now), the effect's discard is paid; and after a play that succeeded too. */
+    @Test
+    public void aLaterEffectCostIsPaidAfterALostCrewAnswer() {
+        for (boolean loseFirst : new boolean[] {true, false}) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0);
+            card("Smuggler's Copter", me, ZoneType.Battlefield);
+            card("Hill Giant", me, ZoneType.Battlefield);
+            card("Grizzly Bears", me, ZoneType.Battlefield);
+            card("Llanowar Elves", me, ZoneType.Hand);
+            Card growth = card("Giant Growth", me, ZoneType.Hand);
+            int[] asks = {0};
+            Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Crew"))
+                    .on("total power 1 or more", p -> asks[0]++ < 2 && loseFirst ? "PICKS: 9" : picks("Hill Giant").apply(p))
+                    .on("to prevent this", choice("Pay")).on("DISCARD", picks("Giant Growth"));
+            PlayerControllerLLM ctrl = seat(g, model, model);
+            List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+            Assert.assertNotNull(r, "the crew was offered");
+            String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+            resolveAll(g);
+            Card bolt = card("Lightning Bolt", me, ZoneType.Hand);
+            LineFindingProbeTest.rivalCasts(g, "Force Spike", bolt);
+            SpellAbility spike = g.getStack().peekAbility();
+            boolean paid = ctrl.payCostToPreventEffect(new forge.game.cost.Cost("Discard<1/Card>", false), spike, false, null);
+            Assert.assertTrue(paid, "loseFirst=" + loseFirst + ": the answered discard was not paid: " + log);
+            Assert.assertTrue(growth.isInZone(ZoneType.Graveyard), "loseFirst=" + loseFirst + ": Giant Growth discarded");
+        }
     }
 
     /** A companion in the command zone (set up as the engine does at game start) can be put into hand for {3} at sorcery
@@ -3276,7 +3391,7 @@ public class GoldenChecksTest {
         Assert.assertTrue(has(me, ZoneType.Graveyard, "Lava Spike"), "Lava Spike was cast");
     }
 
-    /** A coin flip's call, and the result kept; shield counters divided. */
+    /** A coin flip's call, and the result kept; a damage shield divided. */
     @Test
     public void aFlipCallAndAShieldSplitAreTheSeats() {
         Game g = bareGame(PhaseType.MAIN1);
@@ -3285,7 +3400,7 @@ public class GoldenChecksTest {
         Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
         Card lions = card("Savannah Lions", me, ZoneType.Battlefield);
         Script model = new Script("CHOICE: 1").on("call it", choice("Tails")).on("result you keep", choice("Lose the flip"))
-                .on("SHIELD:", p -> "ALLOC: 0, 2");
+                .on("SHIELD", p -> "ALLOC: 0, 2");
         PlayerControllerLLM ctrl = seat(g, model, model);
         Assert.assertFalse(ctrl.chooseFlipResult(clash.getFirstSpellAbility(), me, true), "called tails");
         Assert.assertFalse(ctrl.chooseFlipResult(clash.getFirstSpellAbility(), me, false), "kept the lost flip");
@@ -4300,6 +4415,191 @@ public class GoldenChecksTest {
         sa.setActivatingPlayer(rival);
         Assert.assertEquals(seat(g, model, model).choosePermanentsToSacrifice(sa, 1, 1, new CardCollection(Arrays.asList(bears, lions)), "Sacrifice a creature").getFirst(), lions);
         source(edict);
+    }
+
+    /** A lost sacrifice-as-a-cost answer on a play the seat chose (nothing committed yet) cancels the play, as a lost
+     *  split or emerge sacrifice does: it used to sacrifice the first legal creature and activate. (A legacy seat with
+     *  no observation offers no cost cancel and keeps the first-N: LineFindingProbeTest pins it.) */
+    @Test
+    public void aLostSacrificeCostCancelsThePlay() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Goblin Bombardment", me, ZoneType.Battlefield);
+        Card angel = card("Serra Angel", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Goblin Bombardment"))
+                .on("SACRIFICE", p -> "PICKS: 9");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "the activation was offered");
+        int notMade = ctrl.playsNotMade();
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertTrue(model.prompts.stream().anyMatch(q -> q.contains("SACRIFICE")), log);
+        Assert.assertTrue(angel.isInZone(ZoneType.Battlefield) && bears.isInZone(ZoneType.Battlefield),
+                "nothing was sacrificed: " + log);
+        Assert.assertTrue(log.contains("sacrifice(unparsed)->cancel play"), log);
+        Assert.assertEquals(g.getStack().size(), 0, "nothing was activated");
+        Assert.assertEquals(ctrl.playsNotMade(), notMade + 1, "the play is counted as not made");
+    }
+
+    /** Review of 2026-12-20, item 2: a lost cost answer that cancels the play is no failed payment. It ended in the
+     *  "FAILED to pay" branch: the review sheet counted it twice, the gauntlet scan flagged it, and the play was
+     *  marked failed with the seat told the engine refused its payment. Now it ends as a lost target does: the LOST
+     *  row once, the window passes, and the play is offered unmarked at the next ask. */
+    @Test
+    public void aLostCostAnswerPassesTheWindowAndIsNoFailedPayment() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Goblin Bombardment", me, ZoneType.Battlefield);
+        card("Serra Angel", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Goblin Bombardment"))
+                .on("SACRIFICE", p -> "PICKS: 9");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "the activation was offered");
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertEquals(log.split("sacrifice\\(unparsed\\)->cancel play", -1).length - 1, 1, log);
+        Assert.assertFalse(log.contains("FAILED to pay"), log);
+        int asked = model.prompts.size();
+        Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "the window passes");
+        Assert.assertEquals(model.prompts.size(), asked, "no ask in the passed window");
+        List<SpellAbility> again = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(again, "offered at the next ask");
+        String menu = model.prompts.get(model.prompts.size() - 1);
+        Assert.assertTrue(menu.contains("Goblin Bombardment"), menu);
+        Assert.assertFalse(menu.contains("failed a moment ago"), menu);
+        Assert.assertFalse(menu.contains("refused its payment"), menu);
+    }
+
+    /** Review of 2026-12-20, item 3: a lost cost pick of a play not yet made cancels the play (as a lost sacrifice
+     *  cost does) instead of paying the first legal cards; plays it as {@code menu}, answers {@code ask} invalidly,
+     *  and returns the log after checking the play was not made and the stack is empty. */
+    private static String lostCostPickCancels(Game g, String menu, String ask) {
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith(menu)).on(ask, p -> "PICKS: 9")
+                .on("which kind of counter", p -> "PICKS: 9");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, menu + " was offered");
+        int notMade = ctrl.playsNotMade();
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertTrue(log.contains("->cancel play"), log);
+        Assert.assertFalse(log.contains("->first") || log.contains("->default"), log);
+        Assert.assertFalse(log.contains("FAILED to pay"), log);
+        Assert.assertEquals(g.getStack().size(), 0, "nothing was played: " + log);
+        Assert.assertEquals(ctrl.playsNotMade(), notMade + 1, "the play is counted as not made: " + log);
+        return log;
+    }
+
+    @Test
+    public void aLostDiscardCostCancelsThePlay() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Wild Mongrel", me, ZoneType.Battlefield);
+        card("Ponder", me, ZoneType.Hand);
+        card("Opt", me, ZoneType.Hand);
+        String log = lostCostPickCancels(g, "Wild Mongrel", "you must DISCARD");
+        Assert.assertEquals(me.getCardsIn(ZoneType.Hand).size(), 2, "nothing discarded: " + log);
+    }
+
+    @Test
+    public void aLostExileFromGraveyardCostCancelsThePlay() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        lands(me, "Tropical Island", "Tropical Island", "Tropical Island", "Tropical Island");
+        Card uro = card("Uro, Titan of Nature's Wrath", me, ZoneType.Graveyard);
+        for (int i = 0; i < 6; i++) card("Ponder", me, ZoneType.Graveyard);
+        String log = lostCostPickCancels(g, "(Escape)", "EXILE");
+        Assert.assertEquals(me.getCardsIn(ZoneType.Exile).size(), 0, "nothing exiled: " + log);
+        Assert.assertTrue(uro.isInZone(ZoneType.Graveyard), "Uro stays in the graveyard: " + log);
+        Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().noneMatch(Card::isTapped), "nothing tapped: " + log);
+    }
+
+    @Test
+    public void aLostTapCreaturesCostCancelsThePlay() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Mothdust Changeling", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        String log = lostCostPickCancels(g, "Mothdust Changeling", "you must TAP");
+        Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().noneMatch(Card::isTapped), "nothing tapped: " + log);
+    }
+
+    @Test
+    public void aLostRemoveCounterKindCancelsThePlay() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        lands(me, "Plains", "Plains");
+        for (int i = 0; i < 3; i++) card("Plains", me, ZoneType.Library);
+        Card lam = card("Moonlit Lamenter", me, ZoneType.Battlefield);
+        lam.addCounterInternal(forge.game.card.CounterEnumType.P1P1, 1, me, false, null, null);
+        lam.addCounterInternal(forge.game.card.CounterEnumType.SHIELD, 1, me, false, null, null);
+        String log = lostCostPickCancels(g, "Moonlit Lamenter", "which kind of counter");
+        Assert.assertEquals(lam.getCounters(forge.game.card.CounterEnumType.P1P1), 1, "no counter removed: " + log);
+        Assert.assertEquals(lam.getCounters(forge.game.card.CounterEnumType.SHIELD), 1, "no counter removed: " + log);
+        Assert.assertEquals(me.getCardsIn(ZoneType.Hand).size(), 0, "nothing drawn: " + log);
+    }
+
+    /** Item 3's pin: an effect's choice of cards (nothing to cancel) keeps its fixed first-N on a lost answer. */
+    @Test
+    public void aLostEffectCardChoiceTakesTheFirstN() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card a = card("Ponder", me, ZoneType.Hand);
+        card("Opt", me, ZoneType.Hand);
+        Script model = new Script("PICKS: 9");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        CardCollectionView[] out = new CardCollectionView[1];
+        String log = LineFindingProbeTest.logOf(() -> out[0] = ctrl.chooseCardsForEffect(
+                new CardCollection(me.getCardsIn(ZoneType.Hand)), null, "Choose a card to discard", 1, 1, false, null));
+        Assert.assertEquals(out[0].size(), 1, log);
+        Assert.assertEquals(out[0].get(0), a, "the first card: " + log);
+        Assert.assertTrue(log.contains("cards-for-effect(unparsed)"), log);
+        Assert.assertFalse(log.contains("cancel play"), log);
+    }
+
+    /** Audit 7, item 5, pinned (not changed): a lost mandatory target where nothing can be cancelled (a trigger, an
+     *  effect) takes the first candidate of a fixed card-blind order: opponents' objects, then the rest, then the
+     *  seat's own. So a harmful one (Doom Blade) lands on the opponent's creature and a beneficial one (Giant Growth)
+     *  on the opponent's too: the misplaced pump is the cheaper error (a removal on the seat's own permanent is
+     *  not undone) and reading the card to choose would be a heuristic deciding for the model. */
+    @Test
+    public void aLostMandatoryTargetTakesTheOpponentsObjectFirst() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card mine = card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card theirs = card("Savannah Lions", rival, ZoneType.Battlefield);
+        Script model = new Script("PICKS: 9");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        for (String name : new String[] {"Giant Growth", "Doom Blade"}) {
+            SpellAbility sa = spell(card(name, me, ZoneType.Hand), me);
+            String log = LineFindingProbeTest.logOf(() -> Assert.assertTrue(ctrl.chooseTargetsFor(sa), name));
+            Assert.assertTrue(model.prompts.stream().anyMatch(q -> q.contains("TARGET for") && q.contains(name)), log);
+            Assert.assertEquals(sa.getTargets().getFirstTargetedCard(), theirs, name + ": " + log);
+            Assert.assertNotEquals(sa.getTargets().getFirstTargetedCard(), mine, name);
+        }
+    }
+
+    /** A lost edict answer (not a cost: nothing can be cancelled) keeps its fixed fallback, the first legal
+     *  permanent, logged as lost; only a cancellable cost's lost sacrifice cancels the play. */
+    @Test
+    public void aLostEdictSacrificeTakesTheFirstLegalPermanent() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card edict = card("Diabolic Edict", rival, ZoneType.Hand);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card lions = card("Savannah Lions", me, ZoneType.Battlefield);
+        Script model = new Script("PICKS: 1").on("SACRIFICE", p -> "PICKS: 9");
+        SpellAbility sa = edict.getFirstSpellAbility();
+        sa.setActivatingPlayer(rival);
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        forge.game.card.CardCollectionView[] got = new forge.game.card.CardCollectionView[1];
+        String log = LineFindingProbeTest.logOf(() -> got[0] = ctrl.choosePermanentsToSacrifice(sa, 1, 1,
+                new CardCollection(Arrays.asList(bears, lions)), "Sacrifice a creature"));
+        Assert.assertEquals(got[0].size(), 1, log);
+        Assert.assertEquals(got[0].getFirst(), bears, log);
+        Assert.assertTrue(log.contains("sacrifice(unparsed)"), log);
+        Assert.assertFalse(log.contains("cancel"), log);
     }
 
     @Test

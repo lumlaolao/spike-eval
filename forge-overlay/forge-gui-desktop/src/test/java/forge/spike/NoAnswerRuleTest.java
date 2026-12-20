@@ -149,6 +149,83 @@ public class NoAnswerRuleTest {
         Assert.assertEquals(me.getLife() + rival.getLife(), 40);
     }
 
+    /** Audit 7, item 2: a divided spell whose targets were answered and whose split was invalid twice was split evenly
+     *  and cast, though the play could still be cancelled (lost targets on it cancel it). It is not made now. */
+    @Test
+    public void aLostSplitOfACancellablePlayCancelsIt() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card mountain = card("Mountain", me, ZoneType.Battlefield);
+        card("Grizzly Bears", rival, ZoneType.Battlefield);
+        card("Serra Angel", rival, ZoneType.Battlefield);
+        Card bolt = card("Forked Bolt", me, ZoneType.Hand);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("no idea")
+                .on("You have priority", GoldenChecksTest.choice("CAST Forked Bolt"))
+                .on("Choose TARGETS", GoldenChecksTest.picks("Grizzly Bears", "Serra Angel"))
+                .on("Split 2", p -> "ALLOC: 5, 5");
+        PlayerControllerLLM ctrl = seat(g, model, "llm");
+        String log = logOf(() -> Assert.assertNull(ctrl.chooseSpellAbilityToPlay(), "a lost split: the window passes"));
+        Assert.assertTrue(model.prompts.stream().anyMatch(p -> p.contains("Split 2")), "the split was asked: " + log);
+        Assert.assertFalse(log.contains("->even"), log);
+        Assert.assertTrue(log.contains("split(unparsed)->cancel play"), log);
+        Assert.assertEquals(g.getStack().size(), 0, "nothing was cast");
+        Assert.assertTrue(bolt.isInZone(ZoneType.Hand), "the card stays in hand");
+        Assert.assertFalse(mountain.isTapped(), "nothing was paid");
+        Assert.assertEquals(ctrl.playsNotMade(), 1);
+    }
+
+    /** Review of 2026-12-20, item 4 (reverses audit 7, item 4): a lost "which way to play it" ask takes the first
+     *  way, logged. The hook reaches this seat only from effects (PlayEffect, DiscoverEffect, ChangeZoneEffect;
+     *  PlaySpellAbility is the human controller's), where null is no harmless cancel: PlayEffect skips a cast the
+     *  effect makes, DiscoverEffect puts the card in hand. No caller is told apart, so this pins every caller. */
+    @Test
+    public void aLostAbilityToPlayAskTakesTheFirstWay() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Swamp", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Mountain", me, ZoneType.Hand);
+        Card shards = card("Bone Shards", me, ZoneType.Hand);
+        SpellAbility sa = shards.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        List<SpellAbility> ways = forge.game.GameActionUtil.getAdditionalCostSpell(sa);
+        Assert.assertTrue(ways.size() > 1, "Bone Shards has two ways to pay: " + ways);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 9");
+        PlayerControllerLLM ctrl = seat(g, model, "llm");
+        SpellAbility[] got = {sa};
+        String log = logOf(() -> got[0] = ctrl.getAbilityToPlay(shards, ways, null));
+        Assert.assertTrue(model.prompts.stream().anyMatch(p -> p.contains("Choose how to play")), log);
+        Assert.assertSame(got[0], ways.get(0), "a lost ask takes the first way: " + log);
+        Assert.assertTrue(log.contains("ability-to-play(unparsed)->first"), log);
+    }
+
+    /** Audit 7, item 6, pinned (not changed): a lost binary choice takes the engine's own default for the spot, else
+     *  the second label. The eight kinds are neutral pairs (heads/tails, tap/untap, left/right, add/remove, ...) with
+     *  no "no" among them, so there is no one cautious value; the engine's default is fixed by the rules code (Untap:
+     *  untap unless the permanent holds control of something; TapOrUntap: tap an opponent's, untap your own). */
+    @Test
+    public void aLostBinaryTakesTheEnginesDefaultElseTheSecondLabel() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card relic = card("Grizzly Bears", me, ZoneType.Battlefield);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("no idea");
+        PlayerControllerLLM ctrl = seat(g, model, "llm");
+        SpellAbility sa = new SpellAbility.EmptySa(relic, me);
+        boolean[] got = new boolean[3];
+        String log = logOf(() -> {
+            got[0] = ctrl.chooseBinary(sa, "Untap it?", forge.game.player.PlayerController.BinaryChoiceType.UntapOrLeaveTapped, true);
+            got[1] = ctrl.chooseBinary(sa, "Untap it?", forge.game.player.PlayerController.BinaryChoiceType.UntapOrLeaveTapped, false);
+            got[2] = ctrl.chooseBinary(sa, "Call it", forge.game.player.PlayerController.BinaryChoiceType.HeadsOrTails);
+        });
+        Assert.assertEquals(model.prompts.size() >= 3, true, "each was asked: " + log);
+        Assert.assertTrue(got[0], log);
+        Assert.assertFalse(got[1], log);
+        Assert.assertFalse(got[2], log);
+        Assert.assertTrue(log.contains("binary(unparsed)->Untap"), log);
+        Assert.assertTrue(log.contains("binary(unparsed)->Leave tapped"), log);
+        Assert.assertTrue(log.contains("binary(unparsed)->Tails"), log);
+    }
+
     /** A2: an exception inside the priority hook became a PASS with no decision row, read as the model's pass. It writes
      *  an auto row naming the exception, which defect_analyzer fails on. */
     @Test

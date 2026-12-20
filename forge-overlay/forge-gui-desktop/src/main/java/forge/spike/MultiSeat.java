@@ -159,12 +159,37 @@ final class MultiSeat {
         @Subscribe
         public void onEvent(GameEvent ev) { note(); }
 
+        /** The note at which each loser was first seen: players who lose in one state-based check share it. The
+         *  engine's check (GameAction.checkGameOverCondition) sets every loser's outcome before it removes any, and
+         *  between two checks an event fires (the life, poison or zone change that made the next loser), so a note
+         *  sees one check's losers together (audit 10 item 5: they got different places by list order). */
+        private final Map<Player, Integer> lostIn = new LinkedHashMap<>();
+        private int notes;
+
         synchronized void note() {
             int turn = game.getPhaseHandler().getTurn();
-            for (Player p : game.getLostPlayers()) lostAt.putIfAbsent(p, turn);
+            int at = ++notes;
+            List<Player> losers = new ArrayList<>(game.getLostPlayers());
+            for (Player p : game.getRegisteredPlayers())
+                if (!losers.contains(p) && p.getOutcome() != null && !p.getOutcome().hasWon()) losers.add(p);
+            for (Player p : losers) { lostAt.putIfAbsent(p, turn); lostIn.putIfAbsent(p, at); }
         }
 
         synchronized Integer lostTurn(Player p) { return lostAt.get(p); }
+
+        /** A loser's place: 1 + the players who outlasted it (lost at a later note, or never), so a tie shares a
+         *  place; null when this loser was never noted. */
+        synchronized Integer place(Player p, java.util.Collection<Player> all) {
+            Integer mine = lostIn.get(p);
+            if (mine == null) return null;
+            int ahead = 0;
+            for (Player q : all) {
+                if (q == p) continue;
+                Integer theirs = lostIn.get(q);
+                if (theirs == null || theirs > mine) ahead++;
+            }
+            return 1 + ahead;
+        }
     }
 
     /** A game of more than two players: the seat reads several opponents (each named where one used to be "the
@@ -233,7 +258,7 @@ final class MultiSeat {
     }
 
     /** The game line's {@code n_players} and {@code players}: per seat its id, name, controller, deck file, place (1 for
-     *  the winner, then by the reverse order of losses; null for a seat still in a game that ended without a winner),
+     *  the winner, then by the reverse order of losses, seats that lost in one state-based check sharing a place; null for a seat still in a game that ended without a winner),
      *  the turn it left and why ({@code won}, the engine's loss reason, or {@code draw}, {@code capped}, {@code error}
      *  for a seat still playing), and its decisions lost to a dead model bridge.
      *  Each seat also names its models as the two-player line does per seat (smart, fast, served_smart, served_fast,
@@ -262,7 +287,8 @@ final class MultiSeat {
             String reason;
             if (p != null && winnerName != null && winnerName.equals(p.getName())) { place = 1; reason = "won"; }
             else if (p != null && lost.contains(p)) {
-                place = n - lost.indexOf(p);
+                Integer shared = pl == null ? null : pl.place(p, game.getRegisteredPlayers());
+                place = shared != null ? shared : n - lost.indexOf(p);
                 turn = pl == null ? null : pl.lostTurn(p);
                 reason = p.getOutcome() == null || p.getOutcome().lossState == null ? "lost" : String.valueOf(p.getOutcome().lossState);
             } else reason = error != null ? "error" : capped ? "capped" : "draw";

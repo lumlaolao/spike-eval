@@ -47,7 +47,27 @@ from defect_analyzer import SUBSET_TYPES
 
 FORCED = re.compile(r"forced|only-legal|\(forced\)", re.I)
 # A fallback that follows a model call: the answer was asked for and not used.
-LOST = re.compile(r"bridge-down|context-limit|unparsed|no-reply|budget-exhausted|\(err\)|parse", re.I)
+# LOST_REASONS: every "(reason)->" spelling the controller writes when it asked and could not use the answer;
+# NOT_LOST_REASONS: the rest it writes (forced, zero-model arms, unasked defaults, payments). Each spelling in the
+# overlay's Java is in one of the two (test_match_review.LostSpellingTest greps the source; audit 7 item 1:
+# "split(unanswered)" and "target(unanswered)" were never counted). A row's lost_reason field counts on its own.
+LOST_REASONS = ("unparsed", "unparsed-or-dead", "bridge-down", "err", "lost", "unanswered", "no-answer", "no-match",
+                "illegal-twice", "illegal-set", "divided-count", "too-few", "short")
+NOT_LOST_REASONS = (
+    "forced", "forced-only-legal", "default", "random", "no-model", "model", "search", "mandatory", "empty", "cost",
+    "no-budget", "no-pool", "no-options", "no options", "no-candidate", "none-legal", "no-defender", "no-blockers",
+    "declined-again", "cannot-pay", "cannot pay", "cannot-pay-keeping-them", "cost not paid", "payment failed",
+    "no legal choice", "no legal target", "no shared type", "none payable", "not a band", "only payable",
+    "power short", "rest unpayable", "together unpayable", "unpayable set", "tap follows the power chosen",
+    "the engine could not pay around the kept sources",
+    "the payment could not be completed with the named sources")
+LOST = re.compile(r"bridge-down|context-limit|unparsed|no-reply|budget-exhausted|parse|\((?:%s)\)"
+                  % "|".join(re.escape(r) for r in LOST_REASONS), re.I)
+
+
+def is_lost(row):
+    """A decision whose answer was asked for and not used: by its lost_reason field, else by its fallback label."""
+    return bool(row.get("lost_reason")) or bool(LOST.search(str(row.get("fallback") or "")))
 # A decision made by a rule of thumb in the harness instead of by the seat.
 # turn-cap: the per-turn loop guard stopped the seat asking (a combo turn cut short).
 HEURISTIC = re.compile(r"heuristic|turn-cap", re.I)
@@ -69,7 +89,7 @@ def lost_as(row):
 def classify_auto(row):
     """TAKEN / LOST / forced / other for one decision row whose tier is auto."""
     fb = str(row.get("fallback") or "")
-    if LOST.search(fb):
+    if is_lost(row):
         return "LOST"
     if HEURISTIC.search(fb):
         return "TAKEN"
@@ -207,7 +227,7 @@ def review_rows(path, rows, unreadable, game, read_log=True):
                     add("PROPOSAL", r, "%s: %d proposals refused (%s), %s" % (
                         r.get("type"), len(props), ", ".join(str(p.get("category") or p.get("verdict")) for p in props),
                         proposal_audit.LOST_AS[proposal_audit.kind_of(r)]))
-                elif LOST.search(str(r.get("fallback") or "")):
+                elif is_lost(r):
                     add("LOST", r, "%s: %s%s" % (r.get("type"), lost_as(r), r.get("fallback")))
                 # `attempts` and `retry_ms` count every round of the conversation, lookups included: a decision is
                 # slow when it needed more rounds than its lookups explain (runs/loop/g08 T8: 5 attempts, 3 of them

@@ -423,6 +423,48 @@ class LookupRoundsTest(unittest.TestCase):
             self.assertEqual(r["counts"]["SLOW"], 1, mr.render(r))
             self.assertIn("1 lookups, 1 retried", mr.render(r))
 
+class LostSpellingTest(unittest.TestCase):
+    """Every lost-decision spelling the controller writes is LOST on the sheet (audit 7, item 1: a lost split
+    and a lost target were written as "(unanswered)" and never counted)."""
+
+    def test_unanswered_split_and_target_are_lost(self):
+        rows = [dec("split", "auto", "split(unanswered)->even 2,1 [Pyrotechnics]"),
+                dec("target", "auto", "target(unanswered)->no target [Shock]"),
+                dec("ability-cost", "auto", "sacrifice-cost(lost)->not paid"),
+                dec("blockers", "auto", "blockers(illegal-twice)->none"),
+                dec("sacrifice", "auto", "sacrifice(unparsed)->cancel play [Goblin Bombardment]"),
+                dec("sacrifice", "auto", "sacrifice(bridge-down)->cancel play [Goblin Bombardment]"),
+                dec("cards-for-effect", "auto", "cards-for-effect(unparsed)->cancel play [Wild Mongrel]"),
+                dec("exile-cost", "auto", "exile-cost(short)->cancel play"),
+                dec("remove-counters-cost", "auto", "remove-counters-cost(lost)->cancel play"),
+                dec("remove-counters-cost", "auto", "remove-counters-cost(lost)->first kind")]
+        for r in rows:
+            self.assertEqual(mr.classify_auto(r), "LOST", r["fallback"])
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "game-51-1.jsonl")
+            with open(p, "w") as f:
+                for r in rows:
+                    f.write(json.dumps(r) + "\n")
+            self.assertEqual(mr.review(p)["counts"]["LOST"], len(rows))
+
+    def test_a_row_with_a_lost_reason_is_lost_whatever_its_label(self):
+        self.assertEqual(mr.classify_auto(dec("play", "auto", "play->PASS", lost_reason="nudges")), "LOST")
+
+    def test_the_sheet_knows_every_spelling_the_controller_writes(self):
+        spike = os.path.join(str(evalpath.REPO), "forge-overlay", "forge-gui-desktop", "src", "main", "java",
+                             "forge", "spike")
+        seen = set()
+        for name in os.listdir(spike):
+            if name.endswith(".java"):
+                src = open(os.path.join(spike, name), encoding="utf-8").read()
+                seen.update(re.findall(r'[a-z-]\(([a-z][a-z -]*)\)->', src))
+        known = set(mr.LOST_REASONS) | set(mr.NOT_LOST_REASONS)
+        self.assertEqual(sorted(seen - known), [], "a fallback spelling the sheet does not classify: add it to "
+                         "match_review.LOST_REASONS (the answer was asked and not used) or NOT_LOST_REASONS")
+        for reason in mr.LOST_REASONS:
+            self.assertEqual(mr.classify_auto(dec("x", "auto", "x(%s)->y" % reason)), "LOST", reason)
+
+
 class EngineFilterLintTest(unittest.TestCase):
     """The filter-syntax lint is one regex in three places: the sheet, AskContract and the harness (which says the
     filter in words). They had drifted apart once; this keeps them equal and pins what they catch."""

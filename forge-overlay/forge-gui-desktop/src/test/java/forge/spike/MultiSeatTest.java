@@ -151,6 +151,7 @@ public class MultiSeatTest {
             places.note();
             rival.loseConditionMet(GameLossReason.LifeReachedZero, null);
             g.onPlayerLost(rival);
+            places.note();   // a later check: in a game the event that made the next loser comes between
             third.loseConditionMet(GameLossReason.Poisoned, null);
             g.onPlayerLost(third);
             String f = MultiSeat.gameLineFields(g, env, "Seat", false, null);
@@ -167,6 +168,35 @@ public class MultiSeatTest {
             Assert.assertEquals(MultiSeat.winner(env, null), "draw");
             String draw = MultiSeat.gameLineFields(LineFindingProbeTest.bareGame(PhaseType.MAIN1, 4), env, null, true, null);
             Assert.assertTrue(draw.contains("\"place\":null,\"eliminated_turn\":null,\"reason\":\"capped\""), draw);
+        } finally {
+            MultiSeat.places = null;
+        }
+    }
+
+    /** Audit 10 item 5: two seats at 1 life lose 1 life each to one effect ("each opponent loses 1 life") and lose in
+     *  the same state-based check: they share a place (2 of 3), where the line gave them 3 and 2 by list order. */
+    @Test
+    public void seatsThatLoseInOneCheckShareAPlace() {
+        Game g = LineFindingProbeTest.bareGame(PhaseType.MAIN1, 3);
+        Map<String, String> env = new HashMap<>();
+        env.put("PLAYERS", "3");
+        env.put("DECK_A_NAME", "Seat");
+        env.put("DECK_B_NAME", "Rival");
+        env.put("DECK_C_NAME", "Third");
+        MultiSeat.Places places = new MultiSeat.Places(g);
+        MultiSeat.places = places;
+        try {
+            List<Player> ps = g.getPlayers();
+            Player rival = ps.get(1), third = ps.get(2);
+            rival.setLife(1, null);
+            third.setLife(1, null);
+            rival.loseLife(1, false, false, null);
+            third.loseLife(1, false, false, null);
+            g.getAction().checkGameOverCondition();
+            Assert.assertEquals(g.getLostPlayers().size(), 2, "both lost in the one check");
+            String f = MultiSeat.gameLineFields(g, env, "Seat", false, null);
+            Assert.assertTrue(f.contains("\"name\":\"Rival\",\"controller\":\"llm\",\"deck\":\"\",\"place\":2,"), f);
+            Assert.assertTrue(f.contains("\"name\":\"Third\",\"controller\":\"ai\",\"deck\":\"\",\"place\":2,"), f);
         } finally {
             MultiSeat.places = null;
         }

@@ -200,8 +200,14 @@ def game_usage(path):
     `reported_usd` sums the rows' own `cost_usd`, and `unreported` is [prompt, completion, cached, cache_write] of the
     rows that carry none; 'unreadable' counts the rows that do not parse (a log cut mid-write)."""
     ctx, dec, game, games, match = {}, {}, None, 0, None
+    # Model rows with no usage at all, by (seat, tier): priced as $0 (audit 11 item 8). report_dir counts them only
+    # for a seat whose model has a token price (no_usage).
+    missing = {"ctx": {}, "dec": {}}
 
     def add(bucket, tier, r):
+        if no_usage(r):
+            m = missing["ctx" if bucket is ctx else "dec"]
+            m[(r.get("seat"), tier)] = m.get((r.get("seat"), tier), 0) + 1
         b = bucket.setdefault((r.get("seat"), tier), [0, 0, 0, 0, 0, 0.0, [0, 0, 0, 0]])
         tokens = [max(0, r.get(k) or 0) for k in ("prompt_tokens", "completion_tokens", "cached_tokens", "cache_write_tokens")]
         b[0] += 1
@@ -222,7 +228,30 @@ def game_usage(path):
             add(ctx, r.get("tier") or "?", r)
         elif t == "decision" and r.get("tier") in ("smart", "fast"):
             add(dec, r["tier"], r)
-    return {"game": game, "tiers": ctx or dec, "unreadable": unreadable, "games": games, "match": match}
+    return {"game": game, "tiers": ctx or dec, "unreadable": unreadable, "games": games, "match": match,
+            "missing_by": missing["ctx"] if ctx else missing["dec"],
+            "missing_usage": sum((missing["ctx"] if ctx else missing["dec"]).values()), "rows": len(rows)}
+
+
+def no_usage(r):
+    """True for a model row that reports no usage: no token count and no cost. The harness writes -1 for a count the
+    provider did not report (PlayerControllerLLM's context_call row, OpenRouterBridge) and omits a negative cost_usd;
+    a missing key (an older line) means the same."""
+    def absent(k):
+        v = r.get(k)
+        return not isinstance(v, (int, float)) or v < 0
+    return all(absent(k) for k in ("prompt_tokens", "completion_tokens", "cost_usd"))
+
+
+def token_priced(p):
+    """True for a price entry that bills tokens: not None and not free at both rates (the loopback fake)."""
+    return bool(p) and (p.get("prompt", 0) > 0 or p.get("completion", 0) > 0)
+
+
+# What the budget guard charges a game holding a model row with no usage (no token fields, no cost): the per-game
+# mean CLAUDE.md's cost section documents for a one-tier Luna game against Forge's AI (mean $0.094 over 32 games,
+# audit of 2026-11-14). The documented figure, not this run's own mean: a run whose every row lacks usage has none.
+MISSING_USAGE_GAME_USD = 0.094
 
 
 # The four parts of a bill, in the order a report prints them. `output` includes reasoning tokens: a provider bills
@@ -279,10 +308,14 @@ def tier_spec(g, ident, tier):
     return (pod_seats(g).get(ident) or {}).get(key)
 
 
+GAME_FILE = re.compile(r"(?:^|-)game-[^/]*\.jsonl$")
+
+
 def report_dir(run_dir, prices):
     out = {"dir": run_dir, "games": 0, "calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "cached_tokens": 0,
            "cache_write_tokens": 0, "usd": 0.0, "usd_parts": dict.fromkeys(PARTS + ("reported",), 0.0), "row_cost_usd": 0.0,
-           "unfinished": 0, "unpriced": set(), "models": set(), "checked": set(), "unreadable": 0}
+           "unfinished": 0, "unpriced": set(), "models": set(), "checked": set(), "unreadable": 0,
+           "missing_usage_rows": 0, "games_missing_usage": 0, "missing_usage_allowance_usd": 0.0}
     # A game that was killed or capped has no game row but was billed all the same: its tiers are
     # priced from the batch manifest, and it is counted as unfinished.
     manifest = {}
@@ -298,7 +331,22 @@ def report_dir(run_dir, prices):
         if u["match"]:
             out["matches"] = out.get("matches", 0) + 1     # absent for single games: their report is unchanged
         out["unreadable"] += u["unreadable"]
-        out["unfinished"] += 0 if u["game"] or not u["tiers"] else 1
+        # A file with no game line is unfinished when it billed a model tier, or holds no row at all (a JVM killed
+        # before its first write: audit 11 item 8).
+        # Only a game file counts (EvalLog's game-<seed>-<ms>.jsonl, run_batch's crashed/unfinished-...-game-...):
+        # an empty fake_requests.jsonl is no game started.
+        is_game = GAME_FILE.search(os.path.basename(path)) is not None
+        out["unfinished"] += 0 if not is_game or u["game"] or (not u["tiers"] and u["rows"]) else 1
+        # Rows with no usage price as $0: the cost is a lower bound. The budget guard charges such a game the
+        # documented per-game mean on top (MISSING_USAGE_GAME_USD), so it never under-counts. Only a seat whose model
+        # bills tokens counts: the loopback fake (free), script:, greedy:, replay: and claude-cli: (no token price)
+        # write -1 too and cost nothing to the budget.
+        missing = sum(n for (seat, tier), n in u["missing_by"].items()
+                      if any(token_priced(price_of(prices, tier_spec(g, i, tier))) for i in identities_of(g, seat)))
+        if missing:
+            out["missing_usage_rows"] += missing
+            out["games_missing_usage"] += 1
+            out["missing_usage_allowance_usd"] += MISSING_USAGE_GAME_USD
         # An interrupted match (game lines of a match, no match line) was cut in a game beyond its game lines.
         out["unfinished"] += 1 if u["game"] and u["game"].get("match") and not u["match"] else 0
         for (seat, tier), (calls, pin, pout, cached, written, reported, unreported) in u["tiers"].items():
@@ -557,6 +605,9 @@ def fmt(r):
     line = "%s: %d games%s%s, %d model calls, %.2fM prompt + %.2fM completion tokens -> $%.2f ($%.3f per game started)" % (
         r["dir"].rstrip("/"), r["games"], " (in %d best-of-three match%s)" % (r["matches"], "" if r["matches"] == 1 else "es")
         if r.get("matches") else "", (" + %d unfinished" % r["unfinished"]) if r["unfinished"] else "", r["calls"], r["prompt_tokens"] / 1e6, r["completion_tokens"] / 1e6, r["usd"], per)
+    if r.get("missing_usage_rows"):
+        line += ("  [%d rows had no usage: cost is a lower bound (%d game(s); the budget guard adds $%.3f each)]"
+                 % (r["missing_usage_rows"], r["games_missing_usage"], MISSING_USAGE_GAME_USD))
     if r["unpriced"]:
         line += "  [NOT PRICED: %s -- add to eval/pricing/prices.json]" % ", ".join(sorted(r["unpriced"]))
     if r.get("cached_tokens"):
@@ -585,7 +636,7 @@ def summed(rows):
     t = {"dir": "TOTAL", "usd_parts": dict.fromkeys(PARTS + ("reported",), 0.0)}
     for r in rows:
         for k in ("games", "unfinished", "calls", "prompt_tokens", "completion_tokens", "cached_tokens",
-                  "cache_write_tokens", "usd", "row_cost_usd"):
+                  "cache_write_tokens", "usd", "row_cost_usd", "missing_usage_rows", "games_missing_usage"):
             t[k] = t.get(k, 0) + r.get(k, 0)
         if r.get("matches"):
             t["matches"] = t.get("matches", 0) + r["matches"]
@@ -636,7 +687,10 @@ def main(argv=None):
                       "three times that)" % a.plan)
     if len(rows) > 1:
         t = summed(rows)
-        print("TOTAL: %d games + %d unfinished, $%.2f" % (t["games"], t["unfinished"], t["usd"]))
+        print("TOTAL: %d games + %d unfinished, $%.2f%s" % (
+            t["games"], t["unfinished"], t["usd"],
+            "  [%d rows had no usage: cost is a lower bound]" % t["missing_usage_rows"]
+            if t.get("missing_usage_rows") else ""))
         print("    " + split_line(t))
     checked = sorted(set(c for r in rows for c in r["checked"]))
     print("prices checked %s; cached prompt tokens priced at the cache rate where rows record them; "

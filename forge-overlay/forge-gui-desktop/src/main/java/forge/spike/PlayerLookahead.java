@@ -73,7 +73,9 @@ final class PlayerLookahead {
     // opponent from either seat (review D4: in a swapped game, seat B resolved it for itself).
     // v21 (2026-12-20, hidden-information audit): an opponent's unseen cards are blanks on the copy and its face-down
     // cards unknown 2/2s; a card out of a hidden zone is "an unknown card"; a result that read a blank is marked.
-    static final String VERSION = "lookahead-preview-v21";
+    // v22 (2026-12-20, audit 9): a line that resolved anything on the copy ends with a sentence that the choices in it
+    // the seat did not specify, and all of the opponent's, were made by the engine's AI: a guess.
+    static final String VERSION = "lookahead-preview-v22";
 
     private PlayerLookahead() { }
 
@@ -161,6 +163,51 @@ final class PlayerLookahead {
             } catch (RuntimeException ignore) { Swallow.note("PlayerLookahead.copyStack#1", ignore); }
         }
         return any;
+    }
+
+    /** GameSimulator.resolveStack, the engine's loop as is, with every copy player's controller a
+     *  {@link PreviewChoiceCounter} (the same engine AI; the resolver's in full simulation, as the engine gives it, the
+     *  others in their own mode): true when any of them was asked a choice while the stack resolved. */
+    static boolean resolveCounting(Game game, Player resolver) {
+        java.util.List<PreviewChoiceCounter> counters = new java.util.ArrayList<>();
+        java.util.Map<Player, java.util.List<forge.game.card.Card>> revealed = new java.util.HashMap<>();
+        Runnable loop = () -> {
+            java.util.Set<forge.game.card.Card> affected = new java.util.HashSet<>();
+            game.getAction().checkStateEffects(false, affected);
+            game.getStack().addAllTriggeredAbilitiesToStack();
+            while (!game.getStack().isEmpty() && !game.isGameOver()) {
+                game.getStack().resolveStack();
+                game.getAction().checkStateEffects(false, affected);
+                game.getStack().addAllTriggeredAbilitiesToStack();
+            }
+            // What a counter's AI saw revealed (readABlank reads it after) goes back to the player's own controller,
+            // as it stayed there under the engine's loop; the resolver's was the engine's temporary one, dropped.
+            for (Player p : game.getPlayers()) {
+                if (p == resolver) continue;
+                java.util.Set<forge.game.card.Card> seen = forge.ai.AiCardMemory.getMemorySet(p,
+                        forge.ai.AiCardMemory.MemorySet.REVEALED_CARDS);
+                if (seen != null) revealed.put(p, new java.util.ArrayList<>(seen));
+            }
+        };
+        for (Player p : game.getPlayers()) {
+            forge.ai.AIOption mode = forge.ai.AIOption.USE_FULL_SIMULATION;
+            if (p != resolver && p.getController() instanceof forge.ai.PlayerControllerAi) {
+                forge.ai.AiController ai = ((forge.ai.PlayerControllerAi) p.getController()).getAi();
+                mode = ai.usesFullSimulation() ? forge.ai.AIOption.USE_FULL_SIMULATION
+                        : ai.usesHybridSimulation() ? forge.ai.AIOption.USE_HYBRID_SIMULATION : null;
+            }
+            PreviewChoiceCounter c = new PreviewChoiceCounter(game, p, mode);
+            counters.add(c);
+            Runnable inner = loop;
+            loop = () -> p.runWithController(inner, c);
+        }
+        loop.run();
+        for (java.util.Map.Entry<Player, java.util.List<forge.game.card.Card>> e : revealed.entrySet())
+            if (e.getKey().getController() instanceof forge.ai.PlayerControllerAi)
+                for (forge.game.card.Card c : e.getValue())
+                    forge.ai.AiCardMemory.rememberCard(e.getKey(), c, forge.ai.AiCardMemory.MemorySet.REVEALED_CARDS);
+        for (PreviewChoiceCounter c : counters) if (c.asked) return true;
+        return false;
     }
 
     /** The player the engine resolves the copy's stack for (GameSimulator.resolveStack gives it a simulating AI
@@ -428,6 +475,8 @@ final class PlayerLookahead {
     /** The name of the blank an opponent's unseen hand, library or sideboard card becomes in the copy. */
     static final String HIDDEN_CARD_NAME = "Unknown card";
     /** Ends a preview whose simulation moved an opponent's blank or changed an opponent's hidden zone. */
+    static final String AI_CHOICES_NOTE = ". Choices inside this line that you did not specify, and all of the"
+            + " opponent's, were made by the engine's AI: a guess, not what will happen";
     static final String HIDDEN_NOTE = ". An opponent's hidden card was involved: its real effect is unknown";
 
     /** The name of Card's paper-card field; a test points it at a missing field to make the swap fail. */
@@ -773,7 +822,7 @@ final class PlayerLookahead {
             for (Player p : simGame.getPlayers()) forgetRevealed(p);   // only what this line reveals counts
             StringBuilder b = new StringBuilder("if you ");
             String stopped = null, delta = "";
-            boolean sacrifice = false;
+            boolean sacrifice = false, choiceAsked = false;
             for (int i = 0; i < liveOptions.size(); i++) {
                 forge.game.spellability.SpellAbility o = liveOptions.get(i);
                 String label;
@@ -827,7 +876,7 @@ final class PlayerLookahead {
                     stopped = label;
                     break;
                 }
-                GameSimulator.resolveStack(simGame, stackResolver(sim, seat));
+                choiceAsked |= resolveCounting(simGame, stackResolver(sim, seat));
                 b.append(i == 0 ? "" : ", then ")
                  .append(isLand ? "play " : (o.isSpell() ? "cast " : "activate ")).append(label)
                  .append(assumed.isEmpty() ? "" : " " + ASSUMING + assumed + "]");
@@ -846,6 +895,10 @@ final class PlayerLookahead {
                  .append(" on the copy, so the line stops there");
             // A cost with a choice in it (sacrifice a creature) was paid by the engine on the copy.
             if (sacrifice) b.append(". The engine chose what to sacrifice for this preview; in the real play YOU choose");
+            // Whatever resolved on the copy was resolved by the copy's engine AI: the opponent's picks (a Diabolic
+            // Edict's sacrifice) and any of the seat's own the line did not specify. Said only when a copy player's
+            // controller was asked a choice while the line resolved (audit 9, item 3; a vanilla creature asks none).
+            if (choiceAsked) b.append(AI_CHOICES_NOTE);
             if (blanksBefore != null && (!blanksBefore.equals(opponentsHiddenZones(simGame, COPY_SEAT.get()))
                     || readABlank(simGame))) b.append(HIDDEN_NOTE);
             return b.toString();

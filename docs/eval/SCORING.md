@@ -40,7 +40,8 @@ Seeds come from the `stage3-holdout` eval-only bank (`seed_registry.json`), abov
 retired student suite (`stage3-v1.json`, removed 2026-12-17) used: the pilot plays `7800..7849` in both seat orders (100 games per cell), the
 control `7800..7999`. They are not a `seed_policy.py` reserved block, so `seed_registry.py check` is
 what keeps them out of training corpora; it also reconciles a panels file's seeds. Every pilot
-plays the same list, so pilot-vs-pilot differences are seed-paired. A smaller block uses a subset.
+plays the same list, so pilot-vs-pilot differences are seed-paired. A smaller block uses a prefix (in the
+published order); `panel_score.py` scores any other subset `NOT A PREFIX`.
 
 The `anchors` block fixes the scale: Forge AI = 1500 Elo, the rating prior N(1500, 400²), the
 first-player prior N(0, 1) in logits, WR_AImirror = 0.5, and the random arm's 5-point no-skill band.
@@ -63,7 +64,9 @@ python3 eval/run_batch.py --panel mirror --seeds 7800..7802 --sanity-arms --budg
 - `--panel mirror|cross` plays every cell under `--out` (`--panel-cells a,b` for a subset, which is
   not scored as valid). Identity A is the pilot you give; identity B is the panel's opponent, so
   `--deck*`, `--controller-b` and `--smart-b/--fast-b` are refused. `--seeds` defaults to the
-  panel's published list and must be a subset of it.
+  panel's published list and must be a subset of it (a prefix, to score VALID). `--panel --exploratory` is the
+  panel's smoke test (acceptance's scoring stage plays one cell so): allowed, its games are stamped
+  `discipline=exploratory`, and `panel_score.py` scores any block holding them `EXPLORATORY`, never `VALID`.
 - `--budget-usd` is **required** with `--panel` and `--sanity-arms`, and for any block naming a paid
   `openrouter:` or `jev:` model; with `--panel` it caps the spend of every directory under the root,
   not one cell. A block no seat of which can spend (a sanity arm against the Forge AI, a cross
@@ -100,9 +103,10 @@ python3 eval/panel_score.py runs/panel-mirror-deepseek --panel mirror [--score s
 |---|---|
 | cell score | wins / decisive games (`--score decisive`, the default and the `aggregate.py` convention), a 95% CI from a bootstrap over the cell's seeds (both seat orders of a seed together: they share the shuffle; critique E11) and the Wilson interval beside it; the strict score (wins + draws/2 over every started game, unfinished = 0) beside it; the seat-1 win share |
 | pooled | mean of the cell scores, each cell weighted equally whatever its game count |
-| pooled CI | stratified: Var = Σ p̃(1−p̃)/n / M², with p̃ = (w + ½)/(n + 1) so a 0/n cell does not claim zero variance; and a cluster bootstrap resampling seeds (both seat orders together) within each cell |
+| pooled CI | **seed-clustered** (the headline interval, printed first): the hull of a cluster bootstrap resampling seeds (both seat orders together) within each cell and the stratified normal interval Var = Σ p̃(1−p̃)/n / M² with **n the cell's seed count**, p̃ = (p·n + ½)/(n + 1) so a 0/n cell does not claim zero variance. A seed's two seat orders share the shuffle, so they are one cluster, not two games (audit 11, 2026-12-20: with n the game count, 16 cells of 10 seeds each won or lost in both orders read [44.5, 55.5] against the seed bootstrap's [42.5, 58.1]). Both parts are in `--json` (`ci95_bootstrap`, `ci95_stratified_seeds`) |
+| headline lines | the pooled score, its seed-clustered CI, the decisive and the strict pooled scores side by side, and on the next line, per arm (pilot, control, random arm), the capped, crashed and other invalid games of those started and the published count (`pooled.invalid_games` in `--json`): the decisive score leaves those games out (audit 11, 2026-12-20; which mode is the headline is the owner's decision, below) |
 | spread | worst cell, best cell, number of cells whose seed-bootstrap and Wilson CIs both lie wholly below 50% (the bootstrap alone reads 0/n as certain) |
-| margin (cross) | per cell WR(pilot on d vs AI on d') − WR(AI on d vs AI on d'), pooled the same way; its variance adds the control's |
+| margin (cross) | per cell WR(pilot on d vs AI on d') − WR(AI on d vs AI on d'), pooled the same way (seed-clustered: the hull of the seed bootstrap of model − control and the stratified interval with each arm's seed count as n); its variance adds the control's |
 | STR_norm | (WR − WR_random) / (WR_AImirror − WR_random), **uncapped**. WR_random is the pooled random arm over the same cells; WR_AImirror is 0.5 (mirror) or the pooled control (cross). Not computed without a random arm in every cell |
 
 A report is `valid` only when every cell (and control) exists and holds one experiment, identity B
@@ -110,14 +114,20 @@ is the Forge AI, every game line carries the cell's pinned `deck_sha`, only publ
 played, one pilot with one set of settings played every cell, `aggregate.py`'s fallback and
 harness-decided gates pass in every cell, no sanity arm beats the floor, and every game belongs to
 one benchmark version (a sanity arm too may play only published seeds), and only when it is complete and has its
-random baseline. The verdict is one `status` (additive in `--json`): `NOT VALID` for any of the faults above;
+random baseline, and no game (seed, seat order) has two files with different results (`aggregate.py` keeps the
+latest file's; the report names every file of such a game, and lists an identical rerun as a note). The verdict is one `status` (additive in `--json`): `NOT VALID` for any of the faults above;
 `INCOMPLETE` when a cell or control is missing (a cell the budget stopped before its first game, a manifest and no
 game file, counts as missing), a played seed has one seat order only (`pairs`; a seat order is filled by a game line
 or by a crash its log names, see "Started games"), the played cells or the controls do not hold the same seeds (the
 equal-weight pool or the margin is then not seed-paired), or a played cell has no score (no decisive game); `NO
 RANDOM BASELINE` when the random sanity arm is not on the pilot's own seeds in both orders in every cell, so STR_norm
 has no baseline (a score without its floor is not a score; the `floor` arm is a sanity check, not this baseline);
-else `VALID`. Every played cell holding the same subset of the published seeds in both orders is `VALID`, and the
+`UNSTAMPED` (after `NOT VALID`) when a game line carries no `discipline` stamp (run_batch.py always stamps it, so
+another launcher played it; `unstamped_blocks` in `--json`); `EXPLORATORY` (after `UNSTAMPED`, before `INCOMPLETE`)
+when any block's games are stamped `discipline=exploratory`
+(`exploratory_blocks` in `--json`); `NOT A PREFIX` (after `INCOMPLETE`, before `NO RANDOM BASELINE`) when the cells (or the controls) hold a common subset of the published seeds that is not a prefix of
+the published list in its order (the verdict line names the skipped seeds; `seeds_not_prefix` in `--json`); else
+`VALID`. Every played cell holding the same prefix of the published seeds in both orders is `VALID`, and the
 verdict line says how many of the published seeds that is (`games_played`, `games_expected`, `seeds_per_cell` in
 `--json`). Exit 0 valid, 1 any other status (still printed), 2 refused.
 

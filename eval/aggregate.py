@@ -942,13 +942,20 @@ def summarize_arms(games, crashed=(), log_dir=None):
     `crashed`: files with no game line whose condition is this one (callers pass them only for a directory that holds
     one experiment). Those charged_crashes keeps are started games that score 0 in the strict score of the arms that
     played here, once per identity as a played game is (docs/eval/SCORING.md, "Started games")."""
-    arms = defaultdict(lambda: {"wins": 0, "games": 0, "started": 0, "draws": 0, "crashed": 0, "conceded": 0})
+    arms = defaultdict(lambda: {"wins": 0, "games": 0, "started": 0, "draws": 0, "crashed": 0, "conceded": 0,
+                                "unscorable": 0, "capped": 0, "no_winner": 0})
     pairs = set()
     for g in games:
-        if unscorable(g):
-            continue                        # not fully played by the model: in no count, the strict score's too
         w = g.get("winner")
         la, lb = arm_label(g, "a"), arm_label(g, "b")
+        if unscorable(g):
+            # not fully played by the model: in no count, the strict score's too; counted apart (audit 11 item 7)
+            for label in {la, lb}:
+                arms[label]["unscorable"] += 1
+            continue
+        if w not in ("A", "B", "draw"):
+            for label in {la, lb}:
+                arms[label]["capped" if g.get("capped") else "no_winner"] += 1
         pairs.add((la, lb))
         # Every started game, for the strict score: a game that ended in a draw or never finished (the
         # wall-clock cap, a crash) is not dropped there, so stalling a lost game into the cap cannot
@@ -982,6 +989,9 @@ def summarize_arms(games, crashed=(), log_dir=None):
                       "wilson95": [lo, hi],
                       "started": d["started"], "draws": d["draws"], "crashed": d["crashed"],
                       "conceded": d["conceded"],
+                      # The games this win rate leaves out, by reason (audit 11 item 7); unscorable ones are in no count.
+                      "left_out": {"unscorable": d["unscorable"], "draw": d["draws"], "capped": d["capped"],
+                                   "no_winner": d["no_winner"], "crashed": d["crashed"]},
                       # Strict score: wins + half the draws over every started game (an unfinished
                       # game scores 0). Equal to win_rate when every game finished decisively.
                       "strict_score": (d["wins"] + 0.5 * d["draws"]) / d["started"] if d["started"] else None}
@@ -1013,6 +1023,7 @@ def summarize_paired(games, resamples, bootstrap_seed):
     focal = None
     outcomes = []   # (x1, x2) per usable seed
     tallies = Counter()
+    reasons = Counter({"capped": 0, "unscorable": 0, "draw": 0, "no_winner": 0})
     n_pairs = n_excluded_nondecisive = n_excluded_mismatch = 0
     for seed in sorted(by_seed):
         pair = by_seed[seed]
@@ -1030,6 +1041,10 @@ def summarize_paired(games, resamples, bootstrap_seed):
         w1, w2 = scored_winner(g1), scored_winner(g2)
         if w1 not in ("A", "B") or w2 not in ("A", "B"):
             n_excluded_nondecisive += 1
+            for gx, wx in ((g1, w1), (g2, w2)):
+                if wx not in ("A", "B"):
+                    reasons["unscorable" if unscorable(gx) else "draw" if wx == "draw"
+                            else "capped" if gx.get("capped") else "no_winner"] += 1
             continue
         # winner is identity-keyed: "A" = focal won, in either swap variant.
         x1 = 1 if w1 == "A" else 0
@@ -1037,9 +1052,12 @@ def summarize_paired(games, resamples, bootstrap_seed):
         outcomes.append((x1, x2))
         tallies["WW" if x1 + x2 == 2 else "LL" if x1 + x2 == 0 else "split"] += 1
 
+    one_order = sum(1 for pair in by_seed.values() if len(pair) < 2)
     if not outcomes:
         return {"n_pairs_complete": n_pairs, "n_pairs_used": 0,
-                "note": "no seed has both swap variants decisive"}
+                "note": "no seed has both swap variants decisive",
+                "n_pairs_excluded_nondecisive": n_excluded_nondecisive,
+                "excluded_nondecisive_reasons": dict(reasons), "n_seeds_one_order": one_order}
 
     rng = random.Random(bootstrap_seed)
     delta, lo, hi = paired_bootstrap(outcomes, resamples, rng)
@@ -1059,6 +1077,9 @@ def summarize_paired(games, resamples, bootstrap_seed):
         "n_pairs_used": k,
         "n_pairs_excluded_nondecisive": n_excluded_nondecisive,
         "n_pairs_excluded_config_mismatch": n_excluded_mismatch,
+        # The non-decisive games in the excluded pairs, by reason, and the seeds with one seat order (audit 11 item 7).
+        "excluded_nondecisive_reasons": dict(reasons),
+        "n_seeds_one_order": one_order,
         "duplicate_combos": dup,
         "per_seed": {"focal_swept": tallies["WW"], "split": tallies["split"],
                      "focal_lost_both": tallies["LL"]},
@@ -2004,9 +2025,13 @@ def print_arms_and_paired(arms, p, indent="", matches=None):
         print("%s(no decisive games)" % indent)
     for label, a in arms.items():
         lo, hi = a["wilson95"]
-        print("%s%-24s %3d/%3d  %s  Wilson95 [%.1f%%, %.1f%%]"
+        lo_ = a.get("left_out") or {}
+        print("%s%-24s %3d/%3d  %s  Wilson95 [%.1f%%, %.1f%%]%s"
               % (indent, label, a["wins"], a["games"], fmt_pct(a["win_rate"]),
-                 100 * lo, 100 * hi))
+                 100 * lo, 100 * hi,
+                 "  (left out of this rate: %d unscorable, %d draw, %d capped, %d no winner, %d crashed)"
+                 % (lo_["unscorable"], lo_["draw"], lo_["capped"], lo_["no_winner"], lo_["crashed"])
+                 if any(lo_.values()) else ""))
         if a.get("started", a["games"]) != a["games"]:
             print("%s%-24s strict score %s over all %d started games (draws half, unfinished 0)"
                   % (indent, "", fmt_pct(a["strict_score"]), a["started"]))
@@ -2024,8 +2049,12 @@ def print_arms_and_paired(arms, p, indent="", matches=None):
         ps = p["per_seed"]
         print("%sper-seed: focal swept both %d | split %d | lost both %d"
               % (indent, ps["focal_swept"], ps["split"], ps["focal_lost_both"]))
-        print("%sfocal win rate: %d/%d = %s"
-              % (indent, p["focal_wins"], 2 * p["n_pairs_used"], fmt_pct(p["focal_win_rate"])))
+        r = p.get("excluded_nondecisive_reasons") or {}
+        print("%sfocal win rate: %d/%d = %s  (left out: %d pair(s) not decisive in both orders (their games: %d capped, "
+              "%d unscorable, %d draw, %d no winner), %d config-mismatch, %d seed(s) in one order only)"
+              % (indent, p["focal_wins"], 2 * p["n_pairs_used"], fmt_pct(p["focal_win_rate"]),
+                 p["n_pairs_excluded_nondecisive"], r.get("capped", 0), r.get("unscorable", 0), r.get("draw", 0),
+                 r.get("no_winner", 0), p["n_pairs_excluded_config_mismatch"], p.get("n_seeds_one_order", 0)))
         print("%swin-rate delta (focal - opponent): %+.1f pts  "
               "paired-bootstrap 95%% CI [%+.1f, %+.1f]  (%d resamples, seed %d)"
               % (indent, 100 * p["delta"], 100 * p["delta_ci95"][0],

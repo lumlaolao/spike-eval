@@ -1373,8 +1373,9 @@ public class SeatObservationTest {
         // 2026-12-19 with v50 (the guide line on the untested-payment hand tag); 2026-12-19 with v51 (the version string
         // is in the profile's preimage; the board's makes: note; the guide is unchanged); 2026-12-20 with v52 (the
         // version string only: the "you may play:" line is absent from this state); 2026-12-20 with v53 (the version string: the
-        // hidden-information lines are absent from this state).
-        Assert.assertEquals(ContextProfile.V4_FAITHFUL.sha(), "5b80d06b982d", "v4-faithful's context_sha moved");
+        // hidden-information lines are absent from this state); 2026-12-20 with v54 (the version string: audit 8's
+        // lines are absent from this state).
+        Assert.assertEquals(ContextProfile.V4_FAITHFUL.sha(), "c1be82f5f284", "v4-faithful's context_sha moved");
     }
 
     /** The cache order opens the state with a record that only grows: a decision's state starts with the previous

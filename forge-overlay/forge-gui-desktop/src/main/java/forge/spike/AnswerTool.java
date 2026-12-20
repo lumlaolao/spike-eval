@@ -101,8 +101,12 @@ final class AnswerTool {
      *  each sideboard card's rules text, the framing of games 2 and 3 is rebuilt from that game's deck with the match
      *  so far first, and after a drawn game the play-or-draw ask says the previous game was a draw.
      *  v32 (2026-12-19, free sweep): the answer line of a type named with `card` says it names a type (it said "the
-     *  exact card name"), and of a pick with a CANCEL row says the row goes alone, not as one of the N. */
-    static final String VERSION = "answer-tool-v32";
+     *  exact card name"), and of a pick with a CANCEL row says the row goes alone, not as one of the N.
+     *  v33 (2026-12-20, answer routing): a yield on a play keeps the play and drops the yield with a note; a
+     *  keep_untapped on a play naming none of the seat's permanents is refused with the reason (on a pass it is
+     *  ignored); a reply that only set the plan is reminded with PLAN_THEN_ANSWER, or PLAN_REFUSED_THEN_ANSWER
+     *  when no set_plan of it was accepted. */
+    static final String VERSION = "answer-tool-v33";
     static final String NAME = "answer";
     static final String SET_PLAN = "set_plan";
     /** Model rounds one answer ask may take: the lookup rounds, the answer, one correction, one reminder. */
@@ -252,9 +256,12 @@ final class AnswerTool {
 
     /** What a yield skips, said in one place (critique P16: three wordings; C4: an attack does not wake a yielded seat,
      *  and "anything they cast or activate always asks you" read as "anything they do"). */
-    /** The `concede` field's description, one sentence for the shared and the per-decision schema. */
-    static final String CONCEDE_RULE = "Optional, on a play decision only: true concedes the game, which ends it at once "
-            + "as a loss for you, so use it only when you judge the game lost.";
+    /** The `concede` field's description, one sentence for the shared and the per-decision schema. One schema
+     *  serves every game kind, so it is true in each: it said "ends it at once", false with more than two players
+     *  and silent on a match (audit 10 item 3; within answer-tool-v33 on its unmerged line). */
+    static final String CONCEDE_RULE = "Optional, on a play decision only: true concedes: you lose this game at once "
+            + "(if more than one other player is still in the game, they play on without you; a match goes on if "
+            + "this loss does not decide it), so use it only when you judge the game lost.";
     /** The most iterations one `repeat` may ask for: ten times the faithful turn's play-decision cap (500), so a loop
      *  that never terminates still stops (design full-play #3). A larger value is clamped to it. */
     static final int MAX_REPEAT = 5000;
@@ -439,6 +446,9 @@ final class AnswerTool {
         String card;               // CARD
         Sideboard.Swaps swaps;     // SWAPS (never null on a SWAPS answer: empty is no change)
         String yieldUntil, profile, lines;
+        /** What the tool result adds after the recorded answer: a field that was sent and not used, said truthfully
+         *  (review of 2026-12-20, item 5). Never part of the rendered answer the seat reads. */
+        String note;
         /** `concede: true` on the play ask: the seat concedes the game ({@link #option} is then the pass). */
         boolean concede;
         /** The option sent with {@code concede: true}, which the concession drops (logged by the seat; review A3). */
@@ -932,6 +942,8 @@ final class AnswerTool {
     // ------------------------------------------------------------------ validation
 
     /** A validated answer, or the error to send back. */
+    private static void addNote(Answer out, String note) { out.note = out.note == null ? note : out.note + " " + note; }
+
     static final class Result {
         final Answer answer; final String error;
         private Result(Answer a, String e) { answer = a; error = e; }
@@ -1109,7 +1121,14 @@ final class AnswerTool {
             if (y != null && !"none".equals(y)) {
                 if (!"end-of-turn".equals(y) && !"my-next-turn".equals(y))
                     return Result.bad("the `yield` value is none, end-of-turn or my-next-turn.");
-                out.yieldUntil = y;
+                // The field says "with PASS only", PASS being the play menu's last option. A yield on a play was
+                // dropped while the result echoed it (audit 7, item 7); refusing it cost a model that fills the field
+                // by habit its play. The play stands, the yield is dropped, and the result says so (review of
+                // 2026-12-20, item 5).
+                if (s.kind == Kind.ONE && out.option != null && out.option != s.n)
+                    addNote(out, "Your play is recorded; the `yield` was not recorded: it goes with PASS only (option "
+                            + s.n + ").");
+                else out.yieldUntil = y;
             }
         }
         if (s.repeat && !absent(a, "repeat")) {
@@ -1124,13 +1143,20 @@ final class AnswerTool {
         }
         if (s.profile) out.profile = str(a, "profile");
         if (s.lines) out.lines = str(a, "lines");
-        if (s.keep && !absent(a, "keep_untapped")) {
+        // On a PASS the field has no effect: a stale handle there does not refuse the pass (review of 2026-12-20,
+        // item 5); on a play it is refused, never silently ignored.
+        boolean pass = s.kind == Kind.ONE && out.option != null && out.option == s.n;
+        if (s.keep && !absent(a, "keep_untapped") && !pass) {
             if (!a.get("keep_untapped").isJsonArray()) return Result.bad("`keep_untapped` is a list of handles such as \"@12\".");
             List<Integer> hs = new ArrayList<>();
             for (JsonElement e : a.getAsJsonArray("keep_untapped")) {
                 java.util.regex.Matcher m = e.isJsonPrimitive() ? java.util.regex.Pattern.compile("@?(\\d+)").matcher(e.getAsString()) : null;
                 if (m == null || !m.find()) return Result.bad("`keep_untapped` is a list of handles such as \"@12\".");
-                hs.add(Integer.parseInt(m.group(1)));
+                int h = Integer.parseInt(m.group(1));
+                // As `pay_with`: a handle the seat was not shown is refused, never silently ignored (audit 7, item 8).
+                if (s.shown != null && !s.shown.test(h))
+                    return Result.bad("`keep_untapped` names @" + h + ", which is not one of your permanents on the battlefield.");
+                hs.add(h);
             }
             // An empty list is what a model that fills every field sends: not said, so the seat is asked when it matters.
             out.keepUntapped = hs.isEmpty() ? null : hs;
@@ -1552,6 +1578,14 @@ final class AnswerTool {
     /** Reminders for replies that call nothing, before the decision is lost. Text is never read as an answer on
      *  a tool ask (owner, 2026-10-15: every decision goes through the tool call). */
     static final int MAX_NUDGES = 2;
+    /** The reminder for a reply that called only `set_plan` (audit 7, item 9), counted as a no-call reminder. */
+    static final String PLAN_THEN_ANSWER = "The plan is recorded, but you did not call `answer`, so nothing was done. "
+            + "Call `answer` now with your choice; the decision's last line says which field it takes.";
+    /** The same reminder when that set_plan call was refused (its result says why): the plan was not recorded
+     *  (review of 2026-12-20, item 6). */
+    static final String PLAN_REFUSED_THEN_ANSWER = "Your set_plan call was refused (its result says why), so the plan"
+            + " was not recorded; and you did not call `answer`, so nothing was done. Call `answer` now with your"
+            + " choice; the decision's last line says which field it takes.";
     /** The reminder for a reply that called nothing. */
     static final String ANSWER_BY_CALL = "You did not call `answer`, so nothing was done. Call `answer` now with your choice; "
             + "the decision's last line says which field it takes.";
@@ -1642,7 +1676,7 @@ final class AnswerTool {
                 // the history is a valid tool-call sequence with the model's reasoning in place.
                 // An illegal `answer` call before this one is not merged into it: its fields are not used.
                 for (int j = 0; j < results.length; j++) {
-                    String res = j == i ? "Answer recorded: " + ask.render()
+                    String res = j == i ? "Answer recorded: " + ask.render() + (r.answer.note == null ? "" : "\n" + r.answer.note)
                             : j < i && NAME.equals(turn.calls.get(j).name)
                                     ? "Not used: a later `answer` call in this reply answered the decision."
                             : results[j] != null ? results[j] : "Not run: the decision was answered in this reply.";
@@ -1666,6 +1700,26 @@ final class AnswerTool {
             for (int i = 0; i < results.length; i++) {
                 messages.add(NativeTools.toolResult(turn.calls.get(i).id, results[i]));
                 if (proposalAt[i] >= 0) sent.add(proposalAt[i]);
+            }
+            // A reply that only set the plan is a reply with no `answer` call: reminded the same way, on the same count
+            // (audit 7, item 9: it got no reminder and burned rounds until MAX_ROUNDS).
+            if (!calledAnswer && turn.calls.stream().allMatch(c -> SET_PLAN.equals(c.name))) {
+                String said = turn.content == null ? "" : turn.content;
+                if (ask.nudges < MAX_NUDGES) {
+                    ask.nudges++;
+                    ask.nudged = true;
+                    // Refused only when no set_plan of the reply was accepted: a refused call then an accepted one
+                    // recorded the plan (second review of 2026-12-20, item 3).
+                    boolean planRefused = true;
+                    for (String res : results) planRefused &= res != null && res.startsWith("ERROR");
+                    messages.add(NativeTools.message("user", planRefused ? PLAN_REFUSED_THEN_ANSWER : PLAN_THEN_ANSWER));
+                    // A reply of calls alone has null content (a provider's tool-only turn): the audit row takes "".
+                    audit.accept(said, "NUDGE: only `set_plan` called; asked for `answer` in the same conversation.");
+                    continue;
+                }
+                audit.accept(said, "LOST: only `set_plan` called after " + MAX_NUDGES + " reminders.");
+                ask.lose("no-call");
+                return null;
             }
             if (refused && !calledAnswer) {
                 if (pressed) { ask.lose("lookups-only"); return null; }
