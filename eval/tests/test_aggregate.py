@@ -887,8 +887,24 @@ PLACEMENT_ROWS = [
     ("unnamed, past the one order of an unpaired experiment: unplaced",
      lambda d: (_line(d, 0), _log(d, 0, False, "game-0-100.jsonl"), _no_line(d, "game-7-1.jsonl"),
                 _no_line(d, "game-7-2.jsonl")), (2, 1, 1)),
-    ("no seed in the name: not a slot", lambda d: (_line(d, 0), _no_line(d, "game-x-1.jsonl")), (1, 0, 0)),
+    # Audit 16: not a slot, so never charged, and not proven an earlier attempt, so unplaced (was dropped).
+    ("no seed in the name: not a slot, unplaced", lambda d: (_line(d, 0), _no_line(d, "game-x-1.jsonl")), (1, 0, 1)),
 ]
+
+
+def test_a_crash_with_no_seed_is_returned_unplaced():
+    """Audit 16 item 5: a file with no game line and no seed is not a slot of any seed, so it is never charged; the
+    docstring says every file not charged and not proven an earlier attempt is unplaced, but it was dropped."""
+    with tempfile.TemporaryDirectory() as d:
+        write_jsonl(d, "game-4-100.jsonl", [decision_line("smart", 900), game_line(4, False, "A", ctrl_b="ai")])
+        write_jsonl(d, "game-x-1.jsonl", [decision_line("smart", 900)])
+        exp = aggregate.parse_dir_full(Path(d))
+        crashed = [c for c in exp["crashed"] if c.get("seed") is None]
+        check("no-seed fixture: one crashed file with no seed", len(crashed) == 1, str(exp["crashed"]))
+        charged, unplaced = aggregate.place_crashes(exp["experiments"][0]["games"], exp["crashed"], Path(d))
+        check("no-seed crash: never charged", charged == [], str(charged))
+        check("no-seed crash: returned unplaced", [c.get("_file") for c in unplaced] == ["game-x-1.jsonl"],
+              str(unplaced))
 
 
 def test_the_placement_table_one_case_per_row():
@@ -1348,6 +1364,7 @@ def main():
     test_interleaved_and_duplicates()
     test_decision_round_trip()
     test_fallback_gate()
+    test_a_crash_with_no_seed_is_returned_unplaced()
     test_an_llm_arm_with_games_and_no_matched_decisions_fails_the_gate()
     test_harness_decided_gate()
     test_harness_decided_share_is_of_the_decisions_that_chose()

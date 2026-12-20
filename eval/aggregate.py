@@ -900,7 +900,8 @@ def place_crashes(games, crashed, log_dir=None):
     for c in sorted(crashed, key=lambda c: c.get("_file") in names, reverse=True):   # named files first
         seed = c.get("seed")
         if seed is None:
-            continue                                # not a slot of any seed
+            unplaced.append(c)                      # no slot to charge, and not proven an earlier attempt
+            continue
         order = names.get(c.get("_file"))
         lines = played.get(seed, set())
         if order is not None:
