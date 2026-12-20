@@ -16,7 +16,9 @@ Consent is never defaulted, written or remembered: OPENROUTER_ALLOW_EGRESS=1 and
 environment only when the person ticks the page's box for that launch (or already set them in their own shell or
 secrets.env). No key ever appears in a plan or the page; a forge-window launch reads OPENROUTER_API_KEY from the
 environment or secrets.env when it starts the process. The server answers loopback clients only, checks the Host
-header on every request and the Origin and a per-run token on every POST.
+header on every request and the Origin and a per-run token on every POST and on the game feed. The page itself, which
+holds the token, is served only to the one-time URL the launcher prints on its own terminal (it carries the token);
+GET / without it says to use that URL, so another account on this computer cannot fetch the token.
 """
 import argparse
 import datetime
@@ -491,6 +493,10 @@ class Launcher:
             hits = [m for m in self._models if q in m["id"].lower() or q in m["name"].lower()]
             return {"models": hits[:80], "reason": "" if hits else "No OpenRouter model matches '%s'." % q}
 
+    def url(self, port):
+        """The one URL that opens the page with its token, printed on the launcher's own terminal only."""
+        return "http://127.0.0.1:%d/?token=%s" % (port, self.token)
+
     def plan(self, choices):
         return plan(choices, self.repo, self.forge_home, self.env)
 
@@ -525,6 +531,11 @@ def page_html(token):
         text = "<!doctype html><title>launcher</title><p>The page file %s is missing.</p>" \
                "<script>const TOKEN='__LAUNCHER_TOKEN__'</script>" % PAGE
     return text.replace("__LAUNCHER_TOKEN__", token)
+
+
+NO_TOKEN_PAGE = ("<!doctype html><meta charset=\"utf-8\"><title>launcher</title><p>Open the launcher with the URL "
+                 "it printed in its terminal (it carries this run's token, so no other account on this computer can "
+                 "start a game).</p>")
 
 
 def _loopback(ip):
@@ -572,6 +583,9 @@ def make_server(app, port, host="127.0.0.1"):
                 return self._send(403, {"error": why})
             url = urllib.parse.urlsplit(self.path)
             if url.path in ("/", "/index.html"):
+                given = urllib.parse.parse_qs(url.query).get("token", [""])[0]
+                if not secrets.compare_digest(given.encode("utf-8"), app.token.encode("utf-8")):
+                    return self._send(403, NO_TOKEN_PAGE, "text/html")
                 return self._send(200, page_html(app.token), "text/html")
             if url.path == "/api/options":
                 return self._send(200, app.options())
@@ -623,8 +637,9 @@ def main(argv=None):
     forge, source = find_forge_home(repo, os.environ)
     app = Launcher(repo, forge, os.environ, forge_from=source)
     server = make_server(app, args.port)
-    url = "http://127.0.0.1:%d/" % server.server_address[1]
-    print("launcher: %s (Forge at %s, from %s); Ctrl-C stops it" % (url, forge, source), flush=True)
+    url = app.url(server.server_address[1])
+    print("launcher: open %s (this URL carries the page's token; keep it to yourself) (Forge at %s, from %s); "
+          "Ctrl-C stops it" % (url, forge, source), flush=True)
     if not args.no_browser:
         import webbrowser
         webbrowser.open(url)

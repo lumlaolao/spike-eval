@@ -309,10 +309,19 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(opts["default_model"], "openrouter:acme/house-model")
         self.assertEqual(opts["suggested_models"][0]["id"], "openrouter:acme/house-model")
 
-    def test_the_page_carries_the_token(self):
-        status, data = self.call("GET", "/")
+    def test_the_page_carries_the_token_only_to_the_printed_url(self):
+        # GET / handed the token to any loopback client, so another local account could start a paid game.
+        status, data = self.call("GET", "/?token=" + self.app.token)
         self.assertEqual(status, 200)
         self.assertIn(self.app.token, data)
+        for path in ("/", "/index.html", "/?token=", "/?token=wrong", "/?x=" + self.app.token):
+            for token in (False, True):   # the header alone is not the printed URL either
+                status, data = self.call("GET", path, token=token)
+                self.assertEqual(status, 403, path)
+                self.assertNotIn(self.app.token, data, path)
+                self.assertIn("printed", data)
+        self.assertEqual(self.call("GET", "/?token=" + self.app.token, host="evil.example:%d" % self.port)[0], 403)
+        self.assertEqual(self.app.url(8123), "http://127.0.0.1:8123/?token=" + self.app.token)
 
     def test_a_post_without_the_token_or_from_another_host_or_site_is_refused(self):
         body = {"format": "constructed", "players": 2, "seats": [seat("ai"), seat("random")]}
