@@ -107,6 +107,16 @@ class CostReportTest(unittest.TestCase):
                 r = cr.report_dir(d, prices)
             self.assertEqual((r["missing_usage_rows"], r["missing_usage_allowance_usd"]), (0, 0.0), spec)
 
+    def test_only_game_files_count_as_unfinished(self):
+        # An empty fake_requests.jsonl (the loopback server's log) counted as an unfinished game, raising `started`.
+        with tempfile.TemporaryDirectory() as d:
+            open(os.path.join(d, "fake_requests.jsonl"), "w").close()
+            write(d, "notes.jsonl", [{"t": "context_call", "tier": "smart", "prompt_tokens": 5, "completion_tokens": 5}])
+            write(d, "game-2.jsonl", [{"t": "game", "smart_a": OR, "fast_a": OR}])
+            open(os.path.join(d, "unfinished-swap0-game-3-111.jsonl"), "w").close()   # run_batch's crashed/ name
+            r = cr.report_dir(d, PRICES)
+        self.assertEqual((r["games"], r["unfinished"]), (1, 1))
+
     def test_an_empty_game_file_is_counted_as_unfinished(self):
         # Audit 11 item 8: a game file with no rows (a JVM killed before its first write) was in no count.
         with tempfile.TemporaryDirectory() as d:

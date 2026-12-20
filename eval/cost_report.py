@@ -308,6 +308,9 @@ def tier_spec(g, ident, tier):
     return (pod_seats(g).get(ident) or {}).get(key)
 
 
+GAME_FILE = re.compile(r"(?:^|-)game-[^/]*\.jsonl$")
+
+
 def report_dir(run_dir, prices):
     out = {"dir": run_dir, "games": 0, "calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "cached_tokens": 0,
            "cache_write_tokens": 0, "usd": 0.0, "usd_parts": dict.fromkeys(PARTS + ("reported",), 0.0), "row_cost_usd": 0.0,
@@ -330,7 +333,10 @@ def report_dir(run_dir, prices):
         out["unreadable"] += u["unreadable"]
         # A file with no game line is unfinished when it billed a model tier, or holds no row at all (a JVM killed
         # before its first write: audit 11 item 8).
-        out["unfinished"] += 0 if u["game"] or (not u["tiers"] and u["rows"]) else 1
+        # Only a game file counts (EvalLog's game-<seed>-<ms>.jsonl, run_batch's crashed/unfinished-...-game-...):
+        # an empty fake_requests.jsonl is no game started.
+        is_game = GAME_FILE.search(os.path.basename(path)) is not None
+        out["unfinished"] += 0 if not is_game or u["game"] or (not u["tiers"] and u["rows"]) else 1
         # Rows with no usage price as $0: the cost is a lower bound. The budget guard charges such a game the
         # documented per-game mean on top (MISSING_USAGE_GAME_USD), so it never under-counts. Only a seat whose model
         # bills tokens counts: the loopback fake (free), script:, greedy:, replay: and claude-cli: (no token price)
