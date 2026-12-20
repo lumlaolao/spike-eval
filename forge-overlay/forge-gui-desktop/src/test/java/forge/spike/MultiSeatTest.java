@@ -86,9 +86,13 @@ public class MultiSeatTest {
      *  keep Commander; Constructed is what it was (Constructed rules, the Constructed variant passed). */
     @Test
     public void guiRouteRulesMatchHeadless() {
+        Map<String, String> env = new HashMap<>();
+        env.put("GAME_FORMAT", "commander");
         for (boolean human : new boolean[] {false, true}) {
-            GameRules gui = LlmSpikeGui.guiRules(1, human, true);
-            gui.setAppliedVariants(LlmSpikeGui.guiVariants(true));   // what HostedMatch.startMatch does with them
+            LlmSpikeGui.GuiMatchSetup setup = LlmSpikeGui.guiMatchSetup(env, 1, human);   // what startGuiMatch passes
+            GameRules gui = setup.rules;
+            Assert.assertEquals(setup.variants, EnumSet.of(GameType.Commander));
+            gui.setAppliedVariants(setup.variants);   // what HostedMatch.startMatch does with them
             GameRules headless = MultiSeat.rules(true);
             Assert.assertEquals(gui.getGameType(), headless.getGameType(), "the GUI route's Commander game type");
             Assert.assertEquals(gui.getGameType(), GameType.Commander);
@@ -98,12 +102,34 @@ public class MultiSeatTest {
             Assert.assertEquals(gui.getGamesPerMatch(), 1);
             Assert.assertEquals(gui.warnAboutAICards(), !human);
         }
-        GameRules constructed = LlmSpikeGui.guiRules(3, false, false);
+        LlmSpikeGui.GuiMatchSetup plain = LlmSpikeGui.guiMatchSetup(new HashMap<>(), 3, false);
+        GameRules constructed = plain.rules;
         Assert.assertEquals(constructed.getGameType(), GameType.Constructed);
-        Assert.assertEquals(LlmSpikeGui.guiVariants(false), EnumSet.of(GameType.Constructed));
-        constructed.setAppliedVariants(LlmSpikeGui.guiVariants(false));
+        Assert.assertEquals(plain.variants, EnumSet.of(GameType.Constructed));
+        constructed.setAppliedVariants(plain.variants);
         Assert.assertFalse(constructed.hasCommander());
         Assert.assertEquals(constructed.getGamesPerMatch(), 3);
+    }
+
+    /** startGuiMatch cannot run without a display, so its source is read: it must take the rules and the variant set
+     *  from guiMatchSetup alone (the function guiRouteRulesMatchHeadless tests) and build neither itself, so a revert
+     *  of the call site's logic fails here. The overlay source is found beside -Dharness.tooluse.json (the repo). */
+    @Test
+    public void startGuiMatchTakesItsRulesAndVariantsFromGuiMatchSetupOnly() throws java.io.IOException {
+        String tools = System.getProperty("harness.tooluse.json");
+        if (tools == null) throw new SkipException("-Dharness.tooluse.json not set");
+        java.nio.file.Path repo = java.nio.file.Paths.get(tools).toAbsolutePath().getParent().getParent().getParent();
+        String src = new String(java.nio.file.Files.readAllBytes(repo.resolve(
+                "forge-overlay/forge-gui-desktop/src/main/java/forge/spike/LlmSpikeGui.java")), "UTF-8");
+        int start = src.indexOf("private static void startGuiMatch()");
+        Assert.assertTrue(start >= 0, "startGuiMatch is in LlmSpikeGui.java");
+        String body = src.substring(start, src.indexOf("\n    }\n", start));
+        Assert.assertTrue(body.contains("guiMatchSetup("), "startGuiMatch calls guiMatchSetup");
+        Assert.assertTrue(body.contains("setup.rules, setup.variants"), "and hands HostedMatch exactly its two values");
+        for (String built : new String[] {"new GameRules(", "EnumSet.of(GameType", "guiRules(", "guiVariants(",
+                "MultiSeat.rules(", "setGamesPerMatch(", "setAppliedVariants("}) {
+            Assert.assertFalse(body.contains(built), "startGuiMatch builds no rules or variants itself: " + built);
+        }
     }
 
     @Test

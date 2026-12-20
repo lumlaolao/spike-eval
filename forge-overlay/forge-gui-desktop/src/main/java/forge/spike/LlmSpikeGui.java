@@ -780,6 +780,21 @@ public final class LlmSpikeGui {
         return EnumSet.of(commander ? GameType.Commander : GameType.Constructed);
     }
 
+    /** The two values startGuiMatch hands HostedMatch.startMatch: the rules and the variant set. */
+    static final class GuiMatchSetup {
+        final GameRules rules;
+        final Set<GameType> variants;
+        GuiMatchSetup(GameRules rules, Set<GameType> variants) { this.rules = rules; this.variants = variants; }
+    }
+
+    /** The only place the GUI match's rules and variants are built (GAME_FORMAT read from env, as headless reads
+     *  it): startGuiMatch calls this and nothing else, and MultiSeatTest tests this and scans startGuiMatch's
+     *  source for any other construction, since the call itself needs a display. */
+    static GuiMatchSetup guiMatchSetup(Map<String, String> env, int gamesPerMatch, boolean human) {
+        boolean commander = MultiSeat.commander(env);
+        return new GuiMatchSetup(guiRules(gamesPerMatch, human, commander), guiVariants(commander));
+    }
+
     /** The seat a person plays (CONTROLLER_A/B=human), or null in a match of harness seats only. */
     static RegisteredPlayer humanSeat(List<RegisteredPlayer> players) {
         for (RegisteredPlayer rp : players) if (rp.getPlayer() instanceof LobbyPlayerHuman) return rp;
@@ -1723,10 +1738,9 @@ public final class LlmSpikeGui {
         final boolean bo1 = gpm == 1;
         // play-vs-llm.sh: a person's seat gets Forge's match screen to play from.
         RegisteredPlayer human = humanSeat(players);
-        boolean commander = MultiSeat.commander(System.getenv());
-        GameRules rules = guiRules(gpm, human != null, commander);
+        GuiMatchSetup setup = guiMatchSetup(System.getenv(), gpm, human != null);
         final HostedMatch hosted = GuiBase.getInterface().hostMatch();
-        hosted.startMatch(rules, guiVariants(commander), players, human,
+        hosted.startMatch(setup.rules, setup.variants, players, human,
                 human == null ? null : GuiBase.getInterface().getNewGuiGame());
         System.out.println("[LLM-SEAM] match started (games-per-match=" + gpm + "). Watch the Forge window.");
 
