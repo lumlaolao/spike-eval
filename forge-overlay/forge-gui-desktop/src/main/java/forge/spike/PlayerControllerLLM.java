@@ -1252,17 +1252,30 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (zone.isEmpty() && alt.isEmpty() && basic) {
             String mc = null;
             try { mc = costStr(host); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.faithfulSaLabel#6", ignore); }
+            forge.card.mana.ManaCost adj = adjustedMana(sa);
+            if (adj != null) mc = adj.isZero() ? "{0}" : adj.toString();
             return hostRef + (mc == null ? "" : " " + mc) + body;
         }
         String cost = "";
-        try { if (sa.getPayCosts() != null) cost = plainFilters(paidCostString(sa).replace("CARDNAME", name).replaceFirst("^\\{0\\},?\\s*", "").trim()); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.faithfulSaLabel#7", ignore); }
+        try { if (sa.getPayCosts() != null) cost = plainFilters(paidCostString(sa, adjustedMana(sa)).replace("CARDNAME", name).replaceFirst("^\\{0\\},?\\s*", "").trim()); } catch (Exception ignore) { Swallow.note("LlmSpikeGui.faithfulSaLabel#7", ignore); }
         return hostRef + (zone.isEmpty() ? "" : " from " + zone) + (alt.isEmpty() ? "" : " (" + alt + ")")
                 + " — cost: " + (cost.isEmpty() ? "none" : cost) + body;
     }
     /** The cast's cost as it will be paid: the coloured mana a Defiler's life payment takes off (the spell's
      *  pips to reduce, CostAdjustment) is left out. The menu read "cost: {W}, Pay 2 life" for a Savannah Lions
      *  that cost 2 life and no mana. */
-    static String paidCostString(SpellAbility sa) {
+    static String paidCostString(SpellAbility sa) { return paidCostString(sa, null); }
+
+    /** {@link #paidCostString(SpellAbility)} with the mana part {@code adjusted} when it is not null (the cost the
+     *  engine will charge now: {@link #adjustedMana}). */
+    static String paidCostString(SpellAbility sa, forge.card.mana.ManaCost adjusted) {
+        if (adjusted != null) {
+            List<String> parts = new ArrayList<>();
+            if (!adjusted.isZero() && !adjusted.isNoCost()) parts.add(adjusted.toString());
+            for (forge.game.cost.CostPart part : sa.getPayCosts().getCostParts())
+                if (!(part instanceof forge.game.cost.CostPartMana)) parts.add(part.toString());
+            return parts.isEmpty() ? "{0}" : String.join(", ", parts);
+        }
         // Harmonize's reduction is chosen during the cast: the label says it, or {5}{R}{R} beside four lands reads
         // as unpayable.
         if (sa.isHarmonize()) return sa.getPayCosts().toSimpleString() + ", {X} less if you tap a creature you control of power X";
@@ -1278,6 +1291,39 @@ class PlayerControllerLLM extends PlayerControllerAi {
             } else parts.add(part.toString());
         }
         return String.join(", ", parts);
+    }
+    /** A spell's mana cost as the engine will charge it now, or null when that is its printed cost (the menu text
+     *  is then what it always was) or depends on a choice not made yet. The raises and the commander tax
+     *  (CostAdjustment.adjust on the Cost; the tax is added there only once the card is on the stack, so here it
+     *  is added as the engine will: twice the casts from the command zone) and the static reductions
+     *  (CostAdjustment.adjust on the mana, test mode). Thalia made Brainstorm {1}{U} and the menu said {U}
+     *  (audit 8, suspect 3). Delve, convoke, improvise, assist, emerge, offering and harmonize reduce by what the
+     *  player picks while paying: base cost. A reduction that reads the targets sees none chosen yet: base. */
+    static forge.card.mana.ManaCost adjustedMana(SpellAbility sa) {
+        try {
+            Card host = sa.getHostCard();
+            Player who = sa.getActivatingPlayer();
+            if (host == null || who == null || sa.getPayCosts() == null || !sa.isSpell()) return null;
+            if (host.hasKeyword(Keyword.DELVE) || host.hasKeyword(Keyword.CONVOKE) || host.hasKeyword(Keyword.IMPROVISE)
+                    || host.hasKeyword(Keyword.ASSIST) || sa.isEmerge() || sa.isOffering() || sa.isHarmonize()
+                    || sa.hasParam("TapCreaturesForMana")) return null;
+            forge.game.mana.ManaCostBeingPaid base = new forge.game.mana.ManaCostBeingPaid(sa.getPayCosts().getTotalMana());
+            for (String pip : sa.getPipsToReduce()) base.decreaseShard(forge.card.mana.ManaCostShard.parseNonGeneric(pip), 1);
+            boolean was = PRICING_FOR_SNAPSHOT;
+            PRICING_FOR_SNAPSHOT = true;
+            forge.game.mana.ManaCostBeingPaid m;
+            try {
+                m = new forge.game.mana.ManaCostBeingPaid(forge.game.cost.CostAdjustment.adjust(sa.getPayCosts(), sa, false).getTotalMana());
+                forge.game.zone.Zone from = host.getCastFrom();
+                if (host.isCommander() && host.isInZone(ZoneType.Command) && (from == null || !from.is(ZoneType.Command))) {
+                    int tax = who.getCommanderCast(host) * 2;
+                    if (tax > 0) m.increaseGenericMana(tax);
+                }
+                forge.game.cost.CostAdjustment.adjust(m, sa, who, null, true, false);
+            } finally { PRICING_FOR_SNAPSHOT = was; }
+            forge.card.mana.ManaCost adj = m.toManaCost(), printed = base.toManaCost();
+            return adj.toString().equals(printed.toString()) ? null : adj;
+        } catch (Exception e) { Swallow.note("LlmSpikeGui.adjustedMana", e); return null; }
     }
     /** What PASS does in this window (critique P5): "PASS (do nothing)" in every window did not say that passing on
      *  an empty stack moves the game on, or that passing with something on the stack lets it resolve. */

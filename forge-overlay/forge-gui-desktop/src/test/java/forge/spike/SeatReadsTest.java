@@ -122,4 +122,38 @@ public class SeatReadsTest {
         String r = render(g);
         Assert.assertTrue(r.contains("// other face: Insectile Aberration | Creature - Human Insect 3/2 — Flying"), r);
     }
+
+    static String castLabel(Card c, Player who) {
+        SpellAbility sa = c.getFirstSpellAbility();
+        sa.setActivatingPlayer(who);
+        return PlayerControllerLLM.faithfulSaLabel(sa, c.getName() + " @N");
+    }
+
+    /** Thalia, Guardian of Thraben makes Brainstorm cost {1}{U}: the menu showed {U}. Without Thalia the label is
+     *  the one it always was. */
+    @Test
+    public void theMenuCostIncludesACostIncrease() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card bs = card("Brainstorm", me, ZoneType.Hand);
+        String before = castLabel(bs, me);
+        Assert.assertTrue(before.startsWith("Brainstorm @N {U} ["), before);
+        card("Thalia, Guardian of Thraben", rival, ZoneType.Battlefield);
+        String taxed = castLabel(bs, me);
+        Assert.assertEquals(taxed, before.replace("Brainstorm @N {U} [", "Brainstorm @N {1}{U} ["));
+    }
+
+    /** A commander cast once before costs {2} more from the command zone. */
+    @Test
+    public void theMenuCostIncludesCommanderTax() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card cmd = card("Grizzly Bears", me, ZoneType.Command);
+        me.addCommander(cmd);
+        String first = castLabel(cmd, me);
+        Assert.assertTrue(first.contains(" — cost: {1}{G} ["), first);
+        me.incCommanderCast(cmd);
+        String second = castLabel(cmd, me);
+        Assert.assertEquals(second, first.replace(" — cost: {1}{G} [", " — cost: {3}{G} ["));
+    }
 }
