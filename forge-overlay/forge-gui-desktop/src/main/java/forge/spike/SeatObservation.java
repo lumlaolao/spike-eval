@@ -1434,6 +1434,16 @@ final class SeatObservation {
         }
     }
 
+    /** Set while a reveal hook describes the cards it shows: its own line names them all (audit 12, change 4). */
+    private boolean revealing;
+
+    /** {@link #describe} of a card a reveal hook shows: what is learned is learned, but no "engine presented" line is
+     *  written beside the reveal's own line, which names the card. */
+    String describeRevealed(Card c) {
+        revealing = true;
+        try { return describe(c, true); } finally { revealing = false; }
+    }
+
     private void notePresented(Card c) {
         String key = c.getId() + "|" + c.getGameTimestamp() + "|" + zoneTypeOf(c);
         Player owner = zoneOwnerOf(c);
@@ -1446,6 +1456,7 @@ final class SeatObservation {
         // A card of the seat's own library offered for a search is not news: one "engine presented" line per card was
         // printed into the history on every search (critique O1). The search's own line says it happened.
         if (owner == viewer && zone == ZoneType.Library) return;
+        if (revealing) return;
         recordReveal("engine presented " + safeName(c) + " from " + (owner == null ? "?" : owner.getName())
                 + "'s " + zone + " for a choice");
     }

@@ -774,10 +774,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  means "everything since the game began". Per-seat by construction: two seats have
      *  different decision cadences and therefore different gaps. */
     private int eventWatermark = -1;
-    private void remember(String fact) {
+    private void remember(String fact) { remember(fact, true); }
+    /** {@code toRecord} false: the fact is already a line of the seat's record (audit 12, change 4), so it goes to the
+     *  archive and INTEL only. */
+    private void remember(String fact, boolean toRecord) {
         // Faithful path: the seat stream is the durable, uncapped record (E-id, turn attribution,
         // searchable); INTEL below is the legacy capped deque and is not rendered under it.
-        if (observer != null) observer.recordReveal(fact);
+        if (observer != null && toRecord) observer.recordReveal(fact);
         if (MEMORY_TOOLS) contextMemory.reveal("T" + safeTurn() + ": " + fact);
         intel.addLast("T" + safeTurn() + ": " + fact);
         // Cap is the profile's now (v1-compat pins the historical 16). Reveals are the "seen but
@@ -1449,9 +1452,25 @@ class PlayerControllerLLM extends PlayerControllerAi {
         try {
             observer.noteRevealed(cards, zone, owner);   // a whole hand shown again resets what is known of it
             StringBuilder b = new StringBuilder();
-            for (Card c : cards) { if (b.length() > 0) b.append(", "); b.append(observer.describe(c, true)); }
-            observer.recordReveal(revealPrefix(messagePrefix, zone, owner) + b);
+            for (Card c : cards) { if (b.length() > 0) b.append(", "); b.append(observer.describeRevealed(c)); }
+            noteRevealLine(cards, revealPrefix(messagePrefix, zone, owner) + b);
         } catch (Exception ignore) { Swallow.note("LlmSpikeGui.reveal#1", ignore); }
+    }
+    /** The cards of the last reveal hook and its line, recorded once: the discard that follows a revealed hand
+     *  (Thoughtseize) does not write the hand again (audit 12, change 4). */
+    private final java.util.Set<Integer> lastRevealIds = new java.util.HashSet<>();
+    private String lastRevealLine = "";
+    private void noteRevealLine(Iterable<Card> cards, String line) {
+        lastRevealIds.clear();
+        for (Card c : cards) if (c != null) lastRevealIds.add(c.getId());
+        lastRevealLine = line;
+        observer.recordReveal(line);
+    }
+    /** Whether every card of {@code cards} was shown by the last reveal hook, whose line names each. */
+    private boolean shownByLastReveal(List<Card> cards) {
+        if (lastRevealIds.isEmpty()) return false;
+        for (Card c : cards) if (!lastRevealIds.contains(c.getId())) return false;
+        return true;
     }
     /** The name a reveal shows for a card the game no longer finds (audit 5 item 5): the view's own name, as the
      *  engine shows it. A face-down card's view carries no name (it read as an empty item), so one the viewer may not
@@ -1478,9 +1497,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
             for (forge.game.card.CardView cv : cards) {
                 if (b.length() > 0) b.append(", ");
                 Card c = shown.get(i++);
-                b.append(c != null ? observer.describe(c, true) : revealedName(cv, getPlayer().getView()));
+                b.append(c != null ? observer.describeRevealed(c) : revealedName(cv, getPlayer().getView()));
             }
-            observer.recordReveal(revealPrefix(messagePrefix, zone, o) + b);
+            noteRevealLine(shown, revealPrefix(messagePrefix, zone, o) + b);
         } catch (Exception ignore) { Swallow.note("LlmSpikeGui.reveal#2", ignore); }
     }
     /** Engine text the model reads: whole under the faithful profile, where the 90-character
@@ -5202,7 +5221,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
             CardCollection out = new CardCollection();
             StringBuilder log = new StringBuilder();
             for (int i : picks) { out.add(opts.get(i)); if (log.length() > 0) log.append(", "); log.append(opts.get(i).getName()); }
-            if (stripping) remember("saw " + p.getName() + " hand [" + names(opts, false, 10) + "], stripped " + log);
+            // The hand the reveal hook just recorded is not written again: its line names every card, and the discard is
+            // the engine's own DISCARD line. The archive gets that line's words (audit 12, change 4).
+            if (stripping && observer != null && shownByLastReveal(opts)) remember(lastRevealLine, false);
+            else if (stripping) remember("saw " + p.getName() + " hand [" + names(opts, false, 10) + "], stripped " + log);
             evalDec("discard", opts.size(), picks.size(), tierOf(true), 0, null, labels);
             p("[ROUTER] discard" + (stripping ? "(strip " + p.getName() + ")" : "") + ": " + log);
             return out;

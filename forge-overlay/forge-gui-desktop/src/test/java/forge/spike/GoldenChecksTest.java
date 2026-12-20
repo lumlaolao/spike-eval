@@ -4264,6 +4264,39 @@ public class GoldenChecksTest {
         source(ts);
     }
 
+    /** Audit 12, change 4: a hand shown by Thoughtseize is written once in the seat's record: the reveal line (whose
+     *  cards, which, from which zone, as a private reveal to the seat), not also an "engine presented ... for a choice"
+     *  line per card and a "saw ... hand [...]" line at the discard (the discard itself is the engine's DISCARD line).
+     *  The same hand shown again later is a new event. */
+    @Test
+    public void aRevealedHandIsWrittenOnceAndShownAgainIsANewEvent() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card ts = card("Thoughtseize", me, ZoneType.Hand);
+        Card a = card("Lightning Bolt", rival, ZoneType.Hand);
+        Card b = card("Counterspell", rival, ZoneType.Hand);
+        Script model = new Script("PICKS: 1").on("must DISCARD", picks("Counterspell"));
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V4_FAITHFUL;
+        PlayerControllerLLM seat;
+        try { seat = seat(g, model, model); } finally { PlayerControllerLLM.TEST_PROFILE_OVERRIDE = null; }
+        CardCollection hand = new CardCollection(Arrays.asList(a, b));
+        seat.reveal(hand, ZoneType.Hand, rival, "Reveal ", true);   // DiscardEffect's RevealYouChoose
+        Assert.assertEquals(seat.chooseCardsToDiscardFrom(rival, spell(ts, me), hand, 1, 1, hand).getFirst(), b);
+        String ev = SeatObservationTest.eventsText(seat.observer());
+        java.util.List<String> lines = new ArrayList<>();
+        for (String l : ev.split("\n")) if (l.contains("Lightning Bolt")) lines.add(l);
+        // Before (2026-12-20): "engine presented Lightning Bolt from Rival's Hand for a choice", the same for
+        // Counterspell, "Reveal from Rival's Hand: Lightning Bolt ..., Counterspell ...", and "saw Rival hand
+        // [Lightning Bolt, Counterspell], stripped Counterspell": three lines naming Lightning Bolt.
+        Assert.assertEquals(lines.size(), 1, ev);
+        Assert.assertTrue(lines.get(0).contains("from Rival's Hand: Lightning Bolt") && lines.get(0).contains("Counterspell"), ev);
+        Assert.assertFalse(ev.contains("for a choice") || ev.contains("saw Rival hand"), ev);
+        seat.reveal(hand, ZoneType.Hand, rival, "Reveal ", true);   // a second Thoughtseize, later
+        String again = SeatObservationTest.eventsText(seat.observer());
+        Assert.assertEquals(again.split("from Rival's Hand: Lightning Bolt", -1).length - 1, 2, again);
+        source(ts);
+    }
+
     /** The seat's own discard (it coached "a huge creature you can later reanimate" to every deck). */
     @Test
     public void whatTheSeatDiscardsIsTheModels() {

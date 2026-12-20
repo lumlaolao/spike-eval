@@ -615,7 +615,12 @@ unseen (the rival's Gonti exiling it face down) keeps its name, with "1 of the c
 item 2: dropping it by engine id told the seat which card went); a partial reveal (cascade, a dig) is
 named in its reveal line and never shows the rest: each search printed the whole library into GAME
 HISTORY and REVEALS TO YOU, and one "engine presented" line per card, re-sent at every later decision (two thirds of a
-turn-25 prompt; `OWN_LIBRARY_SEARCH`, `ownLibraryText`). "(was @k)" is printed the turn of the move only. A permanent
+turn-25 prompt; `OWN_LIBRARY_SEARCH`, `ownLibraryText`). A hand or cards shown by a reveal hook are written once, as
+the reveal's line (whose zone, each card, a private reveal to the seat): no "engine presented ... for a choice" line
+per card beside it (`describeRevealed`), and no "saw <player> hand [...], stripped ..." line at the discard that
+follows (Thoughtseize; the discard is the engine's DISCARD line, and the archive gets the reveal line's words); a hand
+shown again later is a new line (audit 12 change 4: 292 of the record's characters on a two-card Thoughtseize,
+`GoldenChecksTest.aRevealedHandIsWrittenOnceAndShownAgainIsANewEvent`). "(was @k)" is printed the turn of the move only. A permanent
 shows every keyword the engine says it has (printed or "(granted)"), none of the casting-only ones (`CAST_ONLY`), and a
 changed P/T its base. Forge AI's arithmetic is headed ESTIMATES (it was FACTS), with one opponent or several (the
 per-opponent clocks came with the Commander seat, harness-epoch-103). LANDS PLAYED lists only lands no longer in play; SPENT THIS TURN is on the seat's own turn only; a turn's digest keeps its order,
