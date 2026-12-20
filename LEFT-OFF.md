@@ -109,8 +109,15 @@ the cost part the copy's AI declined. A review then ran the new sheet over 761 f
 alarms (floor-arm passes as TAKEN x1710, random-arm picks as UNCLASSIFIED); fixed in 001912ae..46e4b08c (head
 01e47433): only a model seat's no-budget pass is TAKEN, the spelling pin reads reasons from the Java source, the
 "can pay it" note only where the menu's test paid. UNCLASSIFIED is 0 over the free logs. Not re-reviewed.
-A worker (started 13:55 UTC) is on two known gaps: a history line for a card exiled face down from a library or
-hand, and keeping known library positions (the seat's scried bottom, a looked-at opponent top) in the simulate copy.
+Two known gaps closed (03753abc, e21dc780): a history line for a card exiled face down from a library or hand;
+the seat's scried bottom stays at the bottom of the simulate copy. Review found two BLOCKERs (position records
+kept by name matching: an unseen reorder or a same-name card made the copy pin a real hidden card). Fixed in
+e940553e..8b32043e (head 8b32043e): the opponent-top knowledge is reverted (not kept: knowledge lost, nothing
+leaked); the bottom record is dropped by library events and checked by card id. The same review found a REAL LEAK
+IN OLDER CODE (on main): the seat's own known-top text named the card an opponent left on top after an unseen
+reorder (fateseal-like); fixed the same way in 4659a97b. Not re-reviewed.
+Batch 3 still needs at landing: main merged in, version stamps (observation v55; answer tool for the trimmed
+faithful instructions and the yield line; lookahead v23 and epoch 116 are set), a final review, the closing chain.
 Batch 2 chain at 13:35 UTC: replay at epoch 115 as expected (no drift), records committed d09df6d6; final
 acceptance, gauntlets and sweeps running (about 15:45 UTC). PR text drafted: prs/batch-2.md (fill HEAD_SHA,
 JAVA_N, PY_N, KW_LINE, SWEEP_LINE).
