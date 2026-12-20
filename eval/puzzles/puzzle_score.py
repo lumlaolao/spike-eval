@@ -759,9 +759,10 @@ def twin_pairing(rep_o, rep_t, twin_of, n_boot=10000, seed=7):
 def render_twins(c):
     g, s = c["gap"], c["solved"]
     lines = ["TWINS  solver=%s  split=%s  pairs=%d  k=%d" % (c["solver"], c["split"], c["n_pairs"], c["k"]),
-             "  recall gap %-34s %s  95%% CI %s (clustered %s)   floors: no recall 0.000, random %s, PASS %s, first %s"
-             % (g["name"], signed(g["value"]), _ci(g["ci95"]), _ci(g["ci95_clustered"]), signed(c["floors"]["random"]),
-                signed(c["floors"]["pass"]), signed(c["floors"]["first"])),
+             "  recall gap %-34s %s  95%% CI %s (clustered %s)   floors: %s"
+             % (g["name"], signed(g["value"]), _ci(g["ci95"]), _ci(g["ci95_clustered"]),
+                "withheld (stale floors)" if c["floors"] is None else "no recall 0.000, random %s, PASS %s, first %s"
+                % (signed(c["floors"]["random"]), signed(c["floors"]["pass"]), signed(c["floors"]["first"]))),
              "  solved: original %d/%d, twin %d/%d; only the original %d, only the twin %d (both %d, neither %d); "
              "difference %s  95%% CI %s; McNemar exact p %s over %d discordant pairs%s"
              % (s["original"], c["n_pairs"], s["twin"], c["n_pairs"], s["only_original"], s["only_twin"], s["both"],
@@ -1001,6 +1002,20 @@ def main(argv=None):
         except Refused as e:
             print("REFUSED: %s" % e, file=sys.stderr)
             return 2
+        # The twin floors are differences of both runs' floor rates: the stale-floor rule applies to them too
+        # (review of fix/leftovers, item 3); the recall gap itself is raw and always prints.
+        for name, r in [("original", rep), ("twin", rep_t)]:
+            if not r["stale_floors"]:
+                continue
+            if a.allow_stale_floors:
+                print("  !!! STALE FLOORS ALLOWED BY FLAG (--allow-stale-floors), %s: %s"
+                      % (name, stale_floors_text(r, a.twin_suite or a.suite if name == "twin" else a.suite)))
+            else:
+                print("  %s floors withheld (REFUSED): %s; or pass --allow-stale-floors."
+                      % (name, stale_floors_text(r, a.twin_suite or a.suite if name == "twin" else a.suite)))
+                rep["twins"]["floors"] = None
+                rep["twins"]["floors_withheld"] = "stale floors"
+                stale_refused = True
         print(render_twins(rep["twins"]))
     if a.json:
         Path(a.json).write_text(json.dumps(rep, indent=2, sort_keys=True) + "\n", encoding="utf-8")

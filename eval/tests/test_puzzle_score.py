@@ -895,6 +895,41 @@ class TwinPairingTest(unittest.TestCase):
         self.assertIn("no active open twin puzzles", err.getvalue())
 
 
+    def twin_cli(self, *flags):
+        """The twin command with the twins' floors measured at another epoch than their attempts (item 3)."""
+        def suite_file(name, recs):
+            recs = [dict(r, pzl=str(Path(self.tmp.name) / r["pzl"])) for r in recs]
+            f = Path(self.tmp.name) / name
+            f.write_text(json.dumps(suite(recs)))
+            lines_verified(f)
+            return str(f)
+        twins = [dict(t, baselines={a: dict(b, harness_epoch="harness-epoch-S") for a, b in t["baselines"].items()})
+                 for t in self.twins]
+        so, st = suite_file("so.json", self.orig), suite_file("st.json", twins)
+        o = self.write_run("o", self.orig, [4, 4, 4, 4, 2, 0])
+        t = self.write_run("t", twins, [4, 2, 0, 4, 2, 0])
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            rc = ps.main([o, "--suite", so, "--split", "open", "--k", "4", "--twin-suite", st, "--twin-results", t,
+                          "--paired-bootstrap", "100"] + list(flags))
+        return rc, buf.getvalue()
+
+    def test_twin_floors_over_stale_floors_are_withheld(self):
+        # Review of fix/leftovers, item 3: the twin line printed random/PASS/first gaps over stale floors.
+        rc, out = self.twin_cli()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("TWINS", out)
+        self.assertIn("twin floors withheld (REFUSED)", out)
+        self.assertIn("STALE FLOORS", out)
+        self.assertIn("floors: withheld (stale floors)", out)
+        self.assertNotIn(", random ", out.split("TWINS", 1)[1])
+
+    def test_the_flag_lets_the_twin_floors_through_under_the_stale_line(self):
+        rc, out = self.twin_cli("--allow-stale-floors")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("STALE FLOORS ALLOWED BY FLAG", out)
+        self.assertIn("no recall 0.000, random ", out)
+
     def test_a_twin_whose_line_fails_verification_is_refused_not_shown_as_a_recall_gap(self):
         # Audit 16 item 3: twin results were scored by score() alone, so a twin whose line no longer replays (a
         # certain failure, not the model's) showed as a recall gap. They now pass require_verified_lines too.
