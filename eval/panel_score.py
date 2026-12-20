@@ -18,9 +18,10 @@ What it reports (eval/research/2026-10-15-scoring-design.md sections 1.2, 1.6, 1
              seeds (both seat orders of a seed resampled together: they share the shuffle; critique E11);
              the Wilson interval, which counts every game as an independent trial, is kept beside it.
   pooled     the mean over cells, every cell weighted equally whatever its game count, with the
-             stratified CI (Var = sum p_m(1-p_m)/n_m / M^2, p_m Jeffreys-smoothed so a 0/n cell does
-             not claim zero variance) and a cluster bootstrap that resamples seeds (both seat orders
-             together) within each cell. Plus the worst and best cell and the number of cells whose
+             seed-clustered 95% CI: the hull of a cluster bootstrap that resamples seeds (both seat
+             orders together) within each cell and the stratified normal interval with n_m = the
+             cell's seed count (Var = sum p_m(1-p_m)/n_m / M^2, p_m Jeffreys-smoothed so a 0/n cell
+             does not claim zero variance; audit 11: n_m was the game count). Plus the worst and best cell and the number of cells whose
              CI lies wholly below 50% by both intervals.
   margin     cross panel only: WR(pilot on d vs AI on d') - WR(AI on d vs AI on d') per cell,
              pooled the same way; it removes the matchup's own asymmetry.
@@ -225,6 +226,19 @@ def cell_point(block, score):
     return block["win_rate"], block["decisive"]
 
 
+def cell_seeds(block, score):
+    """How many seeds (clusters: both seat orders of a seed share the shuffle, critique E11) hold a game `score`
+    counts: the n of the stratified interval (audit 11; the game count treated a seed's two orders as independent)."""
+    return sum(1 for ws in block["clusters"]
+               if any(score == "strict" or x in ("A", "B") for x in ws))
+
+
+def hull(*cis):
+    """The smallest interval holding every given interval (None ones skipped); None when none is given."""
+    cis = [c for c in cis if c]
+    return [min(c[0] for c in cis), max(c[1] for c in cis)] if cis else None
+
+
 def _cluster_score(winners_lists, score):
     w = n = 0.0
     for ws in winners_lists:
@@ -248,7 +262,8 @@ def resample_point(block, score, rng):
 # --------------------------------------------------------------- pooling
 
 def stratified(points):
-    """Equal-weight mean of (p, n) cells and its normal CI from the stratified variance."""
+    """Equal-weight mean of (p, n) cells and its normal CI from the stratified variance. The panel passes n = the cell's
+    seed count (cell_seeds), so a seed's two seat orders are one cluster, as in the seed bootstrap."""
     pts = [(p, n) for p, n in points if p is not None and n]
     if not pts:
         return {"score": None, "ci95": None, "se": None, "n_cells": 0}
@@ -385,7 +400,7 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
             p, n = cell_point(block, score)
             row.update({k: block[k] for k in ("dir", "pilot", "wins", "decisive", "draws", "started", "crashed",
                                                "win_rate", "wilson95", "strict_score", "seat1_share")})
-            row["score"], row["n"] = p, n
+            row["score"], row["n"], row["n_seeds"] = p, n, cell_seeds(block, score)
             row["ci95_seeds"] = cell_ci(block, score, resamples, bootstrap_seed, cid)
             fg = block["fallback_gate"]
             row["fallback_gate"] = {"failed": fg["failed"], "harness_failed": fg["harness_failed"],
@@ -395,7 +410,8 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
             ctl = roles["control"]
             cp, cn = cell_point(ctl, score)
             row["control"] = {"wins": ctl["wins"], "decisive": ctl["decisive"], "started": ctl["started"],
-                              "win_rate": ctl["win_rate"], "strict_score": ctl["strict_score"], "score": cp, "n": cn}
+                              "win_rate": ctl["win_rate"], "strict_score": ctl["strict_score"], "score": cp, "n": cn,
+                              "n_seeds": cell_seeds(ctl, score)}
             if block is not None and row["score"] is not None and cp is not None:
                 row["margin"] = row["score"] - cp
         if arm_blocks["random"] is not None:
@@ -420,7 +436,9 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
         raise PanelError("; ".join(mixing))
 
     scored = {cid: r for cid, r in out_cells.items() if r.get("score") is not None}
-    pooled = stratified([(r["score"], r["n"]) for r in scored.values()])
+    # Seeds as n (audit 11 item 1): a seed's two seat orders are one cluster, as in the cell CI and the bootstrap.
+    pooled = stratified([(r["score"], r["n_seeds"]) for r in scored.values()])
+    pooled["ci95_stratified_seeds"] = pooled["ci95"]
     if scored:
         worst = min(scored, key=lambda k: scored[k]["score"])
         best = max(scored, key=lambda k: scored[k]["score"])
@@ -431,6 +449,10 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
                                                     and r["ci95_seeds"] and r["ci95_seeds"][1] < 0.5)})
     pooled["ci95_bootstrap"] = bootstrap(cells, score, resamples, bootstrap_seed,
                                          lambda rep: _mean([x.get("model") for x in rep.values()]))
+    # The headline interval: the hull of the seed bootstrap and the seeds-as-n normal interval (the bootstrap alone
+    # reads a 0/n cell as certain; the normal interval alone can be narrower than the bootstrap).
+    pooled["ci95"] = hull(pooled["ci95_bootstrap"], pooled["ci95_stratified_seeds"])
+    pooled["ci95_method"] = "seed-clustered: hull of the seed bootstrap and the stratified interval with seeds as n"
     pooled["strict_pooled"] = _mean([r.get("strict_score") for r in scored.values()])
     pooled["decisive_pooled"] = _mean([r.get("win_rate") for r in scored.values()])
 
@@ -441,19 +463,21 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
             m = len(ms)
             var = 0.0
             for r in ms.values():
-                for p, n in ((r["score"], r["n"]), (r["control"]["score"], r["control"]["n"])):
+                for p, n in ((r["score"], r["n_seeds"]), (r["control"]["score"], r["control"]["n_seeds"])):
                     pt = (p * n + 0.5) / (n + 1.0)
                     var += pt * (1 - pt) / n
             se = math.sqrt(var) / m
             mean = sum(r["margin"] for r in ms.values()) / m
             worst = min(ms, key=lambda k: ms[k]["margin"])
             best = max(ms, key=lambda k: ms[k]["margin"])
-            margin = {"score": mean, "se": se, "ci95": [mean - Z * se, mean + Z * se], "n_cells": m,
+            margin = {"score": mean, "se": se, "ci95_stratified_seeds": [mean - Z * se, mean + Z * se], "n_cells": m,
                       "worst_cell": [worst, ms[worst]["margin"]], "best_cell": [best, ms[best]["margin"]],
                       "ci95_bootstrap": bootstrap(
                           cells, score, resamples, bootstrap_seed + 1,
                           lambda rep: _mean([x["model"] - x["control"] for x in rep.values()
                                              if x.get("model") is not None and x.get("control") is not None]))}
+            margin["ci95"] = hull(margin["ci95_bootstrap"], margin["ci95_stratified_seeds"])
+            margin["ci95_method"] = pooled["ci95_method"]
 
     # Anchors and STR_norm.
     randoms = [r.get("random_score") for r in out_cells.values()]
@@ -589,8 +613,9 @@ def print_human(r):
             _pc(c["seat1_share"]), "-" if c.get("margin") is None else "%+.1f" % (100 * c["margin"]),
             "" if not c["sanity"] else "  sanity %s" % ("ok" if c["sanity"]["ok"] else "VIOLATED")))
     p = r["pooled"]
-    print("pooled (equal weight over %d cells): %s  stratified 95%% CI %s  bootstrap %s" % (
-        p["n_cells"], _pc(p["score"]), _ci(p["ci95"]), _ci(p["ci95_bootstrap"])))
+    print("pooled (equal weight over %d cells): %s  seed-clustered 95%% CI %s  (seed bootstrap %s, stratified with "
+          "seeds as n %s)" % (p["n_cells"], _pc(p["score"]), _ci(p["ci95"]), _ci(p["ci95_bootstrap"]),
+                              _ci(p.get("ci95_stratified_seeds"))))
     print("        decisive-only %s   strict %s" % (_pc(p["decisive_pooled"]), _pc(p["strict_pooled"])))
     if p.get("worst_cell"):
         print("spread: worst %s %s, best %s %s, %d cell(s) with both CIs wholly below 50%%" % (
@@ -598,9 +623,11 @@ def print_human(r):
             p["n_cells_ci_below_half"]))
     m = r["margin"]
     if m:
-        print("margin over AI-vs-AI control: %+.1f pts  stratified 95%% CI [%+.1f, %+.1f]  bootstrap %s; worst %s %+.1f, "
-              "best %s %+.1f" % (100 * m["score"], 100 * m["ci95"][0], 100 * m["ci95"][1], _ci(m["ci95_bootstrap"]),
-                                 m["worst_cell"][0], 100 * m["worst_cell"][1], m["best_cell"][0], 100 * m["best_cell"][1]))
+        print("margin over AI-vs-AI control: %+.1f pts  seed-clustered 95%% CI [%+.1f, %+.1f]  (seed bootstrap %s, "
+              "stratified with seeds as n %s); worst %s %+.1f, best %s %+.1f"
+              % (100 * m["score"], 100 * m["ci95"][0], 100 * m["ci95"][1], _ci(m["ci95_bootstrap"]),
+                 _ci(m["ci95_stratified_seeds"]), m["worst_cell"][0], 100 * m["worst_cell"][1], m["best_cell"][0],
+                 100 * m["best_cell"][1]))
     a = r["anchors"]
     print("anchors: WR_random %s, WR_AImirror %s (%s)" % (_pc(a["wr_random"]), _pc(a["wr_ai_mirror"]),
                                                           a["wr_ai_mirror_source"]))

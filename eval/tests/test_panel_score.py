@@ -167,15 +167,38 @@ class TestMirrorPanel(unittest.TestCase):
         self.assertEqual(ps.reasoning_effort([{"reasoning_effort_a": "high"}] * 2), "high")
         self.assertEqual(ps.reasoning_effort([{"reasoning_effort_a": "high"}, {}]), ["high", "provider-default"])
 
-    def test_pooled_ci_is_the_stratified_variance(self):
+    def test_pooled_ci_is_the_stratified_variance_with_seeds_as_n(self):
+        # 4 won games of 8 per cell, over 4 seeds: n is the seed count (audit 11), not the game count
         panel_run(self.root, "mirror", default_wins=4, sanity=ZERO_ARMS)
         r = self.score()
-        p = (4 + 0.5) / 9
-        se = math.sqrt(16 * p * (1 - p) / 8) / 16
+        p = (2 + 0.5) / 5
+        se = math.sqrt(16 * p * (1 - p) / 4) / 16
         self.assertAlmostEqual(r["pooled"]["se"], se)
+        self.assertEqual(r["pooled"]["ci95_stratified_seeds"], [0.5 - ps.Z * se, 0.5 + ps.Z * se])
         lo, hi = r["pooled"]["ci95_bootstrap"]
         self.assertTrue(lo <= 0.5 <= hi)
         self.assertTrue(r["valid"], r["problems"] + r["gate_failures"] + r["sanity"]["violations"])
+
+    def test_the_headline_interval_clusters_a_seeds_two_seat_orders(self):
+        """Audit 11 item 1: 16 cells x 10 seeds, 5 seeds won in both orders and 5 lost in both. Counting the 20 games
+        as independent gives [44.5, 55.5]; the seed bootstrap gives about [42.5, 58.1]. The headline interval is at
+        least as wide as the seed bootstrap's."""
+        panel, pool = ps.load_panel(PANELS, "mirror")[:2]
+        ten = {7800 + i: ("A", "A") if i < 5 else ("B", "B") for i in range(10)}
+        for c in panel["cells"]:
+            write_block(self.root / c["id"], ps.cell_deck_sha(c, pool), ten)
+        r = ps.score_panel(self.root, "mirror", PANELS, resamples=2000)
+        p = r["pooled"]
+        lo, hi = p["ci95_bootstrap"]
+        self.assertLess(lo, 0.44)
+        self.assertLessEqual(p["ci95"][0], lo)
+        self.assertGreaterEqual(p["ci95"][1], hi)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ps.print_human(r)
+        line = [x for x in out.getvalue().splitlines() if x.startswith("pooled")][0]
+        self.assertIn("seed-clustered 95%% CI %s" % ps._ci(p["ci95"]), line)
+        self.assertNotIn("[44.5, 55.5]", out.getvalue())
 
     def test_worst_best_and_cells_below_half_are_reported(self):
         panel_run(self.root, "mirror", wins_by_cell={"doomsday": 0, "elves": 8}, sanity=ZERO_ARMS)
@@ -591,13 +614,33 @@ class TestScorerArithmetic(unittest.TestCase):
             panel_run(tmp, "cross", default_wins=6, control_wins=2, sanity=ZERO_ARMS)
             r = ps.score_panel(tmp, "cross", PANELS, resamples=60)
             m, cells = r["margin"], r["margin"]["n_cells"]
-            pm, pc = (6 + 0.5) / 9, (2 + 0.5) / 9
-            se = math.sqrt(cells * (pm * (1 - pm) / 8 + pc * (1 - pc) / 8)) / cells
+            # n is each arm's seed count (4 seeds; audit 11), the score 6/8 and 2/8
+            pm, pc = (3 + 0.5) / 5, (1 + 0.5) / 5
+            se = math.sqrt(cells * (pm * (1 - pm) / 4 + pc * (1 - pc) / 4)) / cells
             self.assertAlmostEqual(m["se"], se)
-            self.assertAlmostEqual(m["ci95"][0], 0.5 - ps.Z * se)
-            self.assertAlmostEqual(m["ci95"][1], 0.5 + ps.Z * se)
+            self.assertAlmostEqual(m["ci95_stratified_seeds"][0], 0.5 - ps.Z * se)
+            self.assertAlmostEqual(m["ci95_stratified_seeds"][1], 0.5 + ps.Z * se)
             lo, hi = m["ci95_bootstrap"]   # a model - control margin of 0.5, not the sum (1.0)
             self.assertTrue(0.3 < lo <= 0.5 <= hi < 0.7, m["ci95_bootstrap"])
+            # the headline margin interval is the hull of both seed-clustered intervals
+            self.assertEqual(m["ci95"], [min(lo, 0.5 - ps.Z * se), max(hi, 0.5 + ps.Z * se)])
+
+    def test_the_margin_interval_clusters_seeds_in_both_arms(self):
+        # Audit 11 item 1 for the margin: 10 seeds, each won or lost in both orders, in pilot and control
+        with tempfile.TemporaryDirectory() as tmp:
+            panel, pool = ps.load_panel(PANELS, "cross")[:2]
+            ten = {7800 + i: ("A", "A") if i < 5 else ("B", "B") for i in range(10)}
+            for c in panel["cells"]:
+                write_block(Path(tmp) / c["id"], ps.cell_deck_sha(c, pool), ten)
+                write_block(Path(tmp) / (c["id"] + ps.CONTROL_SUFFIX), ps.cell_deck_sha(c, pool), ten,
+                            controller_a="ai")
+            m = ps.score_panel(tmp, "cross", PANELS, resamples=2000)["margin"]
+            lo, hi = m["ci95_bootstrap"]
+            self.assertLessEqual(m["ci95"][0], lo)
+            self.assertGreaterEqual(m["ci95"][1], hi)
+            # the per-game formula (each arm's 20 games as n, both arms' variance added) is narrower
+            per_game = ps.Z * math.sqrt(16 * 2 * 0.25 / 20) / 16
+            self.assertGreater(m["ci95"][1] - m["ci95"][0], 2 * per_game)
 
 
 class TestMatchGamesRefused(unittest.TestCase):
