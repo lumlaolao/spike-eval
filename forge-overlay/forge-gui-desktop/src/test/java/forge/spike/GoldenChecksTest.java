@@ -1180,7 +1180,10 @@ public class GoldenChecksTest {
         Card lions = card("Savannah Lions", me, ZoneType.Battlefield);
         card("Beast Mode", me, ZoneType.Hand);
         Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Beast Mode"))
-                .on("optional additional costs", p -> "PICKS: 1").on("Choose the TARGET", choiceWith("Grizzly Bears"));
+                .on("optional additional costs", p -> "PICKS: 1").on("Choose the TARGET", choiceWith("Grizzly Bears"))
+                // Which creatures tap is the seat's: answered (it was left to the default reply, a lost answer whose
+                // engine tap paid it; a lost answer now cancels the play, second review of 2026-12-20, item 1).
+                .on("you must TAP untapped creatures", picks("Grizzly Bears"));
         playAndResolve(seat(g, model, model), g, "Beast Mode with teamwork");
         Assert.assertTrue(bears.isTapped() || lions.isTapped(), "a creature was tapped for teamwork");
         Assert.assertEquals(bears.getCounters(forge.game.card.CounterEnumType.P1P1), 1, "teamwork paid: a +1/+1 counter");
@@ -1934,6 +1937,65 @@ public class GoldenChecksTest {
         Assert.assertTrue(giant.isTapped(), "the Giant crewed");
         Assert.assertFalse(bears.isTapped(), "the Bears did not");
         Assert.assertTrue(copter.isCreature(), "the Copter is a creature");
+    }
+
+    /** Second review of 2026-12-20, item 1: a lost crew answer cancels the play as every other lost cost answer does.
+     *  The total-power path never checked it: the lost row was written, an empty pick came back, and the crew was
+     *  asked again (two LOST rows when both were lost). Now: one LOST row, no second ask, nothing tapped. */
+    @Test
+    public void aLostCrewAnswerCancelsThePlayWithOneRow() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card copter = card("Smuggler's Copter", me, ZoneType.Battlefield);
+        Card giant = card("Hill Giant", me, ZoneType.Battlefield);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        int[] asks = {0};
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Crew"))
+                .on("total power 1 or more", p -> { asks[0]++; return "PICKS: 9"; });
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "the crew was offered");
+        int notMade = ctrl.playsNotMade();
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertEquals(asks[0], 2, "the lost crew answer was asked again (one ask, its reminder): " + log);
+        Assert.assertEquals(log.split("->cancel play", -1).length - 1, 1, log);
+        Assert.assertFalse(log.contains("power short"), log);
+        Assert.assertFalse(giant.isTapped() || bears.isTapped(), "nothing was tapped: " + log);
+        Assert.assertEquals(g.getStack().size(), 0, "nothing was activated: " + log);
+        Assert.assertFalse(copter.isCreature(), "the Copter was not crewed");
+        Assert.assertEquals(ctrl.playsNotMade(), notMade + 1, "the play is counted as not made: " + log);
+    }
+
+    /** Second review of 2026-12-20, item 1: the lost-cost flag ends with the play routine. A lost first crew answer
+     *  with an answered second ask paid the crew and left the flag set, so a later "unless you discard a card"
+     *  payment the seat answered properly was refused as lost. Shown through behaviour: after the play (cancelled
+     *  now), the effect's discard is paid; and after a play that succeeded too. */
+    @Test
+    public void aLaterEffectCostIsPaidAfterALostCrewAnswer() {
+        for (boolean loseFirst : new boolean[] {true, false}) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0);
+            card("Smuggler's Copter", me, ZoneType.Battlefield);
+            card("Hill Giant", me, ZoneType.Battlefield);
+            card("Grizzly Bears", me, ZoneType.Battlefield);
+            card("Llanowar Elves", me, ZoneType.Hand);
+            Card growth = card("Giant Growth", me, ZoneType.Hand);
+            int[] asks = {0};
+            Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Crew"))
+                    .on("total power 1 or more", p -> asks[0]++ < 2 && loseFirst ? "PICKS: 9" : picks("Hill Giant").apply(p))
+                    .on("to prevent this", choice("Pay")).on("DISCARD", picks("Giant Growth"));
+            PlayerControllerLLM ctrl = seat(g, model, model);
+            List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+            Assert.assertNotNull(r, "the crew was offered");
+            String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+            resolveAll(g);
+            Card bolt = card("Lightning Bolt", me, ZoneType.Hand);
+            LineFindingProbeTest.rivalCasts(g, "Force Spike", bolt);
+            SpellAbility spike = g.getStack().peekAbility();
+            boolean paid = ctrl.payCostToPreventEffect(new forge.game.cost.Cost("Discard<1/Card>", false), spike, false, null);
+            Assert.assertTrue(paid, "loseFirst=" + loseFirst + ": the answered discard was not paid: " + log);
+            Assert.assertTrue(growth.isInZone(ZoneType.Graveyard), "loseFirst=" + loseFirst + ": Giant Growth discarded");
+        }
     }
 
     /** A companion in the command zone (set up as the engine does at game start) can be put into hand for {3} at sorcery

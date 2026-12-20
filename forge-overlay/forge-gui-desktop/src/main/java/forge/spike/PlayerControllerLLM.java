@@ -5478,7 +5478,18 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (observer != null && rnd == null && cancels + windowFailures < WINDOW_LOOP_GUARD) decision.offerCancel();
         costCancelled = false;
         costUnanswered = false;
-        if (pay.payComputerCosts(decision)) {
+        // The lost-cost flag lives only while this play's costs are decided: read once here and cleared on every exit,
+        // so an effect payment later ("unless pays", ward) is never refused as this play's lost answer (second review
+        // of 2026-12-20, item 1).
+        final boolean paidCosts;
+        final boolean lostCost;
+        try {
+            paidCosts = pay.payComputerCosts(decision);
+        } finally {
+            lostCost = costUnanswered;
+            costUnanswered = false;
+        }
+        if (paidCosts) {
             if (untested != null) untestedPaid.merge(seat, 1, Integer::sum);
             // The stack refuses a play with no legal target left ("Couldn't add to stack, failed to target").
             boolean reaches = sa.isCopied() || sa.isManaAbility() || game.getStack().hasLegalTargeting(sa);
@@ -5509,7 +5520,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + " and then cancelled it when asked to pay its cost. Choose again.";
             actionIntent = null;
             p("[ROUTER] play: cancelled " + labelOf(sa) + " at its cost -> re-ask");
-        } else if (costUnanswered) {
+        } else if (lostCost) {
             // No answer, not the seat's cancel and not a refused payment: the window passes, as after a lost target;
             // the play is not marked failed and the seat is not told the engine refused it (its LOST row is written).
             playsNotMade++;

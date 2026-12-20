@@ -889,7 +889,7 @@ final class LlmCostDecision extends AiCostDecision {
         String shape = cost.getType();
         if (shape.contains("+withTotalPowerGE") || shape.contains(".sharesCreatureTypeWith")) {
             PaymentDecision d = tapByPowerOrType(cost, shape);
-            if (d != null || cancelled) return d;
+            if (d != null || cancelled || lostCancel()) return d;   // a lost answer: not the engine's tap
         }
         CardCollection candidates = null;
         int need = 0;
@@ -987,7 +987,9 @@ final class LlmCostDecision extends AiCostDecision {
             CardCollectionView pick = player.getController().chooseCardsForEffect(list, ability, "COST: to pay for "
                     + costFor() + " you must TAP untapped creatures with total power " + need + " or more."
                     + " A tapped creature cannot attack or block until it untaps. Choose which", 1, list.size(), false, null);
-            if (tookCancel()) return null;
+            // A lost answer cancelled the play (its one LOST row is written): not asked again (second review of
+            // 2026-12-20, item 1: it was re-asked, and an answered re-ask paid a play with a LOST row standing).
+            if (tookCancel() || lostCancel()) return null;
             if (pick != null && CardLists.getTotalPower(new CardCollection(pick), ability) >= need) return reserve(pick);
             // Short of the power: asked once more with the reason, then the cost is not paid (the play is not made). The
             // harness tapped "the largest powers first" for the seat, with no reason given (critique A22).
@@ -1005,7 +1007,7 @@ final class LlmCostDecision extends AiCostDecision {
                 pick = player.getController().chooseCardsForEffect(list, ability, "COST: to pay for " + costFor()
                         + " you must TAP untapped creatures with total power " + need + " or more; the ones you chose have "
                         + CardLists.getTotalPower(new CardCollection(pick), ability) + ". Choose again", 1, list.size(), false, null);
-                if (tookCancel()) return null;
+                if (tookCancel() || lostCancel()) return null;
                 if (pick != null && CardLists.getTotalPower(new CardCollection(pick), ability) >= need) return reserve(pick);
             }
             seat.costDecisionDefault("tap-cost(power short)->not paid");
