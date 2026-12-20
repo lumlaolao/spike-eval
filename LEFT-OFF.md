@@ -95,7 +95,14 @@ Held as proposals (need a paid read to judge): an optional `targets` field on th
 ten); v5-cache as the default (owner decision).
 Audit 13 (reviews/audit-13-*): tools and system are stable and were cached in the stored paid calls (79% of prompt
 tokens over ten calls); only v4's user message misses; v5 would save about $0.02-0.03 a game.
-Audit 14 (read-only, started 12:47 UTC): false negatives of the review sheet and of the pooling check.
+Audit 14 (reviews/audit-14-*): the sheet missed lost decisions spelled "(refused twice)" and "(err:Class)",
+windows passed unasked (render-failed, no-budget), a dropped pay_with source, a text parse or AI fallback on any
+seat but the last, five log lines; LostSpellingTest was one-directional; pooling ignored deck_sha and the plan /
+decklist setting within a matchup. All fixed on perf/request-cost (8cb69a8a..f7f8ffa7, head f7f8ffa7; Python and
+docs; each test red first; 97 Python test files green). Over 417 free-game logs the new patterns fire 0 times;
+the stricter sheet surfaced two things a worker is tracing (started 13:10 UTC): a simulate call that could not
+play a menu option on the copy (kw-tools g-kw04 row 718) and an attack lost after two engine refusals under the
+random policy (r-fz2 g-fz36). On the faithful profile a twice-failed play stays on the menu, labelled.
 
 ## In progress: fix/answer-routing (worktree /home/user/wt-a7; contains fix/completeness 3de0f201; head eb2d229a)
 Audit seven plus two reviews (reviews/audit-7-*, answer-routing-review-*). Unit-tested only, no acceptance yet (the
