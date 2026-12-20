@@ -1170,6 +1170,9 @@ A permanent that entered the battlefield in the copy out of a zone hidden from t
 the known top, another player's library, sideboard or hand but the cards it knows there;
 `PlayerLookahead.hiddenFromSeat`, taken before anything resolves) is reported as "an unknown card" with its
 count, never by name: the copy's hidden cards are a sample of the real ones (audit 5, items 1 and 2).
+Another player's unseen hand, library and sideboard cards are blanks in the copy (`PlayerLookahead.blank`: no name,
+cost, ability or card type, paper card swapped), so no effect of one shows; a line that moved one or changed such
+a zone ends "An opponent's hidden card was involved: its real effect is unknown". The seat's own cards stay real.
 
 ## 8. Memory across decisions
 

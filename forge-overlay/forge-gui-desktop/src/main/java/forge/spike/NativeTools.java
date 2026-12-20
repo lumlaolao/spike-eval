@@ -256,7 +256,7 @@ final class NativeTools {
                 + "or arrive, and each player's life, hand, library and graveyard counts. PASS resolves nothing, so its "
                 + "preview is that answer and no copy is made; it does not play out the opponent's turn. Pass `then` to "
                 + "preview a LINE: further options played after it, in order, on the same copy (it tells you if a later "
-                + "one can no longer be paid for). It is an estimate, not the engine's verdict: hidden cards are guessed, "
+                + "one can no longer be paid for). It is an estimate, not the engine's verdict: your library's unseen order is guessed, an opponent's hidden cards are blanks (their effects are not shown), "
                 // M6: what the copy leaves out, said where the tool is described.
                 + "the opponent does not respond on the copy, and targets, modes and payments you did not give are chosen "
                 + "there by Forge's AI (named in the result), "
