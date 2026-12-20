@@ -415,4 +415,20 @@ public class SeatReadsTest {
         Assert.assertTrue(line(r, "YOU").contains(" | drew 2 this turn"), r);
         Assert.assertTrue(line(r, "OPP [Rival]").contains(" | drew 1 this turn"), r);
     }
+
+    /** Water Whip's waterbend {5} is paid partly by tapping: the menu shows the cost before any helper, not a cost
+     *  as if every creature were tapped. With three Bears the label is the label without them. */
+    @Test
+    public void theMenuCostIgnoresWaterbendHelpers() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        LineFindingProbeTest.Recorder model = new LineFindingProbeTest.Recorder("PICKS: NONE");
+        me.dangerouslySetController(new PlayerControllerLLM(g, me, new forge.ai.LobbyPlayerAi("Seat", null), "Seat", "",
+                model, model, "random"));
+        Card whip = card("Water Whip", me, ZoneType.Hand);
+        String bare = castLabel(whip, me);
+        Assert.assertTrue(bare.startsWith("Water Whip @N {5}{U}{U} ["), bare);
+        for (int i = 0; i < 3; i++) card("Grizzly Bears", me, ZoneType.Battlefield);
+        Assert.assertEquals(castLabel(whip, me), bare);
+    }
 }

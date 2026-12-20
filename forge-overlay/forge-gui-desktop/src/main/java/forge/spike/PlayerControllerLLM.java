@@ -1298,7 +1298,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  is added as the engine will: twice the casts from the command zone) and the static reductions
      *  (CostAdjustment.adjust on the mana, test mode). Thalia made Brainstorm {1}{U} and the menu said {U}
      *  (audit 8, suspect 3). Delve, convoke, improvise, assist, emerge, offering and harmonize reduce by what the
-     *  player picks while paying: base cost. A reduction that reads the targets sees none chosen yet: base. */
+     *  player picks while paying: base cost; a waterbend cost, before any helper. A reduction that reads the targets sees none chosen yet: base. */
     static forge.card.mana.ManaCost adjustedMana(SpellAbility sa) {
         try {
             Card host = sa.getHostCard();
@@ -1313,13 +1313,20 @@ class PlayerControllerLLM extends PlayerControllerAi {
             PRICING_FOR_SNAPSHOT = true;
             forge.game.mana.ManaCostBeingPaid m;
             try {
-                m = new forge.game.mana.ManaCostBeingPaid(forge.game.cost.CostAdjustment.adjust(sa.getPayCosts(), sa, false).getTotalMana());
+                forge.game.cost.Cost raised = forge.game.cost.CostAdjustment.adjust(sa.getPayCosts(), sa, false);
+                m = new forge.game.mana.ManaCostBeingPaid(raised.getTotalMana());
                 forge.game.zone.Zone from = host.getCastFrom();
                 if (host.isCommander() && host.isInZone(ZoneType.Command) && (from == null || !from.is(ZoneType.Command))) {
                     int tax = who.getCommanderCast(host) * 2;
                     if (tax > 0) m.increaseGenericMana(tax);
                 }
-                forge.game.cost.CostAdjustment.adjust(m, sa, who, null, true, false);
+                // A waterbend cost is paid partly by tapping, chosen while paying (like convoke): the reduction
+                // pass would count every untapped helper (Water Whip read {2}{U}{U} beside three creatures), so it
+                // runs with no waterbend and the cost shows before any helper ({5}{U}{U}).
+                Integer wb = sa.getMaxWaterbend();
+                if (wb != null && wb > 0) sa.setMaxWaterbend((forge.game.cost.Cost) null);
+                try { forge.game.cost.CostAdjustment.adjust(m, sa, who, null, true, false); }
+                finally { if (wb != null && wb > 0) sa.setMaxWaterbend(raised); }
             } finally { PRICING_FOR_SNAPSHOT = was; }
             forge.card.mana.ManaCost adj = m.toManaCost(), printed = base.toManaCost();
             return adj.toString().equals(printed.toString()) ? null : adj;
