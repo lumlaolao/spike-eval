@@ -5742,47 +5742,30 @@ class PlayerControllerLLM extends PlayerControllerAi {
         sa.getPayingManaAbilities().clear();
         // The engine routine's own check, once the card is on the stack (ComputerUtil.handlePlayingSpellAbility):
         // a static that forbids the play stops it here even if a menu missed it (rules pilot RP_207).
-        if (!sa.checkRestrictions(ai)) {
-            p("[ROUTER] play: " + labelOf(sa) + " is forbidden by a static -> nothing was played");
-            failedPlay(chosenKey);
-            if (observer != null)   // the seat is told why the play vanished (critique A26)
-                cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and a continuous effect forbids it right now, so "
-                        + "nothing was played.";
-            playsNotMade++;
-            rollBack(sa, asChosen, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
-            return true;
-        }
-        if (sa.getApi() == ApiType.Charm && !modesChosen && !forge.game.ability.effects.CharmEffect.makeChoices(sa)) {
-            p("[ROUTER] play: " + labelOf(sa) + " has no mode chosen -> nothing was played");
-            playsNotMade++;
+        if (!sa.checkRestrictions(ai))
+            return refusedUnpaid(sa, asChosen, castFrom, hzPos, source, chosenKey,
+                    " is forbidden by a static -> nothing was played",
+                    ", and a continuous effect forbids it right now, so nothing was played.");   // critique A26
+        if (sa.getApi() == ApiType.Charm && !modesChosen && !forge.game.ability.effects.CharmEffect.makeChoices(sa))
             // Off the stack again, as the branches around it do (critique A26: the card stayed in the stack zone).
-            rollBack(sa, asChosen, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
-            if (observer != null) cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and no mode could be chosen for it, so nothing was played.";
-            return true;
-        }
-        if (!othersChooseTargets(sa)) {
-            p("[ROUTER] play: " + labelOf(sa) + " -> the player who chooses its target had none -> nothing was played");
-            failedPlay(chosenKey);
-            playsNotMade++;
-            rollBack(sa, asChosen, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
-            if (observer != null) cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and the player who chooses its "
-                    + "target had no legal choice, so nothing was played.";
-            return true;
-        }
-        // Short of its minimum targets, the stack refuses the play (MagicStack.add): undone here, before anything is
-        // paid, as the human path's setupTargets fails before payCost. Paid first, the rollback refunds mana and {T}
-        // only (no CostPart.refund for a sacrifice, discard, exile or life): Bone Splinters left its creature
-        // sacrificed and its card in hand (LineFindingProbeTest).
-        if (!sa.isCopied() && unmetTargetPart(sa) != null) {
-            p("[ROUTER] play: " + labelOf(sa) + " has no legal target -> the stack refuses it, nothing was paid");
-            failedPlay(chosenKey);
-            if (observer != null)   // critique A26
-                cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and it had no legal target, so nothing "
-                        + "was paid and nothing was played.";
-            playsNotMade++;
-            rollBack(sa, asChosen, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
-            return true;
-        }
+            return refusedUnpaid(sa, asChosen, castFrom, hzPos, source, null,
+                    " has no mode chosen -> nothing was played",
+                    ", and no mode could be chosen for it, so nothing was played.");
+        if (!othersChooseTargets(sa))
+            return refusedUnpaid(sa, asChosen, castFrom, hzPos, source, chosenKey,
+                    " -> the player who chooses its target had none -> nothing was played",
+                    ", and the player who chooses its target had no legal choice, so nothing was played.");
+        // A backstop: every menu play passed this same check in carryOut before anything was paid. It fires only
+        // when the play changed since: a spliced copy re-targeted above (ensureTargetsSet's result is not read),
+        // a Charm whose modes are first chosen just above, or a minimum count read differently once the card is
+        // on the stack (moveToStack). Short of its minimum targets, the stack refuses the play (MagicStack.add), so
+        // it is undone here unpaid, as the human path's setupTargets fails before payCost. Paid first, the rollback
+        // refunds mana and {T} only (no CostPart.refund for a sacrifice, discard, exile or life): Bone Splinters
+        // left its creature sacrificed and its card in hand (LineFindingProbeTest).
+        if (!sa.isCopied() && unmetTargetPart(sa) != null)
+            return refusedUnpaid(sa, asChosen, castFrom, hzPos, source, chosenKey,
+                    " has no legal target -> the stack refuses it, nothing was paid",
+                    ", and it had no legal target, so nothing was paid and nothing was played.");   // critique A26
 
         final boolean refreeze = game.getStack().isFrozen();
         game.getStack().freezeStack(sa);
@@ -5908,6 +5891,20 @@ class PlayerControllerLLM extends PlayerControllerAi {
 
     /** {@link forge.game.GameActionUtil#rollbackAbility}, then the play (and the menu's object it came from) forgets
      *  its X ({@link #forgetX}). */
+    /** A play refused on the stack before any cost is paid: logged, counted, the seat told why it vanished
+     *  (critique A26), its modes dropped as the cancel path drops them, and the card put back. A null failKey
+     *  keeps the play offered in this window. */
+    private boolean refusedUnpaid(SpellAbility sa, SpellAbility asChosen, forge.game.zone.Zone castFrom, int hzPos,
+            Card source, String failKey, String why, String note) {
+        p("[ROUTER] play: " + labelOf(sa) + why);
+        if (failKey != null) failedPlay(failKey);
+        if (observer != null) cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + note;
+        playsNotMade++;
+        dropModes(sa);
+        rollBack(sa, asChosen, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
+        return true;
+    }
+
     private static void rollBack(SpellAbility sa, SpellAbility asChosen, forge.game.zone.Zone from, int pos,
             CostPayment pay, Card source) {
         forge.game.GameActionUtil.rollbackAbility(sa, from, pos, pay, source);

@@ -199,6 +199,12 @@ class MatchReviewTest(unittest.TestCase):
         base, _, _ = self.review("")
         for kind in ("LOG", "LOST", "TAKEN", "SKIP", "SLOW"):
             self.assertEqual(r["counts"][kind] - base["counts"][kind], 2 if kind == "LOG" else 1, kind)
+        # Each form of the no-target line on its own: one log of both forms reads one row and could not tell a
+        # form that stopped matching (review of f0917747, item 2).
+        for form in ("[A] [ROUTER] play: cast Lightning Bolt @12 paid but has no legal target -> the stack refused it\n",
+                     "[A] [ROUTER] play: cast Murder @13 has no legal target -> the stack refuses it, nothing was paid\n"):
+            one, _, _ = self.review(form)
+            self.assertEqual(one["counts"]["LOG"] - base["counts"]["LOG"], 1, form)
 
     def test_a_window_passed_with_something_usable_is_a_skip(self):
         # The play loop's shortcuts used to pass without any row, so the sheet read "nothing taken"

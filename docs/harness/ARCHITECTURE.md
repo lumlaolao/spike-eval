@@ -130,7 +130,12 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   play dropped, cancelled or rolled back before the stack forgets its announced X (`forgetX`), or the next menu read
   the stale X and hid the cast (`aDroppedCastForgetsItsXSoTheNextMenuStillOffersIt`; review of f48aa9c2).
   A play that reaches `playChosenSpellAbility` short of its minimum targets is undone there before anything is
-  paid (the human path's `setupTargets` fails before `payCost`): the seat pays through `payComputerCosts`, which
+  paid (the human path's `setupTargets` fails before `payCost`). The check is a backstop: every menu play passed
+  the same check in `carryOut`, so it fires only when the play changed since, a spliced copy re-targeted there
+  (`ensureTargetsSet`'s result is not read; `aSpliceWithNoLegalTargetIsUndoneBeforeAnythingIsPaid`), a Charm whose
+  modes are first chosen there, or a minimum read differently once the card is on the stack. Its four refusals
+  before payment (a forbidding static, no mode, no target chooser, short of targets) drop the Charm's modes as the
+  cancel path does (`refusedUnpaid`). Paid first, it cost more: the seat pays through `payComputerCosts`, which
   records no paid part, so a rollback after payment refunds mana and its own {T} only, and a sacrifice, discard,
   exile or life stayed paid (Bone Splinters: its creature sacrificed, the card back in hand;
   `aPlayShortOfItsTargetsIsUndoneBeforeItsSacrificeIsPaid`). A target the cost itself removes is no refusal: the

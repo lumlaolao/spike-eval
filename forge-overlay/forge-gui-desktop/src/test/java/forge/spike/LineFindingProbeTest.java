@@ -469,6 +469,35 @@ public class LineFindingProbeTest {
         Assert.assertEquals(me.getManaPool().totalMana(), 0, "the {B} floats: " + log);
     }
 
+    /** The pre-payment target check in playChosenSpellAbility is a backstop behind carryOut's; a splice reaches it:
+     *  the spliced copy is re-targeted there and Kodama's Might, spliced onto Lava Spike, has no creature to target
+     *  (review of f0917747, item 1). The play is undone with nothing paid: both cards in hand, both lands untapped. */
+    @Test
+    public void aSpliceWithNoLegalTargetIsUndoneBeforeAnythingIsPaid() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card mountain = card("Mountain", me, ZoneType.Battlefield);
+        Card forest = card("Forest", me, ZoneType.Battlefield);
+        Card spike = card("Lava Spike", me, ZoneType.Hand);
+        Card might = card("Kodama's Might", me, ZoneType.Hand);
+        SpellAbility sa = spike.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script(PLAY)
+                .on("Choose the TARGET", GoldenChecksTest.choiceWith("Rival"));
+        PlayerControllerLLM ctrl = new PlayerControllerLLM(g, me,
+                new LobbyPlayerAi("Seat", null), "Seat", "", model, model, "llm") {
+            @Override public List<Card> chooseCardsForSplice(SpellAbility s, List<Card> cards) { return cards; }
+        };
+        me.dangerouslySetController(ctrl);
+        String log = logOf(() -> ctrl.playChosenSpellAbility(sa));
+        Assert.assertTrue(log.contains("has no legal target -> the stack refuses it, nothing was paid"), log);
+        Assert.assertEquals(ctrl.playsNotMade(), 1, log);
+        Assert.assertEquals(g.getStack().size(), 0);
+        Assert.assertTrue(g.getCardState(spike).isInZone(ZoneType.Hand), "Lava Spike left the hand: " + log);
+        Assert.assertTrue(g.getCardState(might).isInZone(ZoneType.Hand), "Kodama's Might left the hand: " + log);
+        Assert.assertFalse(mountain.isTapped() || forest.isTapped(), "a land stayed tapped: " + log);
+    }
+
     /** A spliced cast that fails to pay is the splice set's failure, not the card's (#392): the plain cast stays on the
      *  menu (it was dropped for the rest of the window), and the seat's next menu says the cast was not made, once (a
      *  land drop keeps the window, and the note was repeated on every menu until it changed). The seat's first splice
