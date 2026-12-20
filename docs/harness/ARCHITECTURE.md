@@ -2060,7 +2060,8 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   line has them per seat (`smart`, `fast`, `served_smart`, `served_fast`, `reasoning_effort`, `temperature`; `none`
   and `n/a` for a seat that is not a model seat), and as the flat `_a`/`_b` fields per seat its `plan` (A and B's
   are `plan_a` / `plan_b`; C and D's as `extraSeats` framed them), `ai_profile`, and only on that lane
-  `decisions_bridge_version` (a `jev:` seat) and `dev_lane` (a `claude-cli:` model seat). The line-level `dev_lane`,
+  `decisions_bridge_version` (a `jev:` model seat; the flat `_a`/`_b` key follows the spec alone, whatever the
+  seat's controller) and `dev_lane` (a `claude-cli:` model seat). The line-level `dev_lane`,
   which the panel and score refusals key on, is stamped for a dev-lane seat C or D too (`MultiSeat.anyDevLane`).
   `cost_report.py` prices a seat C or D's calls by its own entry (or
   the manifest's `seats_cd`), and `aggregate.py` keys a model seat C or D's models into the condition (`models_cd`,

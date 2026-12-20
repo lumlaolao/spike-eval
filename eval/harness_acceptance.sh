@@ -996,6 +996,8 @@ else:
     if game.get("native_tools_version")!="seat-tools-v14": problems.append("native_tools_version=%r (expected seat-tools-v14; move this pin WITH NativeTools.VERSION)"%game.get("native_tools_version"))
     for k in ("decisions_bridge_version_a", "decisions_bridge_version_b", "claude_cli_bridge_version_a", "claude_cli_bridge_version_b", "claude_cli_thinking_tokens_a", "claude_cli_thinking_tokens_b", "dev_lane"):
         if k in game: problems.append("%s=%r on a game with no jev: or claude-cli: seat (it is stamped only where one plays)"%(k, game.get(k)))
+    for k in ("served_seen_smart_a", "served_seen_smart_b", "served_seen_fast_a", "served_seen_fast_b", "players", "n_players"):
+        if k in game: problems.append("%s=%r on a two-seat game whose one model never changed (a pod's or a changed model's key only)"%(k, game.get(k)))
     if game.get("memory_tools_version")!="evidence-tools-v9": problems.append("memory_tools_version=%r (expected evidence-tools-v9; move this pin WITH ContextMemory.VERSION)"%game.get("memory_tools_version"))
     if game.get("lookahead_version")!="lookahead-preview-v23" or game.get("lookahead") is not True: problems.append("lookahead=%r lookahead_version=%r (expected True, lookahead-preview-v23; move this pin WITH PlayerLookahead.VERSION)"%(game.get("lookahead"),game.get("lookahead_version")))
     if game.get("native_tools_seats")!="A/smart,A/fast": problems.append("native_tools_seats=%r"%game.get("native_tools_seats"))

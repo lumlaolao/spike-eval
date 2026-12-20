@@ -318,13 +318,13 @@ final class MultiSeat {
                     .append(LlmSpikeGui.servedSeenField("served_seen_fast", name + "/fast"))
                     .append(field("reasoning_effort", LlmSpikeGui.resolvedReasoningEffort(model ? smart : null)))
                     .append(field("temperature", LlmSpikeGui.resolvedTemperature(model ? smart : null)))
-                    // As the flat _a/_b fields: the plan, the AI profile, and only on its lane the Decisions
-                    // bridge's condition and the development-lane label.
-                    .append(field("plan", plan(i)))
+                    // As the flat _a/_b fields: the AI profile, only on its lane the Decisions bridge's condition
+                    // and the development-lane label, and the plan (last: it is long and may hold card text).
                     .append(field("ai_profile", LlmSpikeGui.aiProfile(env.get("AI_PROFILE_" + id))))
                     .append(DecisionsBridge.isSpec(smart) || DecisionsBridge.isSpec(fast)
                             ? field("decisions_bridge_version", DecisionsBridge.condition()) : "")
                     .append(LlmSpikeGui.devLane(ctl, smart, fast) ? field("dev_lane", ClaudeCliBridge.DEV_LANE) : "")
+                    .append(field("plan", plan(i)))
                     .append("}");
         }
         return b.append("]").toString();
