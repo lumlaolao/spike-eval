@@ -59,11 +59,13 @@ player at the table knows, and a score is not published wrong. The audits are on
 
 ## Evidence
 
-- acceptance @ HEAD_SHA: OUT=evidence/batch-2 23/23 stages PASS, JAVA_N Java, PY_N Python
+- acceptance @ d09df6d6: OUT=evidence/batch-2 23/23 stages PASS, 1662 Java, 1865 Python
 - every pin unchanged: seed 42 floor A/108/1828, random A/55/365; commander seed 5 B/51 and C/37
-- the keyword gauntlet, three arms of 29 games: KW_LINE
+- the keyword gauntlet, three arms of 29 games: 0 defect lines and 0 untested tries failed in each
 - the sweep, 8 blocks of 40 decks (seeds fz1 to fz8), random then first-option policy, 640 games: defect lines
-  SWEEP_LINE (main at de625206: 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 90, 0, 0)
+  0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 (main at de625206: 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 90, 0, 0; the
+  90 failed payments of one game are gone: a lost cost answer now cancels the play; the 1 is the game capped
+  while the first-option policy answers yes to "repeat?"). Untested tries that failed are the same per block
 - puzzle lines replayed at epoch 115 on all five suites: rules-sample 36, hard-gen 116, hard-gen2 236, hard-gen3
   68 with 0 failed; forge-builtin 30 replayed, 2 failed (forge-PS_WAR1 and forge-PS_GRND, as at epoch 114)
 - the first full acceptance of this line failed 3 of 1661 Java tests and found a real defect: a plan-only reply
