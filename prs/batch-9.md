@@ -59,16 +59,17 @@ block, random and first-option policies).
 
 ## Evidence
 
-- acceptance @ HEAD_SHA: OUT=evidence/batch-9 TIER=full 23/23 stages PASS, JAVA_N Java, PY_N Python
+- acceptance @ b78cdf8a: OUT=evidence/batch-9 TIER=full 23/23 stages PASS, 1790 Java, 1928 Python
 - every pin unchanged: seed 42 floor A/108/1828, random A/55/365; commander seed 5 B/51 and C/37
 - each fix has a test seen red first (PromptFidelityTest, SurfaceCostChoicesTest, MenuTruthTest, CombatAsksTest,
   RepeatTest, GoldenChecksTest, LineFindingProbeTest); the two legacy cases were seen red by removing their guards
 - an early acceptance on 810c8569 passed 23/23 with every pin unchanged
-- the keyword gauntlet, three arms of 29 games: KW_LINE
+- the keyword gauntlet, three arms of 29 games: 0 defect lines and 0 untested tries failed in each
 - the sweep, 6 blocks of 40 decks (seeds fz1, fz2 and the four blocks that showed the defects on main: fz9,
   fz10, fz12, fz15), random then first-option policy, 480 games:
   SWEEP_LINE
-- puzzle lines replayed at epoch 118: REPLAY_LINE
+- puzzle lines replayed at epoch 118: rules-sample 36, hard-gen 116, hard-gen2 236, hard-gen3 68 with 0 failed; forge-builtin 30
+  replayed, 2 failed (forge-PS_WAR1, forge-PS_GRND), as at epoch 117
 
 ## Provenance
 
