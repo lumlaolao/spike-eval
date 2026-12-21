@@ -12650,8 +12650,19 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return 0;
     }
 
-    /** What {@code getAvailableManaEstimate} counts for one source: its best playable mana ability. */
+    /** The mana a tap takes off the bound for {@code src} (its own tap, or one a "tap N" cost takes): never more
+     *  than either bound added for it, so the least of its net output ({@link #netManaOf}, what
+     *  {@link #netSourceBound} adds; none when unread, since that bound is then unlimited) and the engine
+     *  estimate's count ({@link #estimateManaOf}). Before, the estimate's count alone: it reads "Combo B R" as three
+     *  mana, so beside a Signet and pool mana Billiard Room's "{4}, {T}" took off 3 for 1 added (review of aa13ea93). */
     static int bestManaOf(Card src, Player me) {
+        int net = netManaOf(src, me);
+        return net >= GENEROUS ? 0 : Math.min(net, estimateManaOf(src, me));
+    }
+
+    /** What {@code getAvailableManaEstimate} counts for one source: its best playable mana ability, each word of
+     *  its Produced a mana (so "Combo B R" is three). */
+    static int estimateManaOf(Card src, Player me) {
         int best = 0;
         for (SpellAbility ma : src.getManaAbilities()) {
             ma.setActivatingPlayer(me);
@@ -12721,21 +12732,35 @@ class PlayerControllerLLM extends PlayerControllerAi {
                         && (!st.hasParam("Type") || st.getParam("Type").contains("Ability"))) return Integer.MAX_VALUE;
         int bound = me.getManaPool().totalMana();
         for (Card c : me.getCardsIn(ZoneType.Battlefield)) {
-            int best = 0;
-            for (SpellAbility ma : c.getManaAbilities()) {
-                ma.setActivatingPlayer(me);
-                if (!ma.canPlay() || convertsOnly(c, ma)) continue;
-                int made = unitsOf(c, ma)[1];
-                if (made >= GENEROUS) return Integer.MAX_VALUE;
-                forge.game.cost.CostPartMana cm = ma.getPayCosts() == null ? null : ma.getPayCosts().getCostMana();
-                int least = cm == null ? 0 : cm.getMana().getGenericCost();   // the least mana that pays the cost
-                if (cm != null) for (forge.card.mana.ManaCostShard sh : cm.getMana())
-                    if (!sh.isPhyrexian() && !sh.isOfKind(forge.card.mana.ManaAtom.IS_X) && !sh.isGeneric()) least++;
-                best = Math.max(best, made - least);
-            }
-            bound += best;
+            int net = netManaOf(c, me);
+            if (net >= GENEROUS) return Integer.MAX_VALUE;
+            bound += net;
         }
         return bound;
+    }
+
+    /** One source's best playable ability's output ({@link #unitsOf}: "Combo B R" is one) less the least mana that
+     *  pays its cost, none below zero, a converter left out; {@code GENEROUS} when an output cannot be read. */
+    static int netManaOf(Card c, Player me) {
+        int best = 0;
+        for (SpellAbility ma : c.getManaAbilities()) {
+            ma.setActivatingPlayer(me);
+            if (!ma.canPlay() || convertsOnly(c, ma)) continue;
+            int made = unitsOf(c, ma)[1];
+            if (made >= GENEROUS) return GENEROUS;
+            best = Math.max(best, made - leastManaOf(ma.getPayCosts() == null ? null : ma.getPayCosts().getCostMana()));
+        }
+        return best;
+    }
+
+    /** The least mana that pays a mana ability's cost: its generic amount plus one per coloured symbol (a {2/W}
+     *  counts one), none for a Phyrexian symbol (life pays it) or an X. Zero when there is no mana cost. */
+    static int leastManaOf(forge.game.cost.CostPartMana cm) {
+        if (cm == null) return 0;
+        int least = cm.getMana().getGenericCost();
+        for (forge.card.mana.ManaCostShard sh : cm.getMana())
+            if (!sh.isPhyrexian() && !sh.isOfKind(forge.card.mana.ManaAtom.IS_X) && !sh.isGeneric()) least++;
+        return least;
     }
 
     /** Whether mana ability {@code ma} only converts mana: a fixed mana cost (no X, no Phyrexian symbol, a {2/W}
@@ -12750,12 +12775,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
         for (SpellAbility a = ma.getSubAbility(); a != null; a = a.getSubAbility())
             if (a.getApi() != forge.game.ability.ApiType.Mana) return false;
         if (!ma.getAdditionalAbilities().isEmpty() || !ma.getAdditionalAbilityLists().isEmpty()) return false;
-        forge.card.mana.ManaCost mc = pc.getCostMana().getMana();
-        int least = mc.getGenericCost();
-        for (forge.card.mana.ManaCostShard sh : mc) {
+        for (forge.card.mana.ManaCostShard sh : pc.getCostMana().getMana())
             if (sh.isPhyrexian() || sh.isOfKind(forge.card.mana.ManaAtom.IS_X)) return false;
-            if (!sh.isGeneric()) least++;
-        }
+        int least = leastManaOf(pc.getCostMana());
         int made = unitsOf(c, ma)[1];
         if (made >= GENEROUS || least < made) return false;
         for (Card s : c.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES))

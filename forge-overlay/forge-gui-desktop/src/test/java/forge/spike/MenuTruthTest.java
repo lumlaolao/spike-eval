@@ -2622,4 +2622,68 @@ public class MenuTruthTest {
         heart.setChosenColors(List.of("red"));
         Assert.assertTrue(within(me, giant), "a Heart set to red did not pay {R}");
     }
+
+    /** The ability of {@code c} whose API is {@code api}, with {@code me} as its activator. */
+    private static forge.game.spellability.SpellAbility abilityOf(Card c, Player me, String api) {
+        for (forge.game.spellability.SpellAbility sa : c.getSpellAbilities())
+            if (sa.getApi() != null && sa.getApi().name().equals(api)) { sa.setActivatingPlayer(me); return sa; }
+        throw new AssertionError(c.getName() + " has no " + api + " ability");
+    }
+
+    /** Review of aa13ea93, item 1: {C} floating, an untapped Orzhov Signet, two Plains and Billiard Room ("Combo B
+     *  R"). Its "{4}, {T}: Investigate" is payable ({C} into the Signet, the two Plains): the bound added the Room
+     *  as one mana but took three off for its own tap (the word Combo counted), leaving 2 < 4. */
+    @Test
+    public void aComboLandTapsOffWhatItAddedNotThree() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card signet = card("Orzhov Signet", me, ZoneType.Battlefield);
+        Card plains = card("Plains", me, ZoneType.Battlefield);
+        card("Plains", me, ZoneType.Battlefield);
+        Card room = card("Billiard Room", me, ZoneType.Battlefield);
+        room.setTapped(false);
+        floating(me, signet, forge.card.MagicColor.COLORLESS);
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 5, "pool 1, Signet net 1, Plains 2, Room 1");
+        Assert.assertEquals(PlayerControllerLLM.bestManaOf(room, me), 1, "a Combo land makes one mana");
+        Assert.assertEquals(PlayerControllerLLM.bestManaOf(plains, me), 1, "a plain land makes one mana");
+        Assert.assertTrue(PlayerControllerLLM.withinManaBound(abilityOf(room, me, "Investigate"), me),
+                "{4}, {T}: Investigate dropped: the Room's own tap took off more than it added");
+    }
+
+    /** Review of aa13ea93, item 1: Warlord's Elite ({2}{W}, tap two untapped artifacts, creatures and/or lands)
+     *  with {W}{W}{W} floating and two Combo duals the only tap candidates: tapping them costs two mana, not six.
+     *  With an untapped Signet (the net-output bound: pool 3, Signet 1, duals 1 each), the cast stays offered. */
+    @Test
+    public void tappingComboLandsForACostTakesOffOneEach() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Billiard Room", me, ZoneType.Battlefield).setTapped(false);
+        card("Bloodfell Caves", me, ZoneType.Battlefield).setTapped(false);
+        Card elite = card("Warlord's Elite", me, ZoneType.Hand);
+        Card src = card("Plains", me, ZoneType.Graveyard);
+        floating(me, src, forge.card.MagicColor.WHITE, forge.card.MagicColor.WHITE, forge.card.MagicColor.WHITE);
+        forge.game.spellability.SpellAbility sa = elite.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        Assert.assertEquals(PlayerControllerLLM.leastManaTappedByTapPart(sa.getPayCosts(), sa, me, null), 2,
+                "two Combo duals tapped for the cost");
+        Assert.assertTrue(within(me, elite), "Warlord's Elite dropped with {W}{W}{W} and two duals to tap");
+        card("Orzhov Signet", me, ZoneType.Battlefield);
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 6, "pool 3, Signet net 1, two duals 1 each");
+        Assert.assertEquals(PlayerControllerLLM.leastManaTappedByTapPart(sa.getPayCosts(), sa, me, null), 2,
+                "the two least: a dual and the Signet, one each");
+        Assert.assertTrue(within(me, elite), "Warlord's Elite dropped: the Combo duals' taps over-subtracted");
+    }
+
+    /** Review of aa13ea93, item 2: a static that makes abilities cheaper (Training Grounds) beside an untapped
+     *  Signet and pool mana: the net output is unread (the Signet could cost less), so there is no bound. */
+    @Test
+    public void anAbilityCostReducerLiftsTheNetSourceBound() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card signet = card("Orzhov Signet", me, ZoneType.Battlefield);
+        card("Training Grounds", me, ZoneType.Battlefield);
+        floating(me, signet, forge.card.MagicColor.WHITE);
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), Integer.MAX_VALUE,
+                "a ReduceCost for abilities kept the net-output bound");
+    }
 }

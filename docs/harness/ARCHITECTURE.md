@@ -426,7 +426,11 @@ other such trigger, a non-fixed output, or a cost reducer for abilities keeps no
 (`canPlay` fails its {T}). Where a source with a mana cost sits beside floating mana, the bound is the pool plus each
 source once at its net output, made less the least mana its cost takes (`netSourceBound`: a Signet +1, Guild Globe 0;
 no bound when an output cannot be read or a static reduces ability costs). Before, any such pair was unlimited:
-Guild Globe beside one floating {G} offered {1}{R} (sweep fz14 g-fz07). "Payable" for the bound means payable now, with mana abilities and the pool: only
+Guild Globe beside one floating {G} offered {1}{R} (sweep fz14 g-fz07). What a tap takes off for a card (the
+play's own card, the permanents a "tap N" cost taps) never exceeds what the bound added for it: the least of its net
+output (`netManaOf`, "Combo B R" one mana) and the engine estimate's count (`bestManaOf`). Before, the estimate's
+count alone read "Combo B R" as three, so Billiard Room's "{4}, {T}" beside a Signet was dropped (review of
+aa13ea93). "Payable" for the bound means payable now, with mana abilities and the pool: only
 mana abilities can be activated while a cost is paid. A play that first needs another play (Arbor Elf untapping a
 Sprawl-enchanted Forest, a ritual) comes back on the next menu, each step being on the menu when it is legal
 (`anUntapperLineIsOfferedOneStepAtATime`). Since harness-epoch-111 a
