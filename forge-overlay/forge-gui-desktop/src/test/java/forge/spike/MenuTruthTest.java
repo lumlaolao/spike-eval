@@ -1998,6 +1998,39 @@ public class MenuTruthTest {
         Assert.assertFalse(named(po.spells, "Builder's Bane"), "castable though aimed at both it costs five");
     }
 
+    /** Sweep fz16: Builder's Bane ({X}{X}{R}, "destroy X target artifacts", up to as many targets as there are
+     *  artifacts) beside two Forests with no artifact in play: X is 0 and the price {R}, which green mana cannot
+     *  pay. It was called castable (no legal target read as "pays at every target") and FAILED to pay four times.
+     *  Not castable, not untested, not on the model seat's or the random arm's menu. Beside a Mountain and a
+     *  Forest it is castable at X = 0 and the cast pays {R} with the Mountain. */
+    @Test
+    public void aCostXByTargetWithNoLegalTargetIsPricedUntargeted() {
+        for (boolean red : new boolean[] {false, true}) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0);
+            Card mountain = card(red ? "Mountain" : "Forest", me, ZoneType.Battlefield);
+            Card forest = card("Forest", me, ZoneType.Battlefield);
+            card("Builder's Bane", me, ZoneType.Hand);
+            PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+            Assert.assertEquals(named(po.spells, "Builder's Bane"), red, "castable with " + (red ? "a Mountain" : "two Forests"));
+            if (!red) Assert.assertFalse(named(po.mightPay, "Builder's Bane"), "untested though {R} is out of reach");
+            PlayerControllerLLM arm = randomArm(g);
+            me.dangerouslySetController(arm);
+            Assert.assertEquals(named(armMenu(arm, me), "Builder's Bane"), red, "on the random arm's menu");
+            GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1");
+            PlayerControllerLLM ctrl = seat(g, model);
+            Assert.assertEquals(named(modelMenu(ctrl, me), "Builder's Bane"), red, "on the model seat's menu");
+            if (!red) continue;
+            forge.game.spellability.SpellAbility bane = null;
+            for (forge.game.spellability.SpellAbility sa : po.spells)
+                if (sa.getHostCard().getName().equals("Builder's Bane")) bane = sa;
+            final forge.game.spellability.SpellAbility cast = bane;
+            String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(cast));
+            Assert.assertFalse(log.contains("FAILED to pay"), log);
+            Assert.assertTrue(mountain.isTapped() && !forest.isTapped(), "not paid {R} with the Mountain");
+        }
+    }
+
     /** Sweep fz36: the rival's Elite Spellbinder exiled the seat's Bellowing Fiend; "a spell cast this way costs
      *  {2} more" is a RaiseCost on Card.IsRemembered+CastSa Spell.MayPlaySource, which reads the card's cast spell.
      *  Before the cast none is set, so the menu showed "cost: {4}{B}", tagged it castable and the cast FAILED to pay

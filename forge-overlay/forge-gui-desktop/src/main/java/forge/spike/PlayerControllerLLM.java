@@ -12185,7 +12185,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (s == onlyTargetingPart(sa) && s.getMinTargets() <= 1 && s.getMaxTargets() <= 1) {
             List<forge.game.GameObject> legal = new ArrayList<>();
             for (forge.game.GameObject o : targetCandidates(s, s.getTargetRestrictions())) if (s.canTarget(o)) legal.add(o);
-            boolean every = legal.size() <= TARGET_SCAN, some = false;
+            // No legal target proves nothing by itself (sweep fz16: Builder's Bane beside two Forests and no
+            // artifact read "every" over an empty list and FAILED to pay {R}): a part that may take none is priced
+            // untargeted, the cast actually made; one that needs a target cannot be cast.
+            boolean untargetedOk = s.getMinTargets() == 0 && test.getAsBoolean();
+            if (legal.isEmpty()) return untargetedOk ? AT_EVERY : AT_NONE;
+            boolean every = legal.size() <= TARGET_SCAN && (untargetedOk || s.getMinTargets() > 0);
+            boolean some = untargetedOk;
             for (forge.game.GameObject o : legal.subList(0, Math.min(legal.size(), TARGET_SCAN))) {
                 s.getTargets().add(o);
                 try {
@@ -12203,6 +12209,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
         boolean noneNeeded = true;
         for (SpellAbility p = sa; p != null; p = p.getSubAbility())
             if (p.usesTargeting() && p.getTargets().isEmpty()) { parts.add(p); noneNeeded &= p.getMinTargets() == 0; }
+        boolean anyLegal = false;
+        for (SpellAbility p : parts)
+            for (forge.game.GameObject o : targetCandidates(p, p.getTargetRestrictions()))
+                if (p.canTarget(o)) { anyLegal = true; break; }
+        // With no legal target anywhere the only cast is the untargeted one: its own test decides (never vacuous).
+        if (!anyLegal) return noneNeeded && test.getAsBoolean() ? AT_EVERY : AT_NONE;
         if (noneNeeded && test.getAsBoolean()) return AT_SOME;
         for (SpellAbility p : parts) {
             int n = 0;
