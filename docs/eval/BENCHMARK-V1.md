@@ -177,8 +177,9 @@ Newest last. Each entry says what was built, what it showed, and what is next.
   pass and first arms make exactly the draws they made before (shuffle, then a size), so no stream or
   canary moves (`PuzzleSearchTest.subsetMakesTheDrawsDecideManyAlwaysMadeForTheOtherArms`); the search
   arm draws one include-or-not per option, so each subset is one line, not up to n! orders.
-- **Known limits of the opponent check.** The random arm splits divided damage evenly (`evenSplit`) and
-  keeps every mulligan, so a proof does not branch on those; it holds for one engine seed (library order,
+- **Known limits of the opponent check** (as it was then). The arms split divided damage evenly (the search
+  arm has since branched over every split, and the random arm draws one since harness-epoch-120) and
+  keep every mulligan, so a proof does not branch on those; it holds for one engine seed (library order,
   coin flips), which puzzles with fixed libraries do not care about.
 - **Tests.** `PuzzleSearchTest` (8): a strategy that answers each opponent reply is proven; a win that
   needs the opponent to err is not; drift is caught; every subset is reachable once.

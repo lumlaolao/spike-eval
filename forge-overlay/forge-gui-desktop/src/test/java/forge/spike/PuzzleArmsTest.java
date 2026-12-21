@@ -51,6 +51,78 @@ public class PuzzleArmsTest {
         Assert.assertEquals(PuzzleArms.repeatModes(PuzzleArms.forMode("random", 42L), 4, 0, 5), expected);
     }
 
+    /** WORK-PLAN item 7: the split of a divided total. Every legal split comes up about equally often, each target has
+     *  its least, and a trampler's last target is given damage only past every lethal. */
+    @Test
+    public void splitIsUniformOverTheLegalSplits() {
+        // total, targets, least, lethal, how many splits are legal
+        assertUniform(5, 3, 0, null, 21);
+        assertUniform(5, 3, 1, null, 6);
+        assertUniform(6, 3, 0, Arrays.asList(2, 1), 13);
+        assertUniform(4, 2, 0, Arrays.asList(1), 4);          // all on the blocker, or 1 to 3 trample over
+        assertUniform(4, 3, 0, Arrays.asList(3, 3), 5);       // not enough to trample: the blockers only
+        assertUniform(2, 2, 0, Arrays.asList(0), 3);          // no lethal needed (already dealt it)
+    }
+
+    private static void assertUniform(int total, int n, int least, List<Integer> lethal, int legal) {
+        Random r = PuzzleArms.forMode("random", 42L);
+        java.util.Map<List<Integer>, Integer> count = new java.util.HashMap<>();
+        int each = 2000;
+        for (int i = 0; i < each * legal; i++) count.merge(PuzzleArms.split(r, total, n, least, lethal), 1, Integer::sum);
+        Assert.assertEquals(count.size(), legal, "the splits drawn: " + count);
+        for (java.util.Map.Entry<List<Integer>, Integer> e : count.entrySet()) {
+            List<Integer> s = e.getKey();
+            Assert.assertEquals(s.size(), n);
+            Assert.assertEquals(s.stream().mapToInt(Integer::intValue).sum(), total, "the exact total: " + s);
+            Assert.assertTrue(s.stream().allMatch(v -> v >= least), "under the least: " + s);
+            if (lethal != null && s.get(n - 1) > 0)
+                for (int i = 0; i < n - 1; i++) Assert.assertTrue(s.get(i) >= lethal.get(i), "lethal first: " + s);
+            Assert.assertEquals(e.getValue(), each, each * 0.15, "not uniform: " + count);
+        }
+    }
+
+    /** One legal split draws nothing on any arm; a split past an int's worth of choices is still drawn and legal. */
+    @Test
+    public void aForcedSplitDrawsNothingAndAHugeOneIsLegal() {
+        PuzzleArms.ArmRandom r = (PuzzleArms.ArmRandom) PuzzleArms.forMode("random", 1L);
+        Assert.assertEquals(PuzzleArms.split(r, 6, 1, 0, null), Arrays.asList(6));
+        Assert.assertEquals(PuzzleArms.split(r, 3, 3, 1, null), Arrays.asList(1, 1, 1));
+        Assert.assertEquals(PuzzleArms.split(r, 0, 3, 0, null), Arrays.asList(0, 0, 0));
+        Assert.assertEquals(PuzzleArms.split(r, 2, 2, 0, Arrays.asList(2)), Arrays.asList(2, 0));
+        Assert.assertEquals(r.draws(), 0, r.tapeString());
+        List<Integer> huge = PuzzleArms.split(r, 500, 31, 0, Collections.nCopies(30, 2));
+        Assert.assertEquals(huge.size(), 31);
+        Assert.assertEquals(huge.stream().mapToInt(Integer::intValue).sum(), 500);
+        Assert.assertTrue(huge.get(30) == 0 || huge.subList(0, 30).stream().allMatch(v -> v >= 2), huge.toString());
+    }
+
+    /** The pass and first arms keep the even split and draw nothing; a tape stored before the random arm drew splits
+     *  has no entry for one, so its replay is flagged (drift, or exhausted at its end) and never passes as verified. */
+    @Test
+    public void onlyTheRandomArmAndItsTapeDrawASplit() {
+        for (String mode : new String[] {"pass", "first"}) {
+            PuzzleArms.ArmRandom r = (PuzzleArms.ArmRandom) PuzzleArms.forMode(mode, 9L);
+            Assert.assertEquals(PuzzleArms.split(r, 7, 3, 0, null), Arrays.asList(3, 2, 2), mode);
+            Assert.assertEquals(r.draws(), 0, mode);
+        }
+        try {
+            PuzzleArms.scriptTape = "i9:1 i8:0";       // 7 among 3: dividers in slots 1 and 0 of 9
+            PuzzleArms.Script now = (PuzzleArms.Script) PuzzleArms.forMode("script", 0L);
+            Assert.assertEquals(PuzzleArms.split(now, 7, 3, 0, null), Arrays.asList(0, 0, 7));
+            Assert.assertTrue(now.drift == null && !now.exhausted && now.unconsumed() == 0, now.drift);
+            PuzzleArms.scriptTape = "i4:2";            // the old tape goes on to the next menu
+            PuzzleArms.Script old = (PuzzleArms.Script) PuzzleArms.forMode("script", 0L);
+            Assert.assertEquals(PuzzleArms.split(old, 7, 3, 0, null), Arrays.asList(3, 2, 2));
+            Assert.assertEquals(old.drift, "draw 0: tape has i4:2, game asked i9");
+            PuzzleArms.scriptTape = "";                // the old tape ended before the split
+            PuzzleArms.Script ended = (PuzzleArms.Script) PuzzleArms.forMode("script", 0L);
+            Assert.assertEquals(PuzzleArms.split(ended, 7, 3, 0, null), Arrays.asList(3, 2, 2));
+            Assert.assertTrue(ended.exhausted);
+        } finally {
+            PuzzleArms.scriptTape = "";
+        }
+    }
+
     /** #269: the search arm drew the cap every time, so "choose up to five" (the Seasons, Hela's Arcanum, Moment of
      *  Reckoning) was never tried with fewer modes, and it branched over orders of the same modes. It draws a count,
      *  then a non-decreasing multiset. */

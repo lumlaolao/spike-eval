@@ -157,7 +157,8 @@ python3 eval/puzzles/puzzle_baselines.py prove --suite S.json [--ids a,b] --budg
 - A subtree whose every line has been played is never replayed (rollouts are deterministic given their line),
   and its solves are remembered.
 - Not yet branched on: the engine seed (one seed per proof). The search arm branches over every split of combat
-  damage and of a divided spell ("distribute 5 damage"); the other arms split evenly.
+  damage and of a divided spell ("distribute 5 damage"); the random arm draws one legal split (since
+  harness-epoch-120) and the script arm replays it; the pass and first arms split evenly.
 - Why: `BENCHMARK-V1.md`, "What a puzzle must pass before it is frozen".
 
 ## Step regret: which decision lost a winnable attempt
