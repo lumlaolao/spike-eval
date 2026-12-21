@@ -42,6 +42,16 @@ class SeedTest(unittest.TestCase):
         why = eval_only.reasons(seeds=[7800])
         self.assertTrue(why and "eval-only" in why[0], why)
 
+    def test_every_seed_of_the_held_out_panel_is_refused(self):
+        # STR-HELDOUT (eval/suites/panels-heldout-v1.json): the certification-holdout block, on a deck that may train.
+        doc = json.loads((ROOT / "eval/suites/panels-heldout-v1.json").read_text())
+        lo, hi = map(int, doc["panels"]["mirror"]["seeds"].split(".."))
+        self.assertEqual((lo, hi), (30000, 30049))
+        self.assertEqual(eval_only.reasons(seeds=[1000], deck=str(BURN), game=True), [])
+        for seed in range(lo, hi + 1):
+            why = eval_only.reasons(seeds=[seed], deck=str(BURN), game=True)
+            self.assertTrue(any("certification-holdout" in w for w in why), (seed, why))
+
     def test_the_attempt_seed_of_a_puzzle_is_checked(self):
         self.assertEqual(eval_only.reasons(puzzle=OPEN, seeds=[1, 2, 3]), [])
         self.assertTrue(any("frozen-legacy" in w for w in eval_only.reasons(puzzle=OPEN, seeds=[500, 501])))
@@ -426,6 +436,11 @@ class FailClosedReaderTest(unittest.TestCase):
 
     def test_an_unmarked_panel_seed_episode_trains_nothing(self):
         self.assertEqual(self.counts(self.write(seed=7800)), (0, 0))
+
+    def test_a_recorded_held_out_panel_episode_trains_nothing(self):
+        game = dict(deck=str(BURN), deck_sha256=eval_only.deck_sha(BURN))
+        self.assertEqual(self.counts(self.write(seed=1000, **game)), (1, 1))     # only the seed differs
+        self.assertEqual(self.counts(self.write(seed=30000, **game)), (0, 0))
 
     def test_an_unmarked_held_out_deck_episode_trains_nothing(self):
         sha = eval_only.deck_sha(ROOT / "eval/decks/painter.txt")

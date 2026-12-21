@@ -48,6 +48,10 @@ STR_norm); else VALID. A cell with a
 game whose pilot lost a decision to a dead model bridge is refused (rating.bridge_down_problems): a panel seed is
 replayed, never dropped.
 
+STR-HELDOUT (--panel-file eval/suites/panels-heldout-v1.json, on reserved seeds) is scored the same way, and its report
+adds the pool over the cells whose deck eval/holdouts.json declares held-out and the pool over the rest, each with its
+interval, and how often this pilot opened the seeds (eval/suites/heldout-openings.jsonl).
+
 What it cannot do: it does not re-run crashed seeds (a crash is an invalid game in the strict score
 and absent from the decisive one), and it does not decide how a wall-clock cap is charged.
 
@@ -69,8 +73,12 @@ import benchmark_version  # noqa: E402
 import cost_report  # noqa: E402  which specs run on the Claude CLI (a development lane, never scored)
 import rating  # noqa: E402
 import sanity_arms  # noqa: E402
+import seed_policy  # noqa: E402
 
 DEFAULT_PANEL_FILE = Path(__file__).resolve().parent / "suites" / "panels-v1.json"
+HELDOUT_PANEL_FILE = DEFAULT_PANEL_FILE.with_name("panels-heldout-v1.json")
+OPENINGS_LOG = DEFAULT_PANEL_FILE.with_name("heldout-openings.jsonl")
+HOLDOUTS_FILE = Path(__file__).resolve().parent / "holdouts.json"
 DEFAULT_RESAMPLES = 2000
 DEFAULT_BOOTSTRAP_SEED = 20261015
 CONTROL_SUFFIX = "__control"
@@ -108,6 +116,35 @@ def load_panel(panel_file, name):
             if c[side] not in pool:
                 raise PanelError("cell %s names deck %r, which is not in the deck pool" % (c["id"], c[side]))
     return panel, pool, doc
+
+
+def reserved_seeds(panel):
+    """The panel's seeds, its control's too, inside a seed_policy.py reserved block: [] for an ordinary panel. Any at
+    all make it a held-out panel: run_batch.py gates its launch, and its report has the held-out part."""
+    specs = (panel.get("seeds"), (panel.get("control") or {}).get("seeds"))
+    return sorted({s for spec in specs if spec for s in parse_seed_spec(spec) if seed_policy.reserved_block(s)})
+
+
+def read_openings(path=None):
+    """The held-out panel's logged openings, oldest first (run_batch.write_opening). The log is a tracked file, so a
+    missing one is an error, never "no openings"."""
+    path = Path(path or OPENINGS_LOG)
+    try:
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    except (OSError, ValueError) as e:
+        raise PanelError("unreadable log of held-out openings %s: %s" % (path, e))
+
+
+def held_out_decks():
+    """The deck names eval/holdouts.json declares held-out."""
+    try:
+        decks = json.loads(HOLDOUTS_FILE.read_text(encoding="utf-8")).get("decks") or {}
+    except (OSError, ValueError) as e:
+        raise PanelError("unreadable deck registry %s: %s" % (HOLDOUTS_FILE, e))
+    held = {name for name, d in decks.items() if d.get("status") == "held-out"}
+    if not held:
+        raise PanelError("%s declares no held-out deck: the held-out split would be empty" % HOLDOUTS_FILE)
+    return held
 
 
 def pilot_condition_problems(games, doc):
@@ -337,6 +374,25 @@ def reasoning_effort(games):
     games mix them. A line from before the stamp sent none ("provider-default")."""
     efforts = sorted({str(g.get("reasoning_effort_a") or "provider-default") for g in games})
     return efforts[0] if len(efforts) == 1 else efforts or None
+
+
+def heldout_part(panel, cells, scored, pilots, score, resamples, seed):
+    """What a held-out panel's report adds: the held-out decks' cells and the rest, each pooled as the panel is (equal
+    weight, the hull of the seed bootstrap and the interval with seeds as n), and this pilot's logged openings."""
+    held, out = held_out_decks(), {}
+    for part, want in (("held_out_decks", True), ("other_decks", False)):
+        ids = [c["id"] for c in panel["cells"] if bool({c["deck_a"], c["deck_b"]} & held) == want]
+        rows = [scored[cid] for cid in ids if cid in scored]
+        pool = stratified([(r["score"], r["n_seeds"]) for r in rows])
+        pool["ci95"] = hull(pool["ci95"], bootstrap({cid: {"model": cells[cid]["model"]} for cid in ids}, score,
+                                                    resamples, seed, lambda rep: _mean([x.get("model")
+                                                                                        for x in rep.values()])))
+        out[part] = dict(pool, cells=ids)
+    log = read_openings()
+    mine = [o for o in log if o.get("pilot") in pilots]
+    out["openings"] = {"this_pilot": len(mine), "run_dirs": len({o.get("out") for o in mine}),
+                       "other_pilots": len(log) - len(mine), "log": str(OPENINGS_LOG)}
+    return out
 
 
 def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive",
@@ -605,7 +661,7 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
         status = "NO RANDOM BASELINE"
     else:
         status = "VALID"
-    return {
+    report = {
         "panel": panel_name,
         "panel_file": str(panel_file),
         "root": str(root),
@@ -644,6 +700,9 @@ def score_panel(root, panel_name, panel_file=DEFAULT_PANEL_FILE, score="decisive
         "bootstrap": {"resamples": resamples, "seed": bootstrap_seed,
                       "unit": "seed (both seat orders) within each cell and role"},
     }
+    if reserved_seeds(panel):
+        report["heldout"] = heldout_part(panel, cells, scored, pilots, score, resamples, bootstrap_seed)
+    return report
 
 
 VERDICT_TEXT = {
@@ -705,6 +764,15 @@ def print_human(r):
         print("spread: worst %s %s, best %s %s, %d cell(s) with both CIs wholly below 50%%" % (
             p["worst_cell"][0], _pc(p["worst_cell"][1]), p["best_cell"][0], _pc(p["best_cell"][1]),
             p["n_cells_ci_below_half"]))
+    h = r.get("heldout")
+    if h:
+        for part, label in (("held_out_decks", "held-out decks (eval/holdouts.json)"), ("other_decks", "other decks")):
+            print("%s: %s  seed-clustered 95%% CI %s over %d of %d cells%s" % (
+                label, _pc(h[part]["score"]), _ci(h[part]["ci95"]), h[part]["n_cells"], len(h[part]["cells"]),
+                ": " + ", ".join(h[part]["cells"]) if part == "held_out_decks" else ""))
+        o = h["openings"]
+        print("openings logged for this pilot: %d, in %d run directories; for other pilots: %d (%s)"
+              % (o["this_pilot"], o["run_dirs"], o["other_pilots"], o["log"]))
     m = r["margin"]
     if m:
         print("margin over AI-vs-AI control: %+.1f pts  seed-clustered 95%% CI [%+.1f, %+.1f]  (seed bootstrap %s, "
@@ -747,6 +815,14 @@ def print_human(r):
         played += "; skipped published seeds: %s" % "; ".join(
             "%s %s" % ("control" if k == "control_missing" else "pilot", v[:10])
             for k, v in r["seeds_not_prefix"].items())
+    if h and not h["openings"]["this_pilot"]:
+        played += ("; NO OPENING LOGGED for this pilot: played outside run_batch.py --open-heldout, or the log line "
+                   "is lost")
+    elif h and h["openings"]["this_pilot"] > 1:
+        # A launch that resumed the same directory and one that played the seeds afresh are both openings; the
+        # directory count tells them apart.
+        played += "; this pilot opened these seeds %d times, in %d run directories" % (
+            h["openings"]["this_pilot"], h["openings"]["run_dirs"])
     print("verdict: %s (%s)" % (VERDICT_TEXT[r["status"]], played))
 
 
