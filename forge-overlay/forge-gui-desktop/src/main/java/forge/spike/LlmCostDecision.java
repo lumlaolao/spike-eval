@@ -53,7 +53,6 @@ import forge.game.cost.CostReturn;
 import forge.game.cost.CostSacrifice;
 import forge.game.cost.CostTapType;
 import forge.game.cost.PaymentDecision;
-import forge.game.keyword.Keyword;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
@@ -215,6 +214,13 @@ final class LlmCostDecision extends AiCostDecision {
     @Override
     public PaymentDecision visit(CostExile cost) {
         String type = cost.getType();
+        // "Exile <the card that granted this>" (The Dominion Bracelet): no choice, that card, as Forge's human path
+        // pays it. Forge's AI class has no such case and refused it, so an offered play failed to pay.
+        if ("OriginalHost".equals(type)) {
+            Card host = ability.getOriginalHost();
+            return host != null && host.getZone() != null && cost.getFrom().contains(host.getZone().getZoneType())
+                    && CardPredicates.canExiledBy(ability, isEffect()).test(host) ? PaymentDecision.card(host) : null;
+        }
         if (cost.payCostFromSource() || "All".equals(type)
                 || (cost.getFrom().size() == 1 && cost.getFrom().get(0) == ZoneType.Library)) {
             return super.visit(cost);
@@ -548,9 +554,24 @@ final class LlmCostDecision extends AiCostDecision {
         }
     }
 
+    /** "Remove all counters of a kind from the card that granted this" (Hankyu): no choice. Forge's AI class counts
+     *  "All" on the ability's host (the equipped creature), so it removed none; Forge's human path counts them on
+     *  the granting card. With none there the engine still calls the cost payable ("all" of none) and offers the
+     *  ability, so the seat pays it with nothing removed: a refusal was an offered play that never paid. */
+    private PaymentDecision allFromOriginalHost(CostRemoveCounter cost) {
+        Card host = ability.getOriginalHost();
+        if (host == null) return null;
+        GameEntityCounterTable table = new GameEntityCounterTable();
+        int n = host.getCounters(cost.counter);
+        if (n > 0) table.put(null, host, cost.counter, n);
+        return PaymentDecision.counters(table);
+    }
+
     /** Remove N counters of a kind from one permanent that is not the source: which permanent. */
     @Override
     public PaymentDecision visit(CostRemoveCounter cost) {
+        if ("OriginalHost".equals(cost.getType()) && "All".equals(cost.getAmount()) && cost.counter != null)
+            return allFromOriginalHost(cost);
         if (cost.payCostFromSource() || "OriginalHost".equals(cost.getType()) || "All".equals(cost.getAmount())
                 || cost.counter == null) return super.visit(cost);
         try {
@@ -879,7 +900,8 @@ final class LlmCostDecision extends AiCostDecision {
 
     /** Which permanents a tap-type cost taps (Glare of Subdual and Opposition tap a creature to tap
      *  something). Forge's AI taps the lowest-power ones, so it decides which creatures stay up to
-     *  attack or block. Candidates are {@code ComputerUtil.chooseTapType}'s; crewing (total power) and
+     *  attack or block. Candidates are {@code ComputerUtil.chooseTapType}'s, less its Station power
+     *  filter (a heuristic: tapping a 0-power creature is legal); crewing (total power) and
      *  creature-type sharing stay the engine's, as does a pick with no choice. A MANA ability's tap
      *  cost (Heritage Druid) reaches this class only through the seat's
      *  {@code PlayerControllerLLM.payManaCost}, which activates it before the engine's payment does.
@@ -887,6 +909,15 @@ final class LlmCostDecision extends AiCostDecision {
     @Override
     public PaymentDecision visit(CostTapType cost) {
         String shape = cost.getType();
+        // "Tap <the card that granted this>" (Fishing Pole's equipped creature): no choice, that card when it can tap,
+        // as Forge's human path pays it. Forge's AI class has no such case and refused it, so the offered play failed
+        // to pay (390 times in one sweep game). Reserved for a later tap part; a granting card that this payment's
+        // mana plan taps is refused, since the mana is paid first and the tap part would then tap nothing.
+        if ("OriginalHost".equals(shape)) {
+            Card host = ability.getOriginalHost();
+            return host == null || !host.canTap() || tapped.contains(host) || manaSources().contains(host)
+                    ? null : reserve(new CardCollection(host));
+        }
         if (shape.contains("+withTotalPowerGE") || shape.contains(".sharesCreatureTypeWith")) {
             PaymentDecision d = tapByPowerOrType(cost, shape);
             if (d != null || cancelled || lostCancel()) return d;   // a lost answer: not the engine's tap
@@ -912,7 +943,9 @@ final class LlmCostDecision extends AiCostDecision {
         } catch (Exception e) {
             if (candidates != null && candidates.size() >= need && need > 0)
                 return reserve(new CardCollection(candidates.subList(0, need)));
-            fellBack("tap-cost", e.getClass().getSimpleName());
+            // Not paid, with the fixed-fallback log: Forge's AI chose nothing here, so no ai= count. Before, the
+            // engine's pick ran again outside the catch and threw out of the payment (g-fz12).
+            return notPaid("visitTapType", e);
         }
         return engineTap(cost);
     }
@@ -928,18 +961,21 @@ final class LlmCostDecision extends AiCostDecision {
         return PaymentDecision.card(pick);
     }
 
-    /** The permanents this tap part may take, or null for a shape the engine keeps: crewing (total
-     *  power) and creature-type sharing. */
+    /** The permanents this tap part may take, or null for a shape with its own pick: crewing (total
+     *  power), creature-type sharing and the granting card (OriginalHost, no choice). */
     private CardCollection tapCandidates(CostTapType cost) {
         String type = cost.getType();
-        if (type.contains("+withTotalPowerGE") || type.contains("sharesCreatureTypeWith")) return null;
+        if (type.contains("+withTotalPowerGE") || type.contains("sharesCreatureTypeWith")
+                || "OriginalHost".equals(type)) return null;
         CardCollection all = new CardCollection(player.getCardsIn(ZoneType.Battlefield));
         all.removeAll(tapped);
         all.removeAll(manaSources());
         CardCollection typeList = CardLists.getValidCards(all, type.split(";"), source.getController(), source, ability);
         typeList = CardLists.filter(typeList, CardPredicates.CAN_TAP);
         if (!cost.canTapSource) typeList.remove(source);
-        if (ability.isKeyword(Keyword.STATION)) typeList = CardLists.filter(typeList, c -> c.getNetPower() > 0);
+        // No power filter for Station: Forge's AI skips 0-power creatures (ComputerUtil.chooseTapType), but the
+        // engine (CostTapType.canPay, the human path) accepts them, adding 0 counters. Filtered, the choice was
+        // hidden, and with only a 0-power creature the list was empty and Forge's AI threw (sweep fz10, g-fz12).
         return typeList;
     }
 
@@ -1037,9 +1073,27 @@ final class LlmCostDecision extends AiCostDecision {
     /** The engine's own pick, kept in {@code tapped}: the parent's exclusion set is private, so without
      *  this a later tap part could name a card an earlier one already took. */
     private PaymentDecision engineTap(CostTapType cost) {
-        PaymentDecision d = super.visit(cost);
+        // Forge's AI indexing an empty list (g-fz12): the payment fails, the game goes on
+        PaymentDecision d = orNotPaid("engineTap", () -> super.visit(cost));
         if (d != null && d.cards != null) tapped.addAll(d.cards);
         return d;
+    }
+
+    /** {@code pick}'s decision, or null (not paid) when it throws: the throw is recorded as a swallow, which the
+     *  scanners count as a defect line, and as the fixed fallback's auto count (Forge's AI chose nothing: no ai=). */
+    PaymentDecision orNotPaid(String site, java.util.function.Supplier<PaymentDecision> pick) {
+        try {
+            return pick.get();
+        } catch (RuntimeException e) {
+            return notPaid(site, e);
+        }
+    }
+
+    private PaymentDecision notPaid(String site, Exception e) {
+        Swallow.note("LlmCostDecision." + site + "#r1", e);
+        PlayerControllerLLM seat = seat();
+        if (seat != null) seat.costDecisionDefault("tap-cost(" + e.getClass().getSimpleName() + ")->not paid");
+        return null;
     }
 
     /** Asks the seat for exactly {@code amount} of {@code typeList}. A short pick takes the first legal
@@ -1099,13 +1153,5 @@ final class LlmCostDecision extends AiCostDecision {
     private PlayerControllerLLM seat() {
         return player.getController() instanceof PlayerControllerLLM
                 ? (PlayerControllerLLM) player.getController() : null;
-    }
-
-    /** The model-owned route failed and the engine's AI is about to choose. Never silent. */
-    private void fellBack(String kind, String why) {
-        try {
-            if (player.getController() instanceof PlayerControllerLLM)
-                ((PlayerControllerLLM) player.getController()).costDecisionFellBack(kind, why);
-        } catch (Exception ignore) { Swallow.note("LlmCostDecision.fellBack#1", ignore); }
     }
 }

@@ -43,11 +43,13 @@ public class RepeatTest {
     /** A model on function calls whose answer is a function of the question it reads. */
     static final class Script implements LLMBridge {
         final List<String> prompts = new ArrayList<>();
+        final List<String> chats = new ArrayList<>();   // every turn's messages (a refusal is a later turn's)
         final Function<String, String> answer;
         Script(Function<String, String> answer) { this.answer = answer; }
         @Override public boolean supportsNativeTools() { return true; }
         @Override public String ask(String prompt) { throw new AssertionError("a text ask"); }
         @Override public NativeTools.Turn chat(String messagesJson, String toolsJson, boolean allowCalls) {
+            chats.add(messagesJson);
             JsonArray msgs = JsonParser.parseString(messagesJson).getAsJsonArray();
             String prompt = msgs.get(0).getAsJsonObject().get("content").getAsString();
             if (msgs.size() == 1) prompts.add(prompt);
@@ -59,6 +61,14 @@ public class RepeatTest {
         @Override public String getModel() { return "fake"; }
         @Override public long getTotalMs() { return 0; }
         @Override public int getCalls() { return prompts.size(); }
+    }
+
+    /** Seats {@code model} (a function-calling model) as the first player of {@code g}, both tiers. */
+    static PlayerControllerLLM seatOn(Game g, Script model) {
+        Player p = g.getPlayers().get(0);
+        PlayerControllerLLM c = new PlayerControllerLLM(g, p, new LobbyPlayerAi("Seat", null), "Seat", "", model, model, "llm");
+        p.dangerouslySetController(c);
+        return c;
     }
 
     /** The menu number of the line that contains {@code what}. */

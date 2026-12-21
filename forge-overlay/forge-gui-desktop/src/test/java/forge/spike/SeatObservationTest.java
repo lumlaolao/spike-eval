@@ -1366,7 +1366,8 @@ public class SeatObservationTest {
         // 2026-12-19 (full-play #3, observation-faithful-v51): the seat's Volcanic Islands say "makes: U | R", on purpose.
         Assert.assertEquals(sha12(r), "7e35f3ba9550", r);
         // 2026-12-19 (observation-faithful-v50, full-play #2): the guide explains the untested-payment hand tag.
-        Assert.assertEquals(sha12(SeatObservation.guide()), "8a91a8527c3a", SeatObservation.guide());
+        // 2026-12-20 (observation-faithful-v56): the guide explains the known library bottom line, on purpose.
+        Assert.assertEquals(sha12(SeatObservation.guide()), "fda1236cc9b2", SeatObservation.guide());
         Assert.assertEquals(SeatObservation.guide(ContextProfile.V4_FAITHFUL), SeatObservation.guide());
         Assert.assertEquals(SeatObservation.version(ContextProfile.V4_FAITHFUL), SeatObservation.VERSION);
         // 2026-11-17: moved with observation-faithful-v47 (critique P4), on purpose; 2026-12-12 with v49 (batches 3-4);
@@ -1375,8 +1376,9 @@ public class SeatObservationTest {
         // version string only: the "you may play:" line is absent from this state); 2026-12-20 with v53 (the version string: the
         // hidden-information lines are absent from this state); 2026-12-20 with v54 (the version string: audit 8's
         // lines are absent from this state); 2026-12-20 with v55 (the version string: audit 12's reveal-once and
-        // hidden-move lines are absent from this state).
-        Assert.assertEquals(ContextProfile.V4_FAITHFUL.sha(), "a5bb13745b8c", "v4-faithful's context_sha moved");
+        // hidden-move lines are absent from this state); 2026-12-20 with v56 (the version string and the guide's
+        // known-bottom sentence; the known-bottom line is absent from this state).
+        Assert.assertEquals(ContextProfile.V4_FAITHFUL.sha(), "5cbb8f095a07", "v4-faithful's context_sha moved");
     }
 
     /** The cache order opens the state with a record that only grows: a decision's state starts with the previous

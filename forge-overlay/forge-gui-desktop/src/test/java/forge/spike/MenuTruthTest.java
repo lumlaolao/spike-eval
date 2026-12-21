@@ -748,7 +748,9 @@ public class MenuTruthTest {
     }
 
     /** Early-read audit item 3: Ajani's Response ({4}{W}) costs {3} less if it targets a tapped creature. With two
-     *  Plains and a tapped opposing creature it is offered, and cast at that creature it is paid and destroys it. */
+     *  Plains and a tapped opposing creature it is offered, and cast at that creature it is paid and destroys it.
+     *  Its only legal target pays, so it is castable, not untested (review of 810c8569, item 1: a cost static that
+     *  reads the target is priced at every legal target). */
     @Test
     public void aCostReductionFromTheTargetIsCountedOnTheMenu() {
         Game g = bareGame(PhaseType.MAIN1);
@@ -763,7 +765,7 @@ public class MenuTruthTest {
                 .on("Choose the TARGET", GoldenChecksTest.choiceWith("Serra Angel"));
         PlayerControllerLLM ctrl = seat(g, model);
         PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
-        Assert.assertTrue(named(po.mightPay, "Ajani's Response"), "not within the mana bound at the tapped target");
+        Assert.assertTrue(named(po.spells, "Ajani's Response"), "not castable at its only target, the tapped Angel");
         Assert.assertTrue(named(modelMenu(ctrl, me), "Ajani's Response"), "hidden: {1}{W} with a tapped target");
         GoldenChecksTest.playAndResolve(ctrl, g, "Ajani's Response at the tapped Angel");
         Assert.assertTrue(angel.isInZone(ZoneType.Graveyard), "not destroyed: " + angel.getZone());
@@ -1876,5 +1878,546 @@ public class MenuTruthTest {
         ctrl.confirmAction(play, null, "Do you want to play Cyclonic Rift?", rift, null);
         Assert.assertTrue(model.prompts.stream().anyMatch(p -> decision(p).contains("Cyclonic Rift")),
                 "the overload cast was declined for the seat");
+    }
+
+    /** {@code rival} casts {@code name} at the seat {@code me} (its one target), as the engine puts it on the stack. */
+    private static Card castAt(Game g, String name, Player rival, Player me) {
+        Card c = card(name, rival, ZoneType.Hand);
+        forge.game.spellability.SpellAbility sa = c.getFirstSpellAbility();
+        sa.setActivatingPlayer(rival);
+        sa.getTargets().add(me);
+        SeatReadsTest.cast(g, c, sa, rival);
+        return c;
+    }
+
+    /** Sweep fz23: Reflecting Mirror's "{X}, {T}" has X = twice the mana value of the target spell
+     *  (Targeted$CardManaCost/Twice). The test payment ran before a target was chosen, with X = 0, so it was called
+     *  castable beside two lands and Misguided Rage ({2}{R}: X = 6) and then FAILED to pay. Priced at each legal
+     *  target: with two lands it is not offered at all (no target's X fits the mana); with six it is castable and
+     *  pays, the Mirror and the six lands tapped. */
+    @Test
+    public void aCostXDefinedByTheTargetIsPricedAtTheLegalTargets() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card mirror = card("Reflecting Mirror", me, ZoneType.Battlefield);
+        List<Card> lands = new java.util.ArrayList<>();
+        for (int i = 0; i < 2; i++) lands.add(card("Mountain", me, ZoneType.Battlefield));
+        castAt(g, "Misguided Rage", rival, me);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Reflecting Mirror"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        Assert.assertFalse(named(po.spells, "Reflecting Mirror"), "castable at X = 6 with two lands");
+        Assert.assertFalse(named(modelMenu(ctrl, me), "Reflecting Mirror"), "offered at X = 6 with two lands");
+        for (int i = 0; i < 4; i++) lands.add(card("Mountain", me, ZoneType.Battlefield));
+        Assert.assertTrue(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Reflecting Mirror"),
+                "not castable with six lands");
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "passed");
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertFalse(log.contains("FAILED to pay"), log);
+        Assert.assertTrue(mirror.isTapped(), "the Mirror is untapped");
+        Assert.assertTrue(lands.stream().allMatch(Card::isTapped), "a land is untapped");
+        Assert.assertEquals(g.getStack().size(), 2, "the ability is not on the stack");
+    }
+
+    /** The same Mirror with two lands and two spells at the seat: Lava Spike ({R}: X = 2, payable) and Misguided
+     *  Rage (X = 6, not). The menu cannot know which the seat will target, so the play is offered untested, not
+     *  castable; aimed at the Rage (the first target offered, the stack's top) its payment fails as an untested
+     *  play (no FAILED line), the board unchanged. */
+    @Test
+    public void aCostXDefinedByTheTargetPayableAtSomeTargetsIsOfferedUntested() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card mirror = card("Reflecting Mirror", me, ZoneType.Battlefield);
+        Card m1 = card("Mountain", me, ZoneType.Battlefield), m2 = card("Mountain", me, ZoneType.Battlefield);
+        castAt(g, "Lava Spike", rival, me);
+        Card rage = castAt(g, "Misguided Rage", rival, me);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Reflecting Mirror"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        Assert.assertFalse(named(po.spells, "Reflecting Mirror"), "castable without knowing the target");
+        Assert.assertTrue(named(po.mightPay, "Reflecting Mirror"), "not on the untested list");
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "passed");
+        Assert.assertEquals(r.get(0).getHostCard(), mirror);
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertFalse(log.contains("FAILED to pay"), log);
+        Assert.assertTrue(log.contains("[ROUTER] play: untested play could not be paid: "), log);
+        Assert.assertFalse(mirror.isTapped() || m1.isTapped() || m2.isTapped(), "a permanent stayed tapped: mirror " + mirror.isTapped()
+                + ", lands " + m1.isTapped() + " " + m2.isTapped());
+        Assert.assertEquals(g.getStack().size(), 2, "the stack changed");
+        Assert.assertTrue(rage.isInZone(ZoneType.Stack));
+    }
+
+    /** Review of 0ac9b3f2, item 1: the same board. Aimed at the Rage (the first target offered) the Mirror's
+     *  payment fails; the failure holds back that target only, so the Mirror stays on the menu while Lava Spike
+     *  has not failed, and aimed at Lava Spike it pays (X = 2): the Mirror and both lands tapped. */
+    @Test
+    public void aFailedTargetHoldsBackOnlyThatTargetOfACostXTheTargetDefines() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card mirror = card("Reflecting Mirror", me, ZoneType.Battlefield);
+        Card m1 = card("Mountain", me, ZoneType.Battlefield), m2 = card("Mountain", me, ZoneType.Battlefield);
+        castAt(g, "Lava Spike", rival, me);
+        castAt(g, "Misguided Rage", rival, me);
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Reflecting Mirror"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "passed");
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertTrue(log.contains("untested play could not be paid: ") && log.contains("aimed at Misguided Rage"), log);
+        Assert.assertFalse(mirror.isTapped() || m1.isTapped() || m2.isTapped(), "a permanent stayed tapped");
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Reflecting Mirror"),
+                "the Mirror left the menu though aimed at Lava Spike it pays");
+        model.on("arget", GoldenChecksTest.choiceWith("Lava Spike"));
+        List<forge.game.spellability.SpellAbility> r2 = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r2, "passed");
+        Assert.assertEquals(r2.get(0).getHostCard(), mirror);
+        String log2 = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r2.get(0)));
+        Assert.assertFalse(log2.contains("could not be paid") || log2.contains("FAILED to pay"), log2);
+        Assert.assertTrue(mirror.isTapped() && m1.isTapped() && m2.isTapped(), "the Mirror's payment is not made");
+        Assert.assertEquals(g.getStack().size(), 3, "the ability is not on the stack");
+    }
+
+    /** Review of 0ac9b3f2, item 3a: Builder's Bane ({X}{X}{R}, "destroy X target artifacts", up to as many as
+     *  there are) with three Mountains and two artifacts: at each single target X = 1 pays, but aimed at both
+     *  X = 2 costs five. Tested at one target it was called castable; a part of more than one target is not
+     *  tested, so the play is not castable. */
+    @Test
+    public void aCostXDefinedByUpToManyTargetsIsNotCalledCastable() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Mountain", me, ZoneType.Battlefield);
+        card("Ornithopter", rival, ZoneType.Battlefield);
+        card("Ornithopter", rival, ZoneType.Battlefield);
+        card("Builder's Bane", me, ZoneType.Hand);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        Assert.assertFalse(named(po.spells, "Builder's Bane"), "castable though aimed at both it costs five");
+    }
+
+    /** Sweep fz16: Builder's Bane ({X}{X}{R}, "destroy X target artifacts", up to as many targets as there are
+     *  artifacts) beside two Forests with no artifact in play: X is 0 and the price {R}, which green mana cannot
+     *  pay. It was called castable (no legal target read as "pays at every target") and FAILED to pay four times.
+     *  Not castable, not untested, not on the model seat's or the random arm's menu. Beside a Mountain and a
+     *  Forest it is castable at X = 0 and the cast pays {R} with the Mountain. */
+    @Test
+    public void aCostXByTargetWithNoLegalTargetIsPricedUntargeted() {
+        for (boolean red : new boolean[] {false, true}) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0);
+            Card mountain = card(red ? "Mountain" : "Forest", me, ZoneType.Battlefield);
+            Card forest = card("Forest", me, ZoneType.Battlefield);
+            card("Builder's Bane", me, ZoneType.Hand);
+            PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+            Assert.assertEquals(named(po.spells, "Builder's Bane"), red, "castable with " + (red ? "a Mountain" : "two Forests"));
+            if (!red) Assert.assertFalse(named(po.mightPay, "Builder's Bane"), "untested though {R} is out of reach");
+            PlayerControllerLLM arm = randomArm(g);
+            me.dangerouslySetController(arm);
+            Assert.assertEquals(named(armMenu(arm, me), "Builder's Bane"), red, "on the random arm's menu");
+            GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1");
+            PlayerControllerLLM ctrl = seat(g, model);
+            Assert.assertEquals(named(modelMenu(ctrl, me), "Builder's Bane"), red, "on the model seat's menu");
+            if (!red) continue;
+            forge.game.spellability.SpellAbility bane = null;
+            for (forge.game.spellability.SpellAbility sa : po.spells)
+                if (sa.getHostCard().getName().equals("Builder's Bane")) bane = sa;
+            final forge.game.spellability.SpellAbility cast = bane;
+            String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(cast));
+            Assert.assertFalse(log.contains("FAILED to pay"), log);
+            Assert.assertTrue(mountain.isTapped() && !forest.isTapped(), "not paid {R} with the Mountain");
+        }
+    }
+
+    /** Sweep fz36: the rival's Elite Spellbinder exiled the seat's Bellowing Fiend; "a spell cast this way costs
+     *  {2} more" is a RaiseCost on Card.IsRemembered+CastSa Spell.MayPlaySource, which reads the card's cast spell.
+     *  Before the cast none is set, so the menu showed "cost: {4}{B}", tagged it castable and the cast FAILED to pay
+     *  {6}{B}. The real trigger exiles Centaur Courser ({2}{G}): beside three lands it is not castable and the label
+     *  shows {4}{G}; beside five it is castable, shown {4}{G}, and pays with the five lands. */
+    @Test
+    public void aMayPlayWhoseSourceRaisesTheCostIsPricedAndShownRaised() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        List<Card> lands = new java.util.ArrayList<>();
+        for (int i = 0; i < 3; i++) lands.add(card("Forest", me, ZoneType.Battlefield));
+        card("Centaur Courser", me, ZoneType.Hand);
+        Card binder = card("Elite Spellbinder", rival, ZoneType.Battlefield);
+        forge.game.spellability.SpellAbility trig = binder.getTriggers().iterator().next().ensureAbility();
+        trig.setActivatingPlayer(rival);
+        trig.getTargets().add(me);
+        forge.game.ability.AbilityUtils.resolve(trig);
+        g.getAction().checkStaticAbilities();
+        Assert.assertEquals(me.getCardsIn(ZoneType.Exile).size(), 1, "the Courser is not exiled");
+        Card courser = me.getCardsIn(ZoneType.Exile).get(0);   // the zone change made a new card
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Centaur Courser"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        forge.game.spellability.SpellAbility exiled = null;
+        for (forge.game.spellability.SpellAbility sa
+                : forge.ai.ComputerUtilAbility.getSpellAbilities(PlayerControllerLLM.availableCards(me), me))
+            if (sa.getHostCard() == courser) exiled = sa;
+        Assert.assertNotNull(exiled, "the exiled Courser has no spell for the seat");
+        String label = ctrl.labelOf(exiled);
+        boolean castable = named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Centaur Courser")
+                || named(modelMenu(ctrl, me), "Centaur Courser");
+        Assert.assertTrue(label.contains("cost: {4}{G}") && !castable,
+                "castable with three lands: " + castable + "; shown: " + label);
+        for (int i = 0; i < 2; i++) lands.add(card("Forest", me, ZoneType.Battlefield));
+        Assert.assertTrue(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Centaur Courser"),
+                "not castable with five lands");
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "passed");
+        Assert.assertTrue(ctrl.labelOf(r.get(0)).contains("cost: {4}{G}"), ctrl.labelOf(r.get(0)));
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertFalse(log.contains("FAILED to pay"), log);
+        Assert.assertTrue(lands.stream().allMatch(Card::isTapped), "a land is untapped");
+        Assert.assertFalse(me.getCardsIn(ZoneType.Exile).stream().anyMatch(c -> c.getName().equals("Centaur Courser")),
+                "not cast: the Courser is still in exile");
+    }
+
+    /** The neighbours of the Spellbinder's raise: a may-play source's reduction (Urianger Augurelt's "cost {2}
+     *  less", ValidSpell$ Spell.MayPlaySource) and one "without paying its mana cost" (Idol of Endurance). Each
+     *  exiled Centaur Courser ({2}{G}) is priced and shown as the engine charges it. */
+    @Test
+    public void aMayPlaySourcesReductionAndFreeCastArePricedAsCharged() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Forest", me, ZoneType.Battlefield);
+        Card urianger = card("Urianger Augurelt", me, ZoneType.Battlefield);
+        Card courser = card("Centaur Courser", me, ZoneType.Exile);
+        courser.setExiledWith(urianger);
+        courser.setExiledBy(me);
+        resolveAbility(urianger, me, "Effect");
+        String label = exiledLabel(g, me, courser);
+        Assert.assertTrue(label.contains("cost: {G}"), "the reduction is not shown: " + label);
+        Assert.assertTrue(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Centaur Courser"),
+                "not castable at {G} with a Forest");
+
+        Game h = bareGame(PhaseType.MAIN1);
+        Player you = h.getPlayers().get(0);
+        Card idol = card("Idol of Endurance", you, ZoneType.Battlefield);
+        Card free = card("Centaur Courser", you, ZoneType.Exile);
+        idol.addRemembered(free);
+        resolveAbility(idol, you, "Effect");
+        String freeLabel = exiledLabel(h, you, free);
+        Assert.assertFalse(freeLabel.contains("{2}{G}"), "a free cast shows the mana cost: " + freeLabel);
+        Assert.assertTrue(named(PlayerControllerLLM.enumeratePlayOptions(you, true, true).spells, "Centaur Courser"),
+                "a free cast is not castable with no land: " + freeLabel);
+    }
+
+    /** Review of 810c8569, item 1: Mavinda's "{0}: you may cast target instant or sorcery card from your
+     *  graveyard; if that spell doesn't target a creature you control, it costs {8} more" is a RaiseCost with
+     *  ValidTarget and UnlessValidTarget, which the engine applies when no target is chosen. Priced with none,
+     *  Giant Growth ({G}) cost {8}{G} beside three Forests and was dropped, though aimed at the seat's Grizzly
+     *  Bears it costs {G}. It is offered (castable while every legal target is the seat's), still offered with
+     *  a rival's creature as the only other target, and aimed at the Bears it pays with one Forest. */
+    @Test
+    public void aRaiseATargetSwitchesOffDoesNotHideTheCheapCast() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        List<Card> lands = new java.util.ArrayList<>();
+        for (int i = 0; i < 3; i++) lands.add(card("Forest", me, ZoneType.Battlefield));
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card growth = card("Giant Growth", me, ZoneType.Graveyard);
+        Card mavinda = card("Mavinda, Students' Advocate", me, ZoneType.Battlefield);
+        for (forge.game.spellability.SpellAbility sa : mavinda.getSpellAbilities())
+            if (sa.getApi() == forge.game.ability.ApiType.Effect) {
+                sa.setActivatingPlayer(me);
+                sa.getTargets().add(growth);
+                forge.game.ability.AbilityUtils.resolve(sa);
+            }
+        g.getAction().checkStaticAbilities();
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                .on("You have priority", GoldenChecksTest.choiceWith("Giant Growth"))
+                .on("arget", GoldenChecksTest.choiceWith("Grizzly Bears"));
+        PlayerControllerLLM ctrl = seat(g, model);
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        Assert.assertTrue(named(po.spells, "Giant Growth"), "not castable aimed at the seat's own Bears: in the"
+                + " untested list " + named(po.mightPay, "Giant Growth") + ", on the menu "
+                + named(modelMenu(ctrl, me), "Giant Growth"));
+        card("Hill Giant", rival, ZoneType.Battlefield);
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Giant Growth"), "dropped with a rival's creature beside");
+        List<forge.game.spellability.SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "passed");
+        Assert.assertEquals(r.get(0).getHostCard().getName(), "Giant Growth");
+        String log = LineFindingProbeTest.logOf(() -> ctrl.playChosenSpellAbility(r.get(0)));
+        Assert.assertFalse(log.contains("could not be paid") || log.contains("FAILED to pay"), log);
+        Assert.assertEquals(lands.stream().filter(Card::isTapped).count(), 1L, "not paid with one Forest");
+        Assert.assertEquals(g.getStack().size(), 1, "Giant Growth is not on the stack");
+    }
+
+    /** Review of a905b5dd, item 3: a play of more than one target whose cost its targets define (Builder's Bane
+     *  aimed at both Ornithopters, X = 2: five mana beside three Mountains) is remembered per target set and is
+     *  never held back: aimed at one Ornithopter it pays, and a legal action is never hidden. After the same set
+     *  failed twice in this mana state the play is still offered. */
+    @Test
+    public void aManyTargetPlayStaysOfferedAfterTheSameSetFailedTwice() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Mountain", me, ZoneType.Battlefield);
+        Card o1 = card("Ornithopter", rival, ZoneType.Battlefield), o2 = card("Ornithopter", rival, ZoneType.Battlefield);
+        Card bane = card("Builder's Bane", me, ZoneType.Hand);
+        PlayerControllerLLM ctrl = seat(g, new LineFindingProbeTest.Recorder("CHOICE: 1"));
+        forge.game.spellability.SpellAbility sa = bane.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        forge.game.spellability.SpellAbility part = PlayerControllerLLM.onlyTargetingPart(sa);
+        Assert.assertFalse(ctrl.untestedSuppressed(sa), "held back before any failure");
+        for (int i = 0; i < 2; i++) {
+            part.getTargets().add(o1);
+            part.getTargets().add(o2);
+            ctrl.untestedFailure(ctrl.untestedKey(sa), sa);
+            part.resetTargets();
+            Assert.assertFalse(ctrl.untestedSuppressed(sa), "held back after failure " + (i + 1));
+        }
+    }
+
+    /** Review of a905b5dd, item 2: the note after a failed untested payment is chosen from what the failure held
+     *  back. The Mirror (X = twice the target's mana value) beside two Mountains, Lava Spike and Misguided Rage on
+     *  the stack: aimed at the Rage it stays on the menu (the Spike has not failed) and the note names the Rage;
+     *  aimed then at the Spike every legal target has failed, so the note is the plain "off the menu" one. Builder's
+     *  Bane aimed at two Ornithopters stays on the menu and its note names the set. */
+    @Test
+    public void theNoteAfterAFailedUntestedPaymentSaysWhatWasHeldBack() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card mirror = card("Reflecting Mirror", me, ZoneType.Battlefield);
+        for (int i = 0; i < 2; i++) card("Mountain", me, ZoneType.Battlefield);
+        Card spike = castAt(g, "Lava Spike", rival, me);
+        Card rage = castAt(g, "Misguided Rage", rival, me);
+        PlayerControllerLLM ctrl = seat(g, new LineFindingProbeTest.Recorder("CHOICE: 1"));
+        forge.game.spellability.SpellAbility sa = null;
+        for (forge.game.spellability.SpellAbility a : mirror.getSpellAbilities()) if (a.usesTargeting()) sa = a;
+        Assert.assertNotNull(sa, "no targeted Mirror ability");
+        sa.setActivatingPlayer(me);
+        forge.game.spellability.SpellAbility part = PlayerControllerLLM.onlyTargetingPart(sa);
+        part.getTargets().add(rage.getFirstSpellAbility());
+        PlayerControllerLLM.UntestedFailed f = ctrl.untestedFailure(ctrl.untestedKey(sa), sa);
+        String note = PlayerControllerLLM.untestedFailedNote(f, PlayerControllerLLM.xTargetNames(sa));
+        part.resetTargets();
+        Assert.assertEquals(f.held(), PlayerControllerLLM.UntestedHeld.ONE_TARGET);
+        Assert.assertTrue(note.contains("Aimed at Misguided Rage") && note.contains("stays on the menu"), note);
+        Assert.assertFalse(ctrl.untestedSuppressed(sa), "held back while Lava Spike has not failed");
+        part.getTargets().add(spike.getFirstSpellAbility());
+        f = ctrl.untestedFailure(ctrl.untestedKey(sa), sa);
+        note = PlayerControllerLLM.untestedFailedNote(f, PlayerControllerLLM.xTargetNames(sa));
+        part.resetTargets();
+        Assert.assertEquals(f.held(), PlayerControllerLLM.UntestedHeld.WHOLE_PLAY);
+        Assert.assertEquals(note, PlayerControllerLLM.UNTESTED_FAILED_NOTE);
+        Assert.assertTrue(ctrl.untestedSuppressed(sa), "offered after every legal target failed");
+
+        Game h = bareGame(PhaseType.MAIN1);
+        Player you = h.getPlayers().get(0), foe = h.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Mountain", you, ZoneType.Battlefield);
+        Card o1 = card("Ornithopter", foe, ZoneType.Battlefield), o2 = card("Ornithopter", foe, ZoneType.Battlefield);
+        PlayerControllerLLM seat = seat(h, new LineFindingProbeTest.Recorder("CHOICE: 1"));
+        forge.game.spellability.SpellAbility bane = card("Builder's Bane", you, ZoneType.Hand).getFirstSpellAbility();
+        bane.setActivatingPlayer(you);
+        forge.game.spellability.SpellAbility bp = PlayerControllerLLM.onlyTargetingPart(bane);
+        bp.getTargets().add(o1);
+        bp.getTargets().add(o2);
+        f = seat.untestedFailure(seat.untestedKey(bane), bane);
+        note = PlayerControllerLLM.untestedFailedNote(f, PlayerControllerLLM.xTargetNames(bane));
+        bp.resetTargets();
+        Assert.assertEquals(f.held(), PlayerControllerLLM.UntestedHeld.NOTHING);
+        Assert.assertTrue(note.contains("Aimed at Ornithopter") && note.contains("stays on the menu")
+                && !note.contains("off the menu"), note);
+    }
+
+    /** Review of a905b5dd, item 3 (LOW): Mavinda's raise is priced at every legal target, and a creature the
+     *  spell cannot target is none: with the seat's creatures shrouded (a Blastoderm, and Mavinda wearing
+     *  Lightning Greaves) and a rival's Hill Giant, Giant Growth costs {8}{G} at every target it can take, so
+     *  beside three Forests it is not offered. */
+    @Test
+    public void aRaisedCostIsNotPricedAtAnUntargetableCreature() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Forest", me, ZoneType.Battlefield);
+        card("Blastoderm", me, ZoneType.Battlefield);
+        card("Hill Giant", rival, ZoneType.Battlefield);
+        Card growth = card("Giant Growth", me, ZoneType.Graveyard);
+        Card mavinda = card("Mavinda, Students' Advocate", me, ZoneType.Battlefield);
+        for (forge.game.spellability.SpellAbility sa : mavinda.getSpellAbilities())
+            if (sa.getApi() == forge.game.ability.ApiType.Effect) {
+                sa.setActivatingPlayer(me);
+                sa.getTargets().add(growth);
+                forge.game.ability.AbilityUtils.resolve(sa);
+            }
+        card("Lightning Greaves", me, ZoneType.Battlefield).attachToEntity(mavinda, null);
+        g.getAction().checkStaticAbilities();
+        Assert.assertTrue(mavinda.hasKeyword(forge.game.keyword.Keyword.SHROUD), "Mavinda has no shroud");
+        PlayerControllerLLM ctrl = seat(g, new LineFindingProbeTest.Recorder("CHOICE: 1"));
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        Assert.assertFalse(named(po.spells, "Giant Growth"), "castable on the strength of the shrouded Blastoderm");
+        StringBuilder why = new StringBuilder();
+        for (forge.game.spellability.SpellAbility sa : po.mightPay)
+            if (sa.getHostCard() == growth) why.append(" within the bound ").append(PlayerControllerLLM.withinManaBound(sa, me))
+                    .append(", priced ").append(PlayerControllerLLM.targetCostStatics(sa).size()).append(" statics");
+        Assert.assertFalse(named(modelMenu(ctrl, me), "Giant Growth"), "offered on the strength of the Blastoderm:" + why);
+    }
+
+    /** Replay forge-PS_ZNR2: Agadeem's Awakening ({X}{B}{B}{B}, "any number of target creature cards in your
+     *  graveyard with different mana value X or less") beside three Zagoth Triomes, the rival's Terror of the Peaks
+     *  in play ("spells that target it cost 3 life more"), was dropped as "unpayable by test": the Terror's static,
+     *  which no graveyard target can meet, made the price target-defined, and a part of more than one target is
+     *  never castable at every legal target. It is a tested offer, cast at X = 0 it pays {B}{B}{B}, and at X = 2
+     *  with five lands it returns the chosen creature. */
+    @Test
+    public void anAnnouncedXSpellWithAnyNumberOfTargetsIsOfferedBesideATargetCostStatic() {
+        for (int x : new int[] {0, 2}) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+            for (int i = 0; i < 3; i++) card("Zagoth Triome", me, ZoneType.Battlefield);
+            for (int i = 0; i < x; i++) card("Swamp", me, ZoneType.Battlefield);
+            card("Terror of the Peaks", rival, ZoneType.Battlefield);
+            Card awakening = card("Agadeem's Awakening", me, ZoneType.Hand);
+            card("Grizzly Bears", me, ZoneType.Graveyard);
+            card("Gray Ogre", me, ZoneType.Graveyard);
+            GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                    .on("You have priority", GoldenChecksTest.choice("CAST Agadeem's Awakening"))
+                    .on("Choose X", p -> p.contains("Every integer") ? "NUMBER: " + x : "CHOICE: " + GoldenChecksTest.opt(p, "" + x))
+                    .on("Choose TARGETS", p -> "PICKS: " + GoldenChecksTest.opt(p, "Grizzly Bears"));
+            PlayerControllerLLM ctrl = seat(g, model);
+            Assert.assertTrue(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Agadeem's Awakening"),
+                    "unpayable by test with " + (3 + x) + " lands");
+            // X is not announced yet and the target list reads it (cmcLEX), so the Terror's static is kept; the
+            // part takes any number of targets, so it is priced at the dearest set: {B}{B}{B} and 3 life, payable.
+            Assert.assertFalse(PlayerControllerLLM.targetCostStatics(awakeningSpell(awakening)).isEmpty(),
+                    "the Terror's static dropped though the target list reads an unannounced X");
+            Assert.assertTrue(named(armMenu(ctrl, me), "Agadeem's Awakening"), "not on the random arm's menu");
+            GoldenChecksTest.playAndResolve(ctrl, g, "Agadeem's Awakening, X=" + x);
+            Assert.assertFalse(awakening.isInZone(ZoneType.Hand), "not cast at X = " + x);
+            Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().filter(Card::isLand).allMatch(Card::isTapped),
+                    "{" + x + "}{B}{B}{B} not paid");
+            Assert.assertEquals(me.getLife(), 20, "life paid for a target that is not the Terror");
+            if (x == 2) Assert.assertTrue(GoldenChecksTest.has(me, ZoneType.Battlefield, "Grizzly Bears"),
+                    "the Bears not returned");
+        }
+    }
+
+    /** The same cause without an X: Morbid Plunder ("up to two target creature cards from your graveyard", {1}{B}{B})
+     *  beside three Swamps, the rival's Icefall Regent in play ("spells that target it cost {2} more"): a static no
+     *  graveyard card can meet is no price the target defines, so the play is a tested offer, not dropped. */
+    @Test
+    public void aMultiTargetSpellIsOfferedBesideAStaticNoTargetOfItsCanMeet() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Swamp", me, ZoneType.Battlefield);
+        card("Icefall Regent", rival, ZoneType.Battlefield);
+        card("Morbid Plunder", me, ZoneType.Hand);
+        card("Grizzly Bears", me, ZoneType.Graveyard);
+        card("Gray Ogre", me, ZoneType.Graveyard);
+        seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        Assert.assertTrue(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Morbid Plunder"),
+                "unpayable by test beside the Regent");
+    }
+
+    /** The menu a zero-model arm with the legacy menu reads (the random arm: faithfulMenu is false for it). */
+    private static List<forge.game.spellability.SpellAbility> armMenu(PlayerControllerLLM ctrl, Player me) {
+        return ctrl.menuSpells(PlayerControllerLLM.enumeratePlayOptions(me, true, false));
+    }
+
+    private static PlayerControllerLLM randomArm(Game g) {
+        LineFindingProbeTest.Recorder r = new LineFindingProbeTest.Recorder("CHOICE: 1");
+        return new PlayerControllerLLM(g, g.getPlayers().get(0), new LobbyPlayerAi("Seat", null), "Seat", "", r, r,
+                "random");
+    }
+
+    /** Review of e2c0c46e, items 1 and 2: Frost Breath ("tap up to two target creatures", {2}{U}) beside the
+     *  rival's Icefall Regent ("spells that target it cost {2} more"). With three Islands it pays aimed at nothing
+     *  and not aimed at the Regent: untested for the model seat, and on the random arm's menu (main offered it;
+     *  an arm has no untested list). With five Islands it pays at the dearest set (the Regent's raise applied once
+     *  however many targets): castable, and aimed at the Regent it pays all five. */
+    @Test
+    public void aMultiTargetSpellBesideTheRegentIsPricedAtItsDearestSet() {
+        for (int lands : new int[] {3, 5}) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+            for (int i = 0; i < lands; i++) card("Island", me, ZoneType.Battlefield);
+            Card regent = card("Icefall Regent", rival, ZoneType.Battlefield);
+            Card breath = card("Frost Breath", me, ZoneType.Hand);
+            Assert.assertTrue(named(armMenu(randomArm(g), me), "Frost Breath"),
+                    "not on the random arm's menu with " + lands + " Islands");
+            GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                    .on("You have priority", GoldenChecksTest.choice("CAST Frost Breath"))
+                    .on("Choose TARGETS", p -> "PICKS: " + GoldenChecksTest.opt(p, "Icefall Regent"));
+            PlayerControllerLLM ctrl = seat(g, model);
+            PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+            if (lands == 3) {
+                Assert.assertFalse(named(po.spells, "Frost Breath"), "castable though aimed at the Regent it costs 5");
+                Assert.assertTrue(named(po.mightPay, "Frost Breath"), "not untested with three Islands");
+                continue;
+            }
+            Assert.assertTrue(named(po.spells, "Frost Breath"), "not castable with five Islands");
+            GoldenChecksTest.playAndResolve(ctrl, g, "Frost Breath at the Regent");
+            Assert.assertFalse(breath.isInZone(ZoneType.Hand), "not cast");
+            Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().allMatch(Card::isTapped), "{2} more not paid");
+            Assert.assertTrue(regent.isTapped(), "the Regent is not tapped");
+        }
+    }
+
+    /** Review of e2c0c46e, item 1: Reflecting Mirror beside two Mountains with Lava Spike (X = 2) and Misguided Rage
+     *  (X = 6) on the stack pays at one target: on the random arm's menu, as on main. With the Rage alone it pays at
+     *  no target: not on it. */
+    @Test
+    public void theRandomArmIsOfferedACostXByTargetPayableAtSomeTarget() {
+        for (boolean spike : new boolean[] {true, false}) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+            card("Reflecting Mirror", me, ZoneType.Battlefield);
+            for (int i = 0; i < 2; i++) card("Mountain", me, ZoneType.Battlefield);
+            if (spike) castAt(g, "Lava Spike", rival, me);
+            castAt(g, "Misguided Rage", rival, me);
+            PlayerControllerLLM arm = randomArm(g);
+            me.dangerouslySetController(arm);
+            Assert.assertEquals(named(armMenu(arm, me), "Reflecting Mirror"), spike,
+                    "the Mirror on the random arm's menu" + (spike ? " (Lava Spike affordable)" : " (none affordable)"));
+        }
+    }
+
+    /** Review of e2c0c46e, item 3: Repeal ("target nonland permanent with mana value X", X announced in the cast)
+     *  beside the rival's Icefall Regent: no target is a candidate at X unset or at the most X, but at X = 6 the
+     *  Regent is, and the raise applies. The static is kept: the play's price depends on its target. */
+    @Test
+    public void aTargetListReadingAnUnannouncedExactXKeepsTheStatic() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Island", me, ZoneType.Battlefield);
+        card("Icefall Regent", rival, ZoneType.Battlefield);
+        Card repeal = card("Repeal", me, ZoneType.Hand);
+        seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        Assert.assertFalse(PlayerControllerLLM.targetCostStatics(awakeningSpell(repeal)).isEmpty(),
+                "the Regent's static dropped for Repeal (cmcEQX)");
+    }
+
+    private static forge.game.spellability.SpellAbility awakeningSpell(Card c) {
+        for (forge.game.spellability.SpellAbility sa
+                : forge.ai.ComputerUtilAbility.getSpellAbilities(PlayerControllerLLM.availableCards(c.getController()),
+                        c.getController()))
+            if (sa.getHostCard() == c && sa.isSpell() && sa.getPayCosts().hasXInAnyCostPart()) {
+                sa.setActivatingPlayer(c.getController());
+                return sa;
+            }
+        Assert.fail("no X spell for " + c.getName());
+        return null;
+    }
+
+    private static void resolveAbility(Card c, Player by, String api) {
+        for (forge.game.spellability.SpellAbility sa : c.getSpellAbilities())
+            if (sa.getApi() != null && sa.getApi().name().equals(api)) {
+                sa.setActivatingPlayer(by);
+                forge.game.ability.AbilityUtils.resolve(sa);
+            }
+        c.getGame().getAction().checkStaticAbilities();
+    }
+
+    private static String exiledLabel(Game g, Player me, Card c) {
+        PlayerControllerLLM ctrl = seat(g, new LineFindingProbeTest.Recorder("CHOICE: 1"));
+        for (forge.game.spellability.SpellAbility sa
+                : forge.ai.ComputerUtilAbility.getSpellAbilities(PlayerControllerLLM.availableCards(me), me))
+            if (sa.getHostCard() == c && sa.isSpell()) return ctrl.labelOf(sa);
+        Assert.fail("no spell for the exiled " + c.getName());
+        return null;
     }
 }

@@ -138,7 +138,10 @@ final class SeatObservation {
     // known library top is dropped by events, not kept by names: an unseen reorder, any shuffle of its library
     // (whoever ran it), a known card that leaves unseen (with the known cards below it); an order is learned as its
     // top only for cards of its own library.
-    static final String VERSION = "observation-faithful-v55";
+    // v56 (2026-12-20): a card the seat tutored onto its library top after the shuffle (Vampiric Tutor) is its known
+    // top; a "library bottom (known to you, bottom last)" line under the top shows what it put on the bottom (a
+    // scry, a London mulligan) until a shuffle, and the rules text says so.
+    static final String VERSION = "observation-faithful-v56";
 
     /** The version a game is stamped with: under PROPOSE_ACTIONS the state shows no hand tags and lists the seat's
      *  activated abilities ({@link #abilitiesBlock}), so it is its own observation (2026-11-03). */
@@ -260,6 +263,8 @@ final class SeatObservation {
             + "can be searched in your archive. REVEALS TO YOU are hidden cards you were shown.\n"
             + "- \"library top (known to you)\" under your hand lists the cards you put or saw on top of your library, top "
             + "first; it is dropped as they are drawn and when the library is shuffled.\n"
+            + "- \"library bottom (known to you)\" lists the cards you put on the bottom of your library (a scry, a "
+            + "mulligan), bottom last; it is dropped when the library is shuffled.\n"
             + "- KNOWN IN HIDDEN ZONES is what you saw go into an opponent's hidden zone (it is dropped once you see it leave). "
             + "SPENT THIS TURN states what you have already used (land drop, spells, attackers), so nothing has to be inferred "
             + "from a missing option.\n"
@@ -974,6 +979,16 @@ final class SeatObservation {
         for (Card c : topFirst) topMoves.add(c.getId());
     }
 
+    /** Ids of the cards the seat itself picked into its own library (a tutor's search): a move of one of them onto
+     *  the top makes it the known top card. Kept through the shuffle a tutor runs before the move. */
+    private final Set<Integer> pickedMoves = new HashSet<>();
+
+    /** The seat picked this card of its own library to put back into it (Vampiric Tutor: shuffle, then on top). */
+    void notePickedToLibrary(Card c) {
+        pickedMoves.add(c.getId());
+        snapOwnLibrary();
+    }
+
     /** A shuffle: the seat knows nothing of its library's order, top or bottom. */
     void forgetOwnTop() {
         ownTop.clear(); ownBottom.clear(); scryMoves.clear(); topMoves.clear(); topLeaves.clear(); snapOwnLibrary();
@@ -1046,7 +1061,8 @@ final class SeatObservation {
             boolean toLib = ev.to() != null && ev.to().zoneType() == ZoneType.Library
                     && playerFromView(ev.to().player()) == viewer;
             if (!fromLib && !toLib) return;
-            if (ownBottom.isEmpty() && scryMoves.isEmpty() && ownTop.isEmpty() && topMoves.isEmpty()) {
+            if (ownBottom.isEmpty() && scryMoves.isEmpty() && ownTop.isEmpty() && topMoves.isEmpty()
+                    && pickedMoves.isEmpty()) {
                 ownLibrarySnap.clear();
                 return;
             }
@@ -1054,6 +1070,16 @@ final class SeatObservation {
             int oldIdx = fromLib ? ownLibrarySnap.indexOf(id) : -1, newIdx = -1, i = 0;
             if (toLib) for (Card c : viewer.getCardsIn(ZoneType.Library)) { if (c.getId() == id) newIdx = i; i++; }
             boolean byScry = scryMoves.remove(id), bySeat = topMoves.remove(id);
+            if (pickedMoves.remove(id) && toLib && newIdx == 0) {   // the seat's own pick, now on top
+                if (fromLib && oldIdx < 0) ownTop.clear();   // from an unknown place: the rest may have moved
+                ownTop.removeIf(c -> c.getId() == id);
+                ownTop.add(0, viewer.getCardsIn(ZoneType.Library).get(0));
+                int bottomFrom = ownLibrarySnap.size() - ownBottom.size();   // the known bottom run in the snapshot
+                if (fromLib && oldIdx < 0) ownBottom.clear();
+                else if (fromLib && oldIdx >= bottomFrom) ownBottom.removeIf(c -> c.getId() == id);
+                snapOwnLibrary();
+                return;
+            }
             if (fromLib && !toLib) {   // a known card left: the rest keep order if the seat sees which (next read)
                 for (int k = 0; k < ownTop.size(); k++) {
                     if (ownTop.get(k).getId() != id) continue;
@@ -1086,6 +1112,15 @@ final class SeatObservation {
         for (int i = 0; same && i < k; i++) same = ownBottom.get(i).getId() == lib.get(n - k + i).getId();
         if (!same) ownBottom.clear();
         return ownBottom.size();
+    }
+
+    /** The line under the library top for the cards the seat put at the bottom of its library (a scry, a London
+     *  mulligan), bottom last, or "" when it knows none ({@link #knownBottomCount} drops what is no longer there). */
+    String ownBottomText() {
+        if (knownBottomCount() == 0) return "";
+        StringBuilder b = new StringBuilder("  library bottom (known to you, bottom last): ");
+        for (int i = 0; i < ownBottom.size(); i++) b.append(i == 0 ? "" : ", ").append(ownBottom.get(i).getName());
+        return b.append('\n').toString();
     }
 
     /** The ids of the cards the seat saw when it last looked through its whole library (a search): from then on those
@@ -1152,6 +1187,9 @@ final class SeatObservation {
     /** The line under the seat's hand, or "" when it knows nothing about its library's order. */
     String ownTopText() {
         settleTopLeaves();
+        // A pick is good only until the next read: its move comes in the same resolution, and one that never
+        // moved must not make a later unseen move of that card look like the seat's own.
+        pickedMoves.clear();
         if (ownTop.isEmpty()) return "";
         topMoves.clear();   // a read comes after the seat's own moves
         List<Card> lib = new ArrayList<>(viewer.getCardsIn(ZoneType.Library));
@@ -2069,6 +2107,7 @@ final class SeatObservation {
             s.append("YOU [").append(seatLabel).append("] ").append(playerLine(viewer)).append('\n');
             s.append("  hand(").append(viewer.getCardsIn(ZoneType.Hand).size()).append("): ").append(handList()).append('\n');
             s.append(ownTopText());
+            s.append(ownBottomText());
             String ownLook = lookableIn(viewer, ZoneType.Library);
             if (!ownLook.isEmpty()) s.append("  library cards revealed to you (position from the top): ").append(ownLook).append('\n');
             s.append(ownLibraryText());

@@ -192,6 +192,440 @@ public class SurfaceCostChoicesTest {
         Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
     }
 
+    // ------------------------------------------------------------------ costs naming the granting card
+
+    /** The ability an Equipment grants the creature it is attached to (its original host is the Equipment). */
+    private static SpellAbility granted(Card holder, Card equipment) {
+        SpellAbility sa = holder.getSpellAbilities().stream().filter(s -> s.getOriginalHost() == equipment)
+                .findFirst().orElse(null);
+        Assert.assertNotNull(sa, equipment.getName() + " grants " + holder.getName() + " an ability");
+        sa.setActivatingPlayer(holder.getController());
+        return sa;
+    }
+
+    private static Card equipped(Player me, String equipment, String holder) {
+        Card h = card(holder, me, ZoneType.Battlefield);
+        Card e = card(equipment, me, ZoneType.Battlefield);
+        e.attachToEntity(h, null);
+        me.getGame().getAction().checkStaticAbilities();
+        return e;
+    }
+
+    /** The seat's payment of {@code sa}'s first cost part of {@code kind}. */
+    private static forge.game.cost.PaymentDecision payPart(Player me, SpellAbility sa, Class<?> kind) {
+        for (forge.game.cost.CostPart p : sa.getPayCosts().getCostParts())
+            if (kind.isInstance(p)) return p.accept(new LlmCostDecision(me, sa, false));
+        throw new AssertionError("no " + kind.getSimpleName() + " in " + sa.getPayCosts());
+    }
+
+    /** Fishing Pole's granted "{1}, {T}, Tap Fishing Pole: put a bait counter on Fishing Pole" ({@code tapXType<1/
+     *  OriginalHost/...>}). The tap part has no choice: it is the Pole. Forge's AI class has no OriginalHost case and
+     *  refused it, so the menu offered a play that could not be paid (390 FAILED-to-pay rows in one sweep game). */
+    @Test
+    public void fishingPoleTapsTheCreatureAndThePole() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Island", me, ZoneType.Battlefield);
+        Card pole = equipped(me, "Fishing Pole", "Grizzly Bears");
+        Card bears = pole.getAttachedTo() instanceof Card ? (Card) pole.getAttachedTo() : null;
+        Script model = new Script("CHOICE: 1").on("You have priority", choice("ACTIVATE Grizzly Bears"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "the granted ability was offered: " + decisions(model));
+        Assert.assertSame(r.get(0).getOriginalHost(), pole, "the Pole's ability was chosen: " + decisions(model));
+        ctrl.playChosenSpellAbility(r.get(0));
+        while (!g.getStack().isEmpty()) g.getStack().resolveStack();
+        Assert.assertTrue(bears.isTapped(), "{T} tapped the creature: " + decisions(model));
+        Assert.assertTrue(pole.isTapped(), "the tap part tapped the Pole: " + decisions(model));
+        Assert.assertEquals(pole.getCounters(forge.game.card.CounterEnumType.BAIT), 1, "the Pole has its bait counter");
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+        Assert.assertTrue(asked.stream().noneMatch(p -> p.contains("you must TAP")), "no tap ask: nothing to choose");
+    }
+
+    /** Warlord's Elite ({2}{W}, and tap two untapped artifacts, creatures and/or lands) on sweep fz21's board: Plains
+     *  and Mountain untapped, G floating, every other permanent tapped. The mana takes both lands, so nothing is left
+     *  for the tap part; the menu tested the two parts apart, offered the cast, and the payment failed. With a Swamp
+     *  and a creature more it pays: the menu and the payment must agree either way. */
+    @Test
+    public void warlordsEliteIsOfferedOnlyWhenTheManaLeavesTwoToTap() {
+        Assert.assertFalse(eliteOfferedAndPaid(false), "with nothing left to tap the cast is not offered");
+        Assert.assertTrue(eliteOfferedAndPaid(true), "with a Swamp and Grizzly Bears more it is offered and pays");
+    }
+
+    /** Whether the menu offered Warlord's Elite; asserts that an offered cast paid. */
+    private boolean eliteOfferedAndPaid(boolean more) {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (String land : new String[] {"Island", "Forest", "Forest"})
+            card(land, me, ZoneType.Battlefield).setTapped(true);
+        card("Puppet Strings", me, ZoneType.Battlefield).setTapped(true);
+        card("Plains", me, ZoneType.Battlefield);
+        Card mountain = card("Mountain", me, ZoneType.Battlefield);
+        if (more) {
+            card("Swamp", me, ZoneType.Battlefield);
+            card("Grizzly Bears", me, ZoneType.Battlefield).setSickness(false);
+        }
+        me.getManaPool().addManaNoEvent(new forge.game.mana.Mana(forge.card.MagicColor.GREEN, mountain, null, me));
+        Card elite = card("Warlord's Elite", me, ZoneType.Hand);
+        Script model = new Script("CHOICE: 1").on("You have priority", choice("CAST Warlord's Elite"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        // The seat builds the untested list (faithful observation, no random policy), so "not offered" below
+        // means neither castable nor untested.
+        Assert.assertNotNull(ctrl.observer(), "the test seat has no faithful observation");
+        Assert.assertTrue(ctrl.choosesOwnColours(), "the test seat has a random policy");
+        if (!more) Assert.assertFalse(onMenu(me, "Warlord's Elite"), "castable or untested with nothing to tap");
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        boolean offered = model.prompts.stream().anyMatch(q -> q.contains("CAST Warlord's Elite"));
+        if (!offered) return false;
+        Assert.assertNotNull(r, "the offered cast was chosen");
+        Assert.assertSame(r.get(0).getHostCard(), elite, "the Elite was chosen");
+        boolean played = ctrl.playChosenSpellAbility(r.get(0));
+        Assert.assertTrue(played && elite.isInZone(ZoneType.Stack),
+                "the offered cast paid (more=" + more + "): played=" + played + ", Elite in " + elite.getZone());
+        long untapped = me.getCardsIn(ZoneType.Battlefield).stream().filter(c -> !c.isTapped()).count();
+        Assert.assertEquals(untapped, 0L, "the mana and the two taps took every untapped permanent");
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+        return true;
+    }
+
+    /** Castable or on the untested list (what the faithful menu offers). */
+    private static boolean onMenu(Player me, String name) {
+        PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+        List<SpellAbility> all = new ArrayList<>(po.spells);
+        all.addAll(po.mightPay);
+        return all.stream().anyMatch(sa -> sa.getHostCard().getName().equals(name));
+    }
+
+    /** Review of f95eed56 (HIGH): the seat pays an unless-cost on an opponent's trigger. Charismatic Conqueror
+     *  (the rival's): "they may tap that permanent" (tapXType of Card.TriggeredCard, the seat's Grizzly Bears). The
+     *  tap part was tested against the activating player (the rival, who controls no such card), so the seat was
+     *  forced to decline a payment it can make. */
+    @Test
+    public void anOpponentsConquerorAsksTheSeatToTapTheCreature() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card conqueror = card("Charismatic Conqueror", rival, ZoneType.Battlefield);
+        SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(conqueror, "TrigToken");
+        sa.setActivatingPlayer(rival);
+        sa.setTriggeringObject(forge.game.ability.AbilityKey.Card, bears);
+        Script model = new Script("CHOICE: 1").on("to prevent this", choice("Pay"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        boolean paid = ctrl.payCostToPreventEffect(
+                new forge.game.cost.Cost(sa.getParam("UnlessCost"), true), sa, false, null);
+        Assert.assertTrue(model.prompts.stream().anyMatch(q -> q.contains("to prevent this")),
+                "the seat was not asked: " + model.prompts);
+        Assert.assertTrue(paid, "the seat answered pay");
+        Assert.assertTrue(bears.isTapped(), "paying tapped the Bears");
+        Assert.assertFalse(conqueror.isTapped(), "the rival's Conqueror was tapped");
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+    }
+
+    /** Review of 0ac9b3f2, item 2: the seat's Heritage Druid (a tap-type mana source; Springleaf Drum's any-color
+     *  mana is not one the search tries) sends seatCanPay down the tap-type search, which tested the activating
+     *  player's (the rival's) cost, not the unless-cost the seat pays. A Conqueror cost with {1} added, the
+     *  entering Elvish Warrior the card to tap: with three Elves the Druid's mana taps the Warrior too, so it is
+     *  not payable; with a fourth Elf it is. The plain unless-cost is asked and paid. */
+    @Test
+    public void anUnlessCostsTapPartIsTestedInTheDrumsSearch() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card bears = card("Elvish Warrior", me, ZoneType.Battlefield);
+        card("Heritage Druid", me, ZoneType.Battlefield);
+        card("Elvish Visionary", me, ZoneType.Battlefield);
+        Card conqueror = card("Charismatic Conqueror", rival, ZoneType.Battlefield);
+        SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(conqueror, "TrigToken");
+        sa.setActivatingPlayer(rival);
+        sa.setTriggeringObject(forge.game.ability.AbilityKey.Card, bears);
+        forge.game.cost.Cost withMana = new forge.game.cost.Cost("1 " + sa.getParam("UnlessCost"), true);
+        Assert.assertFalse(PlayerControllerLLM.seatCanPay(withMana, sa, me, 0, true),
+                "payable though the Druid's mana taps the Warrior the cost taps");
+        card("Elvish Warrior", me, ZoneType.Battlefield);
+        Assert.assertTrue(PlayerControllerLLM.seatCanPay(withMana, sa, me, 0, true), "not payable with a fourth Elf");
+        Script model = new Script("CHOICE: 1").on("to prevent this", choice("Pay"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        boolean paid = ctrl.payCostToPreventEffect(
+                new forge.game.cost.Cost(sa.getParam("UnlessCost"), true), sa, false, null);
+        Assert.assertTrue(model.prompts.stream().anyMatch(q -> q.contains("to prevent this")),
+                "the seat was not asked: " + model.prompts);
+        Assert.assertTrue(paid && bears.isTapped(), "not paid: the Warrior untapped");
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+    }
+
+    /** Review of 810c8569, item 2: the same Conqueror cost with {1} added, paid for real by the seat with four
+     *  Elves. The payment's tap-type search (prepayTapTypeManaAbilities) tested the rival's ability's own cost,
+     *  not the unless-cost, so the Druid's mana could take the entering Warrior the unless-cost taps. Paid, the
+     *  Warrior is tapped by the unless-cost and the Druid's three are the others. */
+    @Test
+    public void anUnlessCostWithManaIsPaidWithItsOwnTapPartKept() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card bears = card("Elvish Warrior", me, ZoneType.Battlefield);
+        card("Heritage Druid", me, ZoneType.Battlefield);
+        card("Elvish Visionary", me, ZoneType.Battlefield);
+        card("Elvish Warrior", me, ZoneType.Battlefield);
+        Card conqueror = card("Charismatic Conqueror", rival, ZoneType.Battlefield);
+        SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(conqueror, "TrigToken");
+        sa.setActivatingPlayer(rival);
+        sa.setTriggeringObject(forge.game.ability.AbilityKey.Card, bears);
+        forge.game.cost.Cost withMana = new forge.game.cost.Cost("1 " + sa.getParam("UnlessCost"), true);
+        Script model = new Script("CHOICE: 1").on("to prevent this", choice("Pay"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        String[] log = {null};
+        boolean[] paid = {false};
+        log[0] = LineFindingProbeTest.logOf(() -> paid[0] = ctrl.payCostToPreventEffect(withMana, sa, false, null));
+        Assert.assertTrue(paid[0] && bears.isTapped(), "not paid (" + paid[0] + "), the Warrior tapped "
+                + bears.isTapped() + "; tapped: " + me.getCardsIn(ZoneType.Battlefield).stream()
+                .filter(Card::isTapped).map(Card::getName).toList() + "\n" + log[0]);
+        Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().allMatch(Card::isTapped), "an Elf is untapped: tapped " + me.getCardsIn(ZoneType.Battlefield).stream()
+                .filter(Card::isTapped).map(Card::getName).toList() + ", pool " + me.getManaPool().totalMana()
+                + "\n" + log[0]);
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+    }
+
+    /** The same defect the other way: the rival's Reservoir Kraken ("any opponent may tap an untapped creature
+     *  they control") counted itself as the creature to tap, so a seat with no untapped creature was asked to pay
+     *  a cost it cannot. With one untapped creature it is asked and paying taps it. */
+    @Test
+    public void anOpponentsKrakenAsksOnlyASeatWithACreatureToTap() {
+        for (boolean untapped : new boolean[] {false, true}) {
+            Game g = bareGame(PhaseType.COMBAT_BEGIN);
+            Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+            Card bears = card("Grizzly Bears", me, ZoneType.Battlefield);
+            bears.setTapped(!untapped);
+            Card kraken = card("Reservoir Kraken", rival, ZoneType.Battlefield);
+            SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(kraken, "TrigTap");
+            sa.setActivatingPlayer(rival);
+            Script model = new Script("CHOICE: 1").on("Optional payment", choice("Pay"));
+            PlayerControllerLLM ctrl = seat(g, model, model);
+            boolean paid = ctrl.payCostToPreventEffect(
+                    new forge.game.cost.Cost(sa.getParam("UnlessCost"), true), sa, false, null);
+            boolean asked = model.prompts.stream().anyMatch(q -> q.contains("Optional payment"));
+            Assert.assertEquals(asked, untapped, "asked with an untapped creature only: " + model.prompts);
+            Assert.assertEquals(paid, untapped, "paid with an untapped creature only");
+            Assert.assertTrue(bears.isTapped(), "the Bears end tapped");
+            Assert.assertFalse(kraken.isTapped(), "the rival's Kraken was tapped for the seat's cost");
+            Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+        }
+    }
+
+    /** Review of f95eed56: "{1}, tap an untapped creature you control" (Aura of Dominion) with a Forest and a
+     *  non-sick Llanowar Elves. A greedy plan that taps the Elves for the {1} leaves nothing to tap; the plan with
+     *  the Forest pays. The ability stays offered, castable or untested, never dropped. */
+    @Test
+    public void aTapPartThatCompetesWithTheManaPlanStaysOffered() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Forest", me, ZoneType.Battlefield);
+        card("Llanowar Elves", me, ZoneType.Battlefield).setSickness(false);
+        Card ogre = card("Gray Ogre", rival, ZoneType.Battlefield);
+        ogre.setTapped(true);
+        Card aura = card("Aura of Dominion", me, ZoneType.Battlefield);
+        aura.attachToEntity(ogre, null);
+        seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        SpellAbility untap = aura.getSpellAbilities().stream().filter(s -> s.isActivatedAbility()).findFirst().get();
+        untap.setActivatingPlayer(me);
+        Assert.assertEquals(PlayerControllerLLM.leastManaTappedByTapPart(untap.getPayCosts(), untap, me, null), 1,
+                "the one tap candidate is the Elves, one mana");
+        Assert.assertTrue(PlayerControllerLLM.withinManaBound(untap, me), "two mana less the Elves' one covers {1}");
+        Assert.assertTrue(onMenu(me, "Aura of Dominion"), "dropped: neither castable nor untested");
+    }
+
+    /** Review of f95eed56: with Sol Ring among Warlord's Elite's tap candidates, the bound drops the two
+     *  candidates that make the least (two Grizzly Bears, none), not the Ring; Plains and the Ring pay {2}{W}
+     *  and the Bears are tapped, so the cast is offered. */
+    @Test
+    public void theBoundDropsTheLeastManaCandidatesNotTheSolRing() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Plains", me, ZoneType.Battlefield);
+        card("Sol Ring", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card elite = card("Warlord's Elite", me, ZoneType.Hand);
+        seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        SpellAbility cast = elite.getFirstSpellAbility();
+        cast.setActivatingPlayer(me);
+        Assert.assertEquals(PlayerControllerLLM.leastManaTappedByTapPart(cast.getPayCosts(), cast, me, null), 0,
+                "the bound took the Ring's mana, not the Bears'");
+        Assert.assertTrue(PlayerControllerLLM.withinManaBound(cast, me), "three mana, none lost, covers {2}{W}");
+        Assert.assertTrue(onMenu(me, "Warlord's Elite"), "dropped: neither castable nor untested");
+    }
+
+    /** Review of f95eed56: a summoning-sick Llanowar Elves can be tapped for Warlord's Elite's tap part, and its
+     *  mana was never available, so tapping it loses none. */
+    @Test
+    public void aSummoningSickManaCreatureLosesNoManaWhenTapped() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        for (String land : new String[] {"Plains", "Mountain", "Swamp"}) card(land, me, ZoneType.Battlefield);
+        card("Llanowar Elves", me, ZoneType.Battlefield).setSickness(true);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card elite = card("Warlord's Elite", me, ZoneType.Hand);
+        seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        SpellAbility cast = elite.getFirstSpellAbility();
+        cast.setActivatingPlayer(me);
+        Assert.assertEquals(PlayerControllerLLM.leastManaTappedByTapPart(cast.getPayCosts(), cast, me, null), 0,
+                "the sick Elves were counted as mana lost");
+        Assert.assertTrue(PlayerControllerLLM.withinManaBound(cast, me), "three lands cover {2}{W}");
+        Assert.assertTrue(onMenu(me, "Warlord's Elite"), "dropped: neither castable nor untested");
+    }
+
+    /** Station with only a 0-power creature (sweep fz10, g-fz12): tapping Kiln Walker is legal and adds no
+     *  counters. The seat's candidates had Forge AI's power-above-0 filter, so the list was empty, the payment
+     *  fell to Forge's AI, which indexed an empty list, and a second call outside the catch killed the game. */
+    @Test
+    public void stationWithOnlyAZeroPowerCreatureIsPaid() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card ship = card("Warmaker Gunship", me, ZoneType.Battlefield);
+        Card walker = card("Kiln Walker", me, ZoneType.Battlefield);
+        Script model = new Script("CHOICE: 1").on("You have priority", choice("ACTIVATE Warmaker Gunship"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "Station was offered: " + decisions(model));
+        ctrl.playChosenSpellAbility(r.get(0));
+        while (!g.getStack().isEmpty()) g.getStack().resolveStack();
+        Assert.assertTrue(walker.isTapped(), "the 0-power creature paid Station: " + decisions(model));
+        Assert.assertEquals(ship.getCounters(forge.game.card.CounterEnumType.CHARGE), 0, "0 power: 0 counters");
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+        Assert.assertTrue(asked.stream().noneMatch(p -> p.contains("you must TAP")), "no tap ask: nothing to choose");
+    }
+
+    /** Forge's AI tap pick throwing (g-fz12: it indexed an empty list) is not paid, nothing escapes, and the swallow
+     *  is recorded where gauntlet_scan and acceptance count it: an auto count alone hid it from the scanners. */
+    @Test
+    public void aThrowingTapPickIsNotPaidAndIsRecordedAsASwallow() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card ship = card("Warmaker Gunship", me, ZoneType.Battlefield);
+        Script model = new Script("CHOICE: 1");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        SpellAbility sa = ship.getSpellAbilities().get(0);
+        sa.setActivatingPlayer(me);
+        int ai = ctrl.aiDelegationsCount(), auto = ctrl.autoPicksCount();
+        Integer before = Swallow.bySite().getOrDefault("LlmCostDecision.engineTap#r1", 0);
+        forge.game.cost.PaymentDecision d = new LlmCostDecision(me, sa, false).orNotPaid("engineTap", () -> {
+            throw new IndexOutOfBoundsException("Index 0 out of bounds for length 0");
+        });
+        Assert.assertNull(d, "not paid");
+        Assert.assertEquals((int) Swallow.bySite().getOrDefault("LlmCostDecision.engineTap#r1", 0), before + 1,
+                "the swallow is recorded: " + Swallow.bySite());
+        Assert.assertEquals(ctrl.aiDelegationsCount(), ai, "Forge's AI chose nothing");
+        Assert.assertEquals(ctrl.autoPicksCount(), auto + 1, "the fixed fallback is counted");
+    }
+
+    /** A 0-power and a 3-power creature: both are legal Station taps, so the seat is asked and sees both. */
+    @Test
+    public void stationOffersTheZeroPowerCreatureToo() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card ship = card("Warmaker Gunship", me, ZoneType.Battlefield);
+        Card walker = card("Kiln Walker", me, ZoneType.Battlefield);
+        card("Hill Giant", me, ZoneType.Battlefield);
+        Script model = new Script("CHOICE: 1")
+                .on("You have priority", choice("ACTIVATE Warmaker Gunship"))
+                .on("you must TAP", picks("Kiln Walker"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "Station was offered: " + decisions(model));
+        ctrl.playChosenSpellAbility(r.get(0));
+        while (!g.getStack().isEmpty()) g.getStack().resolveStack();
+        List<String> taps = new ArrayList<>();
+        for (String p : asked) if (p.contains("you must TAP")) taps.add(p);
+        Assert.assertEquals(taps.size(), 1, "the seat was asked which creature: " + decisions(model));
+        Assert.assertTrue(taps.get(0).contains("Kiln Walker") && taps.get(0).contains("Hill Giant"), taps.get(0));
+        Assert.assertTrue(walker.isTapped(), "the seat's pick paid Station: " + decisions(model));
+        Assert.assertEquals(ship.getCounters(forge.game.card.CounterEnumType.CHARGE), 0, "0 power: 0 counters");
+        Assert.assertEquals(ctrl.aiDelegationsCount(), 0);
+    }
+
+    /** With the Pole already tapped the ability cannot be paid, so it is not on the menu; the seat's tap part
+     *  refuses it too, as Forge's human path does. */
+    @Test
+    public void aTappedFishingPoleIsNotOffered() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Island", me, ZoneType.Battlefield);
+        Card pole = equipped(me, "Fishing Pole", "Grizzly Bears");
+        pole.setTapped(true);
+        seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        Assert.assertTrue(PlayerControllerLLM.enumeratePlayOptions(me, true).spells.stream()
+                .noneMatch(sa -> sa.getOriginalHost() == pole), "the bait ability offered with the Pole tapped");
+        SpellAbility sa = granted((Card) pole.getAttachedTo(), pole);
+        Assert.assertNull(payPart(me, sa, forge.game.cost.CostTapType.class), "a tapped Pole cannot pay the tap part");
+    }
+
+    /** Blazing Torch ({@code Sac<1/OriginalHost/...>}): the sacrifice is the Torch. */
+    @Test
+    public void blazingTorchSacrificesTheTorch() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card torch = equipped(me, "Blazing Torch", "Grizzly Bears");
+        card("Hill Giant", me, ZoneType.Battlefield);
+        seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        forge.game.cost.PaymentDecision d = payPart(me, granted((Card) torch.getAttachedTo(), torch),
+                forge.game.cost.CostSacrifice.class);
+        Assert.assertNotNull(d, "the Torch's sacrifice is payable");
+        Assert.assertEquals(new ArrayList<>(d.cards), Collections.singletonList(torch));
+    }
+
+    /** The Dominion Bracelet ({@code Exile<1/OriginalHost/...>}): the exile is the Bracelet. */
+    @Test
+    public void dominionBraceletExilesTheBracelet() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card bracelet = equipped(me, "The Dominion Bracelet", "Grizzly Bears");
+        card("Sol Ring", me, ZoneType.Battlefield);
+        seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        forge.game.cost.PaymentDecision d = payPart(me, granted((Card) bracelet.getAttachedTo(), bracelet),
+                forge.game.cost.CostExile.class);
+        Assert.assertNotNull(d, "the Bracelet's exile is payable");
+        Assert.assertEquals(new ArrayList<>(d.cards), Collections.singletonList(bracelet));
+    }
+
+    /** Hankyu ({@code SubCounter<All/AIM/OriginalHost/...>}): every aim counter comes off Hankyu. */
+    @Test
+    public void hankyuRemovesItsAimCounters() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card hankyu = equipped(me, "Hankyu", "Grizzly Bears");
+        hankyu.setCounters(forge.game.card.CounterEnumType.AIM, 2);
+        seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        SpellAbility dmg = ((Card) hankyu.getAttachedTo()).getSpellAbilities().stream()
+                .filter(s -> s.getOriginalHost() == hankyu && s.getPayCosts().hasSpecificCostType(
+                        forge.game.cost.CostRemoveCounter.class)).findFirst().orElse(null);
+        Assert.assertNotNull(dmg, "Hankyu grants its damage ability");
+        dmg.setActivatingPlayer(me);
+        forge.game.cost.PaymentDecision d = payPart(me, dmg, forge.game.cost.CostRemoveCounter.class);
+        Assert.assertNotNull(d, "removing Hankyu's aim counters is payable");
+        // "All" is Hankyu's count, not the creature's (Forge's AI class read the creature's: it removed none).
+        Assert.assertEquals(d.counterTable.get(null, hankyu, forge.game.card.CounterEnumType.AIM), 2,
+                "both aim counters come off Hankyu");
+        Assert.assertEquals(d.counterTable.totalValues(), 2, "and nothing else");
+    }
+
+    /** With no aim counter on Hankyu the engine still offers the ability ("all" of none is payable, and it deals 0):
+     *  the seat pays it with nothing removed. A refusal here was the offered-and-never-paid loop again. */
+    @Test
+    public void hankyuWithNoAimCountersIsPaidWithNothingRemoved() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card hankyu = equipped(me, "Hankyu", "Grizzly Bears");
+        seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        SpellAbility dmg = ((Card) hankyu.getAttachedTo()).getSpellAbilities().stream()
+                .filter(s -> s.getOriginalHost() == hankyu && s.getPayCosts().hasSpecificCostType(
+                        forge.game.cost.CostRemoveCounter.class)).findFirst().orElse(null);
+        Assert.assertNotNull(dmg, "Hankyu grants its damage ability");
+        dmg.setActivatingPlayer(me);
+        forge.game.cost.CostRemoveCounter part =
+                dmg.getPayCosts().getCostPartByType(forge.game.cost.CostRemoveCounter.class);
+        Assert.assertTrue(part.canPay(dmg, me, false), "the engine says the cost is payable with no counter");
+        forge.game.cost.PaymentDecision d = payPart(me, dmg, forge.game.cost.CostRemoveCounter.class);
+        Assert.assertNotNull(d, "so the seat pays it");
+        Assert.assertEquals(d.counterTable.totalValues(), 0, "with nothing removed");
+    }
+
     // ------------------------------------------------------------------ every cost type (review D1)
 
     /** Every cost part Forge's AI pays through a {@code visit} of {@link forge.ai.AiCostDecision} is either overridden

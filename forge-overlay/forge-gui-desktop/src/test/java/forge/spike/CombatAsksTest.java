@@ -346,6 +346,79 @@ public class CombatAsksTest {
         q = q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
         Assert.assertTrue(q.contains("Blocking with Qal Sisma Behemoth costs {2}"), "the block tax is stated:\n" + q);
     }
+
+    /** Sweep fz10, g-fz07: an attacker that must be blocked (Predatory Impetus there; Prized Unicorn here, "all
+     *  creatures able to block it do so") and an ask that offered "an empty list for no blocks"; the engine refused
+     *  none twice and the decision was lost. The first ask now carries the engine's verdict on the empty set. */
+    @Test
+    public void theBlockersAskSaysWhenNoBlocksIsIllegal() {
+        String q = firstBlockAsk("Prized Unicorn");
+        Assert.assertTrue(q.contains("\nREQUIRED: no blocks is not legal here: "), "the requirement is stated:\n" + q);
+        Assert.assertTrue(java.util.regex.Pattern.compile("\nYOUR BLOCKERS: [^\n]*\nREQUIRED: no blocks is not legal here: Grizzly Bears 2/2 @\\d+ [^\n]*\nANSWER: ")
+                .matcher(q).find(), "the engine's reason names the blocker by its handle:\n" + q);
+        Assert.assertFalse(q.contains("an empty list for no blocks"), "no offer of none:\n" + q);
+        noEngineId(q);
+    }
+
+    /** The same must-be-blocked ask under a legacy profile keeps its bytes: no REQUIRED line, and the answer line
+     *  still offers an empty list (legacy profiles are frozen; the REQUIRED line is the faithful framing's). */
+    @Test
+    public void aLegacyBlockersAskKeepsItsBytesUnderARequirement() {
+        PlayerControllerLLM.TEST_PROFILE_OVERRIDE = ContextProfile.V3_COMPACT;
+        String q = firstBlockAsk("Prized Unicorn", "{\"blocks\":[[1,1]]}");
+        Assert.assertTrue(q.contains("declare blockers"), "the blockers ask was seen:\n" + q);
+        Assert.assertFalse(q.contains("REQUIRED"), "no REQUIRED line on a legacy ask:\n" + q);
+        Assert.assertTrue(q.contains("ANSWER: call `answer` with `blocks`: pairs of a blocker number and an attacker number"
+                + " (an empty list for no blocks).\n"), "the legacy answer line keeps its offer of none:\n" + q);
+        asked.clear();   // AskContract is the faithful framing's (a DECISION: line); a legacy ask has none
+    }
+
+    /** A faithful seat that still answers no blocks under a requirement is refused in the ask's own names: the
+     *  engine's "Grizzly Bears (31) must block ..." named an id the faithful profile never shows, and "these blocks
+     *  are not legal together" was said of an empty list. */
+    @Test
+    public void anEmptyDeclarationIsRefusedInTheAsksNames() {
+        firstBlockAsk("Prized Unicorn", "{\"blocks\":[]}");
+        Assert.assertTrue(lastModel.chats.size() > 1, "the empty list was refused");
+        com.google.gson.JsonArray msgs = com.google.gson.JsonParser.parseString(lastModel.chats.get(1)).getAsJsonArray();
+        String refusal = msgs.get(msgs.size() - 1).getAsJsonObject().get("content").getAsString();   // the tool result
+        Assert.assertTrue(refusal.contains("no blocks is not legal here: Grizzly Bears 2/2 @"),
+                "the refusal names the blocker by its handle:\n" + refusal);
+        Assert.assertFalse(refusal.contains("not legal together"), "an empty list is not blocks together:\n" + refusal);
+        Assert.assertFalse(java.util.regex.Pattern.compile("Grizzly Bears \\(\\d+\\)").matcher(refusal).find(),
+                "no engine id in the refusal:\n" + refusal);
+    }
+
+    /** The same ask without a requirement keeps its answer line, with the offer of none, and no REQUIRED line. */
+    @Test
+    public void aFreeBlockersAskStillOffersNone() {
+        String q = firstBlockAsk("Savannah Lions");
+        Assert.assertEquals(q, "DECISION: COMBAT — declare blockers. Incoming: Savannah Lions 2/1 @1. Your blockers: Grizzly Bears"
+                + " 2/2 @2. Assign blocks (each blocker blocks one attacker). Weigh your life total vs losing blockers.\n"
+                + "ATTACKERS: 1 = Savannah Lions 2/1 @1\nYOUR BLOCKERS: 1 = Grizzly Bears 2/2 @2\n"
+                + "ANSWER: call `answer` with `blocks`: pairs of a blocker number and an attacker number (an empty list for no"
+                + " blocks).\n", "the ask is byte for byte the one before");
+        Assert.assertFalse(q.contains("REQUIRED"), q);
+    }
+
+    private RepeatTest.Script lastModel;
+
+    private String firstBlockAsk(String attacker) { return firstBlockAsk(attacker, "{\"blocks\":[[1,1]]}"); }
+
+    private String firstBlockAsk(String attacker, String answer) {
+        Game g = bareGame(PhaseType.COMBAT_DECLARE_BLOCKERS);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        g.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_BLOCKERS, rival);
+        card("Grizzly Bears", me, ZoneType.Battlefield);
+        Card a = card(attacker, rival, ZoneType.Battlefield);
+        RepeatTest.Script model = new RepeatTest.Script(x -> answer);   // a tool-lane model
+        lastModel = model;
+        forge.game.combat.Combat combat = new forge.game.combat.Combat(rival);
+        combat.addAttacker(a, me);
+        RepeatTest.seatOn(g, model).declareBlockers(me, combat);
+        String q = model.prompts.stream().filter(x -> x.contains("declare blockers")).findFirst().orElse("");
+        return q.substring(Math.max(0, q.lastIndexOf("DECISION:")));
+    }
     /** Audit 9, item 5: a window is passed unasked only when the IDENTICAL spot was passed. The passed-spot key read
      *  each permanent's id, tapped state, counters and P/T, so an opponent's unmorph of a face-down 2/2 into
      *  Whipcorder (a 2/2) with an empty stack, a marked damage point, an aura moved between two equal creatures and a

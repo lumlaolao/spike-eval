@@ -239,6 +239,15 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   that defender; a goaded creature names its goader and the other players it must prefer ("goaded by Rival: it
   attacks this combat if able, and attacks Third (not Rival) if able"), or the goader when no other player remains
   (one of them, "attacks Rival or Third", when two goaded it: a creature attacks one player).
+- The blockers ask (faithful profiles) states the engine's verdict on an empty declaration before the first answer:
+  when `blocksError` (CombatUtil.validateBlocks) refuses no blocks, a `REQUIRED: no blocks is not legal here: <the
+  engine's reason, cards by handle>` line precedes the ANSWER line, which then drops "(an empty list for no blocks)"
+  (`noBlocksRefusal`, `Spec.noneRefused`). Only the engine's words: which block to make is not suggested. Before,
+  g-fz07 (Predatory Impetus) was offered none, refused twice, and the decision was lost. A model that still sends an
+  illegal declaration is refused in the same handles, and an empty one as "no blocks is not legal here" (`askNamed`).
+  Legacy profiles keep their bytes (answer-tool-v35,
+  `CombatAsksTest.aLegacyBlockersAskKeepsItsBytesUnderARequirement`). The exploratory `PROPOSE_ACTIONS` block
+  proposal does not carry the REQUIRED line.
 - Asks that said too little (audit 9, item 6): the commander's zone-change replacement names the destination and asks
   "command zone instead?" (`replacementQuestion`; any other replacement question is rendered by `seatText`, no engine
   id); two piles say whether the chosen player separates the cards or picks a pile (`pilesTitle`); a counters division
@@ -377,12 +386,21 @@ seat's own hand is untouched (Fires still casts from it).
 **A play the test payment cannot pay (2026-12-19, full-play #2):** `enumeratePlayOptions` keeps a play when
 `offerCheck` says the engine allows it now (`playable`: timing, restrictions; a legal target) and the harness's test
 payment pays it (`seatCanPay`, the AI's greedy `ComputerUtilMana.canPayManaCost` plus the tap-type search, or
-`legallyPayable` for an alternative cost, all under `PRICING_FOR_SNAPSHOT`). The greedy test can miss a payment that
+`legallyPayable` for an alternative cost, all under `PRICING_FOR_SNAPSHOT`). The test payment, the mana bound
+and the cost label (`adjustedMana`) read the cost with the card's cast spell set to the play priced (`asCast`), as
+the real cast sets it, so a raise or reduction that reads the cast is counted: a card a may-play source exiled
+(Elite Spellbinder's "costs {2} more", `CastSa Spell.MayPlaySource`) was shown and tested at its printed cost and
+then FAILED to pay (sweep fz36); each may-play source's copy of the play is priced under its own source. The
+greedy test can miss a payment that
 exists (a filter land or Signet that must be fed first, a sacrifice outlet, a reducer that asks). A play that passes
 everything but the payment and lies within the mana bound below is never dropped silently: the seat logs `[ROUTER]
 menu: unpayable by test: <label>` once per play per priority window and counts it on the game line
 (`menu_unpayable_a/_b`); a play the seat simply cannot afford is neither logged nor counted (review A2), so the count
-is the test payment's misses only. On the model seat's menu
+is the test payment's misses only. A cost with a "tap N untapped X" part (Warlord's Elite) passes the test only when
+that part can still be paid with the sources the mana plan taps tapped (`tapPartsPayableBeside`), as the real payment
+leaves them out (`LlmCostDecision.manaSources`); the bound below drops the N candidates that make the least mana
+(`leastManaTappedByTapPart`). Tested apart, the Elite was offered on two lands and failed to pay (sweep fz21).
+On the model seat's menu
 (harness-epoch-109) such a play is offered when it might be payable: its non-mana costs pass the engine's own test
 and its mana cost (after the engine's reductions, counted at their most under pricing; X at the least) is within
 `manaUpperBound` (`ComputerUtilMana.getAvailableManaEstimate` plus the pool, unbounded where that estimate can
@@ -414,7 +432,45 @@ floating the mana first with the mana abilities on its menu, after which the tes
 untested play comes after the plays that passed and before the land plays, labelled `UNTESTED_PAY_NOTE` ("the
 automatic payment could not pay this; it may work if you first make the mana with the mana abilities on this
 menu"), and the hand tag reads `UNTESTED_PAY_TAG` (the same words) instead of "(not castable now)"; the guide and
-the snapshot legend explain it (observation-faithful-v50). A chosen one is cast
+the snapshot legend explain it (observation-faithful-v50). A cost whose X the target defines (`costXByTarget`: the
+cost has an X the seat does not announce and the X SVar reads the target, `Targeted$`, `TargetedObjects$`,
+`AllTargeted$`: Reflecting Mirror's "{X}, {T}" with X twice the target spell's mana value) reads X = 0 before a
+target is chosen, so the test is run at each legal target in turn, taken off again in `finally`
+(`atLegalTargets`: every, some or none). A part that may take more than one target (Builder's Bane's "X target
+artifacts", X growing with the targets), a part that is not the only one that targets (X may read another part's
+target, `onlyTargetingPart`), or one with more than `TARGET_SCAN` candidates is never "every": it is "some" when it
+pays with no target (each part may take none) or at one legal target. For a model seat a play is castable only when
+every legal target pays; when none fits the mana bound (`cheapestAtAReducingTarget` prices the cheapest target) it is
+dropped, and otherwise it is offered untested, so a payment that fails at the target the seat picked is the untested
+path, not `FAILED to pay` (sweep fz23; `MenuTruthTest` `aCostXDefinedByTheTarget...`). Such a failure holds back
+that target only (`untestedTargetKey`: the key below plus the target; the log and the seat's note,
+`untestedFailedAtNote`, name it): the play stays on the menu while a legal target has not failed in this mana state,
+and the rollback clears the chosen target so the next menu prices every target again
+(`aFailedTargetHoldsBackOnlyThatTarget...`). A cost static that reads the target is priced the same way
+(`costByTarget`, `targetCostStatics`: `RaiseCost` or `ReduceCost` with `ValidTarget`, with or without
+`UnlessValidTarget`): Mavinda's "{8} more unless it targets a creature you control" applies with no target, and
+Giant Growth from the graveyard was dropped though aimed at the seat's creature it costs {G}
+(`aRaiseATargetSwitchesOffDoesNotHideTheCheapCast`); a creature the spell cannot target (shroud) is no price
+(`canTarget`; `aRaisedCostIsNotPricedAtAnUntargetableCreature`). A static counts only when some target the spell
+has or may choose is one its `ValidTarget` names (`someTargetNamed`, also at the most X an unannounced X allows):
+the rival's Terror of the Peaks made Agadeem's Awakening (graveyard targets only, any number of them) target-priced,
+and a part of more than one target is never castable at every legal target, so the {B}{B}{B} cast was dropped
+(replay forge-PS_ZNR2). A target list that reads an X not announced yet (`cmcLEX`, `cmcEQX`) keeps the static:
+Repeal reaches the rival's Icefall Regent at X = 6 only (`aTargetListReadingAnUnannouncedExactXKeepsTheStatic`).
+When cost statics are the only target-dependence and a part takes more than one target (or a second part targets),
+the price is tested at the dearest set (`atDearestTargets`): the engine applies each static once per spell, so that
+is the untargeted price with every kept raise and every "unless" static applied and no target-read reduction, priced
+with one object each raise names set on a part; it pays, the play is castable (Agadeem's Awakening beside the
+Terror: {B}{B}{B} and 3 life; `aMultiTargetSpellBesideTheRegentIsPricedAtItsDearestSet`). A seat without the
+untested list (a zero-model arm, `observer == null || rnd != null`) is offered a target-dependent play, in its place
+in the candidate order as on main, when it pays at some legal target or set, and not when it pays at none
+(`enumeratePlayOptions`' `untestedList`; `theRandomArmIsOfferedACostXByTargetPayableAtSomeTarget`). A play of more
+than one target is never held back (a failed set says nothing of another:
+Builder's Bane failed at two targets pays at one); the seat's note names the set that could not be paid in this
+mana state. `untestedFailure` returns what it held back (the whole play, one target, nothing) and the note is
+chosen from that (`untestedFailedNote`). A failed payment, and a paid play the stack refuses for want of a
+target, untaps a {T} cost's own card (`untapOwnTap`: `payComputerCosts` records no paid part, so the engine's refund
+left the Mirror tapped). A chosen one is cast
 like any play; a payment that fails rolls back, logs `[ROUTER] play: untested play could not be paid: <label>` (a
 tested play's failure keeps `FAILED to pay`, a harness defect), and the play is not offered again while the seat's
 mana state is unchanged (`untestedKey`: the card's name, alternative cost, face, effect, zone and may-play source by name, since a rollback gives
@@ -683,6 +739,16 @@ collapsing only repeats in a row.
     (a rival's face-down exile, a rival's hand) takes the known cards below it too, settled at the next read
     (`settleTopLeaves`): the names left would say which card went; a visible leave (a draw, a face-up exile)
     keeps the rest (`aKnownTopCardExiledFaceDownForgetsTheRunBelowIt`).
+  - *Why a tutored top card and the bottomed cards are known* (observation-faithful-v56): a tutor that
+    shuffles and then puts the card the seat picked on top (Vampiric Tutor) left no known top, since the
+    shuffle forgot the order and nothing learned the new one. The pick is noted by card id
+    (`notePickedToLibrary`, from `chooseSingleCardForZoneChange`) and its move onto the top makes it the known top
+    (`aTutoredCardPutOnTopIsTheKnownTop`). The cards the seat put on the bottom (a scry, the London mulligan's
+    `tuckCardsViaMulligan`, which the engine moves to the bottom in the returned order, each below the last) are
+    shown as `library bottom (known to you, bottom last): A, B` under the top, only when not empty, by the same
+    events as the top: a shuffle forgets them, a draw from the top keeps them, a read forgets them when the bottom
+    cards are not these objects (`londonMulliganBottomsAreTheKnownBottom`). Only the faithful profile builds the
+    observer, so legacy profiles are unchanged.
   - *Why a move out of a hidden zone waits for the next read* (`settleHiddenExits`, audit 4 item 1): a card
     that leaves an opponent's hand face down (foretold, cast as a morph, put back by Brainstorm) is not named: no
     trail line on its handle, and the zone's known cards learned before it read "1 card left unseen ... since you
@@ -856,8 +922,11 @@ lints them); the attack ask states what wins ("To win by damage: 20 (or 10 poiso
 FACTS gives what attackers would deal "if none is blocked" beside the life; PASS says what it does in its window; an
 ordered move says the last card listed ends on top; an optional trigger says its targets and costs come next; a
 once-only keyword cost is "Pay" / "Do not pay"; a card-name ask says its source, constraint and target once; a cost
-names the ability, not the card; a deck's `.plan` sidecar (strategy text) loads only with `PLAN_SIDECAR=1`. The
-frozen legacy profiles keep their old wording.
+names the ability, not the card; a pick that may repeat a number ("choose three, the same mode more than once")
+says so on its ANSWER line, "exactly 3; the same number may repeat" (answer-tool-v35, faithful profiles only;
+g-fz02 lost Brokers Confluence to [1,2] twice); a deck's `.plan` sidecar (strategy text) loads only with
+`PLAN_SIDECAR=1`. The frozen legacy profiles keep their old wording, the repeat sentence included
+(`GoldenChecksTest.aLegacyProfileKeepsTheOldRepeatAnswerLine`).
 
 **Said once, not in every message (harness-epoch-106, critique batch 3).** The faithful profile asks for a plan only
 while the seat has none and for the opponent profile only while it is empty (the seat replaces either when it wants);
