@@ -488,3 +488,21 @@ Under the rules the spell would be cast and countered on resolution; here A is l
   path B pointed at a current acceptance OUT and cwd at a worktree of main).
 - For the owner (unchanged, nothing done in code): a game in progress has no spend stop and the per-turn cap
   counts play decisions only (reviews/review-batch-10-rollback-2026-12-20.md).
+
+## 2026-12-21 03:50 UTC STOPPED FOR THE NIGHT (read this section first; it replaces the one above)
+
+- main = 6c905d85: batch 9 merged as PR #512 (fix/known-library-cards at 1f66ae41). The re-check on the
+  final code was clean: acceptance 23/23 twice (1791 Java, 1928 Python, every pin unchanged), 464 stored puzzle
+  lines replayed with only the two known forge-builtin failures, three gauntlet arms 0 defect lines, sweeps fz1
+  random/first 0 and fz10 random 0; fz10 first 4 lines, all the fake model's blockers answer (fixed in batch 10).
+  Evidence: evidence/batch-9; status file kept at scratchpad/wt-b9/chain3.status.
+- Nothing is running: no chain, no worker, no sweep, no scheduled step (the 04:25 merge step was deleted).
+- No paid game has been played.
+
+NEXT (in this order):
+1. Batch 10: /home/user/wt-b10, branch fix/payment-rollback, head 46c0c070 (main merged in, pushed). Not yet run:
+   `bash scratchpad/wt-b10/chain.sh` (acceptance, replay with --record at epoch 119, final acceptance, three
+   gauntlet arms, sweeps fz1 fz2 fz9 fz10 fz12 fz14 fz15). Commit a83909b0 (the fake model answers a required
+   block) has had no separate review. Then fill prs/batch-10.md, helper session opens the PR, merge.
+2. Restart the free sweeps on main from fz17.
+3. Owner decisions listed earlier in this file stay with the owner.
