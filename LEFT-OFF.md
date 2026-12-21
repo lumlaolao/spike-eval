@@ -518,3 +518,21 @@ NEXT (in this order):
 - 03:58 UTC: sweep block fz10, first-option policy, on batch 10's early build: 40 games, 0 defect lines (4 on
   batch 9), 0 untested tries failed (89 on batch 9). The fake-model change does what it was meant to.
 - Stopped at 04:00 UTC (8pm Pacific), as the owner asked. Nothing is running.
+
+## 2026-12-21 22:15 UTC WORKING (owner: "work on the benchmark so i can work on training", "train our own model")
+
+- Batch 10: closing chain running since 21:29 UTC (scratchpad/wt-b10/chain.sh). Then PR and merge.
+- feat/train-ready (/home/user/wt-train, head 6f94e37f, feat/str-heldout merged in): the RL environment, demos,
+  curriculum, training pool, exports, a model served on this machine ("local/"), the held-out panel. Reviewed once
+  (HIGH: near-copies of held-out boards in the pool); every finding fixed in 6f94e37f. Python tests of the touched
+  files pass. Missing: the pool manifest eval/rl/pools/train-v1.json (1000 boards drawn in scratchpad/pool2/train-v1,
+  `draw --seed 1 --spec copy=6,elf=25,fling=5,grave=25,ping=200,red=450,splice=20,storm=270`; demos then `seal`),
+  acceptance, PR.
+- fix/random-allocation (/home/user/wt-alloc, a6fca51b): I read the diff, no defect. Needs acceptance, a re-pin of
+  the random canary if it moved, tapes re-recorded.
+- perf/puzzle-sessions (/home/user/wt-sess, a worker, on a6fca51b): many puzzles in one JVM (11 of 14 s of a
+  puzzle JVM is loading the cards).
+- After those: re-measure every suite's free arms at the new epoch and freeze suites v2 (WORK-PLAN item 7).
+- Measured (6 boards x 10, random policy, epoch 118): 29/60 solved from 2 decisions before the end, 27/60 from 4,
+  5/60 from 8, 0/60 from the beginning.
+- No paid game played.
