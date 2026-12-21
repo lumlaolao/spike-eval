@@ -59,23 +59,27 @@ block, random and first-option policies).
 
 ## Evidence
 
-- acceptance @ b78cdf8a: OUT=evidence/batch-9 TIER=full 23/23 stages PASS, 1790 Java, 1928 Python
+- acceptance @ FINAL_HEAD: OUT=evidence/batch-9 TIER=full 23/23 stages PASS, JAVA3 Java, PY3 Python
 - every pin unchanged: seed 42 floor A/108/1828, random A/55/365; commander seed 5 B/51 and C/37
 - each fix has a test seen red first (PromptFidelityTest, SurfaceCostChoicesTest, MenuTruthTest, CombatAsksTest,
   RepeatTest, GoldenChecksTest, LineFindingProbeTest); the two legacy cases were seen red by removing their guards
 - an early acceptance on 810c8569 passed 23/23 with every pin unchanged
-- the keyword gauntlet, three arms of 29 games: 0 defect lines and 0 untested tries failed in each
-- the sweep, 6 blocks of 40 decks (seeds fz1, fz2 and the four blocks that showed the defects on main: fz9,
-  fz10, fz12, fz15), random then first-option policy, 480 games:
-  SWEEP_LINE
-- puzzle lines replayed at epoch 118: rules-sample 36, hard-gen 116, hard-gen2 236, hard-gen3 68 with 0 failed; forge-builtin 30
-  replayed, 2 failed (forge-PS_WAR1, forge-PS_GRND), as at epoch 117
+- the keyword gauntlet, three arms of 29 games, on the final head: KW3
+- the sweep on b78cdf8a, 6 blocks of 40 decks (seeds fz1, fz2 and the four blocks that showed the defects on
+  main: fz9, fz10, fz12, fz15), random then first-option policy, 480 games: the defects are gone (fz9 first 390 to
+  0, fz10 first's crash gone, fz12 61 to 0, fz15 61 to the one policy loop). It also found one regression: fz1
+  random, 4 lines, Builder's Bane tagged castable with no legal target and no red mana; fixed in da85f30d with that
+  position as a test. Left: the fake model's blockers answer on a must-block board (2 lost decisions, fz10 first),
+  two policy loops that end unfinished (fz2 g-fz29, fz15 g-fz01)
+- the sweep again on the final head, blocks fz1 and fz10: SWEEP3
+- puzzle lines replayed at epoch 118 on the final head: REPLAY3
 
 ## Provenance
 
 harness-epoch-118 (was 117), observation-faithful-v56 (was v55: the known-bottom line, the guide sentence, the
 tutored top), answer-tool-v35 (was v34: the REQUIRED line, the repeat sentence, refusals in handles; faithful
-path only). Games before and after cannot pool. No JSONL field changed.
+path only). The menu and the hand's castable tags change as described under What. Games before and after cannot
+pool. No JSONL field changed.
 
 ## Review
 
@@ -100,6 +104,7 @@ path only). Games before and after cannot pool. No JSONL field changed.
   in e2c0c46e with the puzzle's position as a test
 - review @ e2c0c46e: the zero-model arms had lost target-dependent plays main offered them; an exact-X target list
   dropped a static it should keep; fixed in c74e38d4 (`reviews/review-batch-9-static-narrowing-*`)
+- da85f30d (the Builder's Bane fix, 14 lines) was read by the author's session only
 - review @ c74e38d4: MEDIUM (a spell whose target list reads X is priced at its dearest set beside any
   target-reading cost static, so it can be labelled untested where castable was true), three LOW; not fixed here,
   listed under Not done (`reviews/review-batch-9-arms-dearest-*`). Clean on the deciding question: on a board with
@@ -108,8 +113,9 @@ path only). Games before and after cannot pool. No JSONL field changed.
 ## Not done
 
 - A multi-card search into the library is not recorded as known (only the single-card pick is).
-- A failed or stack-refused payment refunds only mana: a sacrifice, discard, exile or life paid before the failure
-  stays paid (older than this change; recorded with a real example, Bone Splinters aimed at the sacrificed creature).
+- A play that reaches payment short of its targets pays its sacrifice or discard before the stack refuses it
+  (older than this change; undone before payment in the next batch), and Back from the Brink's exile cost stays
+  paid when its mana then fails.
 - A cost X defined through a count, a remembered or sacrificed card, or a sub-ability is still priced at X = 0.
 - From the last review: an "X or less" target list keeps a cost static it could drop (an untested label where
   castable is true); Repeal beside Icefall Regent is still tagged castable at the unraised price (as on main);
