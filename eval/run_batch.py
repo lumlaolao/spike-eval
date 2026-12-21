@@ -34,6 +34,8 @@ Panels and sanity arms (docs/eval/SCORING.md):
   --panel mirror|cross launches every cell of a frozen panel (eval/suites/panels-v1.json), one
     block directory per cell under --out, all capped by one --budget-usd (required). A cross-panel
     cell is the one asymmetric matchup cited mode accepts: its decks must hash to the panel's pins.
+  --panel mirror --panel-file eval/suites/panels-heldout-v1.json --open-heldout plays STR-HELDOUT: its
+    seeds are the final exam, refused without the flag, and each launch that starts a game is logged.
   --sanity-arms plays floor, random and the loopback fake model (empty and garbage replies) as
     identity A on the scored block's seeds and decks, in <out>__sanity-<arm>; sanity_arms.py
     checks that none of them beats the floor.
@@ -2232,6 +2234,10 @@ def build_parser():
                          "then caps the whole panel. Score with eval/panel_score.py")
     ap.add_argument("--panel-file", default=str(PANEL_FILE),
                     help="panels definition (default eval/suites/panels-v1.json)")
+    ap.add_argument("--open-heldout", action="store_true",
+                    help="with --panel and eval/suites/panels-heldout-v1.json: play the STR-HELDOUT panel, whose "
+                         "seeds are the final exam. Each launch that starts a game spends them and adds a line to "
+                         "eval/suites/heldout-openings.jsonl (commit it)")
     ap.add_argument("--panel-cells", metavar="ID,ID",
                     help="with --panel: only these cell ids (a partial panel is not scored as valid)")
     ap.add_argument("--no-control", action="store_true",
@@ -2273,6 +2279,9 @@ def main(argv=None):
                or jev_search_refusal(args, os.environ))
     if refusal:
         raise SystemExit("run_batch: " + refusal)
+    if args.open_heldout and not args.panel:
+        raise SystemExit("run_batch: --open-heldout opens the held-out panel; it needs --panel mirror --panel-file "
+                         "eval/suites/panels-heldout-v1.json")
     if args.panel and placed(args):
         raise SystemExit("run_batch: a panel is two-seat Constructed; --players and --format commander are not")
     for kv in args.env or []:
@@ -2318,7 +2327,8 @@ def run_block(args):
         print("run_batch: REFUSING: %s may spend money; pass --budget-usd X (games are not started past it)."
               % ", ".join(paid), file=sys.stderr)
         sys.exit(2)
-    warn_reserved_seeds(args.seeds)
+    if not getattr(args, "opening", None):      # a held-out panel passed its gate (heldout_opening) and said more
+        warn_reserved_seeds(args.seeds)
     if not getattr(args, "fake_policy", None):
         preflight_openrouter(args)
 
@@ -2492,8 +2502,12 @@ def run_block(args):
             return True
         return False
 
+    def play(seed, swap):
+        record_opening(getattr(args, "opening", None))
+        return run_one(args, seed, swap, out_dir)
+
     def guarded(seed, swap):
-        return play_with_retries(lambda: run_one(args, seed, swap, out_dir), seed, swap, out_dir,
+        return play_with_retries(lambda: play(seed, swap), seed, swap, out_dir,
                                  max(0, getattr(args, "retries", 1)), lambda: over_budget(seed, swap))
 
     if args.jobs <= 1:
@@ -2663,6 +2677,65 @@ def _panel_refuse(msg):
     sys.exit(2)
 
 
+HELDOUT_LOCK = threading.Lock()
+
+
+def heldout_gate(args, panel):
+    """Whether this panel plays reserved seeds, behind the gate (EVAL-DESIGN.md §6.5): only the tracked STR-HELDOUT
+    panel may, and only with --open-heldout. Refuses anything else; False for an ordinary panel."""
+    reserved, flag = panel_score.reserved_seeds(panel), getattr(args, "open_heldout", False)
+    exam = panel_score.HELDOUT_PANEL_FILE
+    if not reserved:
+        if flag:
+            _panel_refuse("--open-heldout opens %s only; %s plays no reserved seed" % (exam.name, args.panel_file))
+        return False
+    if _read_bytes(args.panel_file) != _read_bytes(exam):
+        _panel_refuse("%s plays seeds of a reserved block (%s): %s. Of all panels files only eval/suites/%s may"
+                      % (args.panel_file, seed_policy.DOC_POINTER, reserved[:10], exam.name))
+    if not flag:
+        _panel_refuse("%s plays the certification-holdout seeds %s, the final exam (%s): each opening, a sanity arm's "
+                      "too, spends them, and a pilot tuned on what it saw there has no held-out score left. To open "
+                      "them pass --open-heldout; the launch is logged in eval/suites/%s"
+                      % (exam.name, panel["seeds"], seed_policy.DOC_POINTER, panel_score.OPENINGS_LOG.name))
+    return True
+
+
+def opening_record(args, seeds, root):
+    """One line of the openings log. The pilot is named as panel_score.py names it, so the report finds its lines."""
+    seat = {"controller_a": controller_of(args, "a"), "smart_a": args.smart_a, "fast_a": args.fast_a}
+    return {"date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "pilot": panel_score.rating.player(seat, "a"), "git_head": _engine_sha(REPO_ROOT),
+            "seeds": list(seeds), "out": str(root)}
+
+
+def write_opening(rec):
+    with open(panel_score.OPENINGS_LOG, "a", encoding="utf-8") as f:
+        f.write(json.dumps(rec) + "\n")
+
+
+def record_opening(opening):
+    """Log a held-out launch when its first game starts: once for all its cells and arms (they share `opening`), before
+    the game, so a log that cannot be written stops it. A launch that starts no game (a refused build, a spent budget)
+    showed nobody the seeds and logs nothing."""
+    if opening is None:
+        return
+    with HELDOUT_LOCK:
+        if not opening["logged"]:
+            write_opening(opening["record"])
+            opening["logged"] = True
+
+
+def announce_opening(rec):
+    try:
+        log_ = panel_score.read_openings()
+    except panel_score.PanelError as e:
+        _panel_refuse(str(e))
+    mine = sum(1 for o in log_ if o.get("pilot") == rec["pilot"])
+    log("[heldout] OPENING THE FINAL EXAM for %s; earlier openings: %d by this pilot, %d by other pilots. This launch "
+        "is logged in %s when its first game starts: commit that line."
+        % (rec["pilot"], mine, len(log_) - mine, panel_score.OPENINGS_LOG))
+
+
 def plan_panel(args):
     """[(kind, cell id, namespace)] for every block a panel launch plays, in order, or a refusal.
     kind is 'pilot' or 'control'. Pure: nothing is launched or created."""
@@ -2670,6 +2743,7 @@ def plan_panel(args):
         panel, pool, doc = panel_score.load_panel(args.panel_file, args.panel)
     except panel_score.PanelError as e:
         _panel_refuse(str(e))
+    heldout = heldout_gate(args, panel)
     for flag in ("deck", "deck_a", "deck_b", "controller_b", "smart_b", "fast_b"):
         if getattr(args, flag, None):
             _panel_refuse("--panel fixes the decks and identity B; do not pass --%s" % flag.replace("_", "-"))
@@ -2720,6 +2794,7 @@ def plan_panel(args):
     root = Path(args.out).expanduser().resolve() if args.out else (
         REPO_ROOT / "runs" / ("%s-panel-%s-%s" % (datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S"),
                                                    args.panel, default_out_label(args))))
+    opening = {"record": opening_record(args, seeds, root), "logged": False} if heldout else None
     plan = []
     for c in cells:
         a = copy.copy(args)
@@ -2732,6 +2807,7 @@ def plan_panel(args):
         a.pairs = bool(panel.get("pairs", True))
         a.out = str(root / c["id"])
         a.budget_root = str(root)
+        a.opening = opening         # one object for every cell, control and sanity arm: record_opening logs it once
         a.cross_pin = ((pool[c["deck_a"]]["sha12"], pool[c["deck_b"]]["sha12"])
                        if c["deck_a"] != c["deck_b"] else None)
         plan.append(("pilot", c["id"], a))
@@ -2751,6 +2827,8 @@ def run_panel(args):
     root, plan = plan_panel(args)
     log("[panel] %s: %d block(s) under %s, budget $%.2f for the whole panel"
         % (args.panel, len(plan), root, args.budget_usd))
+    if plan and plan[0][2].opening:
+        announce_opening(plan[0][2].opening["record"])
     rc = 0
     for kind, cid, a in plan:
         log("[panel] %s %s -> %s" % (kind, cid, a.out))
@@ -2759,7 +2837,9 @@ def run_panel(args):
         if kind == "pilot" and args.sanity_arms:
             rc = max(rc, run_sanity_arms(a, out_dir))
     log("[cost] panel total $%.2f" % spent_usd_tree(root))
-    log("Score with: python3 %s %s --panel %s" % (Path(__file__).with_name("panel_score.py"), root, args.panel))
+    log("Score with: python3 %s %s --panel %s%s" % (
+        Path(__file__).with_name("panel_score.py"), root, args.panel,
+        "" if Path(args.panel_file) == PANEL_FILE else " --panel-file %s" % args.panel_file))
     return rc
 
 

@@ -1791,6 +1791,142 @@ class TestPanelLaunch(unittest.TestCase):
         self.assertIn("--seeds is required", p.stderr)
 
 
+class TestHeldoutPanelLaunch(unittest.TestCase):
+    """STR-HELDOUT's seeds are the final exam: only panels-heldout-v1.json opens them, only with --open-heldout, and
+    every launch that starts a game leaves a line in the tracked log."""
+    SPEC = "openrouter:deepseek/deepseek-v4.1-flash"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+        self.log = self.dir / "openings.jsonl"
+        self.log.write_text("")
+        patch = mock.patch.object(run_batch.panel_score, "OPENINGS_LOG", self.log)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def args(self, **kw):
+        kw.setdefault("panel_file", str(run_batch.panel_score.HELDOUT_PANEL_FILE))
+        return panel_args(**dict({"out": str(self.dir / "run")}, **kw))
+
+    def refusal(self, **kw):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as cm:
+            run_batch.plan_panel(self.args(**kw))
+        self.assertEqual(cm.exception.code, 2)
+        return err.getvalue()
+
+    def lines(self):
+        return [json.loads(l) for l in self.log.read_text().splitlines()]
+
+    def test_the_panel_is_refused_without_the_flag_for_the_pilot_and_for_a_sanity_arm_pilot(self):
+        for kw in ({}, {"controller_a": "floor"}, {"controller_a": "random", "exploratory": True},
+                   {"seeds": [30000], "panel_cells": "burn"}):
+            with self.subTest(**kw):
+                why = self.refusal(**kw)
+                self.assertIn("final exam", why)
+                self.assertIn("--open-heldout", why)
+
+    def test_with_the_flag_it_plans_the_sixteen_mirror_cells_and_writes_no_log(self):
+        _, plan = run_batch.plan_panel(self.args(open_heldout=True))
+        self.assertEqual(len(plan), 16)
+        for kind, cid, a in plan:
+            self.assertEqual((kind, a.seeds, a.pairs, a.controller_b), ("pilot", list(range(30000, 30050)), True, "ai"))
+            self.assertIs(run_batch.sanity_arm_args(a, "random", a.out).opening, plan[0][2].opening)   # one launch
+        self.assertEqual(self.lines(), [])
+
+    def test_no_other_panel_file_opens_reserved_seeds_even_with_the_flag(self):
+        doc = json.loads(run_batch.panel_score.HELDOUT_PANEL_FILE.read_text())
+        copy_ = self.dir / "mine.json"
+        for name, seeds, control in (("other seeds", "30050..30099", None), ("mining seeds", "20000..20003", None),
+                                     ("control only", "7800..7801", "30000..30003")):
+            mirror = dict(doc["panels"]["mirror"], seeds=seeds)
+            if control:
+                mirror["control"] = {"seeds": control}
+            copy_.write_text(json.dumps(dict(doc, panels={"mirror": mirror})))
+            for flag in (False, True):
+                with self.subTest(name, flag=flag):
+                    self.assertIn("panels-heldout-v1.json", self.refusal(panel_file=str(copy_), open_heldout=flag))
+
+    def test_the_flag_is_refused_where_there_is_nothing_to_open(self):
+        self.assertIn("--open-heldout", self.refusal(panel_file=str(run_batch.PANEL_FILE), open_heldout=True))
+        with self.assertRaises(SystemExit) as cm:
+            run_batch.main(["--seeds", "30000", "--open-heldout", "--controller-a", "floor", "--controller-b", "ai"])
+        self.assertIn("--open-heldout", str(cm.exception))
+
+    def launch(self, out="run", **kw):
+        """run_panel over two cells and one seed with the JVM stubbed: (games played, what was printed)."""
+        (self.dir / "forge").mkdir(exist_ok=True)
+        (self.dir / "forge" / "run-llm-headless.sh").write_text("#!/bin/sh\n")
+        argv = ["--panel", "mirror", "--panel-file", str(run_batch.panel_score.HELDOUT_PANEL_FILE), "--open-heldout",
+                "--panel-cells", "burn,elves", "--seeds", "30000", "--budget-usd", "1", "--from-checkout",
+                "--forge-home", str(self.dir / "forge"), "--out", str(self.dir / out), "--memory-tools", "--lookahead",
+                "--jobs", "2"]
+        for k, v in dict({"controller-a": "llm", "smart-a": self.SPEC, "fast-a": self.SPEC}, **kw).items():
+            argv += ["--" + k, v] if v else []
+        played = []
+
+        def play(a, seed, swap, out_dir):
+            self.assertTrue(self.lines(), "the opening is on record before its first game starts")
+            played.append((Path(out_dir).name, seed, swap))
+            return seed, swap, "ok", 0
+
+        def finalize(a, cited):
+            a.forced_env = make_args().forced_env
+        with mock.patch.object(run_batch, "finalize_provenance_and_cap", side_effect=finalize), \
+                mock.patch.object(run_batch, "preflight_openrouter"), \
+                mock.patch.object(run_batch, "run_one", side_effect=play), \
+                mock.patch.object(run_batch, "log") as logged:
+            run_batch.run_panel(run_batch.build_parser().parse_args(argv))
+        return played, "\n".join(str(c.args[0]) for c in logged.call_args_list if c.args)
+
+    def test_each_launch_appends_one_line_and_prints_the_earlier_openings(self):
+        played, text = self.launch()
+        self.assertEqual(len(played), 4)                                   # two cells, both seat orders, one line
+        self.assertEqual(len(self.lines()), 1)
+        rec = self.lines()[0]
+        self.assertEqual(sorted(rec), ["date", "git_head", "out", "pilot", "seeds"])
+        self.assertEqual((rec["pilot"], rec["seeds"], rec["out"]),
+                         ("llm:" + self.SPEC, [30000], str((self.dir / "run").resolve())))
+        self.assertRegex(rec["date"], r"^\d{4}-\d\d-\d\dT")
+        self.assertRegex(rec["git_head"], r"^[0-9a-f]{40}$")
+        self.assertIn("earlier openings: 0 by this pilot, 0 by other pilots", text)
+        self.assertNotIn("RESERVED eval blocks", text)                     # the gate has already said it
+        self.assertIn("--panel-file", text.split("Score with:")[-1])
+        _, text = self.launch("random-run", **{"controller-a": "random", "smart-a": None, "fast-a": None})
+        self.assertIn("earlier openings: 0 by this pilot, 1 by other pilots", text)
+        _, text = self.launch()
+        self.assertIn("earlier openings: 1 by this pilot, 1 by other pilots", text)
+        self.assertEqual([r["pilot"] for r in self.lines()], ["llm:" + self.SPEC, "random", "llm:" + self.SPEC])
+
+    def test_a_launch_that_starts_no_game_is_no_opening(self):
+        with mock.patch.object(run_batch, "spent_usd_tree", return_value=5.0):
+            played, _ = self.launch()                                      # the budget is already used up
+        self.assertEqual((played, self.lines()), ([], []))
+
+    def test_no_game_starts_when_the_opening_cannot_be_written(self):
+        with mock.patch.object(run_batch, "write_opening", side_effect=OSError("read-only")), \
+                self.assertRaises(OSError):
+            self.launch()
+
+    def test_the_line_names_the_pilot_as_the_scorer_does(self):
+        rec = run_batch.opening_record(self.args(open_heldout=True), [30000], self.dir)
+        game = game_line(30000, False, smart_a=self.SPEC, fast_a=self.SPEC)
+        self.assertEqual(rec["pilot"], run_batch.panel_score.rating.player(game, "a"))
+
+    def test_the_tracked_log_exists_and_every_line_of_it_reads(self):
+        log = evalpath.EVAL / "suites" / "heldout-openings.jsonl"
+        self.assertIsInstance(run_batch.panel_score.read_openings(log), list)
+
+    def test_a_plain_block_on_the_reserved_seeds_still_only_warns(self):
+        with mock.patch.object(run_batch, "log") as logged:
+            run_batch.warn_reserved_seeds([30000])
+        self.assertIn("RESERVED eval blocks", " ".join(str(c.args[0]) for c in logged.call_args_list))
+        a = make_args(exploratory=False, seeds=[30000])
+        run_batch.cited_seed_guard(a)
+
+
 class TestCrossPin(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

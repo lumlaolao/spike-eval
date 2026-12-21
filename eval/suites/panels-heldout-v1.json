@@ -1,0 +1,216 @@
+{
+  "suite": "panels-heldout-v1",
+  "version": 1,
+  "description": "STR-HELDOUT: the mirror panel of panels-v1.json, with its decks, pilot condition and anchors, on the certification-holdout seeds of eval/seed_policy.py. These seeds are the final exam: eval/run_batch.py --panel plays them only with --open-heldout, and every launch that starts a game adds a line to eval/suites/heldout-openings.jsonl. eval/panel_score.py scores it and also pools the cells whose deck eval/holdouts.json declares held-out apart from the rest. docs/eval/SCORING.md documents both.",
+  "deck_pool": [
+    {
+      "name": "ant-storm",
+      "path": "eval/decks/ant-storm.txt",
+      "sha12": "5136e6bc8199"
+    },
+    {
+      "name": "burn",
+      "path": "eval/decks/burn.txt",
+      "sha12": "b7e67db6d342"
+    },
+    {
+      "name": "cephalid-breakfast",
+      "path": "eval/decks/cephalid-breakfast.txt",
+      "sha12": "850b8158039d"
+    },
+    {
+      "name": "death-and-taxes",
+      "path": "eval/decks/death-and-taxes.txt",
+      "sha12": "400a034641cf"
+    },
+    {
+      "name": "doomsday",
+      "path": "eval/decks/doomsday.txt",
+      "sha12": "1fdf0549a044"
+    },
+    {
+      "name": "elves",
+      "path": "eval/decks/elves.txt",
+      "sha12": "299e50800b83"
+    },
+    {
+      "name": "food-chain",
+      "path": "eval/decks/food-chain.txt",
+      "sha12": "c2af2fcae479"
+    },
+    {
+      "name": "goblins",
+      "path": "eval/decks/goblins.txt",
+      "sha12": "2deef600a7cb"
+    },
+    {
+      "name": "grixis-reanimator",
+      "path": "eval/decks/grixis-reanimator.txt",
+      "sha12": "f706f2832195"
+    },
+    {
+      "name": "infect",
+      "path": "eval/decks/infect.txt",
+      "sha12": "40b47fe9ce84"
+    },
+    {
+      "name": "lands",
+      "path": "eval/decks/lands.txt",
+      "sha12": "d2e18e2d3b26"
+    },
+    {
+      "name": "mardu-energy",
+      "path": "eval/decks/mardu-energy.txt",
+      "sha12": "4e7be5785b40"
+    },
+    {
+      "name": "miracles",
+      "path": "eval/decks/miracles.txt",
+      "sha12": "f0df6ca90275"
+    },
+    {
+      "name": "painter",
+      "path": "eval/decks/painter.txt",
+      "sha12": "e63cd4991433"
+    },
+    {
+      "name": "sneak-and-show",
+      "path": "eval/decks/sneak-and-show.txt",
+      "sha12": "803898570070"
+    },
+    {
+      "name": "ur-delver",
+      "path": "eval/decks/ur-delver.txt",
+      "sha12": "8b2254558a4c"
+    }
+  ],
+  "deck_pool_note": "The pool and pins of panels-v1.json. Which of these decks are held out is read from eval/holdouts.json when the panel is scored, never copied here.",
+  "seed_policy": {
+    "bank": "certification-holdout",
+    "seeds": "30000..30049",
+    "control_seeds": "30000..30099",
+    "note": "The reserved block of eval/seed_policy.py (docs/eval/EVAL-DESIGN.md section 6.5): opened at release time, then retired and replaced. 50 seeds x 2 seat orders = 100 games per cell, as in panels-v1. The mirror panel has no control (the Forge-AI mirror is 50% by symmetry); control_seeds is what a control on this block would play."
+  },
+  "pilot_condition": {
+    "note": "An llm pilot plays every cell under exactly this condition (game-line fields), the one the game loop's Luna games are played under (.claude/skills/game-loop): the faithful profile, one tier, every answer by the answer call, the native lookup tools and the lookahead preview, no rules tool, no turn or one-chat window, no compound plans, coaching as the profile has it. run_batch.py --panel refuses to launch another; panel_score.py refuses to score another. A different pilot condition is a new panels version.",
+    "fields": {
+      "context_profile": "v4-faithful",
+      "one_tier": true,
+      "answer_tool": true,
+      "memory_tools": true,
+      "native_tools": true,
+      "lookahead": true,
+      "rules_tool": false,
+      "one_chat": false,
+      "turn_chat": false,
+      "plan_execute": false,
+      "no_coaching": false
+    }
+  },
+  "panels": {
+    "mirror": {
+      "headline": true,
+      "opponent": "ai",
+      "pairs": true,
+      "seeds": "30000..30049",
+      "cells": [
+        {
+          "id": "ant-storm",
+          "deck_a": "ant-storm",
+          "deck_b": "ant-storm"
+        },
+        {
+          "id": "burn",
+          "deck_a": "burn",
+          "deck_b": "burn"
+        },
+        {
+          "id": "cephalid-breakfast",
+          "deck_a": "cephalid-breakfast",
+          "deck_b": "cephalid-breakfast"
+        },
+        {
+          "id": "death-and-taxes",
+          "deck_a": "death-and-taxes",
+          "deck_b": "death-and-taxes"
+        },
+        {
+          "id": "doomsday",
+          "deck_a": "doomsday",
+          "deck_b": "doomsday"
+        },
+        {
+          "id": "elves",
+          "deck_a": "elves",
+          "deck_b": "elves"
+        },
+        {
+          "id": "food-chain",
+          "deck_a": "food-chain",
+          "deck_b": "food-chain"
+        },
+        {
+          "id": "goblins",
+          "deck_a": "goblins",
+          "deck_b": "goblins"
+        },
+        {
+          "id": "grixis-reanimator",
+          "deck_a": "grixis-reanimator",
+          "deck_b": "grixis-reanimator"
+        },
+        {
+          "id": "infect",
+          "deck_a": "infect",
+          "deck_b": "infect"
+        },
+        {
+          "id": "lands",
+          "deck_a": "lands",
+          "deck_b": "lands"
+        },
+        {
+          "id": "mardu-energy",
+          "deck_a": "mardu-energy",
+          "deck_b": "mardu-energy"
+        },
+        {
+          "id": "miracles",
+          "deck_a": "miracles",
+          "deck_b": "miracles"
+        },
+        {
+          "id": "painter",
+          "deck_a": "painter",
+          "deck_b": "painter"
+        },
+        {
+          "id": "sneak-and-show",
+          "deck_a": "sneak-and-show",
+          "deck_b": "sneak-and-show"
+        },
+        {
+          "id": "ur-delver",
+          "deck_a": "ur-delver",
+          "deck_b": "ur-delver"
+        }
+      ],
+      "note": "panels-v1's mirror panel (deck d against the Forge AI on deck d) on seeds no training corpus may hold."
+    }
+  },
+  "anchors": {
+    "forge_ai_player": "ai",
+    "forge_ai_elo": 1500,
+    "elo_per_logit": "400/ln(10)",
+    "rating_prior_sd_elo": 400,
+    "first_player_prior_sd_logit": 1.0,
+    "ai_mirror_win_rate": 0.5,
+    "sanity_order": [
+      "floor",
+      "random",
+      "ai"
+    ],
+    "random_max_margin_over_floor": 0.05,
+    "note": "The Forge AI is pinned at 1500. Every other rating has the weak prior N(1500, 400^2) on the Elo scale, so floor and random (which win almost nothing) stay finite; the first-player term has N(0, 1) in logits. floor (always pass) and random (uniform legal option) are sanity anchors: floor <= random < Forge AI must hold in every bootstrap replicate. STR_norm = (WR - WR_random) / (WR_AImirror - WR_random), uncapped."
+  }
+}

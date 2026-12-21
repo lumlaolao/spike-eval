@@ -2339,8 +2339,10 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
     (`docs/eval/SCORING.md` has the rule); otherwise `INCOMPLETE` or `NO RANDOM BASELINE`. *Why:* the pool weighs
     cells equally, so cells a budget stopped at different lengths are not the seed-paired panel, and a score
     without its floor is not a score.
-  - **STR-HELDOUT:** the same on a held-out seed band; to become the private mined puzzle split
-    (`docs/eval/BENCHMARK-V1.md`, owner decision 2026-10-18).
+  - **STR-HELDOUT:** the mirror panel on a held-out seed band (`eval/suites/panels-heldout-v1.json`), opened only by
+    `run_batch.py --open-heldout`, which logs every opening; not yet played. *Why:* a score a model was tuned on is
+    no held-out score, so each look at the seeds is on record. The private mined puzzle split that is to replace it
+    (`docs/eval/BENCHMARK-V1.md`, owner decision 2026-10-18) is not built.
   - **PUZ:** the puzzle suite (`docs/eval/PUZZLES.md`), where Forge enforces the goal and a solve is judged
     by the engine. Its hard suite (`eval/suites/puzzles-hard-gen-v1.json`) is generated (`eval/puzzles/puzzle_gen.py`): each
     board's own written line is its reference line (`arm: written`), replayed against Forge's AI, and a board is

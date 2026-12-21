@@ -126,6 +126,16 @@ class TestVersionId(unittest.TestCase):
             self.assertNotIn(now, seen, "an edit did not move the id")
             seen.add(now)
 
+    def test_the_held_out_panel_has_its_own_id_and_never_pools_with_panels_v1(self):
+        suites = evalpath.EVAL / "suites"
+        v1, held = (bv.stamp(panels_path=suites / n, games=[game(engine_sha=(evalpath.REPO / "FORGE_COMMIT").read_text()
+                                                                 .strip())])
+                    for n in ("panels-v1.json", "panels-heldout-v1.json"))
+        self.assertNotEqual(v1["id"], held["id"])
+        self.assertEqual(bv.differing_components(v1, held), ["panels"])
+        with self.assertRaises(bv.VersionError):
+            bv.check_poolable([v1, held])
+
     def test_a_deck_edited_after_the_panels_were_frozen_is_refused(self):
         (self.repo / "eval" / "decks" / "burn.txt").write_text("4 Chain Lightning\n")
         with self.assertRaises(bv.VersionError) as cm:
