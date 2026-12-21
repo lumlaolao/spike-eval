@@ -37,7 +37,7 @@ public class PuzzleSetupTest {
     private static final String NO_MODEL = "openrouter:zero-model/none";
     /** The repo root: tests run from the Forge checkout's forge-gui-desktop, so only the rules file's -D path
      *  ($REPO/data/rules/MagicCompRules.txt, set by acceptance) names it. */
-    private static final File REPO = repoRoot();
+    static final File REPO = repoRoot();
 
     static File repoRoot() {
         String rules = System.getProperty("harness.rules.file");

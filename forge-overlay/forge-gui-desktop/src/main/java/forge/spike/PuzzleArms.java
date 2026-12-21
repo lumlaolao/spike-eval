@@ -1,9 +1,11 @@
 package forge.spike;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
+import java.util.TreeSet;
 
 /**
  * The zero-model policy arms of the puzzle axis (eval/PUZZLES.md), and the draw tape that makes a
@@ -31,7 +33,8 @@ import java.util.Random;
  * <p>The context-free draws ({@code nextInt(n)}) cannot tell "the last option is a decline" from "the
  * last option is a card", so the two sites where it matters ask {@link #pick} instead, and the subset
  * sites ask {@link #subsetSize} and {@link #shuffle}. For a plain or recording Random those helpers make
- * exactly the draws the old code made, in the same order.
+ * exactly the draws the old code made, in the same order. A total divided among targets asks {@link #split}, which
+ * draws for the random and script arms since harness-epoch-120 (before, every arm but search split evenly).
  */
 final class PuzzleArms {
     private PuzzleArms() {}
@@ -165,6 +168,74 @@ final class PuzzleArms {
         for (int i = 0; i < n; i++) left.add(i);
         List<Integer> out = new ArrayList<>();
         while (!left.isEmpty()) out.add(left.remove(r.nextInt(left.size())));
+        return out;
+    }
+
+    /** {@code total} divided over {@code n} as evenly as it goes, the remainder to the front. */
+    static List<Integer> evenSplit(int total, int n) {
+        List<Integer> out = new ArrayList<>();
+        int base = n > 0 ? total / n : 0, rem = n > 0 ? total % n : 0;
+        for (int i = 0; i < n; i++) out.add(base + (i < rem ? 1 : 0));
+        return out;
+    }
+
+    /** {@code total} divided over {@code n} targets, each given at least {@code least}. {@code lethal} is null, or a
+     *  trampler's lethal damage for each target but the last, which is given damage only once they all have it.
+     *  <p>The random arm draws uniformly among the legal splits, and the script arm replays its draws; one legal split
+     *  draws nothing. The pass and first arms split evenly with no draw (a caller refuses an even split that breaks the
+     *  trample rule and takes its fixed one), and so does a script whose tape has run out or drifted. The search arm
+     *  branches on its own ({@code decideAllocation}). */
+    static List<Integer> split(Random r, int total, int n, int least, List<Integer> lethal) {
+        long spare = total - (long) least * n;
+        if (SETUP || r instanceof Fixed || spare < 0) return evenSplit(total, n);
+        List<Integer> min = new ArrayList<>(Collections.nCopies(n, least));
+        int over = n;   // how many targets share the spare: all of them, or all but the trampled-over last
+        if (lethal != null) {
+            long past = total - 1L;   // left once each blocker has lethal and the last target its first point
+            for (int l : lethal) past -= l;
+            over = n - 1;
+            if (past >= 0 && drawsTrample(r, total, past, n)) {
+                over = n;
+                spare = past;
+                for (int i = 0; i < n - 1; i++) min.set(i, lethal.get(i));
+                min.set(n - 1, 1);
+            }
+        }
+        List<Integer> extra = composition(r, (int) spare, over);
+        for (int i = 0; i < over; i++) min.set(i, min.get(i) + extra.get(i));
+        if (r instanceof Script && (((Script) r).drift != null || ((Script) r).exhausted)) return evenSplit(total, n);
+        return min;
+    }
+
+    /** Whether a trampler's split deals the last target anything, drawn by how many legal splits do and do not. Counts
+     *  past 30 bits are scaled down together, so the draw's bound is an int. */
+    private static boolean drawsTrample(Random r, int total, long past, int n) {
+        BigInteger none = compositions(total, n - 1), some = compositions(past, n), all = none.add(some);
+        int shift = Math.max(0, all.bitLength() - 30);
+        return r.nextInt(all.shiftRight(shift).intValue()) >= none.shiftRight(shift).intValue();
+    }
+
+    /** How many ways {@code total} divides over {@code n} places, zeros allowed: C(total + n - 1, n - 1). */
+    private static BigInteger compositions(long total, int n) {
+        BigInteger c = BigInteger.ONE;
+        for (int i = 1; i < n; i++) c = c.multiply(BigInteger.valueOf(total + i)).divide(BigInteger.valueOf(i));
+        return c;
+    }
+
+    /** {@code total} divided over {@code n} places, zeros allowed, uniform over every such division: n - 1 dividers are
+     *  drawn among total + n - 1 slots, and a place gets the slots between its two dividers. */
+    private static List<Integer> composition(Random r, int total, int n) {
+        if (total == 0) return new ArrayList<>(Collections.nCopies(n, 0));
+        TreeSet<Integer> dividers = new TreeSet<>();
+        for (int i = 0; i < n - 1; i++) {
+            int slot = r.nextInt(total + n - 1 - i);   // the slot-th still free
+            for (int d : dividers) if (d <= slot) slot++;
+            dividers.add(slot);
+        }
+        List<Integer> out = new ArrayList<>();
+        int from = 0;
+        for (int d : dividers) { out.add(d - from); from = d + 1; }
+        out.add(total + n - 1 - from);
         return out;
     }
 

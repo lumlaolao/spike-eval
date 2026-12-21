@@ -62,6 +62,9 @@ final class JevProbe {
     /** Each seat's own answers this turn, as a jev: seat's bridge would show them (v4's `your_choices_this_turn`). */
     private static final Map<String, JevState.Memory> memories = new HashMap<>();
 
+    /** No ask pending and no seat's memory, as in a new JVM (PuzzleJobs.fresh). */
+    static void resetForNextJob() { synchronized (pending) { pending.clear(); memories.clear(); } }
+
     /** One model turn of a seat's answer ask: remembered at round 0, written once the seat calls `answer`. */
     static void observe(String seat, String preamble, String messagesJson, int round, AnswerTool.Spec spec,
                         NativeTools.Turn turn) {

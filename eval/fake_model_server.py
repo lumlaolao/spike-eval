@@ -117,6 +117,30 @@ def may_repeat(msgs, arr):
     return "may repeat" in question(msgs) or "may repeat" in str(arr.get("description", ""))
 
 
+def block_counts(text):
+    """The numbers of attackers and of your blockers in a blockers ask's ATTACKERS / YOUR BLOCKERS lists."""
+    count = lambda tag: len(re.findall(r"(?:^|; )\d+ = ", (re.search(r"(?m)^%s: (.*)$" % tag, text) or [None, ""])[1]))  # noqa: E731
+    return count("ATTACKERS"), count("YOUR BLOCKERS")
+
+
+def required_block(msgs, rng=None):
+    """A blockers ask that says no blocks is illegal (AnswerTool's `REQUIRED:` line): one pair, never none. The
+    first policy (rng None) takes (blocker 1, attacker 1), then the next pair in order after each refused
+    declaration since the ask; the random policy draws one pair. None when the ask has no REQUIRED line."""
+    q = question(msgs)
+    if not re.search(r"(?m)^REQUIRED: no blocks is not legal", q):
+        return None
+    atk, blk = block_counts(q)
+    if not atk or not blk:
+        return None
+    if rng is not None:
+        return [{"blocker": rng.randint(1, blk), "attacker": rng.randint(1, atk)}]
+    at = max(i for i, m in enumerate(msgs) if m.get("role") == "user" and str(m.get("content", "")) == q)
+    k = sum(1 for m in msgs[at:] if m.get("role") == "tool" and str(m.get("content", "")).startswith("ERROR:")
+            and not str(m.get("content", "")).startswith(("ERROR: set_plan", "ERROR: unknown tool"))) % (atk * blk)
+    return [{"blocker": k // atk + 1, "attacker": k % atk + 1}]
+
+
 def named_card(text, msgs, rng):
     """The `card` value: a legal type for a type ask (the listed ones on the seat's cards, else a built-in list for
     the kind named; one the harness refused is not sent again), a card of the stated kind for a name ask, else the
@@ -227,7 +251,7 @@ class Policy:
         elif "keep" in props:
             args["keep"] = True
         elif "blocks" in props:
-            args["blocks"] = []
+            args["blocks"] = (required_block(msgs) if first else None) or []
         elif "number" in props:
             args["number"] = props["number"].get("minimum", 0)
         elif "amounts" in props:
@@ -312,10 +336,9 @@ class Policy:
             args["keep"] = True if correcting else rng.random() < 0.7
         elif "blocks" in props:
             text = next((str(m.get("content", "")) for m in reversed(msgs) if m.get("role") == "user"), "")
-            count = lambda tag: len(re.findall(r"(?:^|; )\d+ = ", (re.search(r"(?m)^%s: (.*)$" % tag, text) or [None, ""])[1]))  # noqa: E731
-            atk, blk = count("ATTACKERS"), count("YOUR BLOCKERS")
-            args["blocks"] = [] if correcting or not atk else [
-                {"blocker": b, "attacker": rng.randint(1, atk)} for b in range(1, blk + 1) if rng.random() < 0.5]
+            atk, blk = block_counts(text)
+            args["blocks"] = required_block(msgs, rng) or ([] if correcting or not atk else [
+                {"blocker": b, "attacker": rng.randint(1, atk)} for b in range(1, blk + 1) if rng.random() < 0.5])
         elif "number" in props:
             lo, hi = props["number"].get("minimum", 0), props["number"].get("maximum")
             args["number"] = lo if correcting or hi is None else rng.randint(lo, hi)

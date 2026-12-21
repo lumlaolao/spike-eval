@@ -23,7 +23,7 @@ final class EvalLog {
     }
     static synchronized void init(long seed) {
         Swallow.reset();   // a game's swallowed count is its own (several games in one JVM: the fork runner)
-        String dir = System.getenv("EVAL_OUT");
+        String dir = PuzzleJobs.env("EVAL_OUT");
         if (dir == null || dir.isEmpty()) return;
         initToDir(dir, seed);
     }
@@ -65,6 +65,8 @@ final class EvalLog {
         out.println(json);
     }
     static boolean writeFailed() { return writeFailed; }
+    /** A closed log as a new JVM has it (PuzzleJobs.fresh). */
+    static synchronized void resetForNextJob() { writeFailed = false; logName = ""; lastGameLine = null; }
     /** A row that could not be built: said, and the log counted as cut, as a failed write is (critique A39). */
     static void rowLost(String what, Exception e) {
         writeFailed = true;

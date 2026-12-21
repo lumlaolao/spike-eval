@@ -241,7 +241,7 @@ class JvmLauncher:
 
 def scrubbed_environ():
     """The shell's environment without anything that could change a condition or reach a paid endpoint."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("OPENROUTER", "PZL_", "FORK_", "CLAUDE_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("OPENROUTER", "PZL_", "FORK_", "CLAUDE_", "PUZZLE_JOBS"))}
     import run_batch   # an import failure raises: a scrub that silently weakened would leak a condition
     for k in run_batch.PINNED_ENV_KEYS + run_batch.RUN_DEFINING_KEYS:
         env.pop(k, None)

@@ -22,6 +22,7 @@ Forge enforces ("Win" or "Survive" by turn N).
 | `eval/puzzles/puzzle_twin.py` | twin cards: renames every card on a board (`make`, boards and a manifest under `runs/`) and writes the twin scripts, regenerated from the checkout's originals, into a checkout (`install`, which refuses to delete another manifest's twins unless `--keep`/`--replace`; `uninstall --forge F` removes exactly what install wrote and names, without deleting, any file it did not write); `suite` writes the twin records (`twin_of` with the original's split, `original_pzl_sha256`, `twin_set_sha256`) and refuses one whose board is not its original renamed; `verify --suite F` re-checks a suite's twins (exit 1 on any it cannot verify, and on a malformed manifest, which every command refuses with a message; what `validate_puzzle` and `eval_only` do with a missing or malformed manifest: `docs/harness/ARCHITECTURE.md`); `puzzle_baselines.py probe` refuses a twin board whose scripts are not installed; `puzzle_score.py --twin-results` pairs a twin's score with its original's; `install.sh` installs the scripts when `TWIN_MANIFEST` is set; a twin name of another length moves the seat's description cut |
 | `eval/tests/test_puzzle_suite.py` | Python tests (no JVM) |
 | `LlmSpikePuzzle.java` | runs one puzzle headless, many seeds per JVM (`PZL_SEEDS`), one result row each |
+| `PuzzleJobs.java`, `eval/puzzles/puzzle_sessions.py` | many zero-model runs in one JVM ("Many runs in one JVM") |
 | `PuzzleArms.java` (+ `PuzzleArmsTest`) | the zero-model arms and the draw tape that makes a random rollout replayable |
 | `eval/suites/puzzles-*.json` | frozen suites |
 
@@ -120,6 +121,7 @@ python3 eval/puzzles/puzzle_format.py check eval/suites/puzzles-forge-builtin-v1
   its hash, the checkout's, whether it was stale) and by `puzzle_solve.py` in `puzzle-run.json` and each puzzle's
   `batch-manifest.json`, only there: a puzzle result row carries no overlay hash. `scripts/puzzle-gate/gen_gate.py`
   checks its `--build` the same way before playing any board and passes `--allow-stale-build` on.
+- Runs share JVMs ("Many runs in one JVM", below); `--fresh-jvm` before the command gives each its own.
 - `run` can be split into stages with `--arms` and `--ids`, since baselines accumulate in the record.
 - `run` writes the manifest after every puzzle. `--resume` with the same `--out-dir` and `--build`
   reuses each arm whose rows that build already wrote for exactly the requested seeds, so a killed run
@@ -139,6 +141,25 @@ python3 eval/puzzles/puzzle_format.py check eval/suites/puzzles-forge-builtin-v1
   with an active puzzle of the split in either list, and names them. An `--ids` pilot is not a score and needs none.
   Run `verify --record` on every suite after any change that moves `HARNESS_EPOCH`.
 
+### Many runs in one JVM
+
+Loading the card database takes most of a puzzle JVM's life, so `puzzle_baselines.Build.run` plays zero-model runs in
+sessions: a JVM started with `PUZZLE_JOBS=1` (`PuzzleJobs.java`) loads it once, then plays one run per JSON line on its
+stdin and answers each with the exit code a process of its own would have had.
+
+- A run sets only `PuzzleJobs.NAMES` (`JOB_NAMES` in `puzzle_sessions.py`): the puzzle, seeds, tape, output directory,
+  controllers, solver model, cap and the two search budgets. Everything else in the environment is one value for the
+  whole JVM: two runs that differ in it get two JVMs, and Java refuses a run that names another setting.
+- Before each run `PuzzleJobs.fresh` puts the harness's statics back as a new JVM has them. `PuzzleJobsTest` reads every
+  mutable static by reflection, so a new one fails the test until it is reset there or named with why it may stay.
+- What a run prints goes to its own `jvm.log`. What the JVM prints outside any run (its startup) is kept apart and joins
+  the `jvm.log` of a run the JVM died in.
+- `puzzle_sessions.Pool` keeps at most two idle JVMs (about 0.9 GB each) beyond the `-j` that play.
+- A run over its timeout costs its JVM (exit -9), and a JVM that dies loses the run it was playing: that run is reported
+  as a dead JVM is and never played again by itself. A JVM ends itself after a run that left a game thread behind, and
+  on an exhausted heap (`-XX:+ExitOnOutOfMemoryError`).
+- A run with a model (`puzzle_solve.py`), a probe and a step search always have a JVM each.
+
 ## Proving a puzzle against every opponent reply
 
 ```bash
@@ -157,7 +178,8 @@ python3 eval/puzzles/puzzle_baselines.py prove --suite S.json [--ids a,b] --budg
 - A subtree whose every line has been played is never replayed (rollouts are deterministic given their line),
   and its solves are remembered.
 - Not yet branched on: the engine seed (one seed per proof). The search arm branches over every split of combat
-  damage and of a divided spell ("distribute 5 damage"); the other arms split evenly.
+  damage and of a divided spell ("distribute 5 damage"); the random arm draws one legal split (since
+  harness-epoch-120) and the script arm replays it; the pass and first arms split evenly.
 - Why: `BENCHMARK-V1.md`, "What a puzzle must pass before it is frozen".
 
 ## Step regret: which decision lost a winnable attempt

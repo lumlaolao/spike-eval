@@ -100,6 +100,115 @@ public class CombatAsksTest {
         Assert.assertEquals(r.get(elves), Integer.valueOf(1), "one on the Elves: " + r);
         Assert.assertEquals(r.get(null), Integer.valueOf(5), "five to the defending player: " + r);
     }
+
+    // ------------------------------------------------------------------ the random arm's splits
+
+    /** A zero-model seat whose arm is seeded with {@code seed} (the long it draws from MyRandom at construction). */
+    private static PlayerControllerLLM arm(Game g, String mode, long seed) {
+        java.util.Random engine = forge.util.MyRandom.getRandom();
+        forge.util.MyRandom.setRandom(new java.util.Random(seed));
+        try {
+            Player me = g.getPlayers().get(0);
+            GoldenChecksTest.Script none = new GoldenChecksTest.Script("CHOICE: 1");
+            PlayerControllerLLM c = new PlayerControllerLLM(g, me, new forge.ai.LobbyPlayerAi("Seat", null), "Seat", "",
+                    none, none, mode);
+            me.dangerouslySetController(c);
+            return c;
+        } finally { forge.util.MyRandom.setRandom(engine); }
+    }
+
+    /** One split of {@code damage} from a creature over {@code blockers} by an arm: the amounts in blocker order, then
+     *  the defending player's. */
+    private static List<Integer> armSplit(Game g, String mode, long seed, Card attacker, List<Card> blockers, int damage) {
+        Map<Card, Integer> r = arm(g, mode, seed).assignCombatDamage(attacker, new CardCollection(blockers), null, damage,
+                g.getPlayers().get(1), true);
+        List<Integer> out = new ArrayList<>();
+        for (Card b : blockers) out.add(r.getOrDefault(b, 0));
+        out.add(r.getOrDefault(null, 0));
+        return out;
+    }
+
+    /** WORK-PLAN item 7: the random arm split combat damage evenly (3/2/2 of 7, on every seed), so it could never solve
+     *  a puzzle whose answer is an uneven split (forge-PS_WAR1: 1/2/4). It draws a legal split; the same seed draws the
+     *  same one, and the script arm replays it from the tape. The pass and first arms still split evenly. */
+    @Test
+    public void theRandomArmDrawsItsCombatDamageSplit() {
+        Game g = bareGame(PhaseType.COMBAT_DAMAGE);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card wurm = card("Craw Wurm", me, ZoneType.Battlefield);
+        List<Card> blockers = Arrays.asList(card("Grizzly Bears", rival, ZoneType.Battlefield),
+                card("Llanowar Elves", rival, ZoneType.Battlefield), card("Hill Giant", rival, ZoneType.Battlefield));
+        java.util.Set<List<Integer>> seen = new java.util.HashSet<>();
+        for (long seed = 0; seed < 300; seed++) {
+            List<Integer> s = armSplit(g, "random", seed, wurm, blockers, 7);
+            String tape = PuzzleArms.lastBuilt.tapeString();
+            Assert.assertEquals(s.stream().mapToInt(Integer::intValue).sum(), 7, "all 7 dealt: " + s);
+            Assert.assertEquals(s.get(3), Integer.valueOf(0), "no trample, none to the player: " + s);
+            Assert.assertEquals(armSplit(g, "random", seed, wurm, blockers, 7), s, "the same seed, the same split");
+            PuzzleArms.scriptTape = tape;
+            try {
+                Assert.assertEquals(armSplit(g, "script", seed, wurm, blockers, 7), s, "the tape replays it: " + tape);
+                PuzzleArms.Script sc = (PuzzleArms.Script) PuzzleArms.lastBuilt;
+                Assert.assertNull(sc.drift);
+                Assert.assertFalse(sc.exhausted);
+                Assert.assertEquals(sc.unconsumed(), 0, "the split is on the tape: " + tape);
+            } finally { PuzzleArms.scriptTape = ""; }
+            seen.add(s);
+        }
+        Assert.assertTrue(seen.contains(Arrays.asList(1, 2, 4, 0)), "1/2/4 is never drawn in 300 seeds: " + seen);
+        Assert.assertEquals(seen.size(), 36, "every split of 7 among 3 is drawn");
+        for (String mode : new String[] {"pass", "first"}) {
+            Assert.assertEquals(armSplit(g, mode, 1, wurm, blockers, 7), Arrays.asList(3, 2, 2, 0), mode);
+            Assert.assertEquals(PuzzleArms.lastBuilt.draws(), 0, mode + " draws nothing");
+        }
+    }
+
+    /** A trampler's split is drawn within the rule: the player is dealt damage only once every blocker has lethal. The
+     *  even split broke it more often than not, and the arm then took the fixed lethal-first split. */
+    @Test
+    public void theRandomArmsTrampleSplitKeepsLethalFirst() {
+        Game g = bareGame(PhaseType.COMBAT_DAMAGE);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card dreadmaw = card("Colossal Dreadmaw", me, ZoneType.Battlefield);
+        List<Card> blockers = Arrays.asList(card("Grizzly Bears", rival, ZoneType.Battlefield),
+                card("Llanowar Elves", rival, ZoneType.Battlefield));   // lethal: 2 and 1
+        java.util.Set<List<Integer>> seen = new java.util.HashSet<>();
+        for (long seed = 0; seed < 300; seed++) {
+            List<Integer> s = armSplit(g, "random", seed, dreadmaw, blockers, 6);
+            Assert.assertEquals(s.stream().mapToInt(Integer::intValue).sum(), 6, "all 6 dealt: " + s);
+            Assert.assertTrue(s.get(2) == 0 || s.get(0) >= 2 && s.get(1) >= 1, "trampled over a blocker without lethal: " + s);
+            seen.add(s);
+        }
+        // 7 splits with nothing trampling over, and 6 of the 3 past lethal (1 to 3 of them on the player)
+        Assert.assertEquals(seen.size(), 13, "every legal split is drawn, and no other: " + seen);
+        // One blocker, no trample: one legal split, no draw.
+        Card wurm = card("Craw Wurm", me, ZoneType.Battlefield);
+        Assert.assertEquals(armSplit(g, "random", 5, wurm, blockers.subList(0, 1), 6), Arrays.asList(6, 0));
+        Assert.assertEquals(PuzzleArms.lastBuilt.draws(), 0, "a forced split draws nothing");
+    }
+
+    /** A divided spell on the random arm: at least 1 to each target (CR 601.2d), and not always the even split. */
+    @Test
+    public void theRandomArmDrawsADividedSpellsSplit() {
+        java.util.Set<List<Integer>> pairs = new java.util.HashSet<>();
+        for (long seed = 0; seed < 120; seed++) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+            Card fork = card("Forked Lightning", me, ZoneType.Hand);   // 4 damage among one, two or three creatures
+            for (String n : new String[] {"Savannah Lions", "Grizzly Bears", "Hill Giant"}) card(n, rival, ZoneType.Battlefield);
+            forge.game.spellability.SpellAbility sa = fork.getFirstSpellAbility();
+            sa.setActivatingPlayer(me);
+            if (!arm(g, "random", seed).chooseTargetsFor(sa)) continue;   // the arm drew CANCEL
+            List<Integer> s = new ArrayList<>();
+            for (forge.game.GameObject t : sa.getTargets()) s.add(sa.getDividedValue(t));
+            Assert.assertEquals(s.stream().mapToInt(Integer::intValue).sum(), 4, "all 4 divided: " + s);
+            Assert.assertTrue(s.stream().allMatch(v -> v >= 1), "a target was given 0: " + s);
+            if (s.size() == 2) pairs.add(s);
+        }
+        Assert.assertEquals(pairs, new java.util.HashSet<>(Arrays.asList(Arrays.asList(1, 3), Arrays.asList(2, 2),
+                Arrays.asList(3, 1))), "every split of 4 between two targets is drawn");
+    }
+
     private static Card walker(String name, Player p, int loyalty) {
         Card c = card(name, p, ZoneType.Battlefield);
         c.addCounterInternal(forge.game.card.CounterEnumType.LOYALTY, loyalty, p, false, null, null);

@@ -35,14 +35,19 @@ public final class LlmSpikeHeadless {
         // only the main thread: Forge's model init leaves non-daemon pools behind, so the JVM sat
         // idle until the batch backstop killed it -- 5 minutes for a typo'd DECK_A. Exit instead.
         try { run(); }
-        catch (Throwable t) {
-            System.out.println("[HEADLESS] fatal: " + t);
-            t.printStackTrace(System.out);
-            System.exit(2);
-        }
+        catch (Throwable t) { System.exit(fatal(t)); }
+    }
+
+    /** What a run that threw prints, and its exit code. */
+    static int fatal(Throwable t) {
+        System.out.println("[HEADLESS] fatal: " + t);
+        t.printStackTrace(System.out);
+        return 2;
     }
 
     private static void run() throws Exception {
+        boolean jobs = PuzzleJobs.on(System.getenv("PUZZLE_JOBS"));
+        if (jobs) PuzzleJobs.takeOutput();
         long capMs = LlmSpikeGui.envLong("GAME_CAP_MS", 3 * 60 * 60 * 1000L, 1);
 
         // PZL axis: PUZZLE=<id|path> runs one Forge puzzle instead of a match. Read BEFORE model
@@ -67,6 +72,10 @@ public final class LlmSpikeHeadless {
             return null;
         });
 
+        if (jobs) {
+            PuzzleJobs.serve(System.in);
+            System.exit(0);
+        }
         if (puzzleMode) {
             LlmSpikePuzzle.run(puzzle.trim());
             return; // unreachable: LlmSpikePuzzle.run always exits the JVM itself
