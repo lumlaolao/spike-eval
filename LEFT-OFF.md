@@ -477,7 +477,7 @@ Under the rules the spell would be cast and countered on resolution; here A is l
   columns + the two trailers (the python snippet is in this session's history; the body is everything before the
   last `---`), `git push origin main`.
   On DO NOT LAND: merge nothing; write the reason here.
-- BATCH 10 (wt-b10, branch fix/payment-rollback, head b68ca15e, pushed) is written, unit-tested and reviewed; it
+- BATCH 10 (wt-b10, branch fix/payment-rollback, head 6b1d95e6, pushed: b68ca15e plus a merge of batch 9 up to da85f30d; MenuTruthTest 109 of 109) is written, unit-tested and reviewed; it
   needs `git merge origin/main` (after batch 9 lands; also merge origin/fix/known-library-cards if batch 9 has not
   landed, to pick up da85f30d), then its own full chain: scratchpad/wt-b10/chain.sh (epoch 119). Text:
   prs/batch-10.md.
