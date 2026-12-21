@@ -1089,7 +1089,7 @@ public class MenuTruthTest {
         Card camp = card("C.A.M.P.", me, ZoneType.Battlefield);
         camp.attachToEntity(f, null);
         card("Manabarbs", me, ZoneType.Battlefield);
-        Assert.assertFalse(PlayerControllerLLM.extraManaOnTheTable(g), "a trigger that adds no mana lifted the bound");
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 2, "a trigger that adds no mana lifted the bound");
         Card c = card("Centaur Courser", me, ZoneType.Hand);
         PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == c;
         try {
@@ -1101,7 +1101,7 @@ public class MenuTruthTest {
         Card sprawl = card("Utopia Sprawl", me, ZoneType.Battlefield);
         sprawl.setChosenColors(List.of("green"));
         sprawl.attachToEntity(f, null);
-        Assert.assertTrue(PlayerControllerLLM.extraManaOnTheTable(g), "Utopia Sprawl adds mana");
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 3, "Utopia Sprawl adds one mana");
     }
 
     /** Review of 2026-12-19: Sasaya's Essence adds its mana from a RepeatEach's RepeatSubAbility, not from the
@@ -2387,6 +2387,7 @@ public class MenuTruthTest {
         Assert.fail("no spell for the exiled " + c.getName());
         return null;
     }
+
     // ---- The mana bound's "unlimited" cases (sweep fz9..fz17: 210 of 215 failed untested tries were unlimited) ----
 
     private static boolean within(Player me, Card c) {
@@ -2446,5 +2447,42 @@ public class MenuTruthTest {
         Card vivi = card("Vivi Ornitier", me2, ZoneType.Battlefield);
         vivi.setSickness(false);
         Assert.assertTrue(within(me2, card("Chronostutter", me2, ZoneType.Hand)), "a net-positive ability bound");
+    }
+
+    /** B2 (sweep fz14 g-fz14, Witch's Vanity {1}{B}; here Walking Corpse, the same cost) with no mana. The opponent's Wolfwillow Haven gives mana to
+     *  the enchanted land's controller only, and the seat's own Haven on a tapped Forest cannot fire: neither lifts
+     *  the seat's bound. */
+    @Test
+    public void anAuraManaTriggerThatCannotFireForTheSeatKeepsTheBound() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), opp = g.getPlayers().get(1);
+        Card theirs = card("Forest", opp, ZoneType.Battlefield);
+        card("Wolfwillow Haven", opp, ZoneType.Battlefield).attachToEntity(theirs, null);
+        card("Swamp", me, ZoneType.Battlefield).setTapped(true);
+        Card vanity = card("Walking Corpse", me, ZoneType.Hand);
+        Assert.assertFalse(within(me, vanity), "the opponent's Wolfwillow Haven lifted the seat's bound");
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 0, "no mana: the bound is none");
+        Card mine = card("Forest", me, ZoneType.Battlefield);
+        mine.setTapped(true);
+        card("Wolfwillow Haven", me, ZoneType.Battlefield).attachToEntity(mine, null);
+        Assert.assertFalse(within(me, vanity), "a Haven on a tapped Forest lifted the bound");
+    }
+
+    /** B2's escape hatches: the seat's own Haven on an untapped Forest adds one (Forest and Swamp make three: Centaur
+     *  Courser offered, and not without the Haven); Mana Flare gives every player mana and keeps no bound. */
+    @Test
+    public void anAuraManaTriggerThatCanFireCountsItsMana() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card f = card("Forest", me, ZoneType.Battlefield);
+        card("Swamp", me, ZoneType.Battlefield);
+        Card courser = card("Centaur Courser", me, ZoneType.Hand);
+        Assert.assertFalse(within(me, courser), "three mana from two lands");
+        card("Wolfwillow Haven", me, ZoneType.Battlefield).attachToEntity(f, null);
+        Assert.assertTrue(within(me, courser), "Forest, Haven and Swamp make {2}{G}: the cast was dropped");
+        Game g2 = bareGame(PhaseType.MAIN1);
+        Player me2 = g2.getPlayers().get(0);
+        card("Mana Flare", g2.getPlayers().get(1), ZoneType.Battlefield);
+        Assert.assertTrue(within(me2, card("Centaur Courser", me2, ZoneType.Hand)), "Mana Flare must keep no bound");
     }
 }

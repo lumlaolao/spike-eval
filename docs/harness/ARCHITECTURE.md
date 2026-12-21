@@ -416,7 +416,14 @@ On the model seat's menu
 and its mana cost (after the engine's reductions, counted at their most under pricing; X at the least) is within
 `manaUpperBound` (`ComputerUtilMana.getAvailableManaEstimate` plus the pool, unbounded where that estimate can
 undercount: a repeatable mana ability, a Spirit Guide in hand, a card that adds mana beyond a source's own ability
-such as Utopia Sprawl, Mana Flare, Caged Sun or Nyxbloom Ancient: `extraManaOnTheTable`; since harness-epoch-111 a
+such as Mana Flare, Caged Sun or Nyxbloom Ancient: `extraManaUnits`. Two kinds no longer lift it (sweep fz9..fz17:
+171 of 215 failed untested tries): a converter, a fixed mana cost at least its fixed output (Urn of Godfire's "{2}:
+add one mana of any colour", `convertsOnly`), adds nothing to the total and is left out, and while one is usable the
+colour check is skipped (it can make its colours from any mana, as often as fed); an Aura's "whenever enchanted land
+is tapped for mana, its controller adds ..." (Wolfwillow Haven, Utopia Sprawl) adds its fixed output once per such
+land that is the seat's and untapped, and nothing for a tapped or another player's land (`auraManaFor`); any
+other such trigger, a non-fixed output, or a cost reducer for abilities keeps no bound. A tapped Signet never lifted it
+(`canPlay` fails its {T}). Since harness-epoch-111 a
 tapped-for-mana or mana-added trigger counts only if its ability, a sub-ability or an additional ability (a RepeatEach's, a Branch's) adds mana
 (`addsMana`: a Mana or ManaReflected effect; Sasaya's Essence adds it from a RepeatSubAbility), so C.A.M.P. or Manabarbs keeps the bound), and where that bound holds the mana units can be
 assigned to the symbols (harness-epoch-110, `coloursWithin`, `manaUnits`, `assignable`): each floating mana is one

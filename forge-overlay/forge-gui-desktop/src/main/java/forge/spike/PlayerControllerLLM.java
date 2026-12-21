@@ -12569,6 +12569,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
             }
             if (count > 0) out.add(new int[] {mask, count});
         }
+        List<int[]> extra = extraManaUnits(me);
+        if (extra == null) return null;
+        out.addAll(extra);
         return out;
     }
 
@@ -12664,10 +12667,14 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  where that estimate can undercount: a mana ability usable more than once (no tap or untap, not paid by
      *  sacrificing or exiling its source: Ashnod's Altar), one on a card in hand (a Spirit Guide), or a pool that
      *  could feed a source with a mana cost the estimate drops when no free source is left, or a card that adds mana
-     *  beyond a source's own ability ({@link #extraManaOnTheTable}). A converter ({@link #convertsOnly}) is left
-     *  out: it adds nothing to the total. */
+     *  beyond a source's own ability that {@link #extraManaUnits} cannot bound (what it can bound is added). A
+     *  converter ({@link #convertsOnly}) is left out: it adds nothing to the total. A trigger counts only when its
+     *  ability adds mana ({@link #addsMana}): C.A.M.P. and Manabarbs add none and keep the bound (they alone
+     *  made 181 of 195 failed untested tries in the keyword gauntlet); two Forests and Utopia Sprawl make three
+     *  (review of 2026-12-19, item 2). */
     static int manaUpperBound(Player me) {
-        if (extraManaOnTheTable(me.getGame())) return Integer.MAX_VALUE;
+        List<int[]> extra = extraManaUnits(me);
+        if (extra == null) return Integer.MAX_VALUE;
         boolean costed = false;
         for (Card c : me.getCardsIn(java.util.Arrays.asList(ZoneType.Battlefield, ZoneType.Hand))) {
             for (SpellAbility ma : c.getManaAbilities()) {
@@ -12684,7 +12691,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
             }
         }
         if (costed && me.getManaPool().totalMana() > 0) return Integer.MAX_VALUE;
-        return ComputerUtilMana.getAvailableManaEstimate(me, true);
+        int bound = ComputerUtilMana.getAvailableManaEstimate(me, true);
+        for (int[] u : extra) bound += u[1];
+        return bound;
     }
 
     /** Whether mana ability {@code ma} only converts mana: a fixed mana cost (no X, no Phyrexian symbol, a {2/W}
@@ -12714,25 +12723,62 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return true;
     }
 
-    /** Whether a card on the battlefield or in a command zone adds mana the engine's estimate and {@link #manaUnits}
-     *  never count: a "whenever a land is tapped for mana" or "whenever you add mana" trigger (Utopia Sprawl, Wild
-     *  Growth, Mana Flare, Caged Sun) or a replacement of produced mana (Nyxbloom Ancient). Two Forests and Utopia
-     *  Sprawl make three mana where the estimate says two, so a payable cast was hidden (review of 2026-12-19,
-     *  item 2). Any controller's counts: Mana Flare and Heartbeat of Spring give every player mana. Such a trigger
-     *  counts only when its ability (or a sub-ability) adds mana ({@link #addsMana}): C.A.M.P., Manabarbs and ten
-     *  other TapsForMana cards add none, and C.A.M.P. alone made 181 of 195 failed untested tries in the keyword
-     *  gauntlet. An ability that cannot be read counts (giving up the bound only offers more). */
-    static boolean extraManaOnTheTable(forge.game.Game game) {
-        for (Card c : game.getCardsIn(java.util.EnumSet.of(ZoneType.Battlefield, ZoneType.Command))) {
+    /** The mana units ({mask, count}, as {@link #manaUnits}) that triggers and replacements add for {@code me}
+     *  beyond its sources' own abilities, or null (no bound) when one can add an amount this cannot bound. Only an
+     *  Aura's "whenever enchanted land is tapped for mana, its controller adds ..." (Wolfwillow Haven, Wild Growth,
+     *  Utopia Sprawl) is bounded: it fires once per tap of that land, so it adds its fixed output only when the
+     *  land is the seat's and untapped, and nothing when it is tapped or another player's. Every other mana trigger
+     *  (Mana Flare, Heartbeat of Spring, Caged Sun) and every mana replacement (Nyxbloom Ancient) keeps no bound.
+     *  Before, any such trigger anywhere did: 28 of 215 failed untested tries in sweep fz9..fz17, the opponent's
+     *  Wolfwillow Haven among them. */
+    static List<int[]> extraManaUnits(Player me) {
+        List<int[]> out = new ArrayList<>();
+        for (Card c : me.getGame().getCardsIn(java.util.EnumSet.of(ZoneType.Battlefield, ZoneType.Command))) {
             for (forge.game.trigger.Trigger t : c.getTriggers()) {
                 forge.game.trigger.TriggerType m = t.getMode();
-                if ((m == forge.game.trigger.TriggerType.TapsForMana || m == forge.game.trigger.TriggerType.ManaAdded)
-                        && addsMana(t)) return true;
+                if ((m != forge.game.trigger.TriggerType.TapsForMana && m != forge.game.trigger.TriggerType.ManaAdded)
+                        || !addsMana(t)) continue;
+                int[] u = auraManaFor(c, t, me);
+                if (u == null) return null;
+                if (u[1] > 0) out.add(u);
             }
             for (forge.game.replacement.ReplacementEffect r : c.getReplacementEffects())
-                if (r.getMode() == forge.game.replacement.ReplacementType.ProduceMana) return true;
+                if (r.getMode() == forge.game.replacement.ReplacementType.ProduceMana) return null;
         }
-        return false;
+        return out;
+    }
+
+    /** The {mask, count} an enchanted-land mana trigger adds for {@code me} ({@link #extraManaUnits}); null when
+     *  it is not that shape or its output cannot be read (a colour it does not name counts as any). */
+    private static int[] auraManaFor(Card aura, forge.game.trigger.Trigger t, Player me) {
+        if (t.getMode() != forge.game.trigger.TriggerType.TapsForMana || !aura.isAura()
+                || !"Card.AttachedBy".equals(t.getParam("ValidCard"))) return null;
+        int mask = 0, count = 0;
+        try {
+            SpellAbility root = t.ensureAbility();
+            if (root == null) return null;
+            for (SpellAbility a = root; a != null; a = a.getSubAbility()) {
+                if (a.getApi() != forge.game.ability.ApiType.Mana || a.getManaPart() == null
+                        || !"TriggeredCardController".equals(a.getParam("Defined"))
+                        || !a.getAdditionalAbilities().isEmpty() || !a.getAdditionalAbilityLists().isEmpty()) return null;
+                String made = a.getManaPart().getOrigProduced().trim();
+                boolean combo = made.startsWith("Combo ");
+                String[] toks = (combo ? made.substring(6) : made).split("\\s+");
+                for (String tok : toks) {
+                    byte col = tok.length() == 1 ? forge.card.MagicColor.fromName(tok.charAt(0)) : 0;
+                    mask |= tok.equals("C") ? C_BIT : col != 0 ? col : ANY_UNIT;
+                }
+                int amount = forge.game.ability.AbilityUtils.calculateAmount(aura, a.getParamOrDefault("Amount", "1"), a);
+                if (amount <= 0 || amount >= GENEROUS) return null;
+                count += (combo ? 1 : toks.length) * amount;
+            }
+        } catch (RuntimeException e) {
+            Swallow.note("PlayerControllerLLM.auraManaFor#1", e);
+            return null;
+        }
+        Card land = aura.getAttachedTo();
+        if (land == null || land.getController() != me || land.isTapped()) return new int[] {0, 0};
+        return new int[] {mask, Math.min(count, GENEROUS)};
     }
 
     /** Whether a trigger's ability, or any ability it can reach, puts mana in a pool (Mana or ManaReflected: the
@@ -12745,7 +12791,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             SpellAbility root = t.ensureAbility();
             return root == null || reachesMana(root, new java.util.IdentityHashMap<>());
         } catch (RuntimeException e) {
-            Swallow.note("PlayerControllerLLM.extraManaOnTheTable#1", e);
+            Swallow.note("PlayerControllerLLM.addsMana#1", e);
             return true;
         }
     }
