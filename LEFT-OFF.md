@@ -405,3 +405,16 @@ Under the rules the spell would be cast and countered on resolution; here A is l
   read-only review of that commit in parallel with the chain.
 - Lesson for briefs: any change to what is "castable" must say what the zero-model arms get, and the stored puzzle
   lines are the regression test for it (replay the forge-builtin suite before the full chain: about 6 minutes).
+
+## 2026-12-21 00:30 UTC  (the owner's new goal: work until 8pm tonight, read as 8pm Pacific = 04:00 UTC, then stop)
+
+- wt-b9 head c74e38d4 (arms are offered a target-dependent play payable at some target, in main's list position;
+  a multi-target part is priced at its dearest set; an unannounced-X target list keeps the static). Its review
+  is recorded (MEDIUM and LOW notes carried to the next batch; clean on the deciding question).
+- THE CHAIN IS RUNNING on c74e38d4: started 00:19 UTC, pid 7720, scratchpad/wt-b9/chain.sh and chain.status.
+  Sweeps trimmed to 6 blocks (fz1, fz2, fz9, fz10, fz12, fz15) to end about 03:10 UTC. Land it if ALL DONE with
+  expected results (prs/batch-9.md placeholders HEAD_SHA, JAVA_N, PY_N, KW_LINE, SWEEP_LINE, REPLAY_LINE).
+  A wind-down check is scheduled for 03:40 UTC (trig_01Pfa2zwCLtcz6TpnY5YYBp4).
+- wt-b10 (fix/payment-rollback) = b0d2acec + a merge of wt-b9's head (35e945d0). A worker is building the true
+  mana bounds for untested plays (B3 tapped costed sources, B1 converting abilities, B2 Aura triggers), told to
+  stop by 03:20 UTC. This batch is NOT landing tonight: it needs its own review and chain (epoch 119).
