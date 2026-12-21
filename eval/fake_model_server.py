@@ -336,8 +336,7 @@ class Policy:
             args["keep"] = True if correcting else rng.random() < 0.7
         elif "blocks" in props:
             text = next((str(m.get("content", "")) for m in reversed(msgs) if m.get("role") == "user"), "")
-            count = lambda tag: len(re.findall(r"(?:^|; )\d+ = ", (re.search(r"(?m)^%s: (.*)$" % tag, text) or [None, ""])[1]))  # noqa: E731
-            atk, blk = count("ATTACKERS"), count("YOUR BLOCKERS")
+            atk, blk = block_counts(text)
             args["blocks"] = required_block(msgs, rng) or ([] if correcting or not atk else [
                 {"blocker": b, "attacker": rng.randint(1, atk)} for b in range(1, blk + 1) if rng.random() < 0.5])
         elif "number" in props:
