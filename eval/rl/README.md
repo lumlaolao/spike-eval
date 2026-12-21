@@ -76,17 +76,18 @@ Record the demos again after a rebuild.
 
 `eval/rl/pools/<name>.json` lists fresh boards from the puzzle generator by hash. `train_pool.py draw` makes
 candidates, `seal` keeps those whose line solved in the engine and writes the manifest, `write` draws the same files
-again from it. The guard lets a board train only if a manifest or a suite's open split lists its bytes. A
-board is refused, when drawn and again when sealed, if any suite board, open or held out, has all its nonbasic cards
-but one (whatever their zones) or the same solution. The families of the third hard suite (`equip`, `infect`,
+again from it. The guard lets a generated board train only if a manifest lists its bytes.
+A board is refused, when drawn, sealed and written, if any suite board, open or held out, has all its nonbasic cards
+but one (whatever their zones) or all the steps of its solution but two (whatever their order). The families of the third hard suite (`equip`, `infect`,
 `landfall`, `tokens`) are never drawn and never train, their open boards included: a trained model meets them for the
 first time in the benchmark. Solving new boards of a trained family shows it learned the family; only the test
 families show more than that.
 
-- `train-v1` has no `drain` board: that generator picks from so few cards that every fresh board was a near-copy of a
+- `train-v1`: 988 boards (red 450, storm 257, ping 200, elf 25, grave 25, splice 20, copy 6, fling 5), 32,197 decisions
+  in their lines. It has no `drain` board: that generator picks from so few cards that every fresh board was a near-copy of a
   suite one. So `drain` is unseen too, when only this pool trains.
-- **Train on the pool, not on the suites' `open` boards.** The guard lets most of those train, but an open `drain` or
-  `splice` board can be a held-out one with a card moved.
+- **The suites' generated boards do not train, `open` ones included**: 106 of the 240 are less than 2 cards from a
+  held-out one. They stay a development set. Forge's own open puzzles and the rules boards may train.
 
 ## From rollouts to a training file
 

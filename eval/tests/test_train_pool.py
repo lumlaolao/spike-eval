@@ -61,7 +61,7 @@ class PoolTest(unittest.TestCase):
     def test_a_board_a_suite_holds_is_never_drawn(self):
         b = next(puzzle_gen.iter_boards("storm", 1, 1))
         text = b["text"]("storm_x")
-        got = train_pool.draw({"storm": 2}, 1, ([train_pool.cards_of(text)], set()))
+        got = train_pool.draw({"storm": 2}, 1, ([train_pool.cards_of(text)], []))
         self.assertEqual(len(got), 2)
         for t in got.values():
             self.assertGreaterEqual(train_pool.distance(train_pool.cards_of(text), train_pool.cards_of(t)), 2)
@@ -77,9 +77,18 @@ class PoolTest(unittest.TestCase):
         for t in (text, moved, other):
             self.assertIn("cards differ", train_pool.problem(t, held))
         cards, solutions = held
-        self.assertIn("same solution", train_pool.problem(text, ([], solutions)))
-        self.assertIsNone(train_pool.problem(text, ([], set())))
-        self.assertIn("test family", train_pool.problem(text.replace("generated-drain", "generated-tokens"), ([], set())))
+        self.assertIn("steps of its solution", train_pool.problem(text, ([], solutions)))
+        self.assertIsNone(train_pool.problem(text, ([], [])))
+        self.assertIn("test family", train_pool.problem(text.replace("generated-drain", "generated-tokens"), ([], [])))
+
+    def test_a_card_the_solution_never_plays_makes_no_new_puzzle(self):
+        """Review of 2026-12-21: a drawn board was a held-out one with Shock for Chain Lightning and an idle Goblin Guide:
+        two cards differ, one step does."""
+        text = (ROOT / "eval/puzzles/hard/gen/ping_e8c0c30d8064.pzl").read_text()
+        self.assertIn("cast Chain Lightning", text)
+        near = text.replace("Chain Lightning", "Shock").replace("p0hand=", "p0hand=Goblin Guide;", 1)
+        self.assertGreaterEqual(train_pool.distance(train_pool.cards_of(text), train_pool.cards_of(near)), 2)
+        self.assertIn("steps of its solution", train_pool.problem(near, train_pool.suite_boards()))
 
     def test_seal_checks_every_board_again(self):
         boards = self.root / "b"
@@ -101,13 +110,15 @@ class PoolTest(unittest.TestCase):
 
 
 class CommittedPoolsTest(unittest.TestCase):
-    """The pools this repository ships: nothing in one is a benchmark puzzle or of a test family, and the generator
-    still draws them (the first boards of each family: the whole pool is checked by `train_pool.py write`)."""
+    """The pools this repository ships: nothing in one is a benchmark puzzle, a near-copy of one or of a test family,
+    and the generator still draws them (the first board of three families here; `train_pool.py write` checks all)."""
 
     def test_the_committed_pools(self):
         held = train_pool.suite_boards()
         in_suites = eval_only.puzzle_splits()
-        for f in sorted(eval_only.POOLS.glob("*.json")):
+        pools = sorted(eval_only.POOLS.glob("*.json"))
+        self.assertIn("train-v1", [f.stem for f in pools])      # the pool the guide writes
+        for f in pools:
             m = json.loads(f.read_text())
             self.assertEqual(m["pool"], f.stem)
             self.assertFalse(set(m["spec"]) & set(eval_only.TEST_FAMILIES))

@@ -621,13 +621,14 @@ class MutationPinsTest(unittest.TestCase):
 class TestFamiliesTest(unittest.TestCase):
     """The third hard suite's families are the benchmark's unseen kind of puzzle: none of its boards trains."""
 
-    def test_an_open_board_of_a_test_family_is_refused_and_one_of_another_family_is_not(self):
+    def test_no_generated_suite_board_trains_and_a_rules_board_does(self):
         suite = json.loads((eval_only.SUITES / "puzzles-hard-gen3-v1.json").read_text())
         rec = next(r for r in suite["puzzles"] if r["split"] == "open")
         self.assertIn("test family " + rec["source"]["family"], eval_only.reasons(puzzle=ROOT / rec["pzl"], seeds=[1])[0])
         suite = json.loads((eval_only.SUITES / "puzzles-hard-gen2-v1.json").read_text())
         rec = next(r for r in suite["puzzles"] if r["split"] == "open")
-        self.assertEqual(eval_only.reasons(puzzle=ROOT / rec["pzl"], seeds=[1]), [])
+        self.assertIn("generated suite board", eval_only.reasons(puzzle=ROOT / rec["pzl"], seeds=[1])[0])
+        self.assertEqual(eval_only.reasons(puzzle=OPEN, seeds=[1]), [])
 
     def test_the_test_families_are_the_third_suites(self):
         suite = json.loads((eval_only.SUITES / "puzzles-hard-gen3-v1.json").read_text())

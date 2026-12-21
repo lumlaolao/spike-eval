@@ -291,7 +291,7 @@ def is_local(spec):
 
 
 def is_loopback(url):
-    """True when url names this machine (LlmSpikeGui.LLMBridgeFactory.isLoopback)."""
+    """True when url names this machine (LlmSpikeGui.LLMBridgeFactory.isLoopbackEndpoint)."""
     try:
         return (urllib.parse.urlparse(url or "").hostname or "") in ("localhost", "127.0.0.1", "::1")
     except ValueError:

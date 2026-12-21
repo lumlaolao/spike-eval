@@ -15,7 +15,9 @@ import seed_registry
 
 SUITES = evalpath.EVAL / "suites"
 POOLS = Path(__file__).resolve().parent / "pools"
-GUARD_VERSION = 3   # 2: content-hashed decks, every suite file, readers re-judge; 3: training pools, test families
+# 2: content-hashed decks, every suite file, readers re-judge; 3: training pools, test families; 4: no generated suite
+# board trains
+GUARD_VERSION = 4
 # Generated puzzle families no model may train on, whatever a suite record's split says: the third hard suite's.
 # A held-out board of a trained family shares its cards and its trick with the training boards, so only these show
 # whether a trained model plays a kind of puzzle it has not seen.
@@ -166,8 +168,12 @@ def _puzzle_reasons(name, digest, suites_dir):
         why = unverifiable(digest, suites_dir)
         return ["heldout puzzle %s (%s)" % (name, "unverifiable twin, read as held out: " + why if why
                                             else "a suite record with these bytes says heldout")]
-    return [] if splits == {"open"} else ["puzzle %s is not open in every suite record (splits %s)" % (
-        name, sorted(map(str, splits)))]
+    if splits != {"open"}:
+        return ["puzzle %s is not open in every suite record (splits %s)" % (name, sorted(map(str, splits)))]
+    if families.get(digest, set()) - {None}:   # 106 of the 240 were under 2 cards from a held-out one (2026-12-21)
+        return ["puzzle %s is a generated suite board, some of which are near-copies of held-out ones: a training pool's "
+                "boards train instead (train_pool.py)" % name]
+    return []
 
 
 def _deck_reasons(name, digest):

@@ -112,7 +112,7 @@ class Build:
 
     # A run whose environment names one of these is a JVM's only run of its kind (a step search, a probe): it gets a JVM
     # of its own, since no other run could share its session.
-    ONE_RUN = ("REPLAY_HANDOVER", "PZL_PROBE")
+    ONE_RUN = ("REPLAY_HANDOVER", "PZL_PROBE", "JEV_PROBE_OUT")
     sessions = None
 
     def __init__(self, build_dir=None, forge=None, java=None, allow_stale=False, sessions=True):
@@ -279,8 +279,9 @@ def run_arm(build, pzl_path, arm, seeds, out_dir, extra_env=None):
     if lost:
         raise RuntimeError("%s arm on %s: %d result row(s) did not reach the disk (full disk?); see %s/jvm.log"
                            % (arm, pzl_path, len(lost), out_dir))
-    if rc != 0 and not rows:
-        raise RuntimeError("%s arm on %s: JVM exit %s and no rows (see %s/jvm.log)" % (arm, pzl_path, rc, out_dir))
+    if rc != 0 and len(rows) < len(expand_seeds(str(seeds))):   # a JVM that died on the way: its rows are no arm
+        raise RuntimeError("%s arm on %s: JVM exit %s and only %d of its rows (see %s/jvm.log)"
+                           % (arm, pzl_path, rc, len(rows), out_dir))
     return rows
 
 

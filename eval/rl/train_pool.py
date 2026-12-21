@@ -11,8 +11,8 @@ training pool").
 eval/rl/pools/<name>.json: the guard (eval_only.py) lets a board train only when a manifest or a suite lists its
 bytes. `write` draws the same boards again from the manifest and checks every hash. Zero model calls.
 
-A board is refused, when drawn and again when sealed, if a suite board of any split has its cards but one (zones and
-basic lands do not count) or its solution. The families in eval_only.TEST_FAMILIES are never drawn: a model trained on
+A board is refused, when drawn, sealed and written, if a suite board of any split has its cards but one (zones and
+basic lands do not count) or its solution but two steps (whatever their order). The families in eval_only.TEST_FAMILIES are never drawn: a model trained on
 this pool meets them for the first time in the benchmark.
 """
 import argparse
@@ -31,9 +31,8 @@ import puzzle_format  # noqa: E402
 import puzzle_gen  # noqa: E402
 
 TRIES = 10 ** 7   # draws a family may take to fill its count
-
-
 MIN_CARDS = 2     # nonbasic cards a training board differs by from every suite board, at the least
+MIN_STEPS = 3     # and steps of its solution: a card the solution never plays makes no new puzzle
 BASICS = ("Plains", "Island", "Swamp", "Mountain", "Forest")
 ZONES = ("hand", "battlefield", "graveyard", "exile", "command")
 
@@ -47,31 +46,31 @@ def cards_of(text):
 
 
 def distance(a, b):
-    """How many cards must be exchanged to turn one board's cards_of into the other's."""
+    """How many entries must be exchanged to turn one Counter (cards_of, solution_of) into the other."""
     return max(sum((a - b).values()), sum((b - a).values()))
 
 
 def solution_of(text):
-    """The steps of a board's written solution."""
+    """The steps of a board's written solution, without their order: {step: count}."""
     part = text.partition("[solution]")[2].partition("\n[")[0]
-    return tuple(l.strip() for l in part.splitlines() if l.strip() and not l.startswith("#"))
+    return Counter(l.strip() for l in part.splitlines() if l.strip() and not l.startswith("#"))
 
 
 def suite_boards():
-    """(cards_of each, the solutions) of the puzzles this repository's suite files hold, whatever their split (Forge's
+    """(cards_of each, solution_of each) of the puzzles this repository's suite files hold, whatever their split (Forge's
     own puzzles are not generated boards)."""
-    cards, solutions = [], set()
+    cards, solutions = [], []
     for f in sorted(eval_only.SUITES.glob("*.json")):
         for rec in json.loads(f.read_text(encoding="utf-8")).get("puzzles") or []:
             if not str(rec.get("pzl", "")).startswith("forge:"):
                 text = puzzle_format.pzl_path(rec, evalpath.REPO).read_text(encoding="utf-8")
                 cards.append(cards_of(text))
-                solutions.add(solution_of(text))
-    return cards, solutions - {()}
+                solutions.append(solution_of(text))
+    return cards, [s for s in solutions if s]
 
 
 def problem(text, held):
-    """Why a board may not be training data, or None: a test family, a near-copy of a suite board, or its solution."""
+    """Why a board may not be training data, or None: a test family, or a near-copy of a suite board or of its solution."""
     family = text.partition("Rule:generated-")[2].split(None, 1)[:1]
     if not family or family[0] in eval_only.TEST_FAMILIES:
         return "its family (%s) is a test family or unnamed" % (family or ["none"])[0]
@@ -79,7 +78,10 @@ def problem(text, held):
     mine = cards_of(text)
     if any(distance(mine, c) < MIN_CARDS for c in cards):
         return "fewer than %d cards differ from a suite board" % MIN_CARDS
-    return "a suite board has the same solution" if solution_of(text) in solutions else None
+    steps = solution_of(text)
+    if any(distance(steps, s) < MIN_STEPS for s in solutions):
+        return "fewer than %d steps of its solution differ from a suite board's" % MIN_STEPS
+    return None
 
 
 def by_family(work, *columns):
@@ -154,7 +156,7 @@ def seal(name, folder, demo_file):
 
 
 def redraw(manifest):
-    """The boards of a manifest, drawn again; raises when the generator no longer gives the same bytes."""
+    """The boards of a manifest, drawn again; raises when the generator no longer gives the same bytes or one may not train."""
     want = {p["id"]: p["pzl_sha256"] for p in manifest["puzzles"]}
     need = {}
     for stem in want:
@@ -164,6 +166,11 @@ def redraw(manifest):
     off = [s for s, t in boards.items() if eval_only.hashlib.sha256(t.encode("utf-8")).hexdigest() != want[s]]
     if off:
         raise ValueError("%d boards are drawn with other bytes than the manifest's (%s)" % (len(off), sorted(off)[:3]))
+    held = suite_boards()     # a suite may have grown since the pool was sealed
+    for s, t in sorted(boards.items()):
+        why = problem(t, held)
+        if why:
+            raise ValueError("%s may not train any more: %s" % (s, why))
     return boards
 
 
