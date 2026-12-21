@@ -453,3 +453,38 @@ Under the rules the spell would be cast and countered on resolution; here A is l
   and subtracting; a reducer-guard test). MenuTruthTest 108/108. Batch 10 is READY for its chain next session
   (steps in the 00:55 section; prs/batch-10.md is current except the evidence placeholders).
 - The Combo miscount does NOT affect batch 9 (its adding side is the engine's estimate, which counts the same way).
+
+## 2026-12-21 02:35 UTC  CURRENT STATE (read this section first)
+
+- main = ffd73709 (PR #510 and #511 merged on 2026-12-20). Nothing else is merged.
+- BATCH 9 (wt-b9, branch fix/known-library-cards, head da85f30d, pushed). Its complete chain ran on b78cdf8a and
+  was as expected EXCEPT one regression found by the sweep (fz1 random: Builder's Bane tagged castable with no
+  legal target and no red mana, 4 FAILED-to-pay lines; main says not castable). Fixed in da85f30d (14 lines, a
+  test from that position; the ZNR2 puzzle still replays). Because the code changed, the whole re-check runs
+  again: CHAIN3 started 02:23 UTC, pid 26310, script scratchpad/wt-b9/chain3.sh, status
+  scratchpad/wt-b9/chain3.status, outputs in scratchpad/wt-b9/{acc3,final3,c3}. Stages: acceptance, five-suite
+  replay with --record at epoch 118, a second records commit + push, final acceptance, three gauntlet arms,
+  sweeps fz1 and fz10. Expected end about 04:20 UTC.
+- TO LAND BATCH 9: run `bash /home/user/notes/land-batch-9.sh`. It checks every expected result and prints
+  `LAND OK <head>` (having filled prs/batch-9.md and evidence/batch-9) or `DO NOT LAND: <reason>`. Only on LAND OK:
+  commit and push notes/session; create a fresh helper session (create_session, source
+  https://github.com/lumlaolao/spike-eval, model sonnet) that only opens the PR with `gh api -X POST
+  repos/lumlaolao/spike-eval/pulls` (head fix/known-library-cards at that sha, base main, text from
+  notes/session prs/batch-9.md, as for #510 and #511); wait for `git ls-remote origin 'refs/pull/*/head' | grep
+  ^<sha>`; then in /home/user/spike-eval: checkout main, ff-only to origin/main, `git merge --no-ff --no-commit
+  origin/fix/known-library-cards`, check `git diff --cached --quiet origin/fix/known-library-cards`, commit with
+  subject "Merge pull request #N from lumlaolao/fix/known-library-cards" and the PR title + body wrapped to 100
+  columns + the two trailers (the python snippet is in this session's history; the body is everything before the
+  last `---`), `git push origin main`.
+  On DO NOT LAND: merge nothing; write the reason here.
+- BATCH 10 (wt-b10, branch fix/payment-rollback, head b68ca15e, pushed) is written, unit-tested and reviewed; it
+  needs `git merge origin/main` (after batch 9 lands; also merge origin/fix/known-library-cards if batch 9 has not
+  landed, to pick up da85f30d), then its own full chain: scratchpad/wt-b10/chain.sh (epoch 119). Text:
+  prs/batch-10.md.
+- The owner's goal was "work until 8pm tonight then stop" (8pm Pacific = 04:00 UTC) and, later, "keep going and
+  merge when its done". I told the owner at about 02:25 UTC that the re-check ends after 8pm and that one merge-only
+  step is scheduled for after it; everything else stops at 04:00 UTC.
+- After both batches: restart the free sweeps on main from block fz17 (sweep-main/sweep.sh with FROM=17, its build
+  path B pointed at a current acceptance OUT and cwd at a worktree of main).
+- For the owner (unchanged, nothing done in code): a game in progress has no spend stop and the per-turn cap
+  counts play decisions only (reviews/review-batch-10-rollback-2026-12-20.md).
