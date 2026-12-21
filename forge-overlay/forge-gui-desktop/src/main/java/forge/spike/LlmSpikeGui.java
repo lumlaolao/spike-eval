@@ -439,8 +439,12 @@ public final class LlmSpikeGui {
      *  119 (2026-12-21, payment rollback): a play short of its targets is undone before any cost is paid (a new
      *  note says nothing was paid); mana converters, land Auras and chosen-colour sources are bounded, so fewer
      *  plays are offered untested; an "X or less" target list is checked at the most X.
+     *  120 (2026-12-21, the random arm's splits): the random arm draws a divided total (combat damage, a divided
+     *  spell, a damage shield) uniformly among the legal splits, no longer evenly (PuzzleArms.split), and the script
+     *  arm replays those draws; a tape recorded before drifts or runs out at its first split with a choice. The
+     *  model's asks are unchanged.
      */
-    static final String HARNESS_EPOCH = "harness-epoch-119";
+    static final String HARNESS_EPOCH = "harness-epoch-120";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */
