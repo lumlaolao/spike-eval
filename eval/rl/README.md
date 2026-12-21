@@ -39,13 +39,15 @@ python3 eval/puzzles/puzzle_score.py --suite eval/suites/puzzles-hard-gen3-v1.js
 
 - `openrouter:local/<name>` is the spec of a model you serve yourself: the lane speaks the OpenAI chat protocol, sends
   no key to loopback, needs no egress opt-in and costs $0. It is refused when `OPENROUTER_BASE_URL` is not loopback.
-  `run_batch.py` takes it too, for whole games against Forge's AI. The server must serve that name (`local/my-model`).
+  `run_batch.py` takes it too, for whole games against Forge's AI. The server must serve that name and parse tool calls; for vLLM and a
+  Qwen model: `vllm serve <checkpoint> --served-model-name local/my-model --enable-auto-tool-choice
+  --tool-call-parser hermes --max-model-len 16384`.
 - The training prompt is the benchmark's: the same seat code writes both. On one puzzle played both ways every
   request had equal `messages` (8 of 8) and the rollout keeps the harness's own `tools` (`answer` and `set_plan`),
   because a chat template writes them into the prompt. That holds for `puzzle_solve.py` without `--memory-tools`;
   `run_batch.py --memory-tools --lookahead` offers lookups this environment never trains.
 - `--max-tokens`: the harness asks for 32,000 by default, which a server with a smaller context refuses. A prompt on
-  the generated boards is about 12,000 characters of messages plus the tool list.
+  the generated boards is 5,000 to 6,200 tokens with its tool list.
 - Score both the untrained and the trained checkpoint, and report the floors beside them
   (`.claude/rules/eval.md`). Compare on the test families (`eval_only.TEST_FAMILIES`), which no training board uses.
 
@@ -98,7 +100,12 @@ rows = [json.loads(l) for l in open("runs/rl/sft.jsonl")]
 data = Dataset.from_list(rows, on_mixed_types="use_json")      # then SFTTrainer(train_dataset=data, ...)
 ```
 
-Train on the last assistant message only: the rest of each line is the prompt. `export.py rl` writes every trainable episode's decisions with
+Train on the last assistant message only: the rest of each line is the prompt. Checked on 2026-12-21 with 180 decisions
+of 4 pool boards: `datasets` gave every row back equal, and under the Qwen2.5 and Qwen3 chat templates the prompt is a
+prefix of the full text and the answer a `<tool_call>` block. A decision is 5,000 to 6,200 tokens, median 5,200. The
+Qwen3 template writes an empty `<think>` block before the call, so that model learns to answer without thinking.
+
+`export.py rl` writes every trainable episode's decisions with
 `group`, `reward` and the group-relative `advantage`. `--val F` holds out whole puzzles. Each episode is judged by
 the guard again before it is written.
 
