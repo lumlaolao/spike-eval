@@ -423,7 +423,10 @@ colour check is skipped (it can make its colours from any mana, as often as fed)
 is tapped for mana, its controller adds ..." (Wolfwillow Haven, Utopia Sprawl) adds its fixed output once per such
 land that is the seat's and untapped, and nothing for a tapped or another player's land (`auraManaFor`); any
 other such trigger, a non-fixed output, or a cost reducer for abilities keeps no bound. A tapped Signet never lifted it
-(`canPlay` fails its {T}). Since harness-epoch-111 a
+(`canPlay` fails its {T}). "Payable" for the bound means payable now, with mana abilities and the pool: only
+mana abilities can be activated while a cost is paid. A play that first needs another play (Arbor Elf untapping a
+Sprawl-enchanted Forest, a ritual) comes back on the next menu, each step being on the menu when it is legal
+(`anUntapperLineIsOfferedOneStepAtATime`). Since harness-epoch-111 a
 tapped-for-mana or mana-added trigger counts only if its ability, a sub-ability or an additional ability (a RepeatEach's, a Branch's) adds mana
 (`addsMana`: a Mana or ManaReflected effect; Sasaya's Essence adds it from a RepeatSubAbility), so C.A.M.P. or Manabarbs keeps the bound), and where that bound holds the mana units can be
 assigned to the symbols (harness-epoch-110, `coloursWithin`, `manaUnits`, `assignable`): each floating mana is one

@@ -2449,6 +2449,54 @@ public class MenuTruthTest {
         Assert.assertTrue(within(me2, card("Chronostutter", me2, ZoneType.Hand)), "a net-positive ability bound");
     }
 
+    /** Review of ee814323, item 1: an untapper is not a mana ability. Forest with Utopia Sprawl (green) and an
+     *  untapped Arbor Elf ("{T}: untap target Forest"): the bound says 2, and while a spell is paid for only mana
+     *  abilities can be activated, so Giant Spider {3}{G} is not castable. Each step of the legal line is on the
+     *  menu: tap the Forest by hand (2 float), untap it with the Elf, and the Spider is then on the menu and pays
+     *  with the pool and the Forest tapped again. */
+    @Test
+    public void anUntapperLineIsOfferedOneStepAtATime() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card forest = card("Forest", me, ZoneType.Battlefield);
+        Card sprawl = card("Utopia Sprawl", me, ZoneType.Battlefield);
+        sprawl.setChosenColors(List.of("green"));
+        sprawl.attachToEntity(forest, null);
+        card("Arbor Elf", me, ZoneType.Battlefield);
+        Card spider = card("Giant Spider", me, ZoneType.Hand);
+        g.getTriggerHandler().resetActiveTriggers();   // card() adds by a raw zone add: register the Sprawl's trigger
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 2, "the bound");
+        Assert.assertFalse(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Giant Spider"),
+                "castable with mana abilities alone");
+        String[][] steps = {{"Forest", "Arbor Elf"}, {"Arbor Elf", null}, {"Giant Spider", null}};
+        int[] at = {0};
+        List<String> menus = new java.util.ArrayList<>();
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1").on("You have priority", p -> {
+            String d = decision(p);
+            menus.add(d);
+            String[] s = steps[at[0]++];
+            for (String l : d.split("\n")) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*(\\d+)\\) ").matcher(l);
+                if (m.find() && l.contains(s[0]) && (s[1] == null || !l.contains(s[1]))) return "CHOICE: " + m.group(1);
+            }
+            Assert.fail("no option with " + s[0] + ": " + d);
+            return null;
+        });
+        PlayerControllerLLM ctrl = seat(g, model);
+        GoldenChecksTest.playAndResolve(ctrl, g, "the Forest tapped by hand");
+        Assert.assertTrue(forest.isTapped(), "the Forest not tapped: " + menus.get(0));
+        Assert.assertEquals(me.getManaPool().totalMana(), 2, "Forest and Sprawl float");
+        Assert.assertFalse(menus.get(0).contains("Giant Spider") && !menus.get(0).contains(PlayerControllerLLM.UNTESTED_PAY_NOTE),
+                "the Spider tagged castable at the start: " + menus.get(0));
+        GoldenChecksTest.playAndResolve(ctrl, g, "the Elf's untap");
+        Assert.assertFalse(forest.isTapped(), "the Elf did not untap the Forest: " + menus.get(1));
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Giant Spider"), "payable now, not offered: " + menus);
+        GoldenChecksTest.playAndResolve(ctrl, g, "Giant Spider");
+        Assert.assertTrue(GoldenChecksTest.has(me, ZoneType.Battlefield, "Giant Spider"), "not cast: " + spider.getZone());
+        Assert.assertTrue(forest.isTapped(), "the Forest not tapped again");
+        Assert.assertEquals(me.getManaPool().totalMana(), 0, "mana left over");
+    }
+
     /** B2 (sweep fz14 g-fz14, Witch's Vanity {1}{B}; here Walking Corpse, the same cost) with no mana. The opponent's Wolfwillow Haven gives mana to
      *  the enchanted land's controller only, and the seat's own Haven on a tapped Forest cannot fire: neither lifts
      *  the seat's bound. */

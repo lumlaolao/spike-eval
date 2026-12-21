@@ -12677,7 +12677,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  converter ({@link #convertsOnly}) is left out: it adds nothing to the total. A trigger counts only when its
      *  ability adds mana ({@link #addsMana}): C.A.M.P. and Manabarbs add none and keep the bound (they alone
      *  made 181 of 195 failed untested tries in the keyword gauntlet); two Forests and Utopia Sprawl make three
-     *  (review of 2026-12-19, item 2). */
+     *  (review of 2026-12-19, item 2). "Payable" means payable now, with mana abilities and the pool: only mana
+     *  abilities can be activated while a cost is paid. A play that first needs another play (Arbor Elf untapping
+     *  the Forest, a ritual) comes back on the next menu, once that play has resolved. */
     static int manaUpperBound(Player me) {
         List<int[]> extra = extraManaUnits(me);
         if (extra == null) return Integer.MAX_VALUE;
