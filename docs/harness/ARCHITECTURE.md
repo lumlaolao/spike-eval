@@ -477,13 +477,15 @@ Giant Growth from the graveyard was dropped though aimed at the seat's creature 
 has or may choose is one its `ValidTarget` names (`someTargetNamed`, also at the most X an unannounced X allows):
 the rival's Terror of the Peaks made Agadeem's Awakening (graveyard targets only, any number of them) target-priced,
 and a part of more than one target is never castable at every legal target, so the {B}{B}{B} cast was dropped
-(replay forge-PS_ZNR2). A target list that reads an X not announced yet (`cmcLEX`, `cmcEQX`) keeps the static:
-Repeal reaches the rival's Icefall Regent at X = 6 only (`aTargetListReadingAnUnannouncedExactXKeepsTheStatic`).
+(replay forge-PS_ZNR2). A target list that reads an X not announced yet as exact or a lower bound (`cmcEQX`, `NE`,
+`GE`, `GT`) keeps the static: Repeal reaches the rival's Icefall Regent at X = 5 only
+(`aTargetListReadingAnUnannouncedExactXKeepsTheStatic`); "X or less" (`cmcLEX`, `LT`) is checked at the most X,
+which is exact for it: Agadeem's Awakening never reaches the Terror (`aTargetListReadingXOrLessIsCheckedAtTheMostX`).
 When cost statics are the only target-dependence and a part takes more than one target (or a second part targets),
 the price is tested at the dearest set (`atDearestTargets`): the engine applies each static once per spell, so that
 is the untargeted price with every kept raise and every "unless" static applied and no target-read reduction, priced
-with one object each raise names set on a part; it pays, the play is castable (Agadeem's Awakening beside the
-Terror: {B}{B}{B} and 3 life; `aMultiTargetSpellBesideTheRegentIsPricedAtItsDearestSet`). A seat without the
+with one object each raise names set on a part; it pays, the play is castable (Frost Breath beside the
+rival's Icefall Regent with five Islands; `aMultiTargetSpellBesideTheRegentIsPricedAtItsDearestSet`). A seat without the
 untested list (a zero-model arm, `observer == null || rnd != null`) is offered a target-dependent play, in its place
 in the candidate order as on main, when it pays at some legal target or set, and not when it pays at none
 (`enumeratePlayOptions`' `untestedList`; `theRandomArmIsOfferedACostXByTargetPayableAtSomeTarget`). A play of more

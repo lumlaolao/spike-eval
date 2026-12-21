@@ -2248,10 +2248,10 @@ public class MenuTruthTest {
             PlayerControllerLLM ctrl = seat(g, model);
             Assert.assertTrue(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Agadeem's Awakening"),
                     "unpayable by test with " + (3 + x) + " lands");
-            // X is not announced yet and the target list reads it (cmcLEX), so the Terror's static is kept; the
-            // part takes any number of targets, so it is priced at the dearest set: {B}{B}{B} and 3 life, payable.
-            Assert.assertFalse(PlayerControllerLLM.targetCostStatics(awakeningSpell(awakening)).isEmpty(),
-                    "the Terror's static dropped though the target list reads an unannounced X");
+            // The target list reads "X or less" (cmcLEX): at the most X no candidate is the Terror, so its static
+            // is dropped and the cast is priced untargeted: {B}{B}{B}.
+            Assert.assertTrue(PlayerControllerLLM.targetCostStatics(awakeningSpell(awakening)).isEmpty(),
+                    "the Terror's static kept for a cmcLEX list that never reaches it");
             Assert.assertTrue(named(armMenu(ctrl, me), "Agadeem's Awakening"), "not on the random arm's menu");
             GoldenChecksTest.playAndResolve(ctrl, g, "Agadeem's Awakening, X=" + x);
             Assert.assertFalse(awakening.isInZone(ZoneType.Hand), "not cast at X = " + x);
@@ -2344,7 +2344,7 @@ public class MenuTruthTest {
     }
 
     /** Review of e2c0c46e, item 3: Repeal ("target nonland permanent with mana value X", X announced in the cast)
-     *  beside the rival's Icefall Regent: no target is a candidate at X unset or at the most X, but at X = 6 the
+     *  beside the rival's Icefall Regent: no target is a candidate at X unset or at the most X, but at X = 5 the
      *  Regent is, and the raise applies. The static is kept: the play's price depends on its target. */
     @Test
     public void aTargetListReadingAnUnannouncedExactXKeepsTheStatic() {
@@ -2512,6 +2512,26 @@ public class MenuTruthTest {
         Assert.assertTrue(GoldenChecksTest.has(me, ZoneType.Battlefield, "Giant Spider"), "not cast: " + spider.getZone());
         Assert.assertTrue(forest.isTapped(), "the Forest not tapped again");
         Assert.assertEquals(me.getManaPool().totalMana(), 0, "mana left over");
+    }
+
+    /** Review of c74e38d4: "X or less" (cmcLEX) is exact at the most X the announcement allows, so the static is
+     *  kept only when a target there is one it names. Agadeem's Awakening beside the rival's Terror of the Peaks,
+     *  the seat at 2 life: the Terror is never its target, so its 3-life raise does not apply and the cast is
+     *  castable for a model seat (with the static kept it was untested: {B}{B}{B} and 3 life, at 2 life). */
+    @Test
+    public void aTargetListReadingXOrLessIsCheckedAtTheMostX() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Zagoth Triome", me, ZoneType.Battlefield);
+        card("Terror of the Peaks", rival, ZoneType.Battlefield);
+        Card awakening = card("Agadeem's Awakening", me, ZoneType.Hand);
+        card("Grizzly Bears", me, ZoneType.Graveyard);
+        me.setLife(2, null);
+        seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        Assert.assertTrue(PlayerControllerLLM.targetCostStatics(awakeningSpell(awakening)).isEmpty(),
+                "the Terror's static kept for a cmcLEX list that never reaches it");
+        Assert.assertTrue(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Agadeem's Awakening"),
+                "not castable for a model seat at 2 life");
     }
 
     /** B2 (sweep fz14 g-fz14, Witch's Vanity {1}{B}; here Walking Corpse, the same cost) with no mana. The opponent's Wolfwillow Haven gives mana to

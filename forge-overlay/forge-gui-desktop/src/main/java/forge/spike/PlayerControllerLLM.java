@@ -12105,10 +12105,11 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  "spells that target it cost 3 life more" read Agadeem's Awakening's (graveyard targets only) price as
      *  target-defined, and its "any number of targets" part then failed atLegalTargets: the {B}{B}{B} cast
      *  was dropped as unpayable by test (replay forge-PS_ZNR2). A target list that reads an X not announced yet
-     *  (cmcLEX, cmcEQX) keeps the static: at an exact X (Repeal) the Regent is a candidate at X = 6 only, not at
-     *  X unset or at the most X (review of e2c0c46e, item 3). Any other X a target may read is looked for at the
-     *  most X the announcement allows; X is restored, and a throw keeps the static. */
-    static final java.util.regex.Pattern TARGET_READS_X = java.util.regex.Pattern.compile("(?:EQ|NE|LT|LE|GT|GE)X\\b");
+     *  as exact or as a lower bound (cmcEQX, NE, GE, GT) keeps the static: at an exact X (Repeal) the Regent is a
+     *  candidate at X = 5 only, not at X unset or at the most X (review of e2c0c46e, item 3). "X or less" (cmcLEX,
+     *  LT) and any other X a target may read are looked for at the most X the announcement allows, which is exact
+     *  for them (review of c74e38d4); X is restored, and a throw keeps the static. */
+    static final java.util.regex.Pattern TARGET_READS_X = java.util.regex.Pattern.compile("(?:EQ|NE|GT|GE)X\\b");
     static boolean someTargetNamed(SpellAbility sa, forge.game.staticability.StaticAbility st) {
         Card stHost = st.getHostCard();
         String[] valid = st.getParam("ValidTarget").split(",");
