@@ -2449,6 +2449,23 @@ public class MenuTruthTest {
         Assert.assertTrue(within(me2, card("Chronostutter", me2, ZoneType.Hand)), "a net-positive ability bound");
     }
 
+    /** The converter guard: a static that reduces ability costs could make a converter's cost less than its output,
+     *  so beside one the Urn is not a converter and the bound stays unlimited: Power Artifact on the Urn ({2} less,
+     *  Type$ Ability) and Zirda, the Dawnwaker (no Type, abilities you activate). Chronostutter stays offered. */
+    @Test
+    public void aCostReducerKeepsAConverterUnbounded() {
+        for (String reducer : new String[] {"Power Artifact", "Zirda, the Dawnwaker"}) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0);
+            Card urn = card("Urn of Godfire", me, ZoneType.Battlefield);
+            Card r = card(reducer, me, ZoneType.Battlefield);
+            if (reducer.equals("Power Artifact")) r.attachToEntity(urn, null);
+            g.getAction().checkStaticAbilities();
+            Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), Integer.MAX_VALUE, "bounded beside " + reducer);
+            Assert.assertTrue(within(me, card("Chronostutter", me, ZoneType.Hand)), "dropped beside " + reducer);
+        }
+    }
+
     /** Review of ee814323, item 1: an untapper is not a mana ability. Forest with Utopia Sprawl (green) and an
      *  untapped Arbor Elf ("{T}: untap target Forest"): the bound says 2, and while a spell is paid for only mana
      *  abilities can be activated, so Giant Spider {3}{G} is not castable. Each step of the legal line is on the
