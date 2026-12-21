@@ -26,6 +26,10 @@ Also:
   graveyard-targeting X spell beside Terror of the Peaks is castable, not untested (carried from the last review of
   the previous landing).
 
+- **The fake model answers a required block**: on a blockers ask carrying the REQUIRED line its first-option and
+  random policies send a block (the next pair after each refusal), so sweeps stop showing two lost decisions that
+  were the fake model's doing. Asks without the line get the old answers.
+
 The zero-model arms never see untested plays; their menus do not change.
 
 ## Why
