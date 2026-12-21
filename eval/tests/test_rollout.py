@@ -286,7 +286,8 @@ class MainTest(Base):
         eps = rollout.load_episodes(path)
         self.assertEqual([e["n_steps"] for e in eps], [2, 2])
         self.assertEqual(len({e["run_id"] for e in eps}), 1)
-        self.assertEqual(len(out.strip().splitlines()), 2)
+        lines = out.strip().splitlines()
+        self.assertEqual((len(lines), lines[-1][:19]), (3, "2 episodes, 2 valid"))
 
     def test_main_refuses_a_non_empty_out_unless_append(self):
         self.patched()

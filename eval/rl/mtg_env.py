@@ -39,7 +39,7 @@ import evalpath  # noqa: E402,F401
 import eval_only  # noqa: E402  (the guard MtgEnv.reset calls)
 from aggregate import unscorable  # noqa: E402  (the one rule for a row the model did not fully play)
 import fake_model_server  # noqa: E402  (its parser of the legal options is the one the env uses)
-from puzzle_baselines import ADD_OPENS  # noqa: E402  (the one list of the JVM's --add-opens)
+import puzzle_baselines  # noqa: E402  (Build: the one place that finds a compiled build and refuses a stale one)
 
 MODEL_SPEC = "openrouter:rl/policy"  # loopback: exempt from the egress gate, never sent a key
 OPTION = re.compile(r"(?m)^\s*(\d+)\) (.*)$")
@@ -126,8 +126,9 @@ class _Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self):
+    def __init__(self, attempt=lambda: 0):
         super().__init__(("127.0.0.1", 0), _Handler)
+        self.attempt = attempt       # which attempt of the JVM is playing: two attempts may ask the same question
         self.lock = threading.Lock()
         self.events = queue.Queue()  # ("obs", _Pending) | ("exit", rc)
         self.current = None          # the unanswered _Pending
@@ -137,6 +138,14 @@ class _Server(ThreadingHTTPServer):
         self.deduped = 0             # a retry of the unanswered ask (the same decision, as intended)
         self.deduped_after_answer = 0   # a request identical to the answered one: see the handler
         self.closing = False
+
+    def new_episode(self):
+        """The next attempt of the same JVM: its counters start again, its first request is already parked."""
+        with self.lock:
+            self.count = self.requests = 1
+            self.deduped = self.deduped_after_answer = 0
+            self.last = None
+            self.current.index = 1
 
     @property
     def base_url(self):
@@ -154,7 +163,7 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(401, {"error": {"message": "loopback env refuses Authorization headers"}})
         try:
             body = json.loads(raw.decode("utf-8"))
-            key = messages_key(body.get("messages") or [])
+            key = "%d:%s" % (srv.attempt(), messages_key(body.get("messages") or []))
         except (ValueError, UnicodeDecodeError) as e:
             return self._send(400, {"error": {"message": "bad request: %s" % e}})
         with srv.lock:
@@ -204,32 +213,30 @@ def chat_reply(arguments, index):
 
 
 class JvmLauncher:
-    """Starts LlmSpikeHeadless from a built Forge checkout (nothing is built or installed)."""
+    """Starts LlmSpikeHeadless on a compiled build (nothing is built here): `build`, a directory an acceptance run
+    compiled (OUT), or the newest one compiled from this checkout's overlay. A build of other sources is refused
+    unless allow_stale (puzzle_baselines.Build)."""
 
-    def __init__(self, forge_home=None, classpath_file=None, java=None, xmx="1536m"):
-        self.forge = Path(os.path.expandvars(forge_home or os.environ.get("FORGE_HOME") or "/root/forge")).expanduser()
-        self.cp_file = Path(classpath_file or os.environ.get("FORGE_CP_FILE") or "/tmp/forge_cp.txt")
-        self.java = java or os.environ.get("JAVA", "java")
-        self.xmx = xmx
+    def __init__(self, build=None, forge_home=None, java=None, allow_stale=False):
+        self.args = (build, forge_home, java, allow_stale)
+        self.build = None
+        self.stamps = {}   # what ran, for the episode's record: a puzzle's result row names only its epoch
+        self.lock = threading.Lock()
 
     def __call__(self, env, out_dir):
-        classes = self.forge / "forge-gui-desktop/target/classes"
-        if not (classes / "forge/spike/LlmSpikeHeadless.class").is_file():
-            raise EnvError("no compiled overlay in %s (this env builds nothing)" % classes)
-        if not self.cp_file.is_file():
-            raise EnvError("no classpath file %s" % self.cp_file)
-        args = []
-        for o in ADD_OPENS:
-            args += ["--add-opens", o + "=ALL-UNNAMED"]
-        args += ["-Xmx" + self.xmx, "-Dfile.encoding=UTF-8", "-Djava.util.Arrays.useLegacyMergeSort=true",
-                 "-Dapple.awt.UIElement=true", "-Djava.awt.headless=true",
-                 "-cp", "%s:%s" % (classes, self.cp_file.read_text().strip())]
-        argfile = Path(out_dir) / "java.args"
-        argfile.write_text("\n".join(args) + "\n")
-        log = open(Path(out_dir) / "jvm.log", "w")
-        return subprocess.Popen([self.java, "@%s" % argfile, "forge.spike.LlmSpikeHeadless"],
-                                cwd=str(self.forge / "forge-gui-desktop"), env=env, stdout=log,
-                                stderr=subprocess.STDOUT, start_new_session=True)
+        with self.lock:   # found once, at the first episode: a pool shares one launcher
+            if self.build is None:
+                try:
+                    self.build = puzzle_baselines.Build(*self.args)
+                except SystemExit as e:   # Build speaks to a command line; a trainer's loop gets an exception
+                    raise EnvError(str(e))
+                self.stamps = {"overlay_sha": self.build.overlay_sha,
+                               "engine_sha": (evalpath.REPO / "FORGE_COMMIT").read_text(encoding="utf-8").strip()}
+        argfile = self.build.argfile(out_dir)
+        with open(Path(out_dir) / "jvm.log", "w") as log:
+            return subprocess.Popen([self.build.java, "@%s" % argfile, "forge.spike.LlmSpikeHeadless"],
+                                    cwd=str(self.build.forge / "forge-gui-desktop"), env=env, stdout=log,
+                                    stderr=subprocess.STDOUT, start_new_session=True)
 
 
 def scrubbed_environ():
@@ -242,16 +249,24 @@ def scrubbed_environ():
 
 
 class MtgEnv:
-    """reset(puzzle=<.pzl> [, seed]) | reset(seed=<n> [, deck=<file>]) -> obs; step(action) -> (obs, reward, done, info).
+    """reset(puzzle=<.pzl> [, seed] [, prefix=<demo steps>]) | reset(seed=<n> [, deck=<file>]) -> obs;
+    step(action) -> (obs, reward, done, info).
 
     obs is {"episode", "step", "messages", "legal", "schema", "kind"} (kind "decision", or "correction" when the
     engine refused the previous answer and re-asks); on done step returns obs None. The reward is 1.0 for a
     solved puzzle / a won game, else 0.0; info["valid"] is False for an episode that must not be trained on (a
-    capped game, a missing row, a step timeout). `launcher(env, out_dir) -> Popen` starts the game process."""
+    capped game, a missing row, a step timeout). `launcher(env, out_dir) -> Popen` starts the game process.
+
+    `attempts=G` plays up to G attempts of one puzzle in one JVM: reset(puzzle=P, seed=s) asks it for seeds
+    s..s+G-1, and the next reset, for the same puzzle and the next seed, takes the attempt that is already waiting
+    instead of a new JVM (7 s of an 8 s episode). Any other reset starts a new one.
+
+    `prefix` (demos.py) is played before the first observation: the policy starts that many decisions into a proven
+    solution. The steps are not the policy's: they are counted in info["prefix_steps"] and never returned."""
 
     def __init__(self, launcher=None, out_root=None, keep_out=False, step_timeout_s=300.0, first_timeout_s=240.0,
                  call_timeout_ms=900000, game_cap_ms=1_800_000, model=MODEL_SPEC, extra_env=None,
-                 allow_eval_only=False):
+                 allow_eval_only=False, attempts=1):
         self.launcher = launcher or JvmLauncher()
         self.out_root = Path(out_root) if out_root else None
         self.keep_out, self.step_timeout_s, self.first_timeout_s = keep_out, step_timeout_s, first_timeout_s
@@ -261,9 +276,14 @@ class MtgEnv:
             raise ValueError("extra_env cannot set %s: the guard judged the start reset was given"
                              % sorted(set(self.extra_env) & JUDGED_START))
         self.allow_eval_only = allow_eval_only
+        self.attempts = max(1, int(attempts))
+        self.last_seed = None    # the last seed the running JVM will play
+        self.attempt = 0         # 0-based index of this episode in its JVM: result rows before it are other episodes'
+        self.ahead = None        # the parked first request of the JVM's next attempt
+        self.prefix_steps = 0
         self.eval_only = []
         self.server = self.proc = self.out_dir = self.pending = None
-        self.mode = self.puzzle_id = self.seed = None
+        self.mode = self.puzzle_id = self.puzzle_path = self.seed = None
         self.episode = self.corrections = 0
         self.t_reset = self.startup_s = 0.0
         self.step_ms = []   # wall ms from the answer written to the next observation or the end
@@ -273,24 +293,42 @@ class MtgEnv:
         atexit.register(lambda: ref() is not None and ref().close())
 
     # ---------------------------------------------------------------- lifecycle
-    def reset(self, puzzle=None, seed=None, deck=None):
-        self.close()
+    def _continues(self, puzzle, seed, deck):
+        """True when the running JVM's next attempt, whose first request is parked, is the start asked for."""
+        return (self.ahead is not None and deck is None and puzzle is not None and self.mode == "puzzle"
+                and self.puzzle_path == str(Path(puzzle).resolve()) and (1 if seed is None else int(seed)) == self.seed + 1)
+
+    def reset(self, puzzle=None, seed=None, deck=None, prefix=()):
+        going_on = self._continues(puzzle, seed, deck)
+        if not going_on:
+            self.close()
         if puzzle is None and seed is None:
             raise EnvError("reset needs puzzle=<.pzl> or seed=<n>")
         self.eval_only = eval_only.reasons(puzzle=puzzle, seeds=[1 if seed is None else seed] if puzzle is not None
                                            else [seed], deck=deck, game=puzzle is None)
         if self.eval_only and not self.allow_eval_only:
+            self.close()
             raise EnvError("eval-only data, never training data (eval/rl/README.md, \"Eval-only data\"): %s; "
                            "allow_eval_only=True plays it marked eval_only" % "; ".join(self.eval_only))
         self.episode += 1
-        self.corrections, self.step_ms, self.finished = 0, [], False
+        self.corrections, self.step_ms, self.finished, self.prefix_steps = 0, [], False, 0
+        if going_on:
+            payload, self.ahead = self.ahead, None
+            self.seed, self.attempt = self.seed + 1, self.attempt + 1
+            self.t_reset, self.startup_s = time.time(), 0.0
+            self.server.new_episode()
+            return self._start(payload, prefix)
+        if puzzle is not None and seed is None:
+            seed = 1
+        self.attempt = 0
         self.mode = "puzzle" if puzzle is not None else "game"
         self.seed = seed
         root = self.out_root or Path(tempfile.mkdtemp(prefix="mtg-env-"))
         root.mkdir(parents=True, exist_ok=True)
         self._scratch = None if self.out_root else root
         self.out_dir = Path(tempfile.mkdtemp(prefix="ep%d-" % self.episode, dir=str(root)))
-        self.server = _Server()
+        results = self.out_dir / "puzzle-results.jsonl"
+        self.server = _Server(attempt=lambda: _count_lines(results))   # a row is written as its attempt ends
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         env = scrubbed_environ()
         env.update(DECISION_ONLY)
@@ -299,10 +337,12 @@ class MtgEnv:
                     "OPENROUTER_TIMEOUT_MS": str(self.call_timeout_ms), "OPENROUTER_IDLE_MS": str(self.call_timeout_ms),
                     "EVAL_OUT": str(self.out_dir), "GAME_CAP_MS": str(self.game_cap_ms)})
         if self.mode == "puzzle":
-            self.puzzle_id = Path(puzzle).stem
-            env.update({"PUZZLE": str(Path(puzzle).resolve()), "PZL_SEEDS": str(1 if seed is None else int(seed))})
+            self.puzzle_id, self.puzzle_path = Path(puzzle).stem, str(Path(puzzle).resolve())
+            self.last_seed = int(seed) + self.attempts - 1
+            env.update({"PUZZLE": self.puzzle_path, "PZL_SEEDS": "%d..%d" % (int(seed), self.last_seed)
+                        if self.attempts > 1 else str(int(seed))})
         else:
-            self.puzzle_id = None
+            self.puzzle_id = self.puzzle_path = None
             env["GAME_SEED"] = str(int(seed))
             if deck:
                 env["DECK_A"] = env["DECK_B"] = str(Path(deck).resolve())
@@ -322,7 +362,23 @@ class MtgEnv:
             self.close()
             raise EnvError("no first decision (%s, rc=%s): %s" % (kind, payload, tail))
         self.startup_s = time.time() - self.t_reset
-        return self._observe(payload)
+        return self._start(payload, prefix)
+
+    def _start(self, payload, prefix):
+        """The first observation of an episode, after its prefix has been played."""
+        obs = self._observe(payload)
+        for i, want in enumerate(prefix):
+            why = prefix_mismatch(want, obs)
+            if why is None:
+                obs, _, done, info = self.step(want["args"])
+                why = ("the game ended" if done else None if info["accepted"] else "the engine refused it")
+            if why is not None:
+                self.close()
+                raise EnvError("prefix step %d of %d does not fit %s seed %s: %s" % (
+                    i + 1, len(prefix), self.puzzle_id, self.seed, why))
+            self.prefix_steps += 1
+            obs["step"] = 1
+        return obs
 
     @staticmethod
     def _watch(proc, server):
@@ -340,7 +396,7 @@ class MtgEnv:
         pending.legal = parse_ask(msgs)
         correction = any(m.get("role") == "tool" and str(m.get("content", "")).startswith("ERROR:") for m in msgs[-3:])
         self.corrections += correction
-        return {"episode": self.episode, "step": pending.index, "messages": msgs, "legal": pending.legal,
+        return {"episode": self.episode, "step": pending.index - self.prefix_steps, "messages": msgs, "legal": pending.legal,
                 "schema": answer_schema(pending.body.get("tools")),
                 "kind": "correction" if correction else "decision"}
 
@@ -356,25 +412,34 @@ class MtgEnv:
         pending.event.set()
         kind, payload = self._next(self.step_timeout_s)
         self.step_ms.append(round((time.time() - t0) * 1000.0, 1))
-        if kind == "obs":
+        over = kind == "obs" and self.server.attempt() > self.attempt   # this attempt's row is written: the request
+        #                                                                 is the next attempt's first
+        if kind == "obs" and not over:
             nxt = self._observe(payload)
             # a correction means the engine refused `args`: the step was not an answer (rollout.py marks it so)
-            return nxt, 0.0, False, {"step": payload.index, "args": args, "accepted": nxt["kind"] != "correction"}
-        if kind == "exit":
+            return nxt, 0.0, False, {"step": payload.index - self.prefix_steps, "args": args, "accepted": nxt["kind"] != "correction"}
+        if over:
+            reward, info = self._result(None)
+            self.ahead = payload
+        elif kind == "exit":
             reward, info = self._result(payload)
         else:
             reward, info = 0.0, {"valid": False, "error": "step_timeout", "step_timeout_s": self.step_timeout_s}
+        info["stamps"] = dict(getattr(self.launcher, "stamps", {}), **info.get("stamps", {}))
         info.update(self._stats())
         if self.eval_only:
             info["eval_only"] = list(self.eval_only)
         self.finished = True
-        self.close()
+        if not over:
+            self.close()
         return None, reward, True, info
 
     def _stats(self):
         s, ms = self.server, sorted(self.step_ms)
+        ahead = 1 if self.ahead is not None else 0   # the next attempt's first request is not this episode's
         return {"episode": self.episode, "mode": self.mode, "puzzle": self.puzzle_id, "seed": self.seed,
-                "decisions": s.count, "requests": s.requests, "deduped": s.deduped,
+                "attempt": self.attempt, "prefix_steps": self.prefix_steps,
+                "decisions": s.count - ahead, "requests": s.requests - ahead, "deduped": s.deduped,
                 "deduped_after_answer": s.deduped_after_answer, "corrections": self.corrections,
                 "step_ms_median": ms[len(ms) // 2] if ms else None, "step_ms_max": ms[-1] if ms else None,
                 "startup_s": round(self.startup_s, 2), "episode_s": round(time.time() - self.t_reset, 2)}
@@ -384,14 +449,15 @@ class MtgEnv:
         """(reward, info). valid is False for an episode that must not be trained on: no verdict row, a verdict
         the scorers refuse (a deck-out solve, a decision lost to a dead bridge or a routing filter), a decision the
         harness took with its fixed option after two refused answers (`lost_decisions`, read off the game's own
-        decision rows: `answer_via` "lost"), or a JVM that did not exit 0. The reward is 1 only for a valid win."""
+        decision rows: `answer_via` "lost"), or a JVM that did not exit 0. The reward is 1 only for a valid win. rc is
+        None while the JVM goes on to its next attempt: this one's row is written, so its verdict stands."""
         info = {"jvm_rc": rc, "valid": True}
         if self.mode == "puzzle":
             rows = _jsonl(self.out_dir / "puzzle-results.jsonl")
-            if not rows:
+            if len(rows) <= self.attempt:   # an earlier attempt's row is not this one's
                 info.update(valid=False, error="no puzzle result row", jvm_tail=self._jvm_tail())
                 return 0.0, info
-            row = rows[-1]
+            row = rows[self.attempt]
             for k in ("status", "solver_actions", "model_calls", "win_condition", "solver_loss_reason",
                       "log_sha256", "tainted_by_deckout", "acceptance", "bridge_down_decisions", "routing_refusals"):
                 if k in row:
@@ -416,15 +482,16 @@ class MtgEnv:
             info["bridge_down_decisions_a"] = g.get("bridge_down_decisions_a") or 0
             ok = g.get("winner") in ("A", "B") and not unscorable(g)
             won = g.get("winner") == "A"
-        info["lost_decisions"] = sum(1 for f in sorted(self.out_dir.glob("game-*.jsonl")) for r in _jsonl(f)
+        logs = "game-*.jsonl" if self.attempts == 1 else "game-%d-*.jsonl" % self.seed   # EvalLog: one file a seed
+        info["lost_decisions"] = sum(1 for f in sorted(self.out_dir.glob(logs)) for r in _jsonl(f)
                                      if r.get("answer_via") == "lost")
-        if rc != 0:
+        if rc not in (0, None):
             info.setdefault("error", "jvm_rc %s" % rc)
         # a request identical to the answered one was replied with the previous action (see the handler): the
         # policy did not choose that step, so the episode is not its trajectory
         if self.server.deduped_after_answer:
             info.setdefault("error", "deduped_after_answer %d" % self.server.deduped_after_answer)
-        info["valid"] = bool(ok and rc == 0 and not info["lost_decisions"] and not self.server.deduped_after_answer)
+        info["valid"] = bool(ok and rc in (0, None) and not info["lost_decisions"] and not self.server.deduped_after_answer)
         return (1.0 if won and info["valid"] else 0.0), info
 
     def _jvm_tail(self, n=600):
@@ -437,7 +504,7 @@ class MtgEnv:
     def close(self):
         """Kill the JVM, release parked handlers, close the port, delete the scratch directory."""
         proc, srv = self.proc, self.server
-        self.proc = self.server = self.pending = None
+        self.proc = self.server = self.pending = self.ahead = None
         if proc is not None and proc.poll() is None:
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
@@ -467,6 +534,31 @@ class MtgEnv:
 
 # What the result row or game line says about the build and the interface the episode ran on.
 STAMP_KEYS = ("engine_sha", "overlay_sha", "harness_epoch", "observation_version", "pzl_sha256")
+
+
+def prefix_mismatch(want, obs):
+    """Why a recorded demo step is not an answer to this observation, or None: the field asked for and the text of
+    every option it picks must be the ones the demo was recorded on."""
+    legal = obs.get("legal") or {}
+    if want.get("field") != legal.get("field"):
+        return "the demo answered `%s`, the engine asks `%s`" % (want.get("field"), legal.get("field"))
+    if "picked" in want and picked_text(want["args"], legal) != want["picked"]:
+        return "the demo picked %s, the same numbers now read %s" % (want["picked"], picked_text(want["args"], legal))
+    return None
+
+
+def picked_text(args, legal):
+    """The texts of the options an answer picks, in its order ([] for an answer that picks none)."""
+    texts = {o["n"]: o["text"] for o in legal.get("options", [])}
+    nums = [args["option"]] if "option" in args else args.get("options") or []
+    return [texts.get(n) for n in nums]
+
+
+def _count_lines(path):
+    try:
+        return Path(path).read_bytes().count(b"\n")
+    except OSError:
+        return 0
 
 
 def _stamps(row):
