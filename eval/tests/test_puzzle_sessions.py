@@ -14,8 +14,14 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # eval/
 import evalpath  # noqa: E402,F401  (every eval script folder on sys.path)
+import module_tmp  # noqa: E402
 import puzzle_baselines as pb  # noqa: E402
 import puzzle_sessions as ps  # noqa: E402
+
+
+def setUpModule():
+    module_tmp.isolate(__name__)
+
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -91,7 +97,7 @@ class SessionTest(unittest.TestCase):
         # Red when the session's key leaves out part of the environment: the second run would play without LOOKAHEAD.
         a, b, c = self.run_job("one"), self.run_job("two", LOOKAHEAD="1"), self.run_job("three")
         self.assertNotEqual(a[1], b[1])
-        self.assertEqual(a[1], c[1], "one idle JVM is kept beside the running one")
+        self.assertEqual(a[1], c[1], "an idle JVM is kept beside the running one")
         self.assertEqual((b[2] / "plays.txt").read_text().split()[1:], ["1"])
 
     def test_a_dead_jvm_loses_its_run_and_no_other(self):
@@ -136,12 +142,12 @@ class SessionTest(unittest.TestCase):
 
     def test_idle_jvms_are_bounded_and_none_outlives_the_pool(self):
         # Red when a session of another setting is never closed: a run over many settings would fill the memory.
-        for k in range(4):
+        for k in range(5):
             self.run_job("one", LOOKAHEAD=str(k))
         live = list(self.build.sessions.live)
-        self.assertEqual(len(live), 2)
+        self.assertEqual(len(live), 3)
         self.build.sessions.close()
-        self.assertEqual([s.proc.poll() is None for s in live], [False, False])
+        self.assertEqual([s.proc.poll() is None for s in live], [False] * 3)
 
 
 if __name__ == "__main__":

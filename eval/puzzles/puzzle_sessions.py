@@ -24,6 +24,8 @@ JOB_NAMES = ("PUZZLE", "PZL_SEEDS", "PZL_TAPE", "EVAL_OUT", "CONTROLLER_A", "CON
 REPLY = b"[JOB] "
 TIMED_OUT = -9     # what Build.run returns for a JVM killed at its timeout
 # A heap that later runs would share is not one to go on with: the JVM ends, and the run it was playing is lost.
+# Otherwise the JVM's defaults: the quick compiler alone (-XX:TieredStopAtLevel=1 -XX:+UseSerialGC) took 192 s for the
+# 68 lines of hard-gen3 where the full one took 133 s, side by side on a loaded machine (137 s of CPU against 164 s).
 SESSION_FLAGS = ("-XX:+ExitOnOutOfMemoryError",)
 
 
@@ -123,8 +125,9 @@ class Session:
 
 
 class Pool:
-    """The live sessions of one Build. At most one JVM is kept beyond the most runs that were ever played at once, so
-    `-j 1` can hold two settings (a suite's script lines and its greedy arm) and `-j 4` five JVMs."""
+    """The live sessions of one Build: at most KEPT more than the most runs that were ever played at once. `run` plays
+    a hard puzzle under three settings (the plain arms, greedy, the written line), and `-j 1` keeps a JVM for each."""
+    KEPT = 2
 
     def __init__(self):
         self.lock = threading.Lock()
@@ -155,7 +158,7 @@ class Pool:
             self.idle = [(k, s) for k, s in self.idle if s not in gone]
             found = next((i for i in reversed(range(len(self.idle))) if self.idle[i][0] == key), None)
             session = self.idle.pop(found)[1] if found is not None else None
-            while session is None and self.idle and len(self.idle) + self.running > self.peak + 1:
+            while session is None and self.idle and len(self.idle) + self.running > self.peak + self.KEPT:
                 gone.append(self.idle.pop(0)[1])
             self.live -= set(gone)
         for s in gone:

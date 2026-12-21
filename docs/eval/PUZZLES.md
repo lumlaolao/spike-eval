@@ -154,6 +154,7 @@ stdin and answers each with the exit code a process of its own would have had.
   mutable static by reflection, so a new one fails the test until it is reset there or named with why it may stay.
 - What a run prints goes to its own `jvm.log`. What the JVM prints outside any run (its startup) is kept apart and joins
   the `jvm.log` of a run the JVM died in.
+- `puzzle_sessions.Pool` keeps at most two idle JVMs (about 0.9 GB each) beyond the `-j` that play.
 - A run over its timeout costs its JVM (exit -9), and a JVM that dies loses the run it was playing: that run is reported
   as a dead JVM is and never played again by itself. A JVM ends itself after a run that left a game thread behind, and
   on an exhausted heap (`-XX:+ExitOnOutOfMemoryError`).
