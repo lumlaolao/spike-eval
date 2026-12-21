@@ -36,10 +36,15 @@ pays at some targets only is offered as untested):
   another plan can pay stays offered. The tap part is tested against the payer, not the ability's controller
   (Charismatic Conqueror's unless-cost was forced to decline), in the real payment too.
 - **A cost the target defines** (Reflecting Mirror: X is twice the targeted spell's mana value) and **a cost a
-  target raises or reduces** (Mavinda's "{8} more unless it targets your creature", Icefall Regent, Ajani's
-  Response; 72 scripts): castable only if payable at every legal target, untested if at some, dropped only if at
-  none. A failure is remembered per target: the play leaves the menu only when every legal target has failed in
-  this mana state, and a many-target play never leaves it. The seat's note names the target that failed.
+  target raises or reduces** (Mavinda's "{8} more unless it targets your creature", Icefall Regent, Terror of the
+  Peaks, Ajani's Response; 72 scripts). For a model seat: castable only if payable at every legal target, untested
+  if at some, dropped only if at none. A part of more than one target is priced at its dearest target set (the
+  engine applies each cost static once per spell). A cost static counts only when a legal target of the spell can
+  meet it. A failure is remembered per target: a single-target play leaves the menu only when every legal target
+  has failed in this mana state, a many-target play never does, and the seat's note names what failed.
+- **The zero-model arms keep every play main offered them**: random, first, pass, script and search have no
+  untested list, so they are offered a target-dependent play when it pays at some legal target, in the same list
+  position as before.
 - **A may-play cast is priced as the cast it will be** (Elite Spellbinder: "costs {2} more"; the seat was shown
   `cost: {4}{B}` and charged {6}{B}). Every priced spell is now priced with itself as the cast spell, which is what
   the engine's cost statics read; the cost text the seat reads is the cost charged.
@@ -60,7 +65,8 @@ block, random and first-option policies).
   RepeatTest, GoldenChecksTest, LineFindingProbeTest); the two legacy cases were seen red by removing their guards
 - an early acceptance on 810c8569 passed 23/23 with every pin unchanged
 - the keyword gauntlet, three arms of 29 games: KW_LINE
-- the sweep, 10 blocks of 40 decks (seeds fz1 to fz10), random then first-option policy, 800 games:
+- the sweep, 6 blocks of 40 decks (seeds fz1, fz2 and the four blocks that showed the defects on main: fz9,
+  fz10, fz12, fz15), random then first-option policy, 480 games:
   SWEEP_LINE
 - puzzle lines replayed at epoch 118: REPLAY_LINE
 
@@ -88,7 +94,12 @@ path only). Games before and after cannot pool. No JSONL field changed.
   MEDIUM; fixed in a905b5dd (`reviews/review-batch-9-cast-pricing-*`)
 - review @ a905b5dd: two MEDIUM (a second-failure rule hid a payable many-target play; a note that was not true),
   LOW; the rule is removed and the notes asserted in 39f6a1e6 (`reviews/review-batch-9-target-statics-*`)
-- 39f6a1e6 was read by the author's session only
+- the first closing run on 39f6a1e6 stopped at the puzzle replay: forge-PS_ZNR2 no longer replayed (a905b5dd took
+  every target-reading cost static in play, so Agadeem's Awakening beside Terror of the Peaks left the menu); fixed
+  in e2c0c46e with the puzzle's position as a test
+- review @ e2c0c46e: the zero-model arms had lost target-dependent plays main offered them; an exact-X target list
+  dropped a static it should keep; fixed in c74e38d4 (`reviews/review-batch-9-static-narrowing-*`)
+REVIEW_LAST
 
 ## Not done
 
