@@ -15,3 +15,7 @@ removal, sacrificing another card); no mana ability untaps a source; doublers an
 count outputs are exact during a payment; Signet chains and filter lands sum to +1 each; no double subtraction
 between the new rules; dropping an unpayable costed ability from the colour units cannot remove a colour the seat
 can make now; the changed test expectation is right by the rule; nothing else reads the bound.
+
+Correction after the fix (b68ca15e): on main and in batch 9 the adding side is the engine's estimate, which also
+counts such a land as three, so adding and subtracting agree there; the mismatch came in only with
+`netSourceBound` on this branch. Batch 9 does not have this corner.

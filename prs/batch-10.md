@@ -60,7 +60,9 @@ tags follow), and one note is new. No JSONL field changed.
   (de8a093d): every step is on the menu and the spell returns once the mana floats. MEDIUM (no test of the
   reducer guard): e78ca60d (`reviews/review-batch-10-mana-bounds-*`)
 - de8a093d, e78ca60d, e4765138 and 18d6b9c9 were read by the author's session only
-- aa13ea93 (the net bound of a costed source): REVIEW_AA13
+- aa13ea93 (the net bound of a costed source): review: two MEDIUM (the bound subtracted a land making
+  one mana of either colour as three while the new net bound added it as one; no test of its reducer guard); fixed
+  in b68ca15e, which the author's session read (`reviews/review-batch-10-net-bound-*`)
 
 ## Not done
 

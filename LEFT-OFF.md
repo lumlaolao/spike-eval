@@ -446,3 +446,10 @@ Under the rules the spell would be cast and countered on resolution; here A is l
   non-tapping costed ability that nets mana, a source whose cost can be paid by another costed source in a cycle),
   and whether dropping an ability whose other costs cannot be paid from `manaUnits` can remove a colour the seat
   can still make. Then update prs/batch-10.md (the Signet line under Not done is now fixed; add the review).
+
+## 2026-12-21 01:20 UTC
+
+- Batch 10 head is b68ca15e (pushed): the review of aa13ea93 is done and fixed (one shared net count for adding
+  and subtracting; a reducer-guard test). MenuTruthTest 108/108. Batch 10 is READY for its chain next session
+  (steps in the 00:55 section; prs/batch-10.md is current except the evidence placeholders).
+- The Combo miscount does NOT affect batch 9 (its adding side is the engine's estimate, which counts the same way).
