@@ -418,3 +418,18 @@ Under the rules the spell would be cast and countered on resolution; here A is l
 - wt-b10 (fix/payment-rollback) = b0d2acec + a merge of wt-b9's head (35e945d0). A worker is building the true
   mana bounds for untested plays (B3 tapped costed sources, B1 converting abilities, B2 Aura triggers), told to
   stop by 03:20 UTC. This batch is NOT landing tonight: it needs its own review and chain (epoch 119).
+
+## 2026-12-21 00:55 UTC
+
+- Batch 10 (wt-b10, branch fix/payment-rollback, head 18d6b9c9, pushed) is WRITTEN AND UNIT-TESTED, waiting for
+  batch 9 to merge: the pre-payment undo (f0917747, b0d2acec), the true mana bounds (644f66a4 converters, e25456f3
+  land Auras, ee814323 chosen colour; 3b5a8457 a test), the untapper sequence test (de8a093d: the review's HIGH
+  was not a defect), the reducer-guard test (e78ca60d), "X or less" target lists checked at the most X (e4765138),
+  harness-epoch-119 (18d6b9c9). MenuTruthTest 103/103. Reviews: reviews/review-batch-10-*.
+- To land batch 10 (next session): `git -C /home/user/wt-b10 merge origin/main` after batch 9 is on main, push,
+  then `(setsid nohup bash /tmp/claude-0/s/443346542116/scratchpad/wt-b10/chain.sh > .../chain.out 2>&1 &)`
+  (full chain, expects epoch 119, sweeps fz1 fz2 fz9 fz10 fz12 fz14 fz15; about 3 h). PR text: prs/batch-10.md
+  (placeholders HEAD_SHA, JAVA_N, PY_N, KW_LINE, SWEEP_LINE, UNTESTED_LINE, REPLAY_LINE). If the scratchpad was
+  cleared, rebuild the chain script from wt-b5's pattern (LEFT-OFF sections above describe it).
+- Batch 9 chain at 00:47: acceptance PASS on c74e38d4; rules-sample 36/0, forge-builtin 30/2 (the two known),
+  hard-gen3 68/0, hard-gen 116/0; hard-gen2 running.
