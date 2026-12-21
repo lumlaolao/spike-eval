@@ -161,6 +161,15 @@ CANCEL_PICK = ("DECISION: Choose the cards to sacrifice.\nOptions:\n  1) Elf\n  
                "to cancel the play.\n")
 NAME_ASK = ("DECISION: NAME A CARD [Dispossess: Choose an artifact card name.] This spell targets: YOU (fz14). Name an "
             "artifact card.\nANSWER: call `answer` with `card`: the exact card name.\n")
+MUST_BLOCK = "Wall 0/4 @14 must block an attacker, but has not been assigned to block any."
+PLAIN_BLOCKS = ("DECISION: COMBAT — declare blockers. Incoming: Bear 2/2 @66, Elf 1/1 @61.\n"
+                "ATTACKERS: 1 = Bear 2/2 @66; 2 = Elf 1/1 @61\nYOUR BLOCKERS: 1 = Wall 0/4 @14; 2 = Ape 3/3 @15; "
+                "3 = Rat 1/1 @16\nANSWER: call `answer` with `blocks`: pairs of a blocker number and an attacker "
+                "number (an empty list for no blocks).\n")
+REQUIRED_BLOCKS = ("DECISION: COMBAT — declare blockers. Incoming: Bear 2/2 @66, Elf 1/1 @61.\n"
+                   "ATTACKERS: 1 = Bear 2/2 @66; 2 = Elf 1/1 @61\nYOUR BLOCKERS: 1 = Wall 0/4 @14; 2 = Ape 3/3 @15; "
+                   "3 = Rat 1/1 @16\nREQUIRED: no blocks is not legal here: " + MUST_BLOCK + "\nANSWER: call "
+                   "`answer` with `blocks`: pairs of a blocker number and an attacker number.\n")
 
 
 class FakeModelAnswerKindsTest(unittest.TestCase):
@@ -257,6 +266,28 @@ class FakeModelAnswerKindsTest(unittest.TestCase):
         nudged = [{"role": "user", "content": CANCEL_PICK}, {"role": "assistant", "content": "I pick 1"},
                   {"role": "user", "content": "You did not call `answer`, so nothing was done. Call `answer` now."}]
         self.assertEqual(fms.question(nudged), CANCEL_PICK)
+
+    def blocks_after(self, name, content, refusals, seed="s1"):
+        """The `blocks` answered to `content` after `refusals` refused declarations in the same conversation."""
+        p = policy(policy=name, seed=seed, answer_tool=True, answer_invalid=0)
+        msgs = [{"role": "user", "content": content}]
+        for _ in range(refusals):
+            msgs += [{"role": "assistant", "content": ""}, {"role": "tool", "content": "ERROR: " + MUST_BLOCK
+                     + " Nothing was done. Call `answer` again with a legal value."}]
+        out = p.answer_calls({"tools": FIXED}, msgs, {"answer"}, lambda n, a: {"name": n, "arguments": json.dumps(a)})
+        return [(b["blocker"], b["attacker"]) for b in json.loads(out[-1]["arguments"])["blocks"]]
+
+    def test_a_blockers_ask_that_requires_a_block_gets_one_pair_then_the_next_after_each_refusal(self):
+        self.assertEqual(self.blocks_after("first", REQUIRED_BLOCKS, 0), [(1, 1)])
+        self.assertEqual([self.blocks_after("first", REQUIRED_BLOCKS, k)[0] for k in range(1, 7)],
+                         [(1, 2), (2, 1), (2, 2), (3, 1), (3, 2), (1, 1)])
+        self.assertEqual(self.blocks_after("first", PLAIN_BLOCKS, 0), [], "no REQUIRED line: no blocks, as before")
+        self.assertEqual(self.blocks_after("first", PLAIN_BLOCKS, 1), [])
+        got = {tuple(self.blocks_after("random", REQUIRED_BLOCKS, k, seed=s)) for s in "abcdefgh" for k in (0, 1)}
+        self.assertTrue(all(len(g) == 1 and 1 <= g[0][0] <= 3 and 1 <= g[0][1] <= 2 for g in got), got)
+        self.assertTrue(len(got) > 1, got)
+        self.assertEqual(self.blocks_after("random", REQUIRED_BLOCKS, 0, seed="q"),
+                         self.blocks_after("random", REQUIRED_BLOCKS, 0, seed="q"), "a seed replays")
 
     def test_a_card_name_ask_for_a_kind_names_a_card_of_that_kind(self):
         self.assertEqual(self.ask("first", NAME_ASK)["card"], "Sol Ring")
