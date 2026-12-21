@@ -436,10 +436,11 @@ the snapshot legend explain it (observation-faithful-v50). A cost whose X the ta
 cost has an X the seat does not announce and the X SVar reads the target, `Targeted$`, `TargetedObjects$`,
 `AllTargeted$`: Reflecting Mirror's "{X}, {T}" with X twice the target spell's mana value) reads X = 0 before a
 target is chosen, so the test is run at each legal target in turn, taken off again in `finally`
-(`atEveryLegalTarget`). Not tested, so never castable: a part that may take more than one target (Builder's Bane's
-"X target artifacts", X growing with the targets), a part that is not the only one that targets (X may read another
-part's target, `onlyTargetingPart`), or one with more than `TARGET_SCAN` candidates. It is castable only when every
-legal target pays; when none fits the mana bound (`cheapestAtAReducingTarget` prices the cheapest target) it is
+(`atLegalTargets`: every, some or none). A part that may take more than one target (Builder's Bane's "X target
+artifacts", X growing with the targets), a part that is not the only one that targets (X may read another part's
+target, `onlyTargetingPart`), or one with more than `TARGET_SCAN` candidates is never "every": it is "some" when it
+pays with no target (each part may take none) or at one legal target. For a model seat a play is castable only when
+every legal target pays; when none fits the mana bound (`cheapestAtAReducingTarget` prices the cheapest target) it is
 dropped, and otherwise it is offered untested, so a payment that fails at the target the seat picked is the untested
 path, not `FAILED to pay` (sweep fz23; `MenuTruthTest` `aCostXDefinedByTheTarget...`). Such a failure holds back
 that target only (`untestedTargetKey`: the key below plus the target; the log and the seat's note,
@@ -454,7 +455,17 @@ Giant Growth from the graveyard was dropped though aimed at the seat's creature 
 has or may choose is one its `ValidTarget` names (`someTargetNamed`, also at the most X an unannounced X allows):
 the rival's Terror of the Peaks made Agadeem's Awakening (graveyard targets only, any number of them) target-priced,
 and a part of more than one target is never castable at every legal target, so the {B}{B}{B} cast was dropped
-(replay forge-PS_ZNR2; `anAnnouncedXSpellWithAnyNumberOfTargetsIsOfferedBesideATargetCostStatic`). A play of more than one target is never held back (a failed set says nothing of another:
+(replay forge-PS_ZNR2). A target list that reads an X not announced yet (`cmcLEX`, `cmcEQX`) keeps the static:
+Repeal reaches the rival's Icefall Regent at X = 6 only (`aTargetListReadingAnUnannouncedExactXKeepsTheStatic`).
+When cost statics are the only target-dependence and a part takes more than one target (or a second part targets),
+the price is tested at the dearest set (`atDearestTargets`): the engine applies each static once per spell, so that
+is the untargeted price with every kept raise and every "unless" static applied and no target-read reduction, priced
+with one object each raise names set on a part; it pays, the play is castable (Agadeem's Awakening beside the
+Terror: {B}{B}{B} and 3 life; `aMultiTargetSpellBesideTheRegentIsPricedAtItsDearestSet`). A seat without the
+untested list (a zero-model arm, `observer == null || rnd != null`) is offered a target-dependent play, in its place
+in the candidate order as on main, when it pays at some legal target or set, and not when it pays at none
+(`enumeratePlayOptions`' `untestedList`; `theRandomArmIsOfferedACostXByTargetPayableAtSomeTarget`). A play of more
+than one target is never held back (a failed set says nothing of another:
 Builder's Bane failed at two targets pays at one); the seat's note names the set that could not be paid in this
 mana state. `untestedFailure` returns what it held back (the whole play, one target, nothing) and the note is
 chosen from that (`untestedFailedNote`). A failed payment, and a paid play the stack refuses for want of a

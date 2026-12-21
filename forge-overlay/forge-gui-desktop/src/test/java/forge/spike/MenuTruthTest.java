@@ -2248,8 +2248,11 @@ public class MenuTruthTest {
             PlayerControllerLLM ctrl = seat(g, model);
             Assert.assertTrue(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Agadeem's Awakening"),
                     "unpayable by test with " + (3 + x) + " lands");
-            Assert.assertTrue(PlayerControllerLLM.targetCostStatics(awakeningSpell(awakening)).isEmpty(),
-                    "the Terror's static read as one a graveyard target can meet");
+            // X is not announced yet and the target list reads it (cmcLEX), so the Terror's static is kept; the
+            // part takes any number of targets, so it is priced at the dearest set: {B}{B}{B} and 3 life, payable.
+            Assert.assertFalse(PlayerControllerLLM.targetCostStatics(awakeningSpell(awakening)).isEmpty(),
+                    "the Terror's static dropped though the target list reads an unannounced X");
+            Assert.assertTrue(named(armMenu(ctrl, me), "Agadeem's Awakening"), "not on the random arm's menu");
             GoldenChecksTest.playAndResolve(ctrl, g, "Agadeem's Awakening, X=" + x);
             Assert.assertFalse(awakening.isInZone(ZoneType.Hand), "not cast at X = " + x);
             Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().filter(Card::isLand).allMatch(Card::isTapped),
@@ -2275,6 +2278,84 @@ public class MenuTruthTest {
         seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
         Assert.assertTrue(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Morbid Plunder"),
                 "unpayable by test beside the Regent");
+    }
+
+    /** The menu a zero-model arm with the legacy menu reads (the random arm: faithfulMenu is false for it). */
+    private static List<forge.game.spellability.SpellAbility> armMenu(PlayerControllerLLM ctrl, Player me) {
+        return ctrl.menuSpells(PlayerControllerLLM.enumeratePlayOptions(me, true, false));
+    }
+
+    private static PlayerControllerLLM randomArm(Game g) {
+        LineFindingProbeTest.Recorder r = new LineFindingProbeTest.Recorder("CHOICE: 1");
+        return new PlayerControllerLLM(g, g.getPlayers().get(0), new LobbyPlayerAi("Seat", null), "Seat", "", r, r,
+                "random");
+    }
+
+    /** Review of e2c0c46e, items 1 and 2: Frost Breath ("tap up to two target creatures", {2}{U}) beside the
+     *  rival's Icefall Regent ("spells that target it cost {2} more"). With three Islands it pays aimed at nothing
+     *  and not aimed at the Regent: untested for the model seat, and on the random arm's menu (main offered it;
+     *  an arm has no untested list). With five Islands it pays at the dearest set (the Regent's raise applied once
+     *  however many targets): castable, and aimed at the Regent it pays all five. */
+    @Test
+    public void aMultiTargetSpellBesideTheRegentIsPricedAtItsDearestSet() {
+        for (int lands : new int[] {3, 5}) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+            for (int i = 0; i < lands; i++) card("Island", me, ZoneType.Battlefield);
+            Card regent = card("Icefall Regent", rival, ZoneType.Battlefield);
+            Card breath = card("Frost Breath", me, ZoneType.Hand);
+            Assert.assertTrue(named(armMenu(randomArm(g), me), "Frost Breath"),
+                    "not on the random arm's menu with " + lands + " Islands");
+            GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                    .on("You have priority", GoldenChecksTest.choice("CAST Frost Breath"))
+                    .on("Choose TARGETS", p -> "PICKS: " + GoldenChecksTest.opt(p, "Icefall Regent"));
+            PlayerControllerLLM ctrl = seat(g, model);
+            PlayerControllerLLM.PlayOptions po = PlayerControllerLLM.enumeratePlayOptions(me, true, true);
+            if (lands == 3) {
+                Assert.assertFalse(named(po.spells, "Frost Breath"), "castable though aimed at the Regent it costs 5");
+                Assert.assertTrue(named(po.mightPay, "Frost Breath"), "not untested with three Islands");
+                continue;
+            }
+            Assert.assertTrue(named(po.spells, "Frost Breath"), "not castable with five Islands");
+            GoldenChecksTest.playAndResolve(ctrl, g, "Frost Breath at the Regent");
+            Assert.assertFalse(breath.isInZone(ZoneType.Hand), "not cast");
+            Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().allMatch(Card::isTapped), "{2} more not paid");
+            Assert.assertTrue(regent.isTapped(), "the Regent is not tapped");
+        }
+    }
+
+    /** Review of e2c0c46e, item 1: Reflecting Mirror beside two Mountains with Lava Spike (X = 2) and Misguided Rage
+     *  (X = 6) on the stack pays at one target: on the random arm's menu, as on main. With the Rage alone it pays at
+     *  no target: not on it. */
+    @Test
+    public void theRandomArmIsOfferedACostXByTargetPayableAtSomeTarget() {
+        for (boolean spike : new boolean[] {true, false}) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+            card("Reflecting Mirror", me, ZoneType.Battlefield);
+            for (int i = 0; i < 2; i++) card("Mountain", me, ZoneType.Battlefield);
+            if (spike) castAt(g, "Lava Spike", rival, me);
+            castAt(g, "Misguided Rage", rival, me);
+            PlayerControllerLLM arm = randomArm(g);
+            me.dangerouslySetController(arm);
+            Assert.assertEquals(named(armMenu(arm, me), "Reflecting Mirror"), spike,
+                    "the Mirror on the random arm's menu" + (spike ? " (Lava Spike affordable)" : " (none affordable)"));
+        }
+    }
+
+    /** Review of e2c0c46e, item 3: Repeal ("target nonland permanent with mana value X", X announced in the cast)
+     *  beside the rival's Icefall Regent: no target is a candidate at X unset or at the most X, but at X = 6 the
+     *  Regent is, and the raise applies. The static is kept: the play's price depends on its target. */
+    @Test
+    public void aTargetListReadingAnUnannouncedExactXKeepsTheStatic() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Island", me, ZoneType.Battlefield);
+        card("Icefall Regent", rival, ZoneType.Battlefield);
+        Card repeal = card("Repeal", me, ZoneType.Hand);
+        seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        Assert.assertFalse(PlayerControllerLLM.targetCostStatics(awakeningSpell(repeal)).isEmpty(),
+                "the Regent's static dropped for Repeal (cmcEQX)");
     }
 
     private static forge.game.spellability.SpellAbility awakeningSpell(Card c) {
