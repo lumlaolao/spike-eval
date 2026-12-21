@@ -2485,4 +2485,20 @@ public class MenuTruthTest {
         card("Mana Flare", g2.getPlayers().get(1), ZoneType.Battlefield);
         Assert.assertTrue(within(me2, card("Centaur Courser", me2, ZoneType.Hand)), "Mana Flare must keep no bound");
     }
+
+    /** Colour (sweep fz10 g-fz29, Infernal Captor {3}{R}; here Hill Giant, the same cost): Coldsteel Heart set to
+     *  black makes black only, as the engine reads its "Chosen" (AbilityManaPart.getChosenColor), so with three
+     *  Swamps there is no red: not offered. Set to red, it pays the {R}: offered. */
+    @Test
+    public void aChosenColourSourceMakesItsChosenColourOnly() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card heart = card("Coldsteel Heart", me, ZoneType.Battlefield);
+        heart.setChosenColors(List.of("black"));
+        for (int i = 0; i < 3; i++) card("Swamp", me, ZoneType.Battlefield);
+        Card giant = card("Hill Giant", me, ZoneType.Hand);
+        Assert.assertFalse(within(me, giant), "a Heart set to black counted for {R}");
+        heart.setChosenColors(List.of("red"));
+        Assert.assertTrue(within(me, giant), "a Heart set to red did not pay {R}");
+    }
 }

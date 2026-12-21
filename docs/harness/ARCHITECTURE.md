@@ -428,7 +428,8 @@ tapped-for-mana or mana-added trigger counts only if its ability, a sub-ability 
 (`addsMana`: a Mana or ManaReflected effect; Sasaya's Essence adds it from a RepeatSubAbility), so C.A.M.P. or Manabarbs keeps the bound), and where that bound holds the mana units can be
 assigned to the symbols (harness-epoch-110, `coloursWithin`, `manaUnits`, `assignable`): each floating mana is one
 unit of its colour, and each source one activation of its best ability (Sol Ring two units), a unit usable for any
-colour its abilities name; mana with a spend restriction counts only where the engine's
+colour its abilities name (a "Chosen" colour read as the card's chosen colours, as the engine reads it: Coldsteel
+Heart set to black makes no red, sweep fz10 g-fz29); mana with a spend restriction counts only where the engine's
 `meetsManaRestrictions` lets it pay for this cast (`mayPayFor`: Omen Hawker's mana, abilities only, is not
 counted for a spell; a check that throws counts it; a restriction that reads the cast, `wasCastFrom...`, `CastSa`,
 `isCastFaceDown`, is read with the card's current zone as its cast-from zone, `asCastFromHere`, in the bound and in

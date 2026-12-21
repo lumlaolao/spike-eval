@@ -12540,8 +12540,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  colour, and per mana source on its battlefield the units one activation of its best playable mana ability
      *  makes (one with a mana cost counts though nothing pays it yet, its cost not taken off), each unit usable for
      *  any colour that any of the source's abilities names ({@code Produced$ R}, {@code Combo U R}; {@code Any} is
-     *  any of WUBRG). A source whose ability cannot be classified (a chosen colour, a reflected one: Command Tower,
-     *  Exotic Orchard, Reflecting Pool) counts any colour and {@link #GENEROUS} units. Null (no bound) where a
+     *  any of WUBRG; {@code Chosen} the card's chosen colours: Coldsteel Heart). A source whose ability cannot be
+     *  classified (no colour chosen, a reflected one: Command Tower, Exotic Orchard, Reflecting Pool) counts any
+     *  colour and {@link #GENEROUS} units. Null (no bound) where a
      *  replacement could change the mana made (a ProduceMana replacement on a card in a zone where the engine runs
      *  them, battlefield, graveyard, exile, command or stack: not a library or hand). A static that lets mana be
      *  spent as another colour is {@link #manaConversion}, per cast. {@code exclude} contributes nothing. Mana that
@@ -12594,8 +12595,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
             if (part != ma && part.getManaPart() == null) continue;
             if (part.getApi() != forge.game.ability.ApiType.Mana || part.getManaPart() == null) return unknown;
             String made = part.getManaPart().getOrigProduced().trim();
+            // "Chosen" is the card's chosen colours, as the engine reads it (AbilityManaPart.getChosenColor):
+            // Coldsteel Heart set to black makes black only (sweep fz10 g-fz29 counted it for {R}). None chosen
+            // leaves no token: unknown, generous.
+            if (made.contains("Chosen")) made = made.replace("Chosen", part.getManaPart().getChosenColor(part)).trim();
             boolean combo = made.startsWith("Combo ");
-            if (combo) made = made.substring(6);
+            if (combo) made = made.substring(6).trim();
+            if (made.isEmpty()) return unknown;
             String[] toks = made.split("\\s+");
             for (String t : toks) {
                 if (t.equals("C")) mask |= C_BIT;
