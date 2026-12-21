@@ -110,6 +110,9 @@ path only). Games before and after cannot pool. No JSONL field changed.
 - A failed or stack-refused payment refunds only mana: a sacrifice, discard, exile or life paid before the failure
   stays paid (older than this change; recorded with a real example, Bone Splinters aimed at the sacrificed creature).
 - A cost X defined through a count, a remembered or sacrificed card, or a sub-ability is still priced at X = 0.
+- The mana bound subtracts a "Combo" land (one mana of either colour) tapped by a "tap N" cost as three mana, not
+  one, so a tap-N play whose greedy test payment failed can be dropped where it should be offered untested (found
+  by the next batch's review; the miscount is older and also applies to a play's own card; fixed in that batch).
 - From the last review: an "X or less" target list keeps a cost static it could drop (an untested label where
   castable is true); Repeal beside Icefall Regent is still tagged castable at the unraised price (as on main);
   ARCHITECTURE.md and a test comment say "X = 6" for the Regent, whose mana value is 5.
