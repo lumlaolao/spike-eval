@@ -433,3 +433,16 @@ Under the rules the spell would be cast and countered on resolution; here A is l
   cleared, rebuild the chain script from wt-b5's pattern (LEFT-OFF sections above describe it).
 - Batch 9 chain at 00:47: acceptance PASS on c74e38d4; rules-sample 36/0, forge-builtin 30/2 (the two known),
   hard-gen3 68/0, hard-gen 116/0; hard-gen2 running.
+
+## 2026-12-21 01:15 UTC
+
+- Batch 10 head is now aa13ea93 (pushed): the Signet group was two causes. A tapped mana-costed source still lent
+  its colours to the colour check (`manaUnits` kept an ability whose other costs cannot be paid); and a costed
+  source beside pool mana made the total unlimited (now `netSourceBound`: the pool plus each source once at its
+  output minus the least its cost takes; Signet +1, Guild Globe 0; no bound if a static reduces ability costs or
+  an output cannot be read). MenuTruthTest 105/105.
+- aa13ea93 HAS NOT BEEN REVIEWED. Before batch 10's chain: one read-only review of aa13ea93 whose question is
+  whether `netSourceBound` is a true upper bound (a source usable more than once: an untap-self mana ability, a
+  non-tapping costed ability that nets mana, a source whose cost can be paid by another costed source in a cycle),
+  and whether dropping an ability whose other costs cannot be paid from `manaUnits` can remove a colour the seat
+  can still make. Then update prs/batch-10.md (the Signet line under Not done is now fixed; add the review).

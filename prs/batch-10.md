@@ -14,6 +14,8 @@ True bounds now (a play is dropped only when no payment with mana abilities and 
 - **A land Aura's extra mana** (Wolfwillow Haven, Utopia Sprawl) counts once per land that is the seat's and
   untapped, not as unlimited; an opponent's Aura counts nothing. Global doublers and replacements stay unlimited.
 - **A source of a chosen colour** (Coldsteel Heart) is read as its chosen colour.
+- **A mana-costed source beside pool mana** (a Signet, Guild Globe) counts its net output once (Signet +1, Globe
+  0), not as unlimited; and a costed ability whose other costs cannot be paid (a tapped Signet) lends no colour.
 - What "payable" means for the bound is written down: payable now. A play that first needs another play (an untap
   ability, a ritual) comes back on the next menu; a test walks Forest, Utopia Sprawl and Arbor Elf step by step.
 
@@ -58,11 +60,11 @@ tags follow), and one note is new. No JSONL field changed.
   (de8a093d): every step is on the menu and the spell returns once the mana floats. MEDIUM (no test of the
   reducer guard): e78ca60d (`reviews/review-batch-10-mana-bounds-*`)
 - de8a093d, e78ca60d, e4765138 and 18d6b9c9 were read by the author's session only
+- aa13ea93 (the net bound of a costed source): REVIEW_AA13
 
 ## Not done
 
-- The Signet case of the sweeps (a costed source with pool mana, about 32 failed tries) has another cause that was
-  not found; counter-spending sources (6 tries) are not bounded.
+- Counter-spending sources (6 failed tries in the sweeps) are not bounded.
 - Back from the Brink: a failed mana payment after its exile cost leaves the card exiled (needs a snapshot restore
   or an engine patch).
 - A game in progress has no spend stop and the per-turn cap counts play decisions only (written up for the owner
