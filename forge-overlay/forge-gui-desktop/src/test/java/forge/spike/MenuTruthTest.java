@@ -2387,4 +2387,32 @@ public class MenuTruthTest {
         Assert.fail("no spell for the exiled " + c.getName());
         return null;
     }
+    // ---- The mana bound's "unlimited" cases (sweep fz9..fz17: 210 of 215 failed untested tries were unlimited) ----
+
+    private static boolean within(Player me, Card c) {
+        forge.game.spellability.SpellAbility sa = c.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        return PlayerControllerLLM.withinManaBound(sa, me);
+    }
+
+    private static void floating(Player me, Card src, byte... colours) {
+        for (byte b : colours) me.getManaPool().addMana(new forge.game.mana.Mana(b, src, null, me));
+    }
+
+    /** B3 (sweep fz10 g-fz13, Eternal Thirst {1}{B}; here Walking Corpse, the same cost and no target): W, U and
+     *  G floating and both Signets tapped. A tapped Signet makes no mana: the pool (no black) is all there is. */
+    @Test
+    public void aTappedSignetBesidePoolManaKeepsTheBound() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card a = card("Azorius Signet", me, ZoneType.Battlefield);
+        card("Simic Signet", me, ZoneType.Battlefield).setTapped(true);
+        a.setTapped(true);
+        floating(me, a, forge.card.MagicColor.WHITE, forge.card.MagicColor.BLUE, forge.card.MagicColor.GREEN);
+        Card thirst = card("Walking Corpse", me, ZoneType.Hand);
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 3, "the bound counts the pool only");
+        Assert.assertFalse(within(me, thirst), "a tapped Signet lifted the bound: {1}{B} offered with W, U, G");
+        a.setTapped(false);
+        Assert.assertTrue(within(me, thirst), "an untapped Signet fed by the pool must keep the bound unlimited");
+    }
 }
