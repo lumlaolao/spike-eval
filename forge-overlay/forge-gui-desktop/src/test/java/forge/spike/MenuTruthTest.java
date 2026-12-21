@@ -2224,6 +2224,71 @@ public class MenuTruthTest {
         Assert.assertFalse(named(modelMenu(ctrl, me), "Giant Growth"), "offered on the strength of the Blastoderm:" + why);
     }
 
+    /** Replay forge-PS_ZNR2: Agadeem's Awakening ({X}{B}{B}{B}, "any number of target creature cards in your
+     *  graveyard with different mana value X or less") beside three Zagoth Triomes, the rival's Terror of the Peaks
+     *  in play ("spells that target it cost 3 life more"), was dropped as "unpayable by test": the Terror's static,
+     *  which no graveyard target can meet, made the price target-defined, and a part of more than one target is
+     *  never castable at every legal target. It is a tested offer, cast at X = 0 it pays {B}{B}{B}, and at X = 2
+     *  with five lands it returns the chosen creature. */
+    @Test
+    public void anAnnouncedXSpellWithAnyNumberOfTargetsIsOfferedBesideATargetCostStatic() {
+        for (int x : new int[] {0, 2}) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+            for (int i = 0; i < 3; i++) card("Zagoth Triome", me, ZoneType.Battlefield);
+            for (int i = 0; i < x; i++) card("Swamp", me, ZoneType.Battlefield);
+            card("Terror of the Peaks", rival, ZoneType.Battlefield);
+            Card awakening = card("Agadeem's Awakening", me, ZoneType.Hand);
+            card("Grizzly Bears", me, ZoneType.Graveyard);
+            card("Gray Ogre", me, ZoneType.Graveyard);
+            GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1")
+                    .on("You have priority", GoldenChecksTest.choice("CAST Agadeem's Awakening"))
+                    .on("Choose X", p -> p.contains("Every integer") ? "NUMBER: " + x : "CHOICE: " + GoldenChecksTest.opt(p, "" + x))
+                    .on("Choose TARGETS", p -> "PICKS: " + GoldenChecksTest.opt(p, "Grizzly Bears"));
+            PlayerControllerLLM ctrl = seat(g, model);
+            Assert.assertTrue(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Agadeem's Awakening"),
+                    "unpayable by test with " + (3 + x) + " lands");
+            Assert.assertTrue(PlayerControllerLLM.targetCostStatics(awakeningSpell(awakening)).isEmpty(),
+                    "the Terror's static read as one a graveyard target can meet");
+            GoldenChecksTest.playAndResolve(ctrl, g, "Agadeem's Awakening, X=" + x);
+            Assert.assertFalse(awakening.isInZone(ZoneType.Hand), "not cast at X = " + x);
+            Assert.assertTrue(me.getCardsIn(ZoneType.Battlefield).stream().filter(Card::isLand).allMatch(Card::isTapped),
+                    "{" + x + "}{B}{B}{B} not paid");
+            Assert.assertEquals(me.getLife(), 20, "life paid for a target that is not the Terror");
+            if (x == 2) Assert.assertTrue(GoldenChecksTest.has(me, ZoneType.Battlefield, "Grizzly Bears"),
+                    "the Bears not returned");
+        }
+    }
+
+    /** The same cause without an X: Morbid Plunder ("up to two target creature cards from your graveyard", {1}{B}{B})
+     *  beside three Swamps, the rival's Icefall Regent in play ("spells that target it cost {2} more"): a static no
+     *  graveyard card can meet is no price the target defines, so the play is a tested offer, not dropped. */
+    @Test
+    public void aMultiTargetSpellIsOfferedBesideAStaticNoTargetOfItsCanMeet() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Swamp", me, ZoneType.Battlefield);
+        card("Icefall Regent", rival, ZoneType.Battlefield);
+        card("Morbid Plunder", me, ZoneType.Hand);
+        card("Grizzly Bears", me, ZoneType.Graveyard);
+        card("Gray Ogre", me, ZoneType.Graveyard);
+        seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        Assert.assertTrue(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Morbid Plunder"),
+                "unpayable by test beside the Regent");
+    }
+
+    private static forge.game.spellability.SpellAbility awakeningSpell(Card c) {
+        for (forge.game.spellability.SpellAbility sa
+                : forge.ai.ComputerUtilAbility.getSpellAbilities(PlayerControllerLLM.availableCards(c.getController()),
+                        c.getController()))
+            if (sa.getHostCard() == c && sa.isSpell() && sa.getPayCosts().hasXInAnyCostPart()) {
+                sa.setActivatingPlayer(c.getController());
+                return sa;
+            }
+        Assert.fail("no X spell for " + c.getName());
+        return null;
+    }
+
     private static void resolveAbility(Card c, Player by, String api) {
         for (forge.game.spellability.SpellAbility sa : c.getSpellAbilities())
             if (sa.getApi() != null && sa.getApi().name().equals(api)) {

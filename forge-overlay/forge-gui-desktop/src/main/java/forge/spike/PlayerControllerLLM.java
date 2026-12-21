@@ -12061,7 +12061,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
                         continue;
                     try {
                         if (st.checkConditions() && st.matchesValidParam("ValidCard", host)
-                                && st.matchesValidParam("ValidSpell", sa) && st.matchesValidParam("Activator", act))
+                                && st.matchesValidParam("ValidSpell", sa) && st.matchesValidParam("Activator", act)
+                                && someTargetNamed(sa, st))
                             out.add(st);
                     } catch (RuntimeException e) {
                         Swallow.note("LlmSpikeGui.targetCostStatics#1", e);
@@ -12069,6 +12070,42 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 }
             return out;
         });
+    }
+
+    /** Whether some target {@code sa} has chosen or may choose is one {@code st}'s ValidTarget names (as
+     *  CostAdjustment.checkRequirement reads it): only then can the target change the price. Terror of the Peaks's
+     *  "spells that target it cost 3 life more" read Agadeem's Awakening's (graveyard targets only) price as
+     *  target-defined, and its "any number of targets" part then failed atEveryLegalTarget: the {B}{B}{B} cast
+     *  was dropped as unpayable by test (replay forge-PS_ZNR2). A target that depends on an X not announced yet
+     *  (cmcLEX) is also looked for at the most X the announcement allows; X is restored. */
+    static boolean someTargetNamed(SpellAbility sa, forge.game.staticability.StaticAbility st) {
+        Card stHost = st.getHostCard();
+        String[] valid = st.getParam("ValidTarget").split(",");
+        Player ctl = stHost == null ? null : stHost.getController();
+        SpellAbility root = sa.getRootAbility();
+        List<Integer> xs = new ArrayList<>();
+        xs.add(null);
+        if (root.getXManaCostPaid() == null && root.getPayCosts() != null && root.getPayCosts().hasXInAnyCostPart())
+            xs.add(Math.min(X_SCAN, forge.game.ability.AbilityUtils.getAnnouncementBounds(root, "X").getMaximum()));
+        Integer held = root.getXManaCostPaid();
+        try {
+            for (Integer x : xs) {
+                if (x != null) root.setXManaCostPaid(x);
+                for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
+                    if (!s.usesTargeting()) continue;
+                    Iterable<? extends forge.game.GameObject> objs = s.getTargets().isEmpty()
+                            ? targetCandidates(s, s.getTargetRestrictions()) : s.getTargets();
+                    for (forge.game.GameObject o : objs)
+                        if (o.isValid(valid, ctl, stHost, s)) return true;
+                }
+            }
+        } catch (RuntimeException e) {
+            Swallow.note("LlmSpikeGui.someTargetNamed", e);
+            return true;   // not told: priced at every legal target, as before
+        } finally {
+            root.setXManaCostPaid(held);
+        }
+        return false;
     }
 
     /** Whether {@code sa}'s price depends on its target: a cost X the target defines ({@link #costXByTarget}) or a

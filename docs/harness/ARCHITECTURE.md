@@ -450,7 +450,11 @@ and the rollback clears the chosen target so the next menu prices every target a
 `UnlessValidTarget`): Mavinda's "{8} more unless it targets a creature you control" applies with no target, and
 Giant Growth from the graveyard was dropped though aimed at the seat's creature it costs {G}
 (`aRaiseATargetSwitchesOffDoesNotHideTheCheapCast`); a creature the spell cannot target (shroud) is no price
-(`canTarget`; `aRaisedCostIsNotPricedAtAnUntargetableCreature`). A play of more than one target is never held back (a failed set says nothing of another:
+(`canTarget`; `aRaisedCostIsNotPricedAtAnUntargetableCreature`). A static counts only when some target the spell
+has or may choose is one its `ValidTarget` names (`someTargetNamed`, also at the most X an unannounced X allows):
+the rival's Terror of the Peaks made Agadeem's Awakening (graveyard targets only, any number of them) target-priced,
+and a part of more than one target is never castable at every legal target, so the {B}{B}{B} cast was dropped
+(replay forge-PS_ZNR2; `anAnnouncedXSpellWithAnyNumberOfTargetsIsOfferedBesideATargetCostStatic`). A play of more than one target is never held back (a failed set says nothing of another:
 Builder's Bane failed at two targets pays at one); the seat's note names the set that could not be paid in this
 mana state. `untestedFailure` returns what it held back (the whole play, one target, nothing) and the note is
 chosen from that (`untestedFailedNote`). A failed payment, and a paid play the stack refuses for want of a
