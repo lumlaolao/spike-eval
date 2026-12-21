@@ -2415,4 +2415,36 @@ public class MenuTruthTest {
         a.setTapped(false);
         Assert.assertTrue(within(me, thirst), "an untapped Signet fed by the pool must keep the bound unlimited");
     }
+
+    /** B1 (sweep fz10 g-fz04): Urn of Godfire's "{2}: add one mana of any colour" turns two mana into one, so it
+     *  adds nothing to the total: Chronostutter {5}{U} with no untapped land is not offered. */
+    @Test
+    public void aManaConverterDoesNotLiftTheTotal() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Urn of Godfire", me, ZoneType.Battlefield);
+        card("Island", me, ZoneType.Battlefield).setTapped(true);
+        card("Island", me, ZoneType.Battlefield).setTapped(true);
+        Card stutter = card("Chronostutter", me, ZoneType.Hand);
+        Assert.assertFalse(within(me, stutter), "a converter lifted the bound: {5}{U} offered with no mana");
+    }
+
+    /** B1's escape hatches: the Urn can turn Mountains into blue, any number of times, so Counterspell {U}{U} with
+     *  four Mountains is payable and offered (the colour check is widened by the converter); seven Mountains pay
+     *  Chronostutter through it; Vivi Ornitier's "{0}: add X mana" nets mana and keeps no bound. */
+    @Test
+    public void aManaConverterStillPaysColoursItCanMake() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Urn of Godfire", me, ZoneType.Battlefield);
+        for (int i = 0; i < 4; i++) card("Mountain", me, ZoneType.Battlefield);
+        Assert.assertTrue(within(me, card("Counterspell", me, ZoneType.Hand)), "UU through the Urn was dropped");
+        for (int i = 0; i < 3; i++) card("Mountain", me, ZoneType.Battlefield);
+        Assert.assertTrue(within(me, card("Chronostutter", me, ZoneType.Hand)), "{5}{U} through the Urn was dropped");
+        Game g2 = bareGame(PhaseType.MAIN1);
+        Player me2 = g2.getPlayers().get(0);
+        Card vivi = card("Vivi Ornitier", me2, ZoneType.Battlefield);
+        vivi.setSickness(false);
+        Assert.assertTrue(within(me2, card("Chronostutter", me2, ZoneType.Hand)), "a net-positive ability bound");
+    }
 }

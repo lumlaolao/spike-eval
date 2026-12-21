@@ -12414,6 +12414,15 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (mayPlaySpendsAnyMana(sa) || sa.hasParam("TapCreaturesForMana") || sa.hasParam("ManaConversion")
                 || (sa.getGrantorStatic() != null && sa.getGrantorStatic().hasParam("ManaConversion"))
                 || (host != null && host.hasKeyword(forge.game.keyword.Keyword.CONVOKE))) return true;
+        // A converter (Urn of Godfire's "{2}: add one mana of any colour") can turn any mana, restricted mana
+        // included, into its colours as often as it is fed: no colour bound (the total still holds).
+        for (Card c : me.getCardsIn(ZoneType.Battlefield)) {
+            if (c == exclude) continue;
+            for (SpellAbility ma : c.getManaAbilities()) {
+                ma.setActivatingPlayer(me);
+                if (ma.canPlay() && convertsOnly(c, ma)) return true;
+            }
+        }
         List<int[]> units = manaUnits(me, exclude, sa);
         if (units == null) return true;
         byte[] conv = manaConversion(sa, me);
@@ -12655,7 +12664,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  where that estimate can undercount: a mana ability usable more than once (no tap or untap, not paid by
      *  sacrificing or exiling its source: Ashnod's Altar), one on a card in hand (a Spirit Guide), or a pool that
      *  could feed a source with a mana cost the estimate drops when no free source is left, or a card that adds mana
-     *  beyond a source's own ability ({@link #extraManaOnTheTable}). */
+     *  beyond a source's own ability ({@link #extraManaOnTheTable}). A converter ({@link #convertsOnly}) is left
+     *  out: it adds nothing to the total. */
     static int manaUpperBound(Player me) {
         if (extraManaOnTheTable(me.getGame())) return Integer.MAX_VALUE;
         boolean costed = false;
@@ -12665,7 +12675,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 if (!ma.canPlay()) continue;
                 if (!c.isInZone(ZoneType.Battlefield)) return Integer.MAX_VALUE;
                 Cost pc = ma.getPayCosts();
-                if (pc == null) continue;
+                if (pc == null || convertsOnly(c, ma)) continue;
                 if (pc.getCostMana() != null) costed = true;
                 boolean once = pc.hasTapCost() || pc.hasSpecificCostType(forge.game.cost.CostUntap.class)
                         || pc.getCostParts().stream().anyMatch(cp -> cp.payCostFromSource()
@@ -12675,6 +12685,33 @@ class PlayerControllerLLM extends PlayerControllerAi {
         }
         if (costed && me.getManaPool().totalMana() > 0) return Integer.MAX_VALUE;
         return ComputerUtilMana.getAvailableManaEstimate(me, true);
+    }
+
+    /** Whether mana ability {@code ma} only converts mana: a fixed mana cost (no X, no Phyrexian symbol, a {2/W}
+     *  counted as one) of at least the fixed amount it makes, every part of it a Mana effect (no untap or other
+     *  rider). Each activation takes at least as much mana as it adds, so it never raises the total the seat can
+     *  make; it changes only colours ({@link #coloursWithin}). Not when a static reduces ability costs anywhere
+     *  (one could make the cost less than the output). Before, Urn of Godfire counted as unlimited mana: 143 of
+     *  215 failed untested tries in sweep fz9..fz17 (Chronostutter {5}{U} offered with no untapped land). */
+    static boolean convertsOnly(Card c, SpellAbility ma) {
+        Cost pc = ma.getPayCosts();
+        if (pc == null || pc.getCostMana() == null || pc.hasXInAnyCostPart()) return false;
+        for (SpellAbility a = ma.getSubAbility(); a != null; a = a.getSubAbility())
+            if (a.getApi() != forge.game.ability.ApiType.Mana) return false;
+        if (!ma.getAdditionalAbilities().isEmpty() || !ma.getAdditionalAbilityLists().isEmpty()) return false;
+        forge.card.mana.ManaCost mc = pc.getCostMana().getMana();
+        int least = mc.getGenericCost();
+        for (forge.card.mana.ManaCostShard sh : mc) {
+            if (sh.isPhyrexian() || sh.isOfKind(forge.card.mana.ManaAtom.IS_X)) return false;
+            if (!sh.isGeneric()) least++;
+        }
+        int made = unitsOf(c, ma)[1];
+        if (made >= GENEROUS || least < made) return false;
+        for (Card s : c.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES))
+            for (forge.game.staticability.StaticAbility st : s.getStaticAbilities())
+                if (st.checkMode(forge.game.staticability.StaticAbilityMode.ReduceCost)
+                        && (!st.hasParam("Type") || st.getParam("Type").contains("Ability"))) return false;
+        return true;
     }
 
     /** Whether a card on the battlefield or in a command zone adds mana the engine's estimate and {@link #manaUnits}
