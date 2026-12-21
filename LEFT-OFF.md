@@ -515,3 +515,6 @@ NEXT (in this order):
   `ERROR:` tool results in the same conversation, so its pair counter works; the random policy can still lose a
   required block when both drawn pairs are illegal (a limit of the fake, not the harness).
 - Still to run for batch 10: the closing chain (scratchpad/wt-b10/chain.sh), then PR and merge.
+- 03:58 UTC: sweep block fz10, first-option policy, on batch 10's early build: 40 games, 0 defect lines (4 on
+  batch 9), 0 untested tries failed (89 on batch 9). The fake-model change does what it was meant to.
+- Stopped at 04:00 UTC (8pm Pacific), as the owner asked. Nothing is running.
