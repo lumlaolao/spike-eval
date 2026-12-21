@@ -392,3 +392,16 @@ Under the rules the spell would be cast and countered on resolution; here A is l
   colour proper 4. True bounds proposed for B1, B2, B3 and colour (about 60 lines together). To implement
   test-first on wt-b10 after batch 9 is back in its chain. Also noted: the untested note says "make the mana
   with the mana abilities on this menu" when the seat has none.
+
+## 2026-12-21 00:15 UTC
+
+- wt-b9 head e2c0c46e fixed the ZNR2 regression (cause: a905b5dd took every target-reading cost static in play,
+  even one no target of the spell can meet: Terror of the Peaks beside a graveyard-targeting spell). The chain was
+  restarted at 00:05 and KILLED by me at 00:08: the review of e2c0c46e showed the zero-model arms lose
+  target-dependent plays main offered them (they have no untested list). eval/suites/verified/ is clean.
+- A worker is building: arms are offered a target-dependent play payable at some target, in main's list position;
+  a multi-target part is castable at its dearest price; an exact-X target list keeps the static. Then the
+  one-puzzle replay, then restart wt-b9/chain.sh (move the old chain.status aside first). Consider a last short
+  read-only review of that commit in parallel with the chain.
+- Lesson for briefs: any change to what is "castable" must say what the zero-model arms get, and the stored puzzle
+  lines are the regression test for it (replay the forge-builtin suite before the full chain: about 6 minutes).
