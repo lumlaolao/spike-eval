@@ -1,0 +1,26 @@
+acc1 rc=0 378 s head=c74e38d4 HARNESS ACCEPTANCE: PASS
+verify rules-sample: 36 line(s) replayed, 0 active puzzle(s) failed
+verify forge-builtin: 30 line(s) replayed, 2 active puzzle(s) failed
+verify hard-gen3: 68 line(s) replayed, 0 active puzzle(s) failed
+verify hard-gen: 116 line(s) replayed, 0 active puzzle(s) failed
+verify hard-gen2: 236 line(s) replayed, 0 active puzzle(s) failed
+rules-sample:harness-epoch-118:36: forge-builtin:harness-epoch-118:30:forge-PS_GRND,forge-PS_WAR1 hard-gen3:harness-epoch-118:68: hard-gen:harness-epoch-118:116: hard-gen2:harness-epoch-118:236:
+committed b78cdf8a
+pushed rc=0
+final rc=0 399 s head=b78cdf8a HARNESS ACCEPTANCE: PASS
+kw-default rc=0 29 games, 0 defect lines, 0 swallowed at an (expected) site, 0 untested tries failed
+kw-random rc=0 29 games, 0 defect lines, 0 swallowed at an (expected) site, 0 untested tries failed
+kw-tools rc=0 29 games, 0 defect lines, 0 swallowed at an (expected) site, 0 untested tries failed
+fz1 random rc=1 40 games, 4 defect lines, 0 swallowed at an (expected) site, 0 untested tries failed
+fz1 first rc=0 40 games, 0 defect lines, 0 swallowed at an (expected) site, 6 untested tries failed
+fz2 random rc=0 40 games, 0 defect lines, 0 swallowed at an (expected) site, 1 untested tries failed
+fz2 first rc=1 40 games, 1 defect lines, 0 swallowed at an (expected) site, 0 untested tries failed
+fz9 random rc=0 40 games, 0 defect lines, 0 swallowed at an (expected) site, 1 untested tries failed
+fz9 first rc=0 40 games, 0 defect lines, 0 swallowed at an (expected) site, 0 untested tries failed
+fz10 random rc=0 40 games, 0 defect lines, 0 swallowed at an (expected) site, 91 untested tries failed
+fz10 first rc=1 40 games, 4 defect lines, 0 swallowed at an (expected) site, 89 untested tries failed
+fz12 random rc=0 40 games, 0 defect lines, 0 swallowed at an (expected) site, 0 untested tries failed
+fz12 first rc=0 40 games, 0 defect lines, 0 swallowed at an (expected) site, 0 untested tries failed
+fz15 random rc=0 40 games, 0 defect lines, 0 swallowed at an (expected) site, 8 untested tries failed
+fz15 first rc=1 40 games, 1 defect lines, 0 swallowed at an (expected) site, 5 untested tries failed
+ALL DONE 02:22:10

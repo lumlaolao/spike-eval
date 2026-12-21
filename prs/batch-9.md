@@ -59,20 +59,22 @@ block, random and first-option policies).
 
 ## Evidence
 
-- acceptance @ FINAL_HEAD: OUT=evidence/batch-9 TIER=full 23/23 stages PASS, JAVA3 Java, PY3 Python
+- acceptance @ 1f66ae41: OUT=evidence/batch-9 TIER=full 23/23 stages PASS, 1791 Java, 1928 Python
 - every pin unchanged: seed 42 floor A/108/1828, random A/55/365; commander seed 5 B/51 and C/37
 - each fix has a test seen red first (PromptFidelityTest, SurfaceCostChoicesTest, MenuTruthTest, CombatAsksTest,
   RepeatTest, GoldenChecksTest, LineFindingProbeTest); the two legacy cases were seen red by removing their guards
 - an early acceptance on 810c8569 passed 23/23 with every pin unchanged
-- the keyword gauntlet, three arms of 29 games, on the final head: KW3
+- the keyword gauntlet, three arms of 29 games, on the final head: 0 defect lines and 0 untested tries failed in each
 - the sweep on b78cdf8a, 6 blocks of 40 decks (seeds fz1, fz2 and the four blocks that showed the defects on
   main: fz9, fz10, fz12, fz15), random then first-option policy, 480 games: the defects are gone (fz9 first 390 to
   0, fz10 first's crash gone, fz12 61 to 0, fz15 61 to the one policy loop). It also found one regression: fz1
   random, 4 lines, Builder's Bane tagged castable with no legal target and no red mana; fixed in da85f30d with that
   position as a test. Left: the fake model's blockers answer on a must-block board (2 lost decisions, fz10 first),
   two policy loops that end unfinished (fz2 g-fz29, fz15 g-fz01)
-- the sweep again on the final head, blocks fz1 and fz10: SWEEP3
-- puzzle lines replayed at epoch 118 on the final head: REPLAY3
+- the sweep again on the final head, blocks fz1 and fz10: fz1 random and first 0 defect lines (Builder's Bane is gone), fz10 random 0, fz10
+  first 4 (the fake model's blockers answer, as above)
+- puzzle lines replayed at epoch 118 on the final head: rules-sample 36, hard-gen 116, hard-gen2 236, hard-gen3 68 with 0
+  failed; forge-builtin 30 replayed, 2 failed (forge-PS_WAR1, forge-PS_GRND), as at epoch 117
 
 ## Provenance
 
