@@ -436,8 +436,11 @@ public final class LlmSpikeGui {
      *  118 (2026-12-20, known library): a card the seat tutored to the top of its own library is its known top,
      *  and its mulligan and scry bottoms are shown as "library bottom (known to you, bottom last)"
      *  (observation-faithful-v56).
+     *  119 (2026-12-21, payment rollback): a play short of its targets is undone before any cost is paid (a new
+     *  note says nothing was paid); mana converters, land Auras and chosen-colour sources are bounded, so fewer
+     *  plays are offered untested; an "X or less" target list is checked at the most X.
      */
-    static final String HARNESS_EPOCH = "harness-epoch-118";
+    static final String HARNESS_EPOCH = "harness-epoch-119";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */
