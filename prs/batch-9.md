@@ -99,7 +99,10 @@ path only). Games before and after cannot pool. No JSONL field changed.
   in e2c0c46e with the puzzle's position as a test
 - review @ e2c0c46e: the zero-model arms had lost target-dependent plays main offered them; an exact-X target list
   dropped a static it should keep; fixed in c74e38d4 (`reviews/review-batch-9-static-narrowing-*`)
-REVIEW_LAST
+- review @ c74e38d4: MEDIUM (a spell whose target list reads X is priced at its dearest set beside any
+  target-reading cost static, so it can be labelled untested where castable was true), three LOW; not fixed here,
+  listed under Not done (`reviews/review-batch-9-arms-dearest-*`). Clean on the deciding question: on a board with
+  no target-dependent play every arm's menu is identical to the previous head
 
 ## Not done
 
@@ -107,6 +110,9 @@ REVIEW_LAST
 - A failed or stack-refused payment refunds only mana: a sacrifice, discard, exile or life paid before the failure
   stays paid (older than this change; recorded with a real example, Bone Splinters aimed at the sacrificed creature).
 - A cost X defined through a count, a remembered or sacrificed card, or a sub-ability is still priced at X = 0.
+- From the last review: an "X or less" target list keeps a cost static it could drop (an untested label where
+  castable is true); Repeal beside Icefall Regent is still tagged castable at the unraised price (as on main);
+  ARCHITECTURE.md and a test comment say "X = 6" for the Regent, whose mana value is 5.
 - The per-target tests are not cached per menu build (about a hundred test payments with a target-reading static
   and a full board).
 - The exploratory `PROPOSE_ACTIONS` block proposal does not carry the REQUIRED line.
