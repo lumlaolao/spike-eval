@@ -262,12 +262,14 @@ def grpo_groups(episodes, normalize=True):
     """{group: [{"episode_id", "reward", "advantage", "steps"}]} for trainable episodes. The advantage is the
     group-relative one, (r - mean) / (std + 1e-6) (or r - mean when normalize is False). A group whose rewards
     are all equal, including one with a single valid episode left after the others were dropped, has advantage 0
-    everywhere, i.e. no gradient (the usual all-fail group of a hard puzzle). `steps` holds only the decisions the
+    everywhere, i.e. no gradient (the usual all-fail group of a hard puzzle). A group is one run's: two runs may have
+    played another policy (the demos, an older checkpoint), which is no baseline for this one. `steps` holds only the decisions the
     engine took: a refused answer is not a step to reinforce or to penalize."""
     groups = {}
     for e in episodes:
         if trainable(e):
-            groups.setdefault(e["group"], []).append(e)
+            key = "%s:%s" % (e["run_id"], e["group"]) if e.get("run_id") else e["group"]
+            groups.setdefault(key, []).append(e)
     out = {}
     for g, eps in groups.items():
         rs = [e["reward"] for e in eps]

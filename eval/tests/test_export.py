@@ -53,6 +53,9 @@ class ExportTest(unittest.TestCase):
         self.assertEqual((rc, [r["messages"][0]["content"] for r in rows]), (0, ["p#0", "q#0"]))
         self.assertEqual(sorted(rows[0]), ["messages", "tools"])
         self.assertEqual(rows[0]["tools"], TOOLS)
+        self.assertEqual(rows[0]["messages"][-1]["tool_calls"][0]["function"]["arguments"], {"option": 1})
+        self.assertNotIn("content", rows[0]["messages"][-1])
+        _, rows = self.export("sft", "--string-arguments")
         self.assertEqual(rows[0]["messages"][-1]["tool_calls"][0]["function"]["arguments"], '{"option": 1}')
 
     def test_rl_holds_the_failed_episodes_too_with_their_own_reward(self):

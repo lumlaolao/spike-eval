@@ -11,12 +11,16 @@ training pool").
 eval/rl/pools/<name>.json: the guard (eval_only.py) lets a board train only when a manifest or a suite lists its
 bytes. `write` draws the same boards again from the manifest and checks every hash. Zero model calls.
 
-A board is refused when a suite already holds the same cards, whatever its split, and the families in
-eval_only.TEST_FAMILIES are never drawn: a model trained on this pool meets them for the first time in the benchmark.
+A board is refused, when drawn and again when sealed, if a suite board of any split has its cards but one (zones and
+basic lands do not count) or its solution. The families in eval_only.TEST_FAMILIES are never drawn: a model trained on
+this pool meets them for the first time in the benchmark.
 """
 import argparse
 import json
 import sys
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+from itertools import repeat
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # eval/, for evalpath, which adds eval/rl
@@ -29,43 +33,86 @@ import puzzle_gen  # noqa: E402
 TRIES = 10 ** 7   # draws a family may take to fill its count
 
 
+MIN_CARDS = 2     # nonbasic cards a training board differs by from every suite board, at the least
+BASICS = ("Plains", "Island", "Swamp", "Mountain", "Forest")
+ZONES = ("hand", "battlefield", "graveyard", "exile", "command")
+
+
 def cards_of(text):
-    """What makes two boards the same puzzle: the solver's cards by zone, and both players' other cards."""
+    """The cards each player has, whatever their zone and without basic lands: {(player, card name): count}. A board
+    with one card moved, or one land more, is the same puzzle here."""
     state = dict(l.split("=", 1) for l in text.splitlines() if "=" in l and l.split("=", 1)[0][:2] in ("p0", "p1"))
-    zones = ("hand", "battlefield", "graveyard")
-    return tuple(tuple(sorted(state.get(p + z, "").split(";"))) for p in ("p0", "p1") for z in zones)
+    names = ((p, c.split("|")[0].strip()) for p in ("p0", "p1") for z in ZONES for c in state.get(p + z, "").split(";"))
+    return Counter(k for k in names if k[1] and k[1] not in BASICS)
+
+
+def distance(a, b):
+    """How many cards must be exchanged to turn one board's cards_of into the other's."""
+    return max(sum((a - b).values()), sum((b - a).values()))
+
+
+def solution_of(text):
+    """The steps of a board's written solution."""
+    part = text.partition("[solution]")[2].partition("\n[")[0]
+    return tuple(l.strip() for l in part.splitlines() if l.strip() and not l.startswith("#"))
 
 
 def suite_boards():
-    """cards_of every puzzle a suite file of this repository holds (Forge's own puzzles are not generated boards)."""
-    out = set()
+    """(cards_of each, the solutions) of the puzzles this repository's suite files hold, whatever their split (Forge's
+    own puzzles are not generated boards)."""
+    cards, solutions = [], set()
     for f in sorted(eval_only.SUITES.glob("*.json")):
         for rec in json.loads(f.read_text(encoding="utf-8")).get("puzzles") or []:
             if not str(rec.get("pzl", "")).startswith("forge:"):
-                out.add(cards_of(puzzle_format.pzl_path(rec, evalpath.REPO).read_text(encoding="utf-8")))
+                text = puzzle_format.pzl_path(rec, evalpath.REPO).read_text(encoding="utf-8")
+                cards.append(cards_of(text))
+                solutions.add(solution_of(text))
+    return cards, solutions - {()}
+
+
+def problem(text, held):
+    """Why a board may not be training data, or None: a test family, a near-copy of a suite board, or its solution."""
+    family = text.partition("Rule:generated-")[2].split(None, 1)[:1]
+    if not family or family[0] in eval_only.TEST_FAMILIES:
+        return "its family (%s) is a test family or unnamed" % (family or ["none"])[0]
+    cards, solutions = held
+    mine = cards_of(text)
+    if any(distance(mine, c) < MIN_CARDS for c in cards):
+        return "fewer than %d cards differ from a suite board" % MIN_CARDS
+    return "a suite board has the same solution" if solution_of(text) in solutions else None
+
+
+def by_family(work, *columns):
+    """{stem: text} of work(family, ...) for each family, one process a family: the generator is pure Python."""
+    out = {}
+    with ProcessPoolExecutor(min(4, max(1, len(columns[0])))) as ex:
+        for boards in ex.map(work, *columns):
+            out.update(boards)
     return out
 
 
-def draw(spec, seed, taken):
-    """{file stem: board text}: `spec` = {family: count}, one generator stream per family, none in `taken`."""
-    held = sorted(set(spec) & set(eval_only.TEST_FAMILIES))
-    if held:
-        raise ValueError("test families are never training data: %s" % ", ".join(held))
-    out, taken = {}, set(taken)
-    for family, count in sorted(spec.items()):
-        n = 0
-        for b in puzzle_gen.iter_boards(family, TRIES, seed, TRIES):
-            if n >= count:
-                break
-            stem = "%s_%s" % (family, b["key"])
-            text = b["text"](stem)
-            if cards_of(text) in taken:
-                continue
-            taken.add(cards_of(text))
+def draw(spec, seed, held):
+    """{file stem: board text}: `spec` = {family: count}, one generator stream per family, no board with a problem."""
+    test = sorted(set(spec) & set(eval_only.TEST_FAMILIES))
+    if test:
+        raise ValueError("test families are never training data: %s" % ", ".join(test))
+    families = sorted(spec)
+    return by_family(draw_family, families, [spec[f] for f in families], repeat(seed), repeat(held))
+
+
+def draw_family(family, count, seed, held):
+    out, taken = {}, set()
+    for b in puzzle_gen.iter_boards(family, TRIES, seed, TRIES):
+        if len(out) >= count:
+            break
+        stem = "%s_%s" % (family, b["key"])
+        text = b["text"](stem)
+        same = frozenset(cards_of(text).items())
+        if same not in taken and not problem(text, held):
+            taken.add(same)
             out[stem] = text
-            n += 1
-        if n < count:
-            raise ValueError("%s gave %d boards of %d in %d draws" % (family, n, count, TRIES))
+    if len(out) < count:
+        raise ValueError("%s gave %d boards of %d in %d draws" % (family, len(out), count, TRIES))
     return out
 
 
@@ -91,10 +138,13 @@ def seal(name, folder, demo_file):
     """The manifest of a drawn folder: the boards whose recorded demo solved."""
     drawn = json.loads((folder / "draw.json").read_text(encoding="utf-8"))
     have = demos.load(demo_file)
-    puzzles = []
+    puzzles, held = [], suite_boards()   # checked again here: a suite may have grown, or a file changed, since the draw
     for p in sorted(folder.glob("*.pzl")):
         demo = have.get(eval_only.puzzle_sha(p))
         if demo:
+            why = problem(p.read_text(encoding="utf-8"), held)
+            if why:
+                raise ValueError("%s may not train: %s" % (p.name, why))
             puzzles.append({"id": p.stem, "family": p.stem.split("_")[0], "pzl_sha256": demo["puzzle_sha256"],
                             "decisions": len(demo["steps"]), "split": "train"})
     if not puzzles:
@@ -106,24 +156,27 @@ def seal(name, folder, demo_file):
 def redraw(manifest):
     """The boards of a manifest, drawn again; raises when the generator no longer gives the same bytes."""
     want = {p["id"]: p["pzl_sha256"] for p in manifest["puzzles"]}
-    boards, need = {}, {}
+    need = {}
     for stem in want:
         need.setdefault(stem.split("_")[0], set()).add(stem)
-    for family, stems in sorted(need.items()):
-        left = set(stems)
-        for b in puzzle_gen.iter_boards(family, TRIES, manifest["seed"], TRIES):
-            stem = "%s_%s" % (family, b["key"])
-            if stem in left:
-                boards[stem] = b["text"](stem)
-                left.discard(stem)
-                if not left:
-                    break
-        if left:
-            raise ValueError("%d %s boards are not drawn any more (%s)" % (len(left), family, sorted(left)[:3]))
+    families = sorted(need)
+    boards = by_family(redraw_family, families, [need[f] for f in families], repeat(manifest["seed"]))
     off = [s for s, t in boards.items() if eval_only.hashlib.sha256(t.encode("utf-8")).hexdigest() != want[s]]
     if off:
         raise ValueError("%d boards are drawn with other bytes than the manifest's (%s)" % (len(off), sorted(off)[:3]))
     return boards
+
+
+def redraw_family(family, stems, seed):
+    boards = {}
+    for b in puzzle_gen.iter_boards(family, TRIES, seed, TRIES):
+        stem = "%s_%s" % (family, b["key"])
+        if stem in stems:
+            boards[stem] = b["text"](stem)
+            if len(boards) == len(stems):
+                return boards
+    left = sorted(stems - set(boards))
+    raise ValueError("%d %s boards are not drawn any more (%s)" % (len(left), family, left[:3]))
 
 
 def main(argv=None):

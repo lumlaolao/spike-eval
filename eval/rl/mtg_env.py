@@ -232,7 +232,7 @@ class JvmLauncher:
                     raise EnvError(str(e))
                 self.stamps = {"overlay_sha": self.build.overlay_sha,
                                "engine_sha": (evalpath.REPO / "FORGE_COMMIT").read_text(encoding="utf-8").strip()}
-        argfile = self.build.argfile(out_dir)
+        argfile = self.build.argfile(out_dir, quick="PUZZLE" in env)   # a game is long enough for the full compiler
         with open(Path(out_dir) / "jvm.log", "w") as log:
             return subprocess.Popen([self.build.java, "@%s" % argfile, "forge.spike.LlmSpikeHeadless"],
                                     cwd=str(self.build.forge / "forge-gui-desktop"), env=env, stdout=log,
@@ -367,6 +367,9 @@ class MtgEnv:
 
     def _start(self, payload, prefix):
         """The first observation of an episode, after its prefix has been played."""
+        if self.server.attempt() > self.attempt:
+            self.close()
+            raise EnvError("%s seed %s ended before it asked anything" % (self.puzzle_id, self.seed))
         obs = self._observe(payload)
         for i, want in enumerate(prefix):
             why = prefix_mismatch(want, obs)
@@ -421,7 +424,9 @@ class MtgEnv:
             return nxt, 0.0, False, {"step": payload.index - self.prefix_steps, "args": args, "accepted": nxt["kind"] != "correction"}
         if over:
             reward, info = self._result(None)
-            self.ahead = payload
+            # an attempt that ended without a request leaves its row and no question: this request would be answered
+            # as that attempt's, so the JVM is closed and the next reset starts a fresh one
+            self.ahead = payload if self.server.attempt() == self.attempt + 1 else None
         elif kind == "exit":
             reward, info = self._result(payload)
         else:
@@ -431,7 +436,7 @@ class MtgEnv:
         if self.eval_only:
             info["eval_only"] = list(self.eval_only)
         self.finished = True
-        if not over:
+        if self.ahead is None:
             self.close()
         return None, reward, True, info
 

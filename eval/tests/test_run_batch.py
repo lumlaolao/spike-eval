@@ -734,6 +734,10 @@ class TestConditionEnv(unittest.TestCase):
         self.assertIn("--memory-tools", p.stderr)
         self.assertNotIn("[out]", p.stdout)
 
+    def test_the_endpoint_is_never_set_by_env(self):
+        """The loopback, key and price checks read the shell's address, so --env could point the JVM elsewhere."""
+        self.assertIn("export it", run_batch.env_refusal("OPENROUTER_BASE_URL"))
+
     def test_a_routing_filter_is_refused_in_env_and_scrubbed_from_the_shell(self):
         # pr-review of #327: the game line stamps the variable as set, so a ceiling naming no model in the game (or
         # mistyped) would read as capped while nothing was sent. A batch has no ceiling; puzzle_solve.py has the flag.

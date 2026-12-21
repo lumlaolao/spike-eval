@@ -13,7 +13,7 @@ did not solve. One JSON object per line:
 
 `rollout.py --demos FILE --policy demo` replays them as training examples; `--from-end K` starts a policy K decisions
 before the end of each. Zero model calls. A demo holds for the interface it was recorded on: a step whose question
-or option texts have changed is refused when it is played (mtg_env.prefix_mismatch), never answered blindly.
+wants another field, or whose picked options read otherwise, is refused when played (mtg_env.prefix_mismatch).
 """
 import argparse
 import json
@@ -74,7 +74,7 @@ def record(puzzle, build, seed=1):
     out = tempfile.mkdtemp(prefix="mtg-demo-")
     try:
         env = dict(puzzle_baselines.line_env(puzzle, "ai"), PUZZLE=str(Path(puzzle).resolve()), PZL_SEEDS=str(seed))
-        build.run(env, out, timeout_s=600)
+        build.run(env, out, timeout_s=600, quick=True)
         return read_demo(puzzle, out, seed)
     finally:
         shutil.rmtree(out, ignore_errors=True)

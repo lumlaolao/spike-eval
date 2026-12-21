@@ -143,8 +143,11 @@ class Build:
         return {"build_dir": str(self.dir), "build_overlay_sha": self.overlay_sha,
                 "checkout_overlay_sha": self.checkout_sha, "stale_build_allowed": self.stale}
 
-    def argfile(self, workdir):
-        args = []
+    def argfile(self, workdir, quick=False):
+        """`quick`: for a JVM that plays seconds, not minutes: startup is most of its time, and the first compiler and
+        the serial collector halve it (a one-line puzzle on a loaded 4-core box, 2026-12-21: 12 s against 21, CPU 11 s
+        against 26). It changes no decision."""
+        args = ["-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC"] if quick else []
         for o in ADD_OPENS:
             args += ["--add-opens", o + "=ALL-UNNAMED"]
         args += ["-Xmx2048m", "-Dio.netty.tryReflectionSetAccessible=true", "-Dfile.encoding=UTF-8",
@@ -155,7 +158,7 @@ class Build:
         path.write_text("\n".join(args) + "\n")
         return path
 
-    def run(self, env_extra, out_dir, timeout_s=3600, keep_model_env=False):
+    def run(self, env_extra, out_dir, timeout_s=3600, keep_model_env=False, quick=False):
         """One JVM running LlmSpikeHeadless with env_extra; returns its exit code. Logs in out_dir.
         Zero-model unless keep_model_env (puzzle_solve.py, which passes the model and key in env_extra)."""
         out_dir = Path(out_dir).resolve()  # the JVM runs from the Forge checkout
@@ -175,7 +178,7 @@ class Build:
                         "OPENROUTER_BASE_URL": "http://127.0.0.1:9/v1"})
         env.update({k: str(v) for k, v in env_extra.items()})
         (out_dir / "build.json").write_text(json.dumps(self.provenance()) + "\n")
-        argfile = self.argfile(out_dir)
+        argfile = self.argfile(out_dir, quick)
         with open(out_dir / "jvm.log", "w") as log:
             try:
                 return subprocess.call([self.java, "@%s" % argfile, "forge.spike.LlmSpikeHeadless"],

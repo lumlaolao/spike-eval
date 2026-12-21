@@ -61,15 +61,39 @@ class PoolTest(unittest.TestCase):
     def test_a_board_a_suite_holds_is_never_drawn(self):
         b = next(puzzle_gen.iter_boards("storm", 1, 1))
         text = b["text"]("storm_x")
-        got = train_pool.draw({"storm": 2}, 1, {train_pool.cards_of(text)})
+        got = train_pool.draw({"storm": 2}, 1, ([train_pool.cards_of(text)], set()))
         self.assertEqual(len(got), 2)
-        self.assertNotIn(train_pool.cards_of(text), {train_pool.cards_of(t) for t in got.values()})
+        for t in got.values():
+            self.assertGreaterEqual(train_pool.distance(train_pool.cards_of(text), train_pool.cards_of(t)), 2)
 
-    def test_every_generated_suite_board_is_known_by_its_cards(self):
+    def test_a_near_copy_of_a_suite_board_is_refused(self):
+        """Review of 2026-12-21: a drawn board was a held-out one with Gravecrawler in the graveyard, not the hand."""
         held = train_pool.suite_boards()
         text = (ROOT / "eval/puzzles/hard/gen/drain_08bba3eb8d53.pzl").read_text()
-        self.assertIn(train_pool.cards_of(text), held)
-        self.assertGreater(len(held), 400)
+        hand = next(l for l in text.splitlines() if l.startswith("p0hand="))
+        card = next(c for c in hand[7:].split(";") if c not in train_pool.BASICS)
+        moved = text.replace(hand, hand.replace(card, "Swamp", 1)).replace("p0battlefield=", "p0battlefield=%s;" % card)
+        other = text.replace(card, "Grizzly Bears")
+        for t in (text, moved, other):
+            self.assertIn("cards differ", train_pool.problem(t, held))
+        cards, solutions = held
+        self.assertIn("same solution", train_pool.problem(text, ([], solutions)))
+        self.assertIsNone(train_pool.problem(text, ([], set())))
+        self.assertIn("test family", train_pool.problem(text.replace("generated-drain", "generated-tokens"), ([], set())))
+
+    def test_seal_checks_every_board_again(self):
+        boards = self.root / "b"
+        self.run_main("draw", "--name", "t", "--spec", "storm=1", "--boards", boards)
+        shutil.copy(ROOT / "eval/puzzles/hard/gen/drain_08bba3eb8d53.pzl", boards)
+        self.assertEqual(self.run_main("seal", "--name", "t", "--boards", boards, "--demos", self.demos_of(boards)), 2)
+        self.assertFalse(train_pool.manifest_path("t").exists())
+
+    def test_every_generated_suite_board_is_known_by_its_cards(self):
+        cards, solutions = train_pool.suite_boards()
+        text = (ROOT / "eval/puzzles/hard/gen/drain_08bba3eb8d53.pzl").read_text()
+        self.assertIn(train_pool.cards_of(text), cards)
+        self.assertGreater(len(cards), 400)
+        self.assertGreater(len(solutions), 100)
 
     def test_a_test_family_is_never_drawn(self):
         self.assertEqual(self.run_main("draw", "--name", "t", "--spec", "tokens=1", "--boards", self.root / "b"), 2)
@@ -93,7 +117,7 @@ class CommittedPoolsTest(unittest.TestCase):
                 if p["family"] in ("red", "storm", "drain"):   # the fast families
                     first.setdefault(p["family"], p)
             for text in train_pool.redraw(dict(m, puzzles=list(first.values()))).values():
-                self.assertNotIn(train_pool.cards_of(text), held)
+                self.assertIsNone(train_pool.problem(text, held))
 
 
 if __name__ == "__main__":

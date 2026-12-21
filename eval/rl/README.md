@@ -25,7 +25,7 @@ python3 eval/rl/export.py sft runs/rl/demo-rollouts.jsonl --val 0.05 --out runs/
 RL_BASE_URL=http://127.0.0.1:8000/v1 RL_MODEL=local/my-model python3 eval/rl/rollout.py \
     --puzzle runs/rl/pools/train-v1 --demos runs/rl/demos.jsonl --from-end 4 --policy endpoint_policy:policy \
     --group-size 8 --build /tmp/build --jobs 3 --out runs/rl/r1.jsonl                # 6. attempts with rewards
-python3 eval/rl/export.py rl runs/rl/r1.jsonl --out runs/rl/rl1.jsonl               # 7. RL data; train; go to 6
+python3 eval/rl/export.py rl runs/rl/r1.jsonl --val 0.05 --out runs/rl/rl1.jsonl    # 7. RL data; train; go to 6
 ```
 
 Then benchmark the checkpoint on puzzles it never saw:
@@ -66,23 +66,39 @@ Solved by the random policy, 6 boards x 10 attempts each (harness epoch 118, 202
 | 8 from the end | 1/10 | 3/10 | 0/10 | 1/10 | 0/10 | 0/10 | 5/60 |
 | the beginning | 0/10 | 0/10 | 0/10 | 0/10 | 0/10 | 0/10 | 0/60 |
 
-A demo belongs to the interface it was recorded on: when a question or an option's text has changed since, the
-prefix is refused (`mtg_env.prefix_mismatch`), never answered blindly. Record the demos again after a rebuild.
+A demo belongs to the interface it was recorded on. A step whose question wants another field, or whose picked options
+now read otherwise, is refused (`mtg_env.prefix_mismatch`); a changed number, keep or split question is not noticed.
+Record the demos again after a rebuild.
 
 ## The training pool
 
 `eval/rl/pools/<name>.json` lists fresh boards from the puzzle generator by hash. `train_pool.py draw` makes
 candidates, `seal` keeps those whose line solved in the engine and writes the manifest, `write` draws the same files
-again from it. The guard lets a board train only if a manifest or a suite's open split lists its bytes. No board
-shares its cards with a suite puzzle of any split, and the families of the third hard suite (`equip`, `infect`,
+again from it. The guard lets a board train only if a manifest or a suite's open split lists its bytes. A
+board is refused, when drawn and again when sealed, if any suite board, open or held out, has all its nonbasic cards
+but one (whatever their zones) or the same solution. The families of the third hard suite (`equip`, `infect`,
 `landfall`, `tokens`) are never drawn and never train, their open boards included: a trained model meets them for the
 first time in the benchmark. Solving new boards of a trained family shows it learned the family; only the test
 families show more than that.
 
+- `train-v1` has no `drain` board: that generator picks from so few cards that every fresh board was a near-copy of a
+  suite one. So `drain` is unseen too, when only this pool trains.
+- **Train on the pool, not on the suites' `open` boards.** The guard lets most of those train, but an open `drain` or
+  `splice` board can be a held-out one with a card moved.
+
 ## From rollouts to a training file
 
-`export.py sft` writes one line a decision of each solved episode, `{"messages", "tools"}` (the chat format TRL,
-Axolotl and the hosted fine-tuning services read). `export.py rl` writes every trainable episode's decisions with
+`export.py sft` writes one line a decision of each solved episode, `{"messages", "tools"}`, the chat format trainers
+read. A call's arguments are an object, as TRL and the Hugging Face chat templates want; `--string-arguments` writes
+the JSON string OpenAI's protocol uses. Load the file so that the keys one row lacks are not filled with nulls
+(TRL, "Dataset formats", tool calling; `datasets` 4.7 or newer):
+
+```python
+rows = [json.loads(l) for l in open("runs/rl/sft.jsonl")]
+data = Dataset.from_list(rows, on_mixed_types="use_json")      # then SFTTrainer(train_dataset=data, ...)
+```
+
+Train on the last assistant message only: the rest of each line is the prompt. `export.py rl` writes every trainable episode's decisions with
 `group`, `reward` and the group-relative `advantage`. `--val F` holds out whole puzzles. Each episode is judged by
 the guard again before it is written.
 
@@ -224,7 +240,8 @@ new line if the file does not end in one (a crashed run's cut line). `rollout.py
 `--allow-eval-only` plays it for a floor measurement. Readers in `rollout.py`:
 
 - `load_episodes(path)` -> episode records with their `steps`.
-- `grpo_groups(episodes)` -> `{group: [{episode_id, reward, advantage, steps}]}` over trainable episodes (valid, no
+- `grpo_groups(episodes)` -> `{"<run_id>:<group>": [{episode_id, reward, advantage, steps}]}` (one run's episodes: another
+  run may have played another policy) over trainable episodes (valid, no
   lost decision, not `eval_only`, and clean when `eval_only.episode_reasons` judges it again), with the group-relative advantage `(r - mean) / (std + 1e-6)`
   (`normalize=False`: `r - mean`). 4 solved of 40 gives +3.0 and -0.33. A group with equal rewards (every hard puzzle
   under the random policy) has advantage 0 everywhere: no signal. So has a group left with **one** valid episode

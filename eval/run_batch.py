@@ -1699,6 +1699,8 @@ def env_refusal(k):
     if k in ("OPENROUTER_MAX_PRICE", "OPENROUTER_QUANTIZATIONS"):
         return ("--env %s is not allowed: a batch sends no price ceiling or precision filter (a puzzle run has "
                 "puzzle_solve.py --max-price-at-list / --quantizations)" % k)
+    if k == "OPENROUTER_BASE_URL":
+        return "--env %s is not allowed: the key, consent and price checks read the shell's, so export it there" % k
     if k in RUN_DEFINING_KEYS:
         # The seats, models, decks, seed and provenance have flags (or the runner sets them): an --env value would
         # name a model the budget and key checks never see (they read the flags).

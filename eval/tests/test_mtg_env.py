@@ -114,7 +114,7 @@ class Base(unittest.TestCase):
 MANY = STUB[:STUB.index("answers = []")] + r"""
 a, _, b = os.environ["PZL_SEEDS"].partition("..")
 for seed in range(int(a), int(b or a) + 1):
-    got = [ask(i) for i in range(1, n + 1)]
+    got = [ask(i) for i in range(1, n + 1)] if str(seed) != os.environ.get("STUB_SILENT_SEED") else []
     if str(seed) == os.environ.get("STUB_LOST_SEED"):
         open(os.path.join(out, "game-%d-9.jsonl" % seed), "w").write(json.dumps({"t": "decision", "answer_via": "lost"}) + "\n")
     row = {"status": "solved" if all(g.get("option") == 2 for g in got) else "failed", "seed": seed}
@@ -163,6 +163,15 @@ class AttemptsTest(Base):
         env = self.many(2, STUB_LOST_SEED=2)
         self.assertTrue(self.play(env, 2, puzzle="p.pzl", seed=1)[2]["valid"])
         self.assertFalse(self.play(env, 2, puzzle="p.pzl", seed=2)[2]["valid"])
+
+    def test_an_attempt_that_asks_nothing_does_not_lend_its_verdict_to_the_next(self):
+        env = self.many(3, STUB_SILENT_SEED=2)
+        self.play(env, 2, puzzle="p.pzl", seed=1)
+        got = self.play(env, 2, puzzle="p.pzl", seed=3)
+        self.assertEqual(self.starts, ["1..3", "3..5"])
+        self.assertEqual((got[0], got[2]["decisions"], got[2]["attempt"]), (3, 3, 0))
+        with self.assertRaises(mtg_env.EnvError):
+            env.reset(puzzle="q.pzl", seed=2)
 
     def test_a_refused_start_leaves_no_process(self):
         env = self.many(2)
