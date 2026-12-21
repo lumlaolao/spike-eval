@@ -70,7 +70,7 @@ final class Transcript {
     static synchronized boolean on() {
         if (!resolved) {
             resolved = true;
-            String out = System.getenv("EVAL_OUT");
+            String out = PuzzleJobs.env("EVAL_OUT");
             if ("1".equals(System.getenv("TRANSCRIPTS")) && out != null && !out.isEmpty()) dir = new File(out, DIR);
         }
         return dir != null;

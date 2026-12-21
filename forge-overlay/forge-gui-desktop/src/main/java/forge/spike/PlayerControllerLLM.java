@@ -2781,6 +2781,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  a display hint, not paying a card: no model ask, and no fallback row — the human controller
      *  takes the first legal option without prompting here (full control off), so the seat does too. */
     private static volatile boolean PRICING_FOR_SNAPSHOT = false;
+    /** Not pricing, as in a new JVM (PuzzleJobs.fresh): a game stopped mid-pricing may have left it set. */
+    static void resetForNextJob() { PRICING_FOR_SNAPSHOT = false; }
     private static String handList(Player pl, Iterable<Card> cards) {
         int[] tally = untappedManaTally(pl);
         StringBuilder b = new StringBuilder(); int i = 0;

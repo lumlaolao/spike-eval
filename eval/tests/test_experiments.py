@@ -488,6 +488,7 @@ class GameLineStampCoverageTest(unittest.TestCase):
                                  "MATCH by the game line's `match` field (MATCH_CAP_MS as its match_cap_ms)",
         "LlmSpikePuzzle.java": "the puzzle runner: its row stamps its own condition (puzzle_score.BRIDGE_CONDITIONS)",
         "PuzzleArms.java": "the puzzle search arms: a search budget, not the seat",
+        "PuzzleJobs.java": "many puzzle runs in one JVM: it hands each run its own values of names the puzzle runner reads",
         "JevProbe.java": "the offline probe set's recorder (JEV_PROBE_OUT, JEV_PROBE_VARIANTS): it writes what a jev: seat "
                          "would have been asked and changes no decision; its rows stamp jev-probe-v1",
     }

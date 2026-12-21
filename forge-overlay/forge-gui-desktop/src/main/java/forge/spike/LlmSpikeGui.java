@@ -502,14 +502,14 @@ public final class LlmSpikeGui {
      *  of at least {@code min}; anything else ends the JVM with exit 2 (critique A36: "GAME_CAP_MS=30m" ran a 3-hour cap,
      *  a mistyped GAME_SEED played a random seed, and GAME_CAP_MS=0 waited for ever). */
     static long envLong(String name, long dflt, long min) {
-        String v = System.getenv(name);
+        String v = PuzzleJobs.env(name);
         if (v == null || v.trim().isEmpty()) return dflt;
         try {
             long n = Long.parseLong(v.trim());
             if (n >= min) return n;
         } catch (NumberFormatException ignore) { Swallow.note("LlmSpikeGui.envLong#1 (expected)", ignore); /* refused below */ }
         System.err.println("[ENV] " + name + "=" + v + " is not a whole number >= " + min + "; refusing to run");
-        System.exit(2);
+        PuzzleJobs.exit(2);
         return dflt;
     }
 

@@ -2524,7 +2524,8 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
 1. **`eval/harness_acceptance.sh`:**
    - an isolated compile, which records the overlay hash it compiled in `overlay-sha.txt`; the puzzle launchers
      (`puzzle_baselines.Build`) run only a build whose hash is the checkout's, unless `--allow-stale-build`, which
-     the run's provenance records (`docs/eval/PUZZLES.md`);
+     the run's provenance records (`docs/eval/PUZZLES.md`). Zero-model puzzle runs share JVMs (`PUZZLE_JOBS=1`,
+     `PuzzleJobs.java`): each run is played as a JVM of its own would play it (its section "Many runs in one JVM");
    - every Java and Python test, with a declared-vs-run count; no Java test may skip, and Python skips may not
      exceed the pinned `pytests.skipped_max` (the optional live-model class); the Python files run in shards side
      by side, each file in exactly one; each suite's temp directory is the run's own, and a file the tests leave in

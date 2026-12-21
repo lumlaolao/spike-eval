@@ -552,7 +552,7 @@ class BuildFreshnessTest(unittest.TestCase):
         # Every condition run_batch.py pins (CONDITION_ENV_KEYS): a value in the
         # operator's shell never reaches a puzzle game unrecorded; puzzle_solve.py sets the ones a puzzle uses through
         # env_extra (#342 PROPOSE_AUDIT, #345 SHADOW_AI each needed a review round to close this by hand).
-        b = pb.Build(self.make("b2", "aaaaaaaaaaaa"), self.forge)
+        b = pb.Build(self.make("b2", "aaaaaaaaaaaa"), self.forge, sessions=False)
         seen = {}
         def call(cmd, **kw):
             seen.update(kw["env"])
@@ -611,7 +611,7 @@ class BuildFreshnessTest(unittest.TestCase):
 
     def test_the_override_runs_a_stale_build_and_says_so_in_every_run_dir(self):
         d = self.make("old", "bbbbbbbbbbbb")
-        b = pb.Build(d, self.forge, java="true", allow_stale=True)
+        b = pb.Build(d, self.forge, java="true", allow_stale=True, sessions=False)
         self.assertEqual(b.provenance()["stale_build_allowed"], True)
         self.assertEqual(b.provenance()["build_overlay_sha"], "bbbbbbbbbbbb")
         out = self.tmp / "out"
@@ -625,7 +625,11 @@ class BuildFreshnessTest(unittest.TestCase):
         with mock.patch.object(pb, "Build", side_effect=SystemExit("stop")) as build:
             with self.assertRaises(SystemExit):
                 pb.main(["--build", "/x", "--allow-stale-build", "line", "--pzl", "/x.pzl"])
-        self.assertEqual(build.call_args, mock.call("/x", None, allow_stale=True))
+        self.assertEqual(build.call_args, mock.call("/x", None, allow_stale=True, sessions=True))
+        with mock.patch.object(pb, "Build", side_effect=SystemExit("stop")) as build:
+            with self.assertRaises(SystemExit):
+                pb.main(["--build", "/x", "--fresh-jvm", "line", "--pzl", "/x.pzl"])
+        self.assertEqual(build.call_args, mock.call("/x", None, allow_stale=False, sessions=False))
 
 
 if __name__ == "__main__":

@@ -159,7 +159,7 @@ RUN_DEFINING_KEYS = (
 # values is refused instead of writing a second experiment into the directory.
 AMBIENT_CONDITION_KEYS = (
     "OPENROUTER_MODEL_CFG", "SMART_BUDGET", "FAST_BUDGET", "OPENROUTER_TIMEOUT_MS", "CLAUDE_DEADLINE_MS",
-    "OPENROUTER_PROVIDER_SORT", "PROMPT_CACHE", "PUZZLE", "FORK_MODE", "REPLAY_HANDOVER",
+    "OPENROUTER_PROVIDER_SORT", "PROMPT_CACHE", "PUZZLE", "PUZZLE_JOBS", "FORK_MODE", "REPLAY_HANDOVER",
 )
 # OPENROUTER_BASE_URL is not among them: the endpoint (a self-hosted checkpoint, a loopback model) reaches every batch
 # from the shell, is stamped on the game line (openrouter_base_url) and splits experiments in aggregate.py.

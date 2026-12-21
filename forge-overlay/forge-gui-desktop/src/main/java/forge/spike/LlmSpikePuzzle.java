@@ -446,19 +446,19 @@ public final class LlmSpikePuzzle {
         final boolean bounded = goalIsBounded(sections);
         final String pzlSha = fileSha256(String.valueOf(file));
 
-        String ctlA = System.getenv().getOrDefault("CONTROLLER_A", "llm");
-        String ctlB = System.getenv().getOrDefault("CONTROLLER_B", "ai");
+        String ctlA = PuzzleJobs.env().getOrDefault("CONTROLLER_A", "llm");
+        String ctlB = PuzzleJobs.env().getOrDefault("CONTROLLER_B", "ai");
         requireSolverArm(ctlA);
-        String missingModel = LlmSpikeGui.missingModel(ctlA, "A", System.getenv());
+        String missingModel = LlmSpikeGui.missingModel(ctlA, "A", PuzzleJobs.env());
         if (missingModel != null) throw new IllegalStateException(missingModel);
-        String smartA = System.getenv().getOrDefault("SMART_MODEL_A",
+        String smartA = PuzzleJobs.env().getOrDefault("SMART_MODEL_A",
                 System.getenv().getOrDefault("SMART_MODEL", "none"));   // as the game path: no default model
-        String fastA = System.getenv().getOrDefault("FAST_MODEL_A",
+        String fastA = PuzzleJobs.env().getOrDefault("FAST_MODEL_A",
                 System.getenv().getOrDefault("FAST_MODEL", "none"));
 
         // The reference line the script arm replays: a draw tape written by an earlier random rollout.
         if ("script".equals(ctlA)) {
-            String tapeFile = System.getenv("PZL_TAPE");
+            String tapeFile = PuzzleJobs.env("PZL_TAPE");
             if (tapeFile == null || tapeFile.trim().isEmpty())
                 throw new RuntimeException("CONTROLLER_A=script needs PZL_TAPE=<file holding the draw tape>");
             PuzzleArms.scriptTape = FileUtil.readFileToString(new File(tapeFile.trim())).trim();
@@ -471,17 +471,17 @@ public final class LlmSpikePuzzle {
         if ("llm".equals(ctlA) && smartA.startsWith(ReplayBridge.PREFIX) && System.getenv("REPLAY_HANDOVER") != null) {
             stepSearchMain(file, id, sections, bounded, pzlSha, ctlB, smartA, capMs);
             EvalLog.closeForTest();
-            System.exit(0);
+            PuzzleJobs.exit(0);
         }
         if ("search".equals(ctlA) || (writtenSolver && "search".equals(ctlB))) {
             search(file, id, sections, goal, bounded, pzlSha, ctlA, ctlB, smartA, fastA, capMs);
             EvalLog.closeForTest();
-            System.exit(0);
+            PuzzleJobs.exit(0);
         }
 
         // Many rollouts share one JVM (startup is ~10 s, a puzzle ~1 s). Each rollout re-seeds the
         // engine RNG and builds a fresh Match, Game and seats, as a fresh launch would.
-        List<Long> seeds = parseSeeds(System.getenv("PZL_SEEDS"));
+        List<Long> seeds = parseSeeds(PuzzleJobs.env("PZL_SEEDS"));
         boolean multi = seeds != null;
         if (!multi) {
             seeds = new ArrayList<>();
@@ -505,7 +505,7 @@ public final class LlmSpikePuzzle {
             }
         }
         EvalLog.closeForTest();
-        System.exit(0);
+        PuzzleJobs.exit(0);
     }
 
     /** CONTROLLER_A=search: prove the puzzle on one engine seed and write one result row. Every rollout
@@ -514,7 +514,7 @@ public final class LlmSpikePuzzle {
     static void search(File file, String id, Map<String, List<String>> sections, String goal, boolean bounded,
                        String pzlSha, String ctlA, String ctlB, String smartA, String fastA, long capMs) throws Exception {
         final boolean written = !"search".equals(ctlA);
-        List<Long> seeds = parseSeeds(System.getenv("PZL_SEEDS"));
+        List<Long> seeds = parseSeeds(PuzzleJobs.env("PZL_SEEDS"));
         final long seed = seeds != null && !seeds.isEmpty() ? seeds.get(0) : LlmSpikeGui.applySeed();
         String probe = System.getenv("PZL_PROBE");
         if (probe != null && !probe.trim().isEmpty()) {
@@ -585,7 +585,7 @@ public final class LlmSpikePuzzle {
         }
         // One solution (eval/BENCHMARK-V1.md): a rules puzzle is searched for a second one by default.
         // A written line has no solver choice on the search line to vary: its uniqueness is not searched here.
-        int uniqueBudget = written ? 0 : intOr(System.getenv().getOrDefault("PZL_UNIQUE_BUDGET",
+        int uniqueBudget = written ? 0 : intOr(PuzzleJobs.env().getOrDefault("PZL_UNIQUE_BUDGET",
                 sections.get("acceptance") != null ? String.valueOf(budget) : "0"), 0);
         if ("proven".equals(status) && uniqueBudget > 0) {
             PuzzleSearch.Uniqueness u = searcher.unique(r.line, uniqueBudget);
@@ -1325,7 +1325,7 @@ public final class LlmSpikePuzzle {
                                String ctlB, String spec, long capMs) throws Exception {
         if (!"ai".equals(ctlB))
             throw new IllegalArgumentException("a step search plays the recorded opponent arm, Forge AI (CONTROLLER_B=ai), not " + ctlB);
-        List<Long> seeds = parseSeeds(System.getenv("PZL_SEEDS"));
+        List<Long> seeds = parseSeeds(PuzzleJobs.env("PZL_SEEDS"));
         final long seed = seeds != null && !seeds.isEmpty() ? seeds.get(0) : LlmSpikeGui.applySeed();
         int k = Integer.parseInt(System.getenv("REPLAY_HANDOVER").trim());
         int budget = LlmSpikeGui.envInt("PZL_SEARCH_BUDGET", 2000);
@@ -1345,7 +1345,7 @@ public final class LlmSpikePuzzle {
                 out.get(0).replays += pr.replays;
             }
         }
-        String dir = System.getenv("EVAL_OUT");
+        String dir = PuzzleJobs.env("EVAL_OUT");
         for (StepResult r : out) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("schema", "step-search-v1");
@@ -1370,7 +1370,7 @@ public final class LlmSpikePuzzle {
                          String winCond, long durMs, long seed, String ctlA, String ctlB,
                          String smartA, String fastA, boolean goalInstalled, String goalOracle, String goal,
                          Map<String, Object> extra) {
-        String out = System.getenv("EVAL_OUT");
+        String out = PuzzleJobs.env("EVAL_OUT");
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("schema", "pzl-result-v1");
         row.put("id", id);
