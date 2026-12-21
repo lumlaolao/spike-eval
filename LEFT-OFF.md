@@ -506,3 +506,12 @@ NEXT (in this order):
    block) has had no separate review. Then fill prs/batch-10.md, helper session opens the PR, merge.
 2. Restart the free sweeps on main from fz17.
 3. Owner decisions listed earlier in this file stay with the owner.
+
+### 03:55 UTC addendum (batch 10, done in the last minutes before the 8pm stop)
+- wt-b10 head is now a7ed74b2 (pushed): main merged in (46c0c070) plus one refactor of the fake model
+  (the random policy uses block_counts; behaviour unchanged, fake-model tests pass).
+- Early full acceptance on a7ed74b2: PASS 23/23, 1808 Java, 1929 Python (evidence/batch-10-early/summary.txt).
+- My read of a83909b0 (the fake model answers a required block): LOW, nothing blocking. Refusals do arrive as
+  `ERROR:` tool results in the same conversation, so its pair counter works; the random policy can still lose a
+  required block when both drawn pairs are illegal (a limit of the fake, not the harness).
+- Still to run for batch 10: the closing chain (scratchpad/wt-b10/chain.sh), then PR and merge.
