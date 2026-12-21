@@ -12563,7 +12563,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
             for (SpellAbility ma : c.getManaAbilities()) {
                 ma.setActivatingPlayer(me);
                 // One paid with mana (a filter land) counts even when no mana is up for it yet: over, not under.
-                if (!ma.canPlay() && (ma.getPayCosts() == null || ma.getPayCosts().getCostMana() == null)) continue;
+                // Not when its other costs cannot be paid (a tapped Signet's {T}): sweep fz10 g-fz13 counted two
+                // tapped Orzhov Signets' {B} and offered Eternal Thirst {1}{B} with W, U and G floating.
+                if (!ma.canPlay() && (ma.getPayCosts() == null || ma.getPayCosts().getCostMana() == null
+                        || !forge.game.cost.CostPayment.canPayAdditionalCosts(ma.getPayCosts(), ma, false))) continue;
                 if (!mayPayFor(ma.getManaPart(), forSa)) continue;
                 int[] u = unitsOf(c, ma);
                 mask |= u[0];
@@ -12606,7 +12609,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             String[] toks = made.split("\\s+");
             for (String t : toks) {
                 if (t.equals("C")) mask |= C_BIT;
-                else if (t.equals("Any")) mask |= forge.card.MagicColor.ALL_COLORS;
+                else if (t.equals("Any") || t.equals("AnyDifferent")) mask |= forge.card.MagicColor.ALL_COLORS;
                 else {
                     byte col = t.length() == 1 ? forge.card.MagicColor.fromName(t.charAt(0)) : 0;
                     if (col == 0) return unknown;
@@ -12699,9 +12702,39 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 if (!once) return Integer.MAX_VALUE;
             }
         }
-        if (costed && me.getManaPool().totalMana() > 0) return Integer.MAX_VALUE;
-        int bound = ComputerUtilMana.getAvailableManaEstimate(me, true);
+        // A source with a mana cost the pool could feed: every ability left is once-only, so the most the seat can
+        // hold is the pool plus each source once at its net output (made less its mana cost; a Signet +1, Guild
+        // Globe 0). Before, no bound: Guild Globe beside one floating {G} offered {1}{R} (sweep fz14 g-fz07).
+        int bound = costed && me.getManaPool().totalMana() > 0 ? netSourceBound(me)
+                : ComputerUtilMana.getAvailableManaEstimate(me, true);
+        if (bound == Integer.MAX_VALUE) return bound;
         for (int[] u : extra) bound += u[1];
+        return bound;
+    }
+
+    /** The pool plus, per battlefield source, its best playable ability's output less its mana cost (none below
+     *  zero; a converter adds nothing); no bound when an output cannot be read ({@link #unitsOf}). */
+    static int netSourceBound(Player me) {
+        for (Card s : me.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES))   // a cheaper ability: unread
+            for (forge.game.staticability.StaticAbility st : s.getStaticAbilities())
+                if (st.checkMode(forge.game.staticability.StaticAbilityMode.ReduceCost)
+                        && (!st.hasParam("Type") || st.getParam("Type").contains("Ability"))) return Integer.MAX_VALUE;
+        int bound = me.getManaPool().totalMana();
+        for (Card c : me.getCardsIn(ZoneType.Battlefield)) {
+            int best = 0;
+            for (SpellAbility ma : c.getManaAbilities()) {
+                ma.setActivatingPlayer(me);
+                if (!ma.canPlay() || convertsOnly(c, ma)) continue;
+                int made = unitsOf(c, ma)[1];
+                if (made >= GENEROUS) return Integer.MAX_VALUE;
+                forge.game.cost.CostPartMana cm = ma.getPayCosts() == null ? null : ma.getPayCosts().getCostMana();
+                int least = cm == null ? 0 : cm.getMana().getGenericCost();   // the least mana that pays the cost
+                if (cm != null) for (forge.card.mana.ManaCostShard sh : cm.getMana())
+                    if (!sh.isPhyrexian() && !sh.isOfKind(forge.card.mana.ManaAtom.IS_X) && !sh.isGeneric()) least++;
+                best = Math.max(best, made - least);
+            }
+            bound += best;
+        }
         return bound;
     }
 

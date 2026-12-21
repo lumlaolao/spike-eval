@@ -2414,7 +2414,43 @@ public class MenuTruthTest {
         Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 3, "the bound counts the pool only");
         Assert.assertFalse(within(me, thirst), "a tapped Signet lifted the bound: {1}{B} offered with W, U, G");
         a.setTapped(false);
-        Assert.assertTrue(within(me, thirst), "an untapped Signet fed by the pool must keep the bound unlimited");
+        // Untapped, the Azorius Signet nets one more mana (bound 4) but makes no {B}: still nothing pays {B}.
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 4, "pool 3 plus the Signet's net 1");
+        Assert.assertFalse(within(me, thirst), "no source of {B}: {1}{B} not payable");
+    }
+
+    /** Sweep fz14 g-fz07 T13: Guild Globe ({2}, {T}, sacrifice: two mana of different colours) untapped, {G}
+     *  floating, every land tapped. The Globe nets nothing and cannot be fed {2}: {1}{R} is not payable. */
+    @Test
+    public void aCostedSourceBesidePoolManaCountsItsNetOutput() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card globe = card("Guild Globe", me, ZoneType.Battlefield);
+        floating(me, globe, forge.card.MagicColor.GREEN);
+        Card strike = card("Lightning Strike", me, ZoneType.Hand);
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 1, "the pool 1 plus the Globe's net 0");
+        Assert.assertFalse(within(me, strike), "a fed-able Globe lifted the bound: {1}{R} offered with one {G}");
+    }
+
+    /** B3 as played (sweep fz10 g-fz13 T24 MAIN2, Eternal Thirst {1}{B} failed): both ORZHOV Signets tapped, W, U
+     *  and G floating. The total (3) holds; the colour check counted the tapped Signets' {B}. Escape: one untapped
+     *  Signet fed {W} from the pool makes {W}{B}, so the spell is offered and the engine pays it. */
+    @Test
+    public void aTappedSignetLendsNoColour() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card a = card("Orzhov Signet", me, ZoneType.Battlefield);
+        card("Orzhov Signet", me, ZoneType.Battlefield).setTapped(true);
+        a.setTapped(true);
+        floating(me, a, forge.card.MagicColor.WHITE, forge.card.MagicColor.BLUE, forge.card.MagicColor.GREEN);
+        Card thirst = card("Walking Corpse", me, ZoneType.Hand);
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 3, "the bound counts the pool only");
+        Assert.assertFalse(within(me, thirst), "a tapped Orzhov Signet lent {B}: {1}{B} offered with W, U, G");
+        a.setTapped(false);
+        Assert.assertTrue(within(me, thirst), "an untapped Orzhov Signet fed by the pool makes {B}");
+        forge.game.spellability.SpellAbility sa = thirst.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        Assert.assertTrue(forge.ai.ComputerUtilMana.canPayManaCost(sa, me, 0, false), "the engine pays it");
     }
 
     /** B1 (sweep fz10 g-fz04): Urn of Godfire's "{2}: add one mana of any colour" turns two mana into one, so it

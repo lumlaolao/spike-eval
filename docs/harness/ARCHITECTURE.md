@@ -423,7 +423,10 @@ colour check is skipped (it can make its colours from any mana, as often as fed)
 is tapped for mana, its controller adds ..." (Wolfwillow Haven, Utopia Sprawl) adds its fixed output once per such
 land that is the seat's and untapped, and nothing for a tapped or another player's land (`auraManaFor`); any
 other such trigger, a non-fixed output, or a cost reducer for abilities keeps no bound. A tapped Signet never lifted it
-(`canPlay` fails its {T}). "Payable" for the bound means payable now, with mana abilities and the pool: only
+(`canPlay` fails its {T}). Where a source with a mana cost sits beside floating mana, the bound is the pool plus each
+source once at its net output, made less the least mana its cost takes (`netSourceBound`: a Signet +1, Guild Globe 0;
+no bound when an output cannot be read or a static reduces ability costs). Before, any such pair was unlimited:
+Guild Globe beside one floating {G} offered {1}{R} (sweep fz14 g-fz07). "Payable" for the bound means payable now, with mana abilities and the pool: only
 mana abilities can be activated while a cost is paid. A play that first needs another play (Arbor Elf untapping a
 Sprawl-enchanted Forest, a ritual) comes back on the next menu, each step being on the menu when it is legal
 (`anUntapperLineIsOfferedOneStepAtATime`). Since harness-epoch-111 a
@@ -432,7 +435,10 @@ tapped-for-mana or mana-added trigger counts only if its ability, a sub-ability 
 assigned to the symbols (harness-epoch-110, `coloursWithin`, `manaUnits`, `assignable`): each floating mana is one
 unit of its colour, and each source one activation of its best ability (Sol Ring two units), a unit usable for any
 colour its abilities name (a "Chosen" colour read as the card's chosen colours, as the engine reads it: Coldsteel
-Heart set to black makes no red, sweep fz10 g-fz29); mana with a spend restriction counts only where the engine's
+Heart set to black makes no red, sweep fz10 g-fz29); a source whose ability is paid with mana counts though no mana
+is up for it, but not when its other costs cannot be paid (`CostPayment.canPayAdditionalCosts`: a tapped Signet's
+{T}). Before, two tapped Orzhov Signets lent their {B} and Eternal Thirst {1}{B} was offered with W, U and G
+floating (sweep fz10 g-fz13, `aTappedSignetLendsNoColour`); mana with a spend restriction counts only where the engine's
 `meetsManaRestrictions` lets it pay for this cast (`mayPayFor`: Omen Hawker's mana, abilities only, is not
 counted for a spell; a check that throws counts it; a restriction that reads the cast, `wasCastFrom...`, `CastSa`,
 `isCastFaceDown`, is read with the card's current zone as its cast-from zone, `asCastFromHere`, in the bound and in
