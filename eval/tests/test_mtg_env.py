@@ -249,6 +249,7 @@ class EnvTest(Base):
         self.assertEqual([o["n"] for o in obs["legal"]["options"]], [1, 2, 3])
         self.assertEqual(obs["messages"][1]["role"], "user")
         self.assertEqual(obs["schema"], {"type": "object"})
+        self.assertEqual([t["function"]["name"] for t in obs["tools"]], ["answer"])
         env.step({"option": 1})
 
     def test_retried_request_is_one_decision(self):

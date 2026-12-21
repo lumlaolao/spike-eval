@@ -112,10 +112,10 @@ def run_episode(env, policy, group, episode_id, out, reset_kwargs, max_steps=400
     the next observation is a correction). The env is closed, and its JVM with it, if the policy raises.
     `pin` ({} to start) holds the build stamps of the episodes already in the file: an episode with other stamps
     raises StampMismatch before anything is written."""
-    lines, schema = [], None
+    lines, tools = [], None
     try:
         obs = env.reset(**reset_kwargs)
-        schema = obs.get("schema")   # one for the whole episode (AnswerTool's schema is fixed): kept on its record
+        tools = obs.get("tools")   # one list for the whole episode: kept on its record
         steps, reward, done, info = 0, 0.0, False, {}
         while not done:
             action = policy(obs)
@@ -123,8 +123,8 @@ def run_episode(env, policy, group, episode_id, out, reset_kwargs, max_steps=400
             line = {"type": "step", "episode_id": episode_id, "group": group, "step": obs["step"],
                     "kind": obs["kind"], "messages": obs["messages"], "legal": obs["legal"],
                     "action": action if not isinstance(action, tuple) else list(action), "args": args}
-            if obs.get("schema") != schema:
-                line["schema"] = obs.get("schema")
+            if obs.get("tools") != tools:
+                line["tools"] = obs.get("tools")
             steps += 1
             if steps >= max_steps:   # a runaway episode is cut and never trained on
                 lines.append(dict(line, accepted=True))
@@ -143,7 +143,7 @@ def run_episode(env, policy, group, episode_id, out, reset_kwargs, max_steps=400
             raise StampMismatch("episode %s ran on %s, the file's episodes on %s" % (episode_id, built, pin["stamps"]))
     rec = {"type": "episode", "episode_id": episode_id, "run_id": run_id, "group": group, "reward": reward,
            "valid": bool(info.get("valid", False)), "n_steps": steps, "stamps": stamps, "info": info,
-           "schema": schema}
+           "tools": tools}
     rec["guard"] = eval_only.GUARD_VERSION
     if env.eval_only:   # from the env, not info: a cut episode has no result info (close() leaves it)
         rec["eval_only"] = list(env.eval_only)
@@ -281,7 +281,8 @@ def grpo_groups(episodes, normalize=True):
 
 def sft_examples(episodes):
     """Rejection sampling: one chat example per accepted decision of every trainable, solved episode: the messages
-    the policy saw, and the `answer` call it made as the assistant turn. A step the engine refused is not an
+    and the tools the policy saw (a chat template writes both into the prompt, so they are the benchmark's own), and
+    the `answer` call it made as the assistant turn. A step the engine refused is not an
     example (its answer was wrong, whatever the episode's reward)."""
     ex = []
     for e in episodes:
@@ -294,14 +295,8 @@ def sft_examples(episodes):
                     "function": {"name": "answer", "arguments": json.dumps(s["args"])}}
             ex.append({"episode_id": e["episode_id"], "step": s["step"],
                        "messages": s["messages"] + [{"role": "assistant", "content": None, "tool_calls": [call]}],
-                       "tools": [answer_tool(s.get("schema") or e.get("schema"))]})
+                       "tools": s.get("tools") or e.get("tools") or []})
     return ex
-
-
-def answer_tool(schema):
-    """The one function a policy is offered, in the form a chat template takes."""
-    return {"type": "function", "function": {"name": "answer", "description": "Answer the decision.",
-                                             "parameters": schema or {"type": "object"}}}
 
 
 # ------------------------------------------------------------------ command line

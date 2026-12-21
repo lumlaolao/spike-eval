@@ -2027,8 +2027,15 @@ def load_secrets():
 def preflight_openrouter(args):
     """Refuse up front, with one clear message, instead of spawning a batch of
     JVMs that each crash at LLMBridgeFactory.create()'s key/egress checks."""
-    if not any(m.startswith(cost_report.API_PREFIXES) for m in effective_llm_models(args)):
+    models = effective_llm_models(args)
+    if not any(m.startswith(cost_report.API_PREFIXES) for m in models):
         return
+    base_url = os.environ.get("OPENROUTER_BASE_URL", "")
+    problem = cost_report.local_model_problem(models, base_url)
+    if problem:
+        sys.exit("run_batch: REFUSING: " + problem)
+    if cost_report.is_loopback(base_url):
+        return   # nothing leaves the machine: the JVM asks for neither the key nor the opt-in there
     if not os.environ.get("OPENROUTER_API_KEY"):
         sys.exit("OPENROUTER_API_KEY not set (secrets.env missing?) — an "
                  "openrouter: model spec is in play; refusing to launch JVMs "
@@ -2302,8 +2309,8 @@ def run_block(args):
     unpriced = unpriced_api_specs(args)
     if unpriced:
         print("run_batch: REFUSING: %s has no row in eval/pricing/prices.json, so what it spends cannot be checked "
-              "(docs/STANDARDS.md section 6: a model with no price entry is not run). For a self-hosted model (a "
-              "checkpoint behind OPENROUTER_BASE_URL), add a row priced at $0: {\"prompt\": 0, \"completion\": 0}."
+              "(docs/STANDARDS.md section 6: a model with no price entry is not run). A model you serve on this "
+              "machine is named openrouter:local/<name> and needs no row (eval/rl/README.md)."
               % ", ".join(unpriced), file=sys.stderr)
         sys.exit(2)
     paid = paid_api_specs(args)

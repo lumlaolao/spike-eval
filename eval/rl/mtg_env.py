@@ -252,7 +252,8 @@ class MtgEnv:
     """reset(puzzle=<.pzl> [, seed] [, prefix=<demo steps>]) | reset(seed=<n> [, deck=<file>]) -> obs;
     step(action) -> (obs, reward, done, info).
 
-    obs is {"episode", "step", "messages", "legal", "schema", "kind"} (kind "decision", or "correction" when the
+    obs is {"episode", "step", "messages", "legal", "schema", "tools", "kind"} (`tools` as the harness sent them,
+    `schema` the `answer` call's parameters; kind "decision", or "correction" when the
     engine refused the previous answer and re-asks); on done step returns obs None. The reward is 1.0 for a
     solved puzzle / a won game, else 0.0; info["valid"] is False for an episode that must not be trained on (a
     capped game, a missing row, a step timeout). `launcher(env, out_dir) -> Popen` starts the game process.
@@ -397,7 +398,7 @@ class MtgEnv:
         correction = any(m.get("role") == "tool" and str(m.get("content", "")).startswith("ERROR:") for m in msgs[-3:])
         self.corrections += correction
         return {"episode": self.episode, "step": pending.index - self.prefix_steps, "messages": msgs, "legal": pending.legal,
-                "schema": answer_schema(pending.body.get("tools")),
+                "schema": answer_schema(pending.body.get("tools")), "tools": pending.body.get("tools") or [],
                 "kind": "correction" if correction else "decision"}
 
     def step(self, action):

@@ -46,6 +46,17 @@ class RulesToolNeedsMemoryToolsTest(unittest.TestCase):
         self.assertIn("--memory-tools", str(cm.exception.code))
 
 
+class LocalModelTest(unittest.TestCase):
+    def test_a_local_model_needs_a_loopback_endpoint(self):
+        """openrouter:local/<name> has no price row and passes that check; off this machine it is refused."""
+        suite = sorted((Path(puzzle_solve.__file__).resolve().parents[1] / "suites").glob("puzzles-*.json"))[0]
+        with unittest.mock.patch.dict(os.environ, {"OPENROUTER_BASE_URL": "https://openrouter.ai/api/v1"}), \
+                unittest.mock.patch.object(puzzle_solve, "load_secrets"), self.assertRaises(SystemExit) as cm:
+            puzzle_solve.main(["--suite", str(suite), "--split", "open", "--model", "openrouter:local/mine",
+                               "--budget-usd", "1", "--out", "/nonexistent/out"])
+        self.assertIn("OPENROUTER_BASE_URL", str(cm.exception.code))
+
+
 class UnpricedModelTest(unittest.TestCase):
     """The budget is the only thing that stops a paid run, and cost_report prices a model it has no price for at
     $0, so a budget over an unpriced model never stopped anything (provider audit, 2026-10-24: 18 of the 22

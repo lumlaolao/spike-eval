@@ -2064,6 +2064,20 @@ class TestBudgetRequired(unittest.TestCase):
         self.assertEqual(cm.exception.code, 2)
         self.assertIn("--budget-usd", err.getvalue())
 
+    def test_a_model_served_on_this_machine_needs_no_price_key_or_opt_in(self):
+        mine = make_args(smart_a="openrouter:local/mine", fast_a="openrouter:local/mine", controller_b="ai")
+        self.assertEqual((run_batch.unpriced_api_specs(mine), run_batch.paid_api_specs(mine)), ([], []))
+        bare = {"OPENROUTER_API_KEY": "", "OPENROUTER_ALLOW_EGRESS": ""}
+        with mock.patch.dict(os.environ, dict(bare, OPENROUTER_BASE_URL="http://127.0.0.1:8000/v1")):
+            run_batch.preflight_openrouter(mine)
+        with mock.patch.dict(os.environ, dict(bare, OPENROUTER_BASE_URL="")), self.assertRaises(SystemExit) as cm:
+            run_batch.preflight_openrouter(mine)
+        self.assertIn("loopback", str(cm.exception.code))
+        paid = make_args(smart_a=LUNA, fast_a=LUNA, controller_b="ai")
+        with mock.patch.dict(os.environ, dict(bare, OPENROUTER_BASE_URL="")), self.assertRaises(SystemExit) as cm:
+            run_batch.preflight_openrouter(paid)
+        self.assertIn("OPENROUTER_API_KEY", str(cm.exception.code))
+
     def test_a_block_with_no_paid_seat_does_not_check_the_budget(self):
         with mock.patch.object(run_batch, "log"):
             self.assertIsNone(run_batch.block_budget(make_args(controller_a="ai", smart_a=None, fast_a=None,
@@ -2104,7 +2118,7 @@ class TestBudgetRequired(unittest.TestCase):
                 run_batch.run_block(args)
             self.assertEqual(cm.exception.code, 2)
             self.assertIn("openrouter:my-checkpoint has no row in eval/pricing/prices.json", err.getvalue())
-            self.assertIn("add a row priced at $0", err.getvalue())
+            self.assertIn("openrouter:local/<name>", err.getvalue())
 
     def test_can_spend_is_read_at_the_budget_bound(self):
         # A row at $0 list whose dearest endpoint costs something can spend: the budget is checked at that bound.

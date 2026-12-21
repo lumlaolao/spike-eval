@@ -16,7 +16,8 @@ sys.path.insert(0, str(ROOT / "eval"))
 import evalpath  # noqa: E402,F401
 import endpoint_policy  # noqa: E402
 
-OBS = {"messages": [{"role": "user", "content": "q"}], "schema": {"type": "object", "properties": {"option": {}}}}
+OBS = {"messages": [{"role": "user", "content": "q"}], "tools": [{"type": "function", "function": {"name": "answer"}},
+                                                                  {"type": "function", "function": {"name": "set_plan"}}]}
 
 
 def reply(arguments, name="answer"):
@@ -55,9 +56,15 @@ class PolicyTest(unittest.TestCase):
         self.assertEqual(endpoint_policy.policy(OBS), {"option": 3})
         path, headers, body = self.seen[0]
         self.assertEqual((path, body["messages"], body["temperature"]), ("/v1/chat/completions", OBS["messages"], 0.5))
-        self.assertEqual(body["tools"][0]["function"]["parameters"], OBS["schema"])
+        self.assertEqual((body["tools"], body["tool_choice"]), (OBS["tools"], "auto"))
         self.assertIsNone(headers.get("Authorization"))
         self.assertNotIn("sk-secret", json.dumps(body) + str(headers))
+
+    def test_the_answer_call_is_forced_only_when_asked(self):
+        self.serve(reply('{"option": 3}'))
+        self.settings(RL_FORCE_ANSWER="1")
+        endpoint_policy.policy(OBS)
+        self.assertEqual(self.seen[0][2]["tool_choice"]["function"], {"name": "answer"})
 
     def test_an_unreadable_reply_is_an_empty_answer(self):
         for bad in (reply("{not json"), reply("[1]"), reply("{}", name="other"), {"choices": []}, {},

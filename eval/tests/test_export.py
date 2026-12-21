@@ -20,6 +20,9 @@ import eval_only  # noqa: E402
 import export  # noqa: E402
 
 
+TOOLS = [{"type": "function", "function": {"name": n, "parameters": {"type": "object"}}} for n in ("answer", "set_plan")]
+
+
 class ExportTest(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix="test-export-"))
@@ -36,7 +39,7 @@ class ExportTest(unittest.TestCase):
                 lines.append({"type": "step", "episode_id": eid, "step": step, "accepted": step == 1,
                               "messages": [{"role": "user", "content": eid}], "args": {"option": step}})
             lines.append({"type": "episode", "episode_id": eid, "group": puzzle, "puzzle_id": puzzle, "reward": reward,
-                          "valid": valid, "n_steps": 2, "guard": 3, "info": {}, "schema": {"type": "object", "s": 1}})
+                          "valid": valid, "n_steps": 2, "guard": 3, "info": {}, "tools": TOOLS})
         self.src.write_text("".join(json.dumps(x) + "\n" for x in lines))
 
     def export(self, *argv):
@@ -49,7 +52,7 @@ class ExportTest(unittest.TestCase):
         rc, rows = self.export("sft")
         self.assertEqual((rc, [r["messages"][0]["content"] for r in rows]), (0, ["p#0", "q#0"]))
         self.assertEqual(sorted(rows[0]), ["messages", "tools"])
-        self.assertEqual(rows[0]["tools"][0]["function"]["parameters"], {"type": "object", "s": 1})
+        self.assertEqual(rows[0]["tools"], TOOLS)
         self.assertEqual(rows[0]["messages"][-1]["tool_calls"][0]["function"]["arguments"], '{"option": 1}')
 
     def test_rl_holds_the_failed_episodes_too_with_their_own_reward(self):
