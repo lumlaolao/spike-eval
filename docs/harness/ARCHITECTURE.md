@@ -2199,8 +2199,8 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
     (`held (may be live): N: <seed/swap ...>; rerun when those games have ended`) and exits 1. The next resume
     decides it as any other: a finished game is skipped, an unfinished quiet one is set aside and played again. The
     newer of the log and the game file decides; a file dated in the future is left out;
-  - a model spec with no row in `eval/pricing/prices.json` is refused in every mode (a self-hosted model needs a row
-    priced at $0);
+  - a model spec with no row in `eval/pricing/prices.json` is refused in every mode; a model served on this machine
+    is `openrouter:local/<name>`: free, no row, and refused unless `OPENROUTER_BASE_URL` is loopback;
   - it plays a crashed game once more and sets the failed attempt aside (`--retries`);
   - it enforces the budget;
   - settings no flag sets that change what a seat is given (`AMBIENT_CONDITION_KEYS`: model config, loop guards,
@@ -2478,9 +2478,12 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   overlay classes) and scores 1 or 0. Status: dev-grade, not yet isolation-grade: a same-user grader cannot resist
   code it runs (`eval/research/2026-11-07-harness-env-tasks.md`).
 - **The RL play environment (`eval/rl/`, `eval/rl/README.md`)** exposes a Forge puzzle or game as `reset` / `step` for
-  fine-tuning (`MtgEnv`), with the engine's own verdict as the reward; `rollout.py` writes trajectories, and
-  `eval_only.py` keeps panel seeds, held-out decks and heldout puzzles out of the training data (tests:
-  `eval/tests/test_eval_only.py`). Stdlib only, loopback only, no model call. It changes nothing in `forge-overlay/`.
+  fine-tuning (`MtgEnv`), with the engine's own verdict as the reward; `rollout.py` writes trajectories (a puzzle's
+  group of attempts in one JVM, `--jobs` groups at once), `demos.py` records solutions and starts a policy K
+  decisions before their end, `train_pool.py` draws and seals training boards, `export.py` writes chat JSONL, and
+  `eval_only.py` keeps panel seeds, held-out decks, heldout puzzles and four whole puzzle families out of the training
+  data (tests: `eval/tests/test_eval_only.py`). Stdlib only, loopback only, no model call. It changes nothing in
+  `forge-overlay/`. The trained model is benchmarked as `openrouter:local/<name>` (`cost_report.local_model_problem`).
 - **The eval page (`demo_eval.py`, `/eval.html`)** shows an acceptance run's stages, PUZ from the recorded results
   via `puzzle_score.score`, a hard-suite check as a labelled pilot (`--hard-results`, never pooled), and the STR
   scores as not yet run with their cost.

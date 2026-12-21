@@ -7,6 +7,85 @@ egress. Tests (stub JVM, no engine): `eval/tests/test_mtg_env.py`, `test_rollout
 Design and limits:
 `eval/research/2026-11-06-rlvr-env-feasibility.md`; measurements: `eval/research/2026-11-07-rl-play-env.md`.
 
+## Training your own model, start to finish
+
+Everything here is free: no paid model, nothing leaves the machine. You bring the trainer and the GPU.
+
+```bash
+export FORGE_HOME=/root/forge
+OUT=/tmp/build STAGES="classpath compile" bash eval/harness_acceptance.sh           # 1. a build (once per overlay)
+python3 eval/rl/train_pool.py write --name train-v1 --boards runs/rl/pools/train-v1  # 2. the training boards
+python3 eval/rl/demos.py --puzzles runs/rl/pools/train-v1 --build /tmp/build --jobs 3 \
+    --out runs/rl/demos.jsonl                                                       # 3. their solutions, as steps
+python3 eval/rl/rollout.py --puzzle runs/rl/pools/train-v1 --demos runs/rl/demos.jsonl --policy demo \
+    --build /tmp/build --jobs 3 --out runs/rl/demo-rollouts.jsonl
+python3 eval/rl/export.py sft runs/rl/demo-rollouts.jsonl --val 0.05 --out runs/rl/sft.jsonl   # 4. SFT data
+# 5. fine-tune on sft.jsonl with your trainer, serve the checkpoint on 127.0.0.1:8000 (vLLM, SGLang)
+#    as local/my-model, or reach a remote GPU with: ssh -L 8000:127.0.0.1:8000 box
+RL_BASE_URL=http://127.0.0.1:8000/v1 RL_MODEL=local/my-model python3 eval/rl/rollout.py \
+    --puzzle runs/rl/pools/train-v1 --demos runs/rl/demos.jsonl --from-end 4 --policy endpoint_policy:policy \
+    --group-size 8 --build /tmp/build --jobs 3 --out runs/rl/r1.jsonl                # 6. attempts with rewards
+python3 eval/rl/export.py rl runs/rl/r1.jsonl --out runs/rl/rl1.jsonl               # 7. RL data; train; go to 6
+```
+
+Then benchmark the checkpoint on puzzles it never saw:
+
+```bash
+OPENROUTER_BASE_URL=http://127.0.0.1:8000/v1 python3 eval/puzzles/puzzle_solve.py \
+    --suite eval/suites/puzzles-hard-gen3-v1.json --split heldout --model openrouter:local/my-model \
+    --budget-usd 1 --max-tokens 2048 --build /tmp/build --out runs/puzzles/my-model
+python3 eval/puzzles/puzzle_score.py --suite eval/suites/puzzles-hard-gen3-v1.json --split heldout runs/puzzles/my-model
+```
+
+- `openrouter:local/<name>` is the spec of a model you serve yourself: the lane speaks the OpenAI chat protocol, sends
+  no key to loopback, needs no egress opt-in and costs $0. It is refused when `OPENROUTER_BASE_URL` is not loopback.
+  `run_batch.py` takes it too, for whole games against Forge's AI. The server must serve that name (`local/my-model`).
+- The training prompt is the benchmark's: the same seat code writes both. On one puzzle played both ways every
+  request had equal `messages` (8 of 8) and the rollout keeps the harness's own `tools` (`answer` and `set_plan`),
+  because a chat template writes them into the prompt. That holds for `puzzle_solve.py` without `--memory-tools`;
+  `run_batch.py --memory-tools --lookahead` offers lookups this environment never trains.
+- `--max-tokens`: the harness asks for 32,000 by default, which a server with a smaller context refuses. A prompt on
+  the generated boards is about 12,000 characters of messages plus the tool list.
+- Score both the untrained and the trained checkpoint, and report the floors beside them
+  (`.claude/rules/eval.md`). Compare on the test families (`eval_only.TEST_FAMILIES`), which no training board uses.
+
+## Demonstrations and the curriculum
+
+A random policy solves almost none of these boards from the start, so a group's rewards are all 0 and teach nothing.
+`demos.py` plays each board's proven line through the engine once and stores the answers; `--from-end K` plays the
+demo up to K decisions before its end and hands the policy the rest. Steps the demo played are not in the trajectory
+(`prefix_steps` on the episode record). Raise K as the solve rate rises (`demos.Curriculum`: up by 2 at a 50% solve
+rate).
+
+Solved by the random policy, 6 boards x 10 attempts each (harness epoch 118, 2026-12-21; the floor to beat):
+
+| start | drain | drain | red | red | splice | storm | all |
+|---|---|---|---|---|---|---|---|
+| 2 from the end | 8/10 | 7/10 | 4/10 | 5/10 | 2/10 | 3/10 | 29/60 |
+| 4 from the end | 9/10 | 9/10 | 1/10 | 4/10 | 4/10 | 0/10 | 27/60 |
+| 8 from the end | 1/10 | 3/10 | 0/10 | 1/10 | 0/10 | 0/10 | 5/60 |
+| the beginning | 0/10 | 0/10 | 0/10 | 0/10 | 0/10 | 0/10 | 0/60 |
+
+A demo belongs to the interface it was recorded on: when a question or an option's text has changed since, the
+prefix is refused (`mtg_env.prefix_mismatch`), never answered blindly. Record the demos again after a rebuild.
+
+## The training pool
+
+`eval/rl/pools/<name>.json` lists fresh boards from the puzzle generator by hash. `train_pool.py draw` makes
+candidates, `seal` keeps those whose line solved in the engine and writes the manifest, `write` draws the same files
+again from it. The guard lets a board train only if a manifest or a suite's open split lists its bytes. No board
+shares its cards with a suite puzzle of any split, and the families of the third hard suite (`equip`, `infect`,
+`landfall`, `tokens`) are never drawn and never train, their open boards included: a trained model meets them for the
+first time in the benchmark. Solving new boards of a trained family shows it learned the family; only the test
+families show more than that.
+
+## From rollouts to a training file
+
+`export.py sft` writes one line a decision of each solved episode, `{"messages", "tools"}` (the chat format TRL,
+Axolotl and the hosted fine-tuning services read). `export.py rl` writes every trainable episode's decisions with
+`group`, `reward` and the group-relative `advantage`. `--val F` holds out whole puzzles. Each episode is judged by
+the guard again before it is written.
+
 ## How it works
 
 The game JVM (`LlmSpikeHeadless`, the real seat code, nothing in `forge-overlay/` changed) is told its model is a
@@ -38,7 +117,8 @@ choose that step); the count is 0 in a clean run.
 ```python
 import sys; sys.path.insert(0, "eval/rl")
 from mtg_env import MtgEnv
-env = MtgEnv()                         # FORGE_HOME (default /root/forge) must be built; nothing is built here
+import mtg_env                         # the build: an acceptance run's OUT directory
+env = MtgEnv(launcher=mtg_env.JvmLauncher("/tmp/build", "/root/forge"))
 obs = env.reset(puzzle="eval/puzzles/hard/gen/drain_08bba3eb8d53.pzl", seed=1)   # seed = the attempt seed
 done = False
 while not done:
@@ -47,7 +127,7 @@ while not done:
 env.close()
 ```
 
-`obs = {"episode", "step", "messages", "legal", "schema", "kind"}`.
+`obs = {"episode", "step", "messages", "legal", "schema", "tools", "kind"}`.
 `legal` is `{"field": "option", "options": [{"n": 1, "text": "PASS"}, ...]}`; `field` is one of `option`,
 `options` (with `min`, `max`), `number` (`min`, `max`), `amounts` (`count`, `total`), `keep`, `blocks`, `card`
 (the last three have no closed list). `kind` is `"correction"` when the engine refused the previous answer and
@@ -106,7 +186,9 @@ forged episode line: it stops accidents, not a deliberate edit).
 `reset(seed=<n>, deck=<file>)` runs a full game against Forge's AI with the same machinery. It has run once against
 a JVM (G1 in the research note: one game, a loss, 38 decisions) and otherwise against the stub.
 
-One JVM per episode, one port per episode. Run the JVM only under the shared lock on a shared machine
+`MtgEnv(attempts=G)` plays a puzzle's G attempts (seeds s..s+G-1) in one JVM: an attempt is then about 1.5 s instead of
+the 15 to 25 s a fresh JVM takes on a loaded machine, and its log is the fresh JVM's, byte for byte (two seeds
+compared). `rollout.py` does this for each group and plays `--jobs` groups at once, about 1 GB each. Run the JVM only under the shared lock on a shared machine
 (`~/.forge-agent-lock`); `rollout.py` does not take it.
 
 ## Trajectory format (`rollout.py`)
@@ -122,7 +204,7 @@ One JSON object per line; an episode's step lines come first, then its episode l
  "messages":[...],"legal":{...},"action":2,"args":{"option":2},"accepted":true}
 {"type":"episode","episode_id":"3f9a1c2e:drain_08bb#3","run_id":"3f9a1c2e","group":"drain_08bb","puzzle":"...pzl",
  "seed":4,"puzzle_id":"drain_08bb","puzzle_sha256":"...","reward":0.0,"valid":true,"n_steps":9,
- "stamps":{"engine_sha":"...","overlay_sha":"...","harness_epoch":"...","pzl_sha256":"..."},"guard":2,"info":{...}}
+ "stamps":{"engine_sha":"...","overlay_sha":"...","harness_epoch":"...","pzl_sha256":"..."},"guard":3,"info":{...}}
 ```
 
 A game episode has `seed` and, when a deck was given, `deck` and `deck_sha256` instead of the puzzle fields. `guard` is
@@ -160,6 +242,8 @@ The floor to report beside any trained policy's solve rate is the random policy'
 outside every eval-only block ("Eval-only data").
 
 ## Plugging in a trained policy
+
+`--policy endpoint_policy:policy` asks an OpenAI-compatible server on this machine (above). Anything else is a function:
 
 A policy is any callable `obs -> action`. For a model behind vLLM or HF transformers, turn the observation into the
 prompt (`obs["messages"]`, tool schema `obs["schema"]`), sample, and map the output to an action. Constrained
