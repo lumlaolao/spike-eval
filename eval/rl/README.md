@@ -31,7 +31,8 @@ python3 eval/rl/export.py rl runs/rl/r1.jsonl --val 0.05 --out runs/rl/rl1.jsonl
 Measured on the whole pool (988 boards, four cores, `--jobs 3`, 2026-12-22): step 2 takes half a minute, the
 solutions of step 3 five minutes, and their replay through the seat (`rollout.py --policy demo`) an hour: 988
 episodes, every one solved, 32,197 decisions. `sft.jsonl` is about 600 MB (30,727 examples, 1,470 held back for
-validation with `--val 0.05`): each example carries the whole prompt and the tool list.
+validation with `--val 0.05`): each example carries the whole prompt and the tool list. The run's status lines
+are on the `notes/session` branch (`evidence/rl-identical-asks/`); its 1 GB of output was not kept.
 
 Then benchmark the checkpoint on puzzles it never saw:
 
@@ -158,13 +159,14 @@ env.close()
 ```
 
 `obs = {"episode", "step", "messages", "legal", "schema", "tools", "kind"}`.
-`legal` is `{"field": "option", "options": [{"n": 1, "text": "PASS"}, ...]}`; `field` is one of `option`,
-`options` (with `min`, `max`; `alone` lists a row that is picked by itself, never as one of the N: the cancel
-row of a cost or target ask; `repeat` is true when a row may be named more than once), `number` (`min`, `max`), `amounts` (`count`, `total`), `keep`, `blocks`, `card`
-(the last three have no closed list). `kind` is `"correction"` when the engine refused the previous answer and
-re-asks (the message list ends with the error). An action is the `answer` call's arguments (a dict), or an int
-(`option` / `number`), a list (`options` / `amounts`), a bool (`keep`). An illegal action is not filtered by the
-env: the engine refuses it and the next observation is a correction, which is itself a step.
+`legal` is `{"field": "option", "options": [{"n": 1, "text": "PASS"}, ...]}`; `field` is one of `option`, `options`
+(with `min`, `max`; `alone` lists a row that is picked by itself, never as one of the N: the cancel row of a cost or
+target ask; `repeat` is true when a row may be named more than once), `number` (`min`, `max`), `amounts` (`count`,
+`total`), `keep`, `blocks`, `card` (the last three have no closed list). `kind` is `"correction"` when the engine
+refused the previous answer and re-asks (the message list ends with the error). An action is the `answer` call's
+arguments (a dict), or an int (`option` / `number`), a list (`options` / `amounts`), a bool (`keep`). An illegal
+action is not filtered by the env: the engine refuses it and the next observation is a correction, which is itself a
+step.
 
 A non-final `step` returns `info = {"step", "args", "accepted"}`: `accepted` is False when the next observation is a
 correction, i.e. the engine refused `args`. The engine takes a second refusal of the same decision as lost and

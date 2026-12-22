@@ -56,6 +56,9 @@ class EnvError(RuntimeError):
     pass
 
 
+REPEAT = re.compile(r"the same (?:number|colou?r) may repeat")
+
+
 def messages_key(messages):
     """The identity of a request: a retried ask repeats the same messages array byte for byte."""
     return hashlib.sha256(json.dumps(messages, sort_keys=True).encode()).hexdigest()
@@ -83,7 +86,9 @@ def parse_ask(messages):
         cancel = fake_model_server.cancel_row(text)
         if cancel is not None:
             legal["alone"] = [cancel]
-        if fake_model_server.may_repeat(messages, spec):
+        # The asks' own words ("the same color may repeat", "the same number may repeat"), not any "may repeat":
+        # card text in the message says it too (Ad Nauseam: "You may repeat this process").
+        if REPEAT.search(text) or REPEAT.search(str(spec.get("description", ""))):
             legal["repeat"] = True
     elif field == "number":
         legal["min"], legal["max"] = spec.get("minimum", 0), spec.get("maximum")

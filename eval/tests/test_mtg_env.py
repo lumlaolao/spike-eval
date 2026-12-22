@@ -245,6 +245,9 @@ class ParseTest(unittest.TestCase):
         colours = self.ask("Pay 3 mana; the same color may repeat\n  1) red\n  2) green\ncall `answer` with `options`. "
                            "`options`: the numbers you pick, exactly 3")
         self.assertTrue(colours["repeat"])
+        card = self.ask("[Ad Nauseam: ... You may repeat this process any number of times.]\n  1) a\n  2) b\n"
+                        "call `answer` with `options`. `options`: the numbers you pick, exactly 2")
+        self.assertNotIn("repeat", card, "card text saying 'may repeat' is not the ask saying a row may repeat")
 
     def test_number_and_none(self):
         lg = self.ask("call `answer` with `number`. `number`: an integer from 0 through 5")

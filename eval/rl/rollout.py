@@ -53,7 +53,8 @@ def first_policy(obs):
 
 
 def make_random_policy(seed=0):
-    """A uniformly random legal answer; its stream is keyed on `seed`, so an episode replays."""
+    """A random legal answer (uniform over an `option` list; for `options`, a random count of random rows, or a row
+    that goes alone with chance 1 in rows + 1); its stream is keyed on `seed`, so an episode replays."""
     rng = random.Random(seed)
 
     def policy(obs):
