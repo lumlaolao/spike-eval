@@ -594,3 +594,16 @@ NEXT (in this order):
 - Known gaps left (not in this PR): an effect cast that announces no count still pays non-mana costs through
   ComputerUtil.playStack with AiCostDecision (ownership row says so); Goblin Polka Band's "at random" targets are
   asked of the seat; forge-PS_AFR3 has no line (1,540 random playouts found none).
+
+## 2026-12-22 08:15 UTC: suites v2 and the announced-count fixes are on main
+- PR #515 merged: main = 6516a2a6 (harness epoch 121). Acceptance full tier PASS 23/23 at b6ed45d8 (1837 Java,
+  2006 Python, pins unchanged); review CLEAN at 0bc7585b after four passes. Evidence: evidence/suites-v2/,
+  reviews/review-suites-v2-*.md, prs/suites-v2.md.
+- v2 suites: forge-builtin 23 active (19 open, 4 held out), rules-sample 29, hard-gen 116, hard-gen2 236,
+  hard-gen3 68; floors at epoch 121, lines recorded at 121. `puzzle_score.py` scores them (checked end to end
+  with a loopback fake model on hard-gen3 held out: exit 0, headline printed with floors).
+- Any later HARNESS_EPOCH bump stales the floors: make v3 with the four commands in PUZZLES.md "Suite versions"
+  (about 100 min free). Batch seat fixes first.
+- Next: free sweeps on main from block fz17 (random and first policies), reading what they find. No paid runs.
+- Candidates seen, not fixed: effect casts with no announced count pay non-mana costs via AiCostDecision; Goblin
+  Polka Band's random targets are asked of the seat; forge-PS_AFR3 has no line.

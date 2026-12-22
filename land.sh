@@ -15,7 +15,7 @@ for l in (title+"\n"+body).split('\n'):
     ind=len(l)-len(l.lstrip()); sub=' '*(ind+(2 if l.lstrip().startswith('- ') else 0))
     out+=textwrap.wrap(l,100,subsequent_indent=sub,break_long_words=False,break_on_hyphens=False) or ['']
 m='\n'.join(out); assert 'openrouter:' not in m
-print(m+"\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01J4VWxRtivDTJUgT4tiWgHz")
+print(m+"\n\nCo-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01J4VWxRtivDTJUgT4tiWgHz")
 PY
 git commit -q -F /tmp/claude-0/s/443346542116/scratchpad/merge.msg
 git push origin main 2>&1 | tail -1; git fetch -q origin; git log --oneline -1 origin/main | cat
