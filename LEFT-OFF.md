@@ -607,3 +607,7 @@ NEXT (in this order):
 - Next: free sweeps on main from block fz17 (random and first policies), reading what they find. No paid runs.
 - Candidates seen, not fixed: effect casts with no announced count pay non-mana costs via AiCostDecision; Goblin
   Polka Band's random targets are asked of the seat; forge-PS_AFR3 has no line.
+- 08:15 UTC: free sweeps restarted on main (6516a2a6), blocks fz17..fz24, random then first policy, 40 games each:
+  `FROM=17 TO=24 bash <scratchpad>/sweep-main/sweep.sh`, status in sweep-main/sweep.status, build acr/acc7.
+  Read each block's defect lines when it ends; fz2-first g-fz29 and fz15-first g-fz01 style fake-model loops are
+  known. Disk was cleared of merged batches' scratch output (38 GB free).
