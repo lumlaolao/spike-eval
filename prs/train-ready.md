@@ -28,8 +28,8 @@ The owner is starting to train a model against this benchmark. That needs a lear
 
 ## Evidence
 
-- acceptance @ 0aa10901: OUT=evidence/train-ready TIER=full 23/23 stages PASS, JAVA_N Java, PY_N Python
-- PINS_LINE
+- acceptance @ 0aa10901: OUT=evidence/train-ready TIER=full 23/23 stages PASS, 1819 Java, 2002 Python
+- every pin unchanged: seed 42 floor A/108/1828, random A/55/365; commander seed 5 B/51 and C/37
 - random policy, 6 boards of 10 attempts each, epoch 118: solved 29/60 from 2 decisions before the end, 27/60
   from 4, 5/60 from 8, 0/60 from the beginning
 - the same puzzle through the training loop and through `puzzle_solve.py`, with a loopback stub: all 8 request
