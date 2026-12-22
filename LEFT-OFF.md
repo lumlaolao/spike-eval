@@ -655,3 +655,14 @@ NEXT (in this order):
   test_puzzle_suite/test_doc_paths, full acceptance (no JVM running), fill prs/effect-cast-v3.md, land.
 - Checked on main today: guide steps 2-4 whole pool OK; step 6 OK; `openrouter:local/<name>` lane accepted with
   a loopback stand-in server (no key, no egress opt-in).
+
+## 2026-12-22 17:26 UTC: epoch 122 and suites v3 are on main
+- PR #517 merged: main = 463e259c. Harness epoch 122; suites v3 (identical to v2 in every status and floor, v2
+  removed); acceptance 23/23 at 248111cc (1849 Java, 2010 Python); reviews reviews/review-effect-cast-costs-*.md
+  (five passes, last LOW). Evidence evidence/suites-v3/. PR #516 (rl identical asks) merged before it.
+- On main now: effect casts paid by the seat and refused only by the rules; random targets drawn; announceType;
+  the training env numbers its requests and its `legal` names a cancel row (`alone`) and `repeat`.
+- Next: free sweeps on main from fz17 (sweep-main/sweep.sh, build acr/accv3). Read defect lines; batch any seat
+  fix (each epoch bump needs suites v4: PUZZLES.md "Suite versions").
+- Open, small: no test reaches playStackSeat's rollback; CreatureType/Opponent announce branches untested;
+  forge-PS_AFR3 has no line; fake_model_server.may_repeat matches card text ("may repeat this process").
