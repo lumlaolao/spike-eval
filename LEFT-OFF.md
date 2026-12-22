@@ -611,3 +611,23 @@ NEXT (in this order):
   `FROM=17 TO=24 bash <scratchpad>/sweep-main/sweep.sh`, status in sweep-main/sweep.status, build acr/acc7.
   Read each block's defect lines when it ends; fz2-first g-fz29 and fz15-first g-fz01 style fake-model loops are
   known. Disk was cleared of merged batches' scratch output (38 GB free).
+
+## 2026-12-22 13:50 UTC (session resumed 12:39 after a container suspension; goal: work 6 h, to about 18:40)
+- The container is suspended when the session is idle: background jobs only run while the session works. The
+  sweeps from fz17 did one block (fz17 random: 0 defect lines) and stopped; not restarted yet.
+- FOUND: the training guide's step 3 (`rollout.py --policy demo` over the pool) crashed on main at board 365 of
+  988 (red_41fec2e6dc0b): eval/rl's server took a second ask with byte-identical messages (two Glacial Rays
+  spliced onto one spell) for a retry and answered it with the previous action. Fix on branch
+  fix/rl-identical-asks (worktree /home/user/wt-rl, head 57f53298): the bridge numbers its requests
+  (X-Harness-Ask, loopback only), the env keys on it. No epoch bump. Acceptance full PASS 23/23 at 9b6ab125
+  (acr/accrl3; 1839 Java, 2008 Python); the head after it changes one test and a README wrap, needs its own run.
+  Reviews: reviews/review-rl-identical-asks-{1f9c6591,9b6ab125}.md (MEDIUM then LOW, all fixed).
+  Running: the whole-pool demo replay on build acr/accrl3 (scratchpad rl/full.sh, status rl/full.status), about
+  60 min from 13:43. Then: acceptance on 57f53298, PR text prs/rl-identical-asks.md (fill the @@ marks), land.
+- Branch fix/effect-cast-costs (worktree /home/user/wt-ec, head d89f9b6f, harness epoch 122, NOT to merge before
+  v3 floors): effect-cast spells paid by the seat (playStackSeat: LlmCostDecision, legallyPayable), targets
+  "chosen at random" drawn, announceType (Liquid Fire), verify --write drops a retired candidate. Under review
+  (reviews/review-effect-cast-costs-d89f9b6f.md when done). After review clean: merge main (with the rl fix) in,
+  acceptance into acr/acc122, then scratchpad v5/lane.sh (A: `1 grnd mkm4 hard-gen3`, B: `2 rest rules-sample
+  hard-gen hard-gen2`), v5/chain.sh -> v3 suite files in wt-ec, docs v2->v3, test for v3, acceptance, PR, land.
+  lane.sh runs from /home/user/wt-train: check it out at the measured commit first.
