@@ -132,7 +132,10 @@ python3 eval/puzzles/puzzle_format.py check eval/suites/puzzles-forge-builtin-v1
   hashes, goals, splits, statuses, tiers, the random rate and the engine commit. Editing a frozen
   suite breaks the hash, and every tool then refuses it.
 - `puzzle_baselines.py verify --suite S` replays every stored line. Run it after an engine bump: a
-  puzzle whose line no longer reaches the goal is retired.
+  puzzle whose line no longer reaches the goal is retired. `--write FILE` writes the manifest with that done: an
+  active puzzle whose line failed, or that has none, is `dropped` with the flag `no_verified_line`. It stays in the
+  suite unscored, so the training guard still holds its board out.
+- `puzzle_format.py freeze MANIFEST --version N --out FILE` stamps a new version of a suite.
 - **A score needs its lines replayed on its own epoch (E28).** A line is played through the seat's menus, so a menu or
   payment change at a later harness epoch can hide one step, and the puzzle is then a certain failure scored as the
   model's. `verify --suite S --record` writes the run to `verified/<suite>.json` beside the suite (the harness epoch

@@ -200,6 +200,32 @@ class VerifyRecordTest(unittest.TestCase):
             pb.pf.record_line_verification(sp, manifest, dict(rec, failed=[]))
             self.assertEqual(pb.pf.line_verification(sp, manifest, "harness-epoch-9")["failed"], [], "the latest wins")
 
+    def test_write_retires_an_active_puzzle_whose_line_no_longer_replays(self):
+        # forge-PS_AFR3, PS_GRND and PS_WAR1 (2026-12-22): puzzle_score.py refuses a whole split over one such puzzle.
+        m = {"suite": "s", "frozen": True, "suite_sha256": "abc", "puzzles": [
+            {"id": "good", "status": "active", "flags": [], "tier": 1, "reference_line": {"seed": 1, "tape": "x"}},
+            {"id": "bad", "status": "active", "flags": [], "tier": 2, "reference_line": {"seed": 1, "tape": "x"}},
+            {"id": "luck", "status": "dropped", "flags": ["random_above_threshold"], "reference_line": {"seed": 1, "tape": "x"}},
+            {"id": "none", "status": "active", "flags": []}]}
+        ver = lambda b, r, o: dict(r, verification={"status": "verified" if r["id"] == "good" else "failed",
+                                                    "harness_epoch": "harness-epoch-9"})
+        with tempfile.TemporaryDirectory() as d:
+            suite, out = Path(d) / "s.json", Path(d) / "t.json"
+            suite.write_text(json.dumps(m))
+            with mock.patch.object(pb, "Build"), mock.patch.object(pb, "verify_puzzle", side_effect=ver), \
+                    mock.patch.object(pb.puzzle_twin, "refuse_uninstalled"), mock.patch("builtins.print"):
+                self.assertEqual(pb.main(["verify", "--suite", str(suite), "--write", str(out), "--out-dir", d]), 1)
+            self.assertEqual(json.loads(suite.read_text()), m, "the suite read is not changed")
+            got = json.loads(out.read_text())
+        self.assertEqual((got["frozen"], got["suite_sha256"]), (False, None))
+        by = {r["id"]: r for r in got["puzzles"]}
+        self.assertEqual([r["id"] for r in got["puzzles"]], ["good", "bad", "luck", "none"])
+        self.assertEqual((by["good"]["status"], by["good"]["flags"], by["good"]["tier"]), ("active", [], 1))
+        self.assertEqual((by["bad"]["status"], by["bad"]["flags"], by["bad"]["tier"]), ("dropped", ["no_verified_line"], None))
+        self.assertEqual(by["luck"]["flags"], ["random_above_threshold"], "already dropped, for its own reason")
+        self.assertEqual((by["none"]["status"], by["none"]["flags"]), ("dropped", ["no_verified_line"]))
+        self.assertEqual(by["good"]["verification"]["harness_epoch"], "harness-epoch-9")
+
     def test_replays_on_two_epochs_or_none_are_refused(self):
         manifest = {"suite": "s", "suite_sha256": "abc", "puzzles": [{"id": "a", "status": "active"}]}
         for epochs in (["e1", "e2"], [None]):

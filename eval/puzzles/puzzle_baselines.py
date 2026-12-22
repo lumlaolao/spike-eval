@@ -957,7 +957,23 @@ def cmd_verify(a):
         print("recorded %s: %s at %s, %d failed, %d with no line" % (
             pf.record_line_verification(a.suite, manifest, rec), manifest.get("suite"), rec["harness_epoch"],
             len(rec["failed"]), len(rec["unverified"])))
+    if a.write:
+        by_id = {r["id"]: r for r in res}
+        puzzles = [retire_unverified(by_id.get(r["id"], r)) for r in manifest["puzzles"]]
+        Path(a.write).write_text(json.dumps(dict(manifest, puzzles=puzzles, frozen=False, suite_sha256=None),
+                                            indent=2) + "\n", encoding="utf-8")
+        gone = [r["id"] for r, old in zip(puzzles, manifest["puzzles"]) if r.get("status") != old.get("status")]
+        print("wrote %s: %d retired%s" % (a.write, len(gone), (": " + ", ".join(gone)) if gone else ""))
     return 1 if bad else 0
+
+
+def retire_unverified(rec):
+    """An active record whose line did not replay (or that has none) as dropped: puzzle_score.py refuses a whole split
+    over one such puzzle, since a failure there may be the harness's. It stays in the suite, so the training guard
+    (eval/rl/eval_only.py) still holds its board out."""
+    if rec.get("status") != "active" or (rec.get("verification") or {}).get("status") == "verified":
+        return rec
+    return dict(rec, status="dropped", tier=None, flags=sorted(set(rec.get("flags") or []) | {"no_verified_line"}))
 
 
 def verification_record(manifest, results, build):
@@ -1009,6 +1025,8 @@ def main(argv=None):
     v.add_argument("--out-dir", default=None)
     v.add_argument("--record", action="store_true",
                    help="write the run to the suite's verified/<suite>.json, which puzzle_score.py requires (E28)")
+    v.add_argument("--write", default=None,
+                   help="write a manifest with these replays, its active puzzles whose line failed dropped")
     pr = sub.add_parser("prove")
     pr.add_argument("--suite", required=True)
     pr.add_argument("--ids", default=None)
