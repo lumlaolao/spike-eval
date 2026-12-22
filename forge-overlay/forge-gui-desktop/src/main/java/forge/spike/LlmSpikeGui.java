@@ -443,8 +443,11 @@ public final class LlmSpikeGui {
      *  spell, a damage shield) uniformly among the legal splits, no longer evenly (PuzzleArms.split), and the script
      *  arm replays those draws; a tape recorded before drifts or runs out at its first split with a choice. The
      *  model's asks are unchanged.
+     *  121 (2026-12-22, an announced mana X): an {@code Announce$ X} that mana pays (Kozilek's Command, Profane
+     *  Command, Confront the Past, Doomsday Confluence) is asked up to what the mana pays, as every other mana X is;
+     *  it was asked from 0 through 2147483647 (PlayerControllerLLM.mostPayableManaX).
      */
-    static final String HARNESS_EPOCH = "harness-epoch-120";
+    static final String HARNESS_EPOCH = "harness-epoch-121";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */

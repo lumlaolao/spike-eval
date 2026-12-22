@@ -1423,6 +1423,28 @@ public class GoldenChecksTest {
                 .noneMatch(sa -> sa.getHostCard() == shoal3), "offered untested with no black card to exile");
     }
 
+    /** An {@code Announce$ X} that mana pays is asked up to what the mana pays, as every other mana X is: Kozilek's
+     *  Command ({X}{C}{C}) was asked with no limit, so a random seat announced X=1864453463 and the payment ran the
+     *  game out of memory (PS_ACR1, seed 37). Five Wastes pay X up to 3. */
+    @Test
+    public void anAnnouncedXThatManaPaysStopsAtWhatTheManaPays() {
+        for (String name : new String[] {"Kozilek's Command", "Profane Command"}) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0);
+            card(name, me, ZoneType.Hand);
+            for (int i = 0; i < 5; i++) card(name.startsWith("K") ? "Wastes" : "Swamp", me, ZoneType.Battlefield);
+            card("Hill Giant", g.getPlayers().get(1), ZoneType.Battlefield);
+            String[] xAsk = new String[1];
+            Script model = new Script("CHOICE: 1").on("You have priority", choiceWith(name))
+                    .on("Choose X", q -> { xAsk[0] = q; return "CHOICE: " + opt(q, "3"); });
+            playAndResolve(seat(g, model, model), g, name + ", X=3");
+            Assert.assertNotNull(xAsk[0], "X was asked for " + name);
+            String d = xAsk[0].substring(xAsk[0].lastIndexOf("DECISION:"));
+            Assert.assertTrue(d.contains("up to 3)"), "the ask does not say the most that can be paid: " + d);
+            Assert.assertEquals(d.split("(?m)^\\s*\\d+\\) ").length - 1, 4, "not exactly X = 0 to 3: " + d);
+        }
+    }
+
     /** A mana X with a non-mana part that pays only at some X: Osgir's "{X}, {T}, exile an artifact card with
      *  mana value X from your graveyard" is offered with only a 2-drop artifact there (it was tested at X=0 and
      *  hidden), and with mana values 0 and 2 there the ask offers exactly 0 and 2. */

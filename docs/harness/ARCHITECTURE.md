@@ -575,7 +575,8 @@ zone ("counter target spell", Stifle), its choices are the spells and abilities 
 path offers them (`targetCandidates`); an ability is named "ability of <card>: <what it does>". Values a cast announces
 are asked as the engine's human path asks them (`announceX`, after `PlaySpellAbility.announceValuesLikeX`): each
 `Announce$` variable (a Shoal's X), then an X in any cost part (Toxic Deluge's life), mana X up to what the seat can
-pay. An X is offered only among the values at which the rest of its cost can be paid now (`payableXs`, every X up to
+pay, an `Announce$ X` that mana pays included (`mostPayableManaX`; Kozilek's Command was asked with no limit until
+harness-epoch-121, and a random seat's X of 1.8 billion ran the game out of memory). An X is offered only among the values at which the rest of its cost can be paid now (`payableXs`, every X up to
 99 by the engine's own test, not up to the first gap): Sickening Shoal's "exile a black card with mana value X" is
 asked among the mana values in hand and named in the ask; the play is on the menu, tested or
 untested, only if some X pays (`someXPayable`; with X unset `CostExile.canPay` passes any card). The scan stops at

@@ -9159,6 +9159,16 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 for (String v : announce.split(",")) {
                     String var = v.trim();
                     org.apache.commons.lang3.Range<Integer> range = forge.game.ability.AbilityUtils.getAnnouncementBounds(sa, var);
+                    if ("X".equalsIgnoreCase(var) && paysManaX(sa)) {
+                        // The engine's bounds do not ask what the mana pays: Kozilek's Command was asked with no limit
+                        // and announced at X=1864453463, whose cost ran the game out of memory (PS_ACR1, seed 37).
+                        int most = mostPayableManaX(sa, range.getMinimum());
+                        int top = Math.min(most, range.getMaximum());
+                        sa.setXManaCostPaid(announcedPayableX(sa, range.getMinimum(), top,
+                                top < most ? " (up to " + top + ")" : " (you can pay for X up to " + most + ")"));
+                        needX = false;
+                        continue;
+                    }
                     int value = "X".equalsIgnoreCase(var) ? announcedPayableX(sa, range.getMinimum(), range.getMaximum(),
                             range.getMaximum() < 99 ? " (up to " + range.getMaximum() + ")" : "")
                             : announced(sa, var, range.getMinimum(), range.getMaximum(),
@@ -9174,17 +9184,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
             forge.game.cost.CostPartMana mana = sa.getPayCosts().getCostMana();
             int min, max;
             String note;
-            if (mana != null && mana.getAmountOfX() > 0) {
+            if (paysManaX(sa)) {
                 min = Math.max(0, mana.getXMin());
-                // The most X the engine says it can pay. ComputerUtilMana.determineLeftoverMana answered 0
-                // and 1 with three Forests for Green Sun's Zenith while canPayManaCost(X=2) is true.
-                max = min;
-                // Doubling then halving, as payableKeywordTimes does: no fixed cap at 99, and about 2 log2(X) test payments
-                // instead of up to 99 (critique C28).
-                int step = 1;
-                while (max < 1_000_000 && seatCanPay(sa, getPlayer(), max + step, false)) { max += step; step *= 2; }
-                for (step /= 2; step >= 1; step /= 2)
-                    if (seatCanPay(sa, getPlayer(), max + step, false)) max += step;
+                max = mostPayableManaX(sa, min);
                 note = " (you can pay for X up to " + max + ")";
                 // X as a target count (TargetMin$ X): the engine's bounds stop it at the legal targets now, as
                 // its human cast path does; a larger X was paid and then refused at targeting (sweep fz11).
@@ -9201,6 +9203,24 @@ class PlayerControllerLLM extends PlayerControllerAi {
             }
             sa.setXManaCostPaid(announcedPayableX(sa, min, max, note));
         } catch (Exception e) { auto("announce-x(err:" + e.getClass().getSimpleName() + ")->as held" + srcOf(sa)); }
+    }
+
+    /** Whether mana pays an X in {@code sa}'s cost. */
+    private static boolean paysManaX(SpellAbility sa) {
+        forge.game.cost.CostPartMana mana = sa.getPayCosts().getCostMana();
+        return mana != null && mana.getAmountOfX() > 0;
+    }
+
+    /** The most X from {@code min} up whose mana the seat can pay, by the engine's payment test.
+     *  ComputerUtilMana.determineLeftoverMana answered 0 and 1 with three Forests for Green Sun's Zenith while
+     *  canPayManaCost(X=2) is true. Doubling then halving, as payableKeywordTimes does: no fixed cap at 99, and about
+     *  2 log2(X) test payments instead of up to 99 (critique C28). */
+    private int mostPayableManaX(SpellAbility sa, int min) {
+        int max = min, step = 1;
+        while (max < 1_000_000 && seatCanPay(sa, getPlayer(), max + step, false)) { max += step; step *= 2; }
+        for (step /= 2; step >= 1; step /= 2)
+            if (seatCanPay(sa, getPlayer(), max + step, false)) max += step;
+        return max;
     }
 
     /** How far {@link #payableXs} tests X: a non-mana X cost (cards, counters, permanents, life) beyond it is rare. */
