@@ -28,7 +28,7 @@ The owner is starting to train a model against this benchmark. That needs a lear
 
 ## Evidence
 
-- acceptance @ HEAD_SHA: OUT=evidence/train-ready TIER=full 23/23 stages PASS, JAVA_N Java, PY_N Python
+- acceptance @ 0aa10901: OUT=evidence/train-ready TIER=full 23/23 stages PASS, JAVA_N Java, PY_N Python
 - PINS_LINE
 - random policy, 6 boards of 10 attempts each, epoch 118: solved 29/60 from 2 decisions before the end, 27/60
   from 4, 5/60 from 8, 0/60 from the beginning
@@ -38,7 +38,9 @@ The owner is starting to train a model against this benchmark. That needs a lear
   6,200 tokens each
 - sessions against the stored hashes: rules-sample 36/36, hard-gen3 68/68, hard-gen 116/116; 60 mixed jobs played
   twice, 118 of 120 result files equal to a fresh JVM's (the two others are one line that hits the clock in both)
-- REPLAY_LINE
+- stored lines at epoch 120: rules-sample 36, hard-gen 116, hard-gen2 236 and hard-gen3 68 all replay; of
+  forge-builtin's 30, PS_MKM4 and PS_ELD1 were re-recorded (they reach the new split draw), and PS_GRND and PS_WAR1
+  fail as they did before this branch
 
 ## Provenance
 
