@@ -1,0 +1,33 @@
+Traceback (most recent call last):
+  File "/home/user/spike-eval/eval/rl/rollout.py", line 402, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/home/user/spike-eval/eval/rl/rollout.py", line 387, in main
+    recs = run_groups(make_env, a.policy, resets, out, a.jobs, policy_seed=a.policy_seed,
+                      max_steps=a.max_steps, run_id=run_id, pin=pin)
+  File "/home/user/spike-eval/eval/rl/rollout.py", line 212, in run_groups
+    return [r for recs in ex.map(one, groups) for r in recs]
+                          ~~~~~~^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/concurrent/futures/_base.py", line 625, in result_iterator
+    yield _result_or_cancel(fs.pop())
+          ~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/usr/local/lib/python3.13/concurrent/futures/_base.py", line 318, in _result_or_cancel
+    return fut.result(timeout)
+           ~~~~~~~~~~^^^^^^^^^
+  File "/usr/local/lib/python3.13/concurrent/futures/_base.py", line 460, in result
+    return self.__get_result()
+           ~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.13/concurrent/futures/_base.py", line 402, in __get_result
+    raise self._exception
+  File "/usr/local/lib/python3.13/concurrent/futures/thread.py", line 59, in run
+    result = self.fn(*self.args, **self.kwargs)
+  File "/home/user/spike-eval/eval/rl/rollout.py", line 206, in one
+    return run_group(local.env, policy_spec, g[0], g[1], out, demo=g[2], **kw)
+  File "/home/user/spike-eval/eval/rl/rollout.py", line 174, in run_group
+    recs.append(run_episode(env, policy, group, "%s:%s#%d" % (run_id, group, i), out, kw, max_steps, run_id, pin))
+                ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/spike-eval/eval/rl/rollout.py", line 121, in run_episode
+    action = policy(obs)
+  File "/home/user/spike-eval/eval/rl/demos.py", line 98, in play
+    raise DemoError(why)
+demos.DemoError: the demo answered `option`, the engine asks `options`

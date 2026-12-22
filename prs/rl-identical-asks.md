@@ -21,9 +21,14 @@ spliced onto Lava Spike: three target answers recorded, two asked). The owner is
 
 ## Evidence
 
-- acceptance @ @@SHA9@@: OUT=/tmp/claude-0/s/443346542116/scratchpad/acr/@@OUT@@ @@N@@/@@N@@ stages PASS, @@J@@ Java, @@P@@ Python
+- acceptance @ 57f53298d: OUT=/tmp/claude-0/s/443346542116/scratchpad/acr/accrl4 23/23 stages PASS, 1839 Java, 2008 Python
 - The failing board replays all 44 steps of its demo on this build; on main it stops at step 14.
-- @@FULL@@
+- The whole pool on this build (overlay as 9b6ab125): `rollout.py --policy demo --jobs 3` replays all 988 boards,
+  each solved and valid, 0 marked `deduped_after_answer`, in 61 minutes; `export.py sft` writes 30,727 training
+  and 1,470 validation examples (32,197, the pool's decision count). On main the same command stopped after 364
+  boards.
+- `AskNumberSeatTest`: a real seat against a failing loopback endpoint; it fails with the header line removed and
+  with the numbering call removed ("a request carried no number").
 - Two stub runs in `test_mtg_env.py`, both failing before the change: identical messages with new numbers reach
   the policy as two decisions (it saw one); the same number sent again after its answer is a retry and the episode
   stays valid (it was marked invalid).
@@ -36,7 +41,7 @@ the floors were measured on.
 
 ## Review
 
-- review @ @@SHA9@@: @@REVIEW@@
+- review @ 57f53298d: LOW two passes by one fresh reviewer (MEDIUM: no test of the wiring, then LOW), every finding fixed; the last commit (the test's status code, a README wrap) answers the second pass and was not re-read
 
 ## Not done
 

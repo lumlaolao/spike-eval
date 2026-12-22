@@ -1,0 +1,3 @@
+rollout rc=0 3685 s 988 episodes
+export rc=0 30727 examples -> /tmp/claude-0/s/443346542116/scratchpad/rl/full-sft.jsonl 1470 examples -> /tmp/claude-0/s/443346542116/scratchpad/rl/full-sft.val.jsonl 988 episodes read, 0 not trainable (invalid, or eval-only data) 
+DONE
