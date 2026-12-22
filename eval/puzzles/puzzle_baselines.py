@@ -979,10 +979,12 @@ def cmd_verify(a):
 
 
 def retire_unverified(rec):
-    """An active record whose line replayed to the end and failed (or that has none) as dropped: puzzle_score.py
-    refuses a whole split over one such puzzle, since a failure there may be the harness's. It stays in the suite, so
-    the training guard (eval/rl/eval_only.py) still holds its board out."""
-    if rec.get("status") != "active" or (rec.get("verification") or {}).get("status") == "verified":
+    """An active or candidate record whose line replayed to the end and failed (or that has none) as dropped:
+    puzzle_score.py refuses a whole split over one such active puzzle, since a failure there may be the harness's.
+    It stays in the suite, so the training guard (eval/rl/eval_only.py) still holds its board out. A candidate
+    counts too: a puzzle retired in one version is measured as a candidate for the next (`run` reads a record with
+    no verified line so), and `freeze` would leave a candidate out of the suite."""
+    if rec.get("status") not in ("active", "candidate") or (rec.get("verification") or {}).get("status") == "verified":
         return rec
     return dict(rec, status="dropped", tier=None, flags=sorted(set(rec.get("flags") or []) | {"no_verified_line"}))
 

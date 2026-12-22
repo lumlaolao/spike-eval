@@ -209,6 +209,8 @@ class VerifyRecordTest(unittest.TestCase):
             {"id": "capped", "status": "active", "flags": [], "tier": 3, "reference_line": {"seed": 1, "tape": "x"},
              "verification": {"status": "verified", "date": "then"}},
             {"id": "capped2", "status": "active", "flags": [], "tier": 3, "reference_line": {"seed": 1, "tape": "x"}},
+            {"id": "again", "status": "candidate", "flags": ["no_verified_line"], "tier": None,
+             "reference_line": {"seed": 1, "tape": "x"}},
             {"id": "none", "status": "active", "flags": []}]}
         ver = lambda b, r, o: dict(r, verification=dict(
             {"status": "verified" if r["id"] == "good" else "failed", "harness_epoch": "harness-epoch-9"},
@@ -226,7 +228,9 @@ class VerifyRecordTest(unittest.TestCase):
             self.assertTrue(any("NOT DECIDED" in str(c) and "capped" in str(c) for c in said.call_args_list))
         self.assertEqual((got["frozen"], got["suite_sha256"]), (False, None))
         by = {r["id"]: r for r in got["puzzles"]}
-        self.assertEqual([r["id"] for r in got["puzzles"]], ["good", "bad", "luck", "capped", "capped2", "none"])
+        self.assertEqual([r["id"] for r in got["puzzles"]], ["good", "bad", "luck", "capped", "capped2", "again", "none"])
+        self.assertEqual((by["again"]["status"], by["again"]["flags"]), ("dropped", ["no_verified_line"]),
+                         "retired in the last version, a candidate in this run: it stays in the suite, dropped")
         self.assertEqual(by["capped"], m["puzzles"][3], "a replay the cap stopped decides nothing: written as read")
         self.assertEqual(by["capped2"], m["puzzles"][4], "also when the record stored no verification")
         self.assertEqual((by["good"]["status"], by["good"]["flags"], by["good"]["tier"]), ("active", [], 1))
