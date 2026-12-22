@@ -67,7 +67,8 @@ NOT_LOST_REASONS = (
     "only payable", "power short", "rest unpayable", "together unpayable", "unpayable set",
     "tap follows the power chosen", "the engine could not pay around the kept sources",
     "the payment could not be completed with the named sources", "game-over", "game-capped", "forced-all",
-    "auto-in-order", "multi", "chain", "repeat", "over-budget", "empty range N..N")
+    "auto-in-order", "multi", "chain", "repeat", "over-budget", "empty range N..N",
+    "drawn")   # a target the card says is chosen at random (TargetsAtRandom): no player picks it
 LOST = re.compile(r"bridge-down|context-limit|unparsed|no-reply|budget-exhausted|parse|\((?:%s)\)|\(err:\w+\)"
                   % "|".join(re.escape(r) for r in LOST_REASONS), re.I)
 REASON = re.compile(r"^[A-Za-z_-]+\(([^()]*)\)")

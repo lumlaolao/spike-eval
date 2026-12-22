@@ -5291,7 +5291,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                         sa.getTargets().add(one);
                         drawn.append(drawn.length() == 0 ? "" : ", ").append(targetLabel(one));
                     }
-                    auto("target(at random, as the card says)->" + drawn + srcOf(sa));
+                    auto("target(drawn)->" + drawn + srcOf(sa));   // "at random", as the card says
                     continue;
                 }
                 // PROPOSE_ACTIONS: the target the accepted proposal named, checked with it (proposalTarget); still
