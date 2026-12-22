@@ -131,12 +131,13 @@ lookup functions the request also offers are never called. The JVM's environment
 (`scrubbed_environ` raises if `run_batch` cannot be imported). The server accepts only loopback, and refuses a
 request that carries an `Authorization` header.
 
-A retried request is the same decision: while the ask is unanswered it joins the parked one (`info["deduped"]`).
-A request byte-identical to the one just answered is replied with that answer and counted in
-`info["deduped_after_answer"]`. The env cannot tell such a retry from a genuinely new decision with identical
-messages (the messages carry the whole state, so that needs a state that did not change); that decision would be
-answered with the previous action and not reach the policy. Such an episode is `valid=False` (the policy did not
-choose that step); the count is 0 in a clean run.
+A retried request is the same decision: it joins the parked ask, or is replied with the answer that ask got
+(`info["deduped"]`). The bridge numbers its requests on a loopback endpoint (`X-Harness-Ask`: one number a model
+request, kept by its retries), so two requests whose messages are byte-identical are two decisions: a solution that
+splices two Glacial Rays onto one spell asks the same target question twice with nothing changed between. A request
+with no number (a build from before 2026-12-22) that repeats the one just answered cannot be told from such a
+decision; it is replied with that answer, counted in `info["deduped_after_answer"]`, and the episode is
+`valid=False`.
 
 ```python
 import sys; sys.path.insert(0, "eval/rl")

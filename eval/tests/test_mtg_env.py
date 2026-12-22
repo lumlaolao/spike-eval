@@ -32,7 +32,8 @@ n = int(os.environ.get("STUB_N", "3"))
 json.dump({k: os.environ.get(k) for k in ("OPENROUTER_ALLOW_EGRESS", "OPENROUTER_API_KEY", "MEMORY_TOOLS",
            "NATIVE_TOOLS", "ANSWER_TOOL", "OPENROUTER_BASE_URL", "SMART_MODEL_A", "PUZZLE", "PZL_SEEDS",
            "GAME_SEED", "CONTROLLER_A", "MY_FLAG")}, open(os.path.join(out, "env.json"), "w"))
-def ask(i, timeout=30, text_i=None):
+seq = [0]
+def ask(i, timeout=30, text_i=None, same=False):
     kinds = {"2": ("number", "`number`: an integer from 0 through 5"),
              "3": ("options", "`options`: the numbers you pick, between 1 and 2")}
     field, bounds = kinds.get(os.environ.get("STUB_FIELD_AT_%d" % i, ""), ("option", ""))
@@ -42,7 +43,11 @@ def ask(i, timeout=30, text_i=None):
         msgs += [{"role": "assistant", "content": None}, {"role": "tool", "content": "ERROR: not a legal option."}]
     body = {"model": "x", "messages": msgs, "tool_choice": "required",
             "tools": [{"type": "function", "function": {"name": "answer", "parameters": {"type": "object"}}}]}
-    req = urllib.request.Request(base + "/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
+    head = {"Content-Type": "application/json"}
+    if os.environ.get("STUB_ASK_IDS"):   # as the bridge marks its asks: one number an ask, kept by its retries
+        seq[0] += 0 if same else 1
+        head["X-Harness-Ask"] = str(seq[0])
+    req = urllib.request.Request(base + "/chat/completions", json.dumps(body).encode(), head)
     r = json.load(urllib.request.urlopen(req, timeout=timeout))
     return json.loads(r["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"])
 answers = []
@@ -54,9 +59,11 @@ for i in range(1, n + 1):
             ask(i, timeout=0.3)
         except (socket.timeout, TimeoutError, OSError):
             pass
-    answers.append(ask(i))
+    answers.append(ask(i, same=bool(i == 1 and os.environ.get("STUB_RETRY"))))
     if i == 1 and os.environ.get("STUB_REPEAT"):   # a second, different decision with byte-identical messages
         answers.append(ask(i))
+    if i == 1 and os.environ.get("STUB_RESEND"):   # the same ask sent again after its answer (the reply was lost)
+        answers.append(ask(i, same=True))
 solved = all(a.get("option") == 2 for a in answers)
 if os.environ.get("STUB_NOROW"):
     sys.exit(0)
@@ -540,6 +547,36 @@ class DedupeTest(Base):
         self.assertEqual((info["valid"], reward), (False, 0.0))   # the twin was not the policy's choice
         self.assertEqual((info["deduped_after_answer"], info["deduped"], info["decisions"]), (1, 0, 2))
         self.assertEqual(info["requests"], 3)
+
+    def test_two_asks_with_identical_messages_are_two_decisions_when_the_bridge_numbers_them(self):
+        # runs of 2026-12-22: a solution that splices two Glacial Rays onto one spell asks the same target question
+        # twice with nothing changed between; the second was answered with the first's action, the episode was
+        # invalid, and the demo replay of the pool stopped at board 365 of 988. The bridge numbers its asks
+        # (X-Harness-Ask), so the twin is a decision of its own.
+        env = self.env(STUB_N=2, STUB_REPEAT=1, STUB_ASK_IDS=1)
+        env.reset(puzzle="x.pzl")
+        seen, done = [1], False
+        while not done:
+            obs, reward, done, info = env.step(2)
+            if obs:
+                seen.append(obs["step"])
+        self.assertEqual(seen, [1, 2, 3], "the twin reached the policy")
+        self.assertEqual((info["valid"], reward), (True, 1.0))
+        self.assertEqual((info["deduped_after_answer"], info["deduped"], info["decisions"]), (0, 0, 3))
+
+    def test_a_numbered_ask_sent_again_after_its_answer_is_a_retry(self):
+        # The same number is the same ask: it is replied with the answer it got, reaches no policy, and the episode
+        # stays valid (with no number the env could not tell this from a new decision, and marked it invalid).
+        env = self.env(STUB_N=2, STUB_RESEND=1, STUB_ASK_IDS=1)
+        env.reset(puzzle="x.pzl")
+        seen, done = [1], False
+        while not done:
+            obs, reward, done, info = env.step(2)
+            if obs:
+                seen.append(obs["step"])
+        self.assertEqual(seen, [1, 2])
+        self.assertEqual((info["valid"], reward), (True, 1.0))
+        self.assertEqual((info["deduped_after_answer"], info["deduped"], info["decisions"]), (0, 1, 2))
 
 
 class WordingTest(unittest.TestCase):

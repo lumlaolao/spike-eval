@@ -135,8 +135,8 @@ class _Server(ThreadingHTTPServer):
         self.last = None             # the answered _Pending (a retry after the answer gets it again)
         self.count = 0               # distinct decisions seen
         self.requests = 0            # every request, retries included
-        self.deduped = 0             # a retry of the unanswered ask (the same decision, as intended)
-        self.deduped_after_answer = 0   # a request identical to the answered one: see the handler
+        self.deduped = 0             # a retry: of the unanswered ask, or (numbered) of the one just answered
+        self.deduped_after_answer = 0   # an unnumbered request identical to the answered one: see the handler
         self.closing = False
 
     def new_episode(self):
@@ -163,7 +163,10 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(401, {"error": {"message": "loopback env refuses Authorization headers"}})
         try:
             body = json.loads(raw.decode("utf-8"))
-            key = "%d:%s" % (srv.attempt(), messages_key(body.get("messages") or []))
+            # The bridge numbers its requests (OpenRouterBridge, X-Harness-Ask: one number a model request, kept by
+            # its retries): with the number, two requests whose messages are byte-identical are two decisions.
+            ask_id = self.headers.get("X-Harness-Ask")
+            key = "%d:%s:%s" % (srv.attempt(), ask_id or "", messages_key(body.get("messages") or []))
         except (ValueError, UnicodeDecodeError) as e:
             return self._send(400, {"error": {"message": "bad request: %s" % e}})
         with srv.lock:
@@ -174,12 +177,16 @@ class _Handler(BaseHTTPRequestHandler):
                 srv.deduped += 1
                 pending = srv.current
             elif srv.last is not None and srv.last.key == key:
-                # Byte-identical to the answered ask. It is taken for a retry whose connection died before the
-                # answer arrived and is replied with the same answer. The env cannot tell that from a genuinely
-                # new decision with the same messages (the messages carry the whole state, so that needs a
-                # state that did not change): such a decision is answered with the previous action and never
-                # reaches the policy. It is counted apart from `deduped` so a run shows how often it happened.
-                srv.deduped_after_answer += 1
+                # Byte-identical to the answered ask: a retry whose connection died before the answer arrived,
+                # replied with the same answer. A numbered ask is known to be that retry. With no number (a build
+                # before the bridge sent one) the env cannot tell it from a genuinely new decision with the same
+                # messages (a solution that splices two Glacial Rays asks one target question twice): that
+                # decision is answered with the previous action and never reaches the policy, and it is counted
+                # apart from `deduped` so the episode is marked.
+                if ask_id is None:
+                    srv.deduped_after_answer += 1
+                else:
+                    srv.deduped += 1
                 pending = srv.last
             else:
                 srv.count += 1
