@@ -554,3 +554,22 @@ NEXT (in this order):
 - Running: the free baselines of all five suites at epoch 120, scratchpad v2/run.sh from /home/user/wt-train (do not
   edit that worktree while it runs; it resumes if killed). PS_GRND alone takes about an hour.
 - Next: freeze the measured suites as v2 (WORK-PLAN item 7), one PR; then the free sweeps on main from fz17.
+
+## 2026-12-22 05:15 UTC: suites v2 in progress (branch data/puzzle-suites-v2, worktree /home/user/wt-v2)
+- main = d7678f79 (PR #514). Owner's goal: benchmark ready so they can train; "Continue until Tuesday".
+- Found while re-measuring floors: forge-PS_ACR1 random seed 37 ran the JVM out of memory. Cause: an Announce$ X
+  that mana pays (Kozilek's Command) was asked 0..2147483647. Fixed in 9dfe54eb (mostPayableManaX), harness epoch
+  121, test anAnnouncedXThatManaPaysStopsAtWhatTheManaPays (red then green). Acceptance full tier PASS 23/23 at
+  9dfe54eb: 1821 Java, 2002 Python, pins unchanged (scratchpad acr/acc1, also the build the floors use).
+- 5a commit after it: verify --write retires an active puzzle whose line fails; freeze --version.
+- Floors re-measured at epoch 121 from /home/user/wt-train (detached at 9dfe54eb; do not edit while lanes run):
+  scratchpad v3/ (lane.sh, rules50.sh, build_v2.sh, chain.sh; status files v3/status and v3/build.status).
+  forge-builtin and rules-sample done; hard-gen3, hard-gen, hard-gen2 running; then rules-sample's random arm at 50
+  rollouts (its v1 count: at 40 RP_151 and RP_210 read 22% and 25% and would be dropped for sampling alone).
+- chain.sh then builds each v2 suite: verify --write (retire failed lines), freeze --version 2 into
+  wt-v2/eval/suites/puzzles-<s>-v2.json, verify --record. v1 files stay (recorded results score against them).
+- Expected status changes in forge-builtin: STX4 dropped (random 9/40); AFR3 was dropped at 15/40, now 0/40 because
+  the opponent's precast Revel in Silence is honoured, but its line (cast Pharika's Libation) no longer plays and
+  1,540 random playouts found none: dropped, no_verified_line. GRND and WAR1 dropped the same way.
+- Left after the freeze: point README, rl/README, PUZZLES.md, WORK-PLAN items 7 and 9, acceptance's scoring stage
+  at v2; tests; full acceptance (no JVM running); PR; merge. Then free sweeps from block fz17.
