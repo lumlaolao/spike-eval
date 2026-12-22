@@ -214,11 +214,15 @@ class VerifyRecordTest(unittest.TestCase):
             {"id": "back", "status": "candidate", "flags": ["no_verified_line"], "tier": None,
              "reference_line": {"seed": 1, "tape": "x", "solver_actions": 2},
              "baselines": {a: {"solved": 0, "n": 4, "rate": 0.0} for a in pb.pf.REQUIRED_BASELINES + ("ai",)}},
+            {"id": "crashed", "status": "candidate", "flags": ["runner_error"], "tier": 2,
+             "reference_line": {"seed": 1, "tape": "x", "solver_actions": 2},
+             "baselines": {a: {"solved": 0, "n": 4, "rate": 0.0} for a in pb.pf.REQUIRED_BASELINES + ("ai",)}},
             {"id": "fresh", "status": "candidate", "flags": []},
             {"id": "broke", "status": "candidate", "flags": ["runner_error"]},
             {"id": "none", "status": "active", "flags": []}]}
         ver = lambda b, r, o: dict(r, verification=dict(
-            {"status": "verified" if r["id"] in ("good", "back") else "failed", "harness_epoch": "harness-epoch-9"},
+            {"status": "verified" if r["id"] in ("good", "back", "crashed") else "failed",
+             "harness_epoch": "harness-epoch-9"},
             **({"inconclusive": True} if r["id"].startswith("capped") else {})))
         with tempfile.TemporaryDirectory() as d:
             suite, out = Path(d) / "s.json", Path(d) / "t.json"
@@ -233,7 +237,9 @@ class VerifyRecordTest(unittest.TestCase):
             self.assertTrue(any("NOT DECIDED" in str(c) and "capped" in str(c) for c in said.call_args_list))
         self.assertEqual((got["frozen"], got["suite_sha256"]), (False, None))
         by = {r["id"]: r for r in got["puzzles"]}
-        self.assertEqual([r["id"] for r in got["puzzles"]], ["good", "bad", "luck", "capped", "capped2", "again", "back", "fresh", "broke", "none"])
+        self.assertEqual([r["id"] for r in got["puzzles"]], ["good", "bad", "luck", "capped", "capped2", "again", "back", "crashed", "fresh", "broke", "none"])
+        self.assertEqual((by["crashed"]["status"], by["crashed"]["flags"]), ("candidate", ["runner_error"]),
+                         "its run failed: the floors it holds are the last version's, so its line replaying decides nothing")
         self.assertEqual((by["back"]["status"], by["back"]["flags"], by["back"]["tier"]), ("active", [], 2),
                          "retired before, its line replays again: active by its floors, so freeze keeps it")
         self.assertEqual((by["fresh"]["status"], by["broke"]["status"]), ("candidate", "candidate"),

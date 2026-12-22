@@ -135,9 +135,10 @@ python3 eval/puzzles/puzzle_format.py check eval/suites/puzzles-forge-builtin-v1
   no longer reaches the goal is retired. `--write FILE` writes the manifest with that done: an active puzzle whose
   line replayed to the end and failed, or that has none, is `dropped` with the flag `no_verified_line`; so is a
   candidate whose line failed or that carries the flag already (a puzzle retired in the last version is a candidate
-  to the next `run`; one never measured stays a candidate). It stays in the suite unscored, so the training guard
-  still holds its board out. A replay the wall-clock cap stopped decides nothing: that record is written as it was
-  read, named, and the command exits 1. A frozen suite is never written over.
+  to the next `run`; one never measured stays a candidate, and so does one whose `run` failed). A candidate whose
+  line replays again is active or dropped as its floors decide. It stays in the suite unscored, so the training
+  guard still holds its board out. A replay the wall-clock cap stopped decides nothing: that record is written as it
+  was read, named, and the command exits 1. A frozen suite is never written over.
 - `puzzle_format.py freeze MANIFEST --version N --out FILE` stamps a new version of a suite.
 - **A score needs its lines replayed on its own epoch (E28).** A line is played through the seat's menus, so a menu or
   payment change at a later harness epoch can hide one step, and the puzzle is then a certain failure scored as the

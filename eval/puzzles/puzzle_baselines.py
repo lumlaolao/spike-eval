@@ -987,7 +987,8 @@ def retire_unverified(rec):
     runner error, stays one; one whose line replays again is given the status its floors decide."""
     ver = rec.get("verification") or {}
     if ver.get("status") == "verified":
-        if rec.get("status") != "candidate":
+        # A runner error left the floors of the version the record was read from: they are not this run's.
+        if rec.get("status") != "candidate" or "runner_error" in (rec.get("flags") or []):
             return rec
         # A candidate whose line replays (a puzzle retired in the last version whose line plays again): its status
         # is read from its floors as `run` reads it, so it is active or dropped and `freeze` keeps it. One with
