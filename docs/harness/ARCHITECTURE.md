@@ -591,7 +591,11 @@ asked among the mana values in hand and named in the ask; the play is on the men
 untested, only if some X pays (`someXPayable`; with X unset `CostExile.canPay` passes any card). The scan stops at
 the first payable X; the untested list tests the rest of any X cost from the least X too and prices the mana at that
 X against the bound (`firstPayableX`: Osgir with only a 2-drop artifact was dropped at X=0). An X that is the number of targets
-(`TargetMin$ X`) is at most the legal targets now, as the engine's bounds say, and the ask says so. A cast at another
+(`TargetMin$ X`) is at most the legal targets now, as the engine's bounds say, and the ask says so. A target "chosen at
+random" (`TargetsAtRandom`: Scab-Clan Giant's fight, Goblin Polka Band) is drawn from the legal ones, as the engine's
+human path draws it (`TargetSelection.chooseTargets`), and logged as an automatic row; the seat is not asked. A spell
+the seat casts by an effect is paid by `playStackSeat`, a copy of `ComputerUtil.playStack` that decides every cost
+part with `LlmCostDecision` (the engine routine asked Forge's AI which creature Village Rites sacrifices). A cast at another
 cost than the card's basic spell (a pitch spell) is labelled with that cost. *Why:* the surface
 checks found Luna's Force of Will "countering" a Dark Ritual that then resolved (the target was the card, and Forge
 counters only targeted spell abilities), Disrupting Shoal's pitch failing at X = 0, and the pitch labelled with the

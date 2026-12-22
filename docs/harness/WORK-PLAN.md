@@ -60,9 +60,7 @@ the new answer fields. The last paid games are the 41 Jev games of December (bra
    model resolve a five-point difference in win rate: say what difference a panel can resolve before quoting it.
 4. **A match score.** Best-of-three is exploratory: no panel has sideboards frozen, no baseline (Forge AI against
    itself in a match) is measured, and a match of three or four seats is refused.
-5. **What still restricts the seat:** a spell cast by an effect that announces no count pays its non-mana costs
-   through the engine's routine, where Forge's AI picks (`controller-ownership.tsv`, `playSaFromPlayEffect`); Goblin
-   Polka Band's targets "chosen at random" are asked of the seat; spells that spend before paying (delve, convoke, improvise, assist) are left
+5. **What still restricts the seat:** Goblin Polka Band's targets "chosen at random" are asked of the seat; spells that spend before paying (delve, convoke, improvise, assist) are left
    off the untested list on purpose; where mana can come from somewhere the bound cannot count (a repeatable mana
    ability, one in hand, a trigger or replacement that adds mana) every card the test payment rejects is offered as
    untested; a mana ability whose product the harness cannot name cannot be picked with `pay_with`; a text-only

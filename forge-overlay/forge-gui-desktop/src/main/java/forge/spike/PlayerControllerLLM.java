@@ -3720,22 +3720,22 @@ class PlayerControllerLLM extends PlayerControllerAi {
             return false;
         }
         ensureTargetsSet(tgtSA);
-        // playStack tests the cost with Forge AI's check (ComputerUtilCost.canPayCost), which obeys the AI-only payment
-        // hint: hidden, as for every check a harness seat asks (pr-review of #277: an effect-cast Gitaxian Probe).
+        // The routine tests the cost with Forge AI's check (ComputerUtilCost.canPayCost), which obeys the AI-only
+        // payment hint: hidden, as for every check a harness seat asks (pr-review of #277: an effect-cast Gitaxian Probe).
         final SpellAbility cast = tgtSA;
-        boolean played = seatCheck(cast, () -> announcedCounts(cast).isEmpty()
-                ? forge.ai.ComputerUtil.playStack(cast, getPlayer(), getGame()) : playStackWithCounts(cast));
+        boolean played = seatCheck(cast, () -> playStackSeat(cast));
         if (played) { playSeen(tgtSA, from); playMade(); } else { playsNotMade++; forgetX(tgtSA); }
         return played;
     }
 
-    /** {@code ComputerUtil.playStack} for a spell that announced a count: the same steps, and the count goes to the
-     *  card on the stack between the move and the payment, where its RaiseCost reads it (as
-     *  {@link #playChosenSpellAbility} does; the engine routine moves the card itself, so Taste of Paradise cast by
-     *  an effect at two extra payments would gain their life and pay nothing; review of 0caaf698), and the costs are
-     *  decided by the seat ({@link LlmCostDecision}) where the engine routine asks Forge's AI. RE-DIFF against
-     *  {@code ComputerUtil.playStack} on every engine re-pin (ENGINE-PIN.md). */
-    private boolean playStackWithCounts(SpellAbility sa) {
+    /** {@code ComputerUtil.playStack} for a spell the seat casts by an effect: the same steps, with two differences.
+     *  The costs are decided by the seat ({@link LlmCostDecision}, as {@link #playNoStack} pays) where the engine
+     *  routine hard-codes Forge's AI: Village Rites cast by an effect sacrificed the creature the AI chose. And a count
+     *  the spell announced goes to the card on the stack between the move and the payment, where its RaiseCost reads
+     *  it (as {@link #playChosenSpellAbility} does: Taste of Paradise at two extra payments gained their life and
+     *  paid nothing; review of 0caaf698). RE-DIFF against {@code ComputerUtil.playStack} on every engine re-pin
+     *  (ENGINE-PIN.md). */
+    private boolean playStackSeat(SpellAbility sa) {
         final Player ai = getPlayer();
         final Game game = getGame();
         if (!forge.ai.ComputerUtilCost.canPayCost(sa, ai, false)) return false;
@@ -3752,8 +3752,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             forge.game.GameActionUtil.rollbackAbility(sa, fromZone, zonePosition, pay, source);
             return false;
         }
-        // Which cards or creatures pay for the count is the seat's too (LlmCostDecision, as playNoStack pays): with
-        // the count on the card the engine's AiCostDecision would pick a March's exiled cards (review of 0e505ae0).
+        // No cancel is offered: the effect's cast is under way and there is no menu to go back to.
         if (pay.payComputerCosts(new LlmCostDecision(ai, sa, false))) {
             game.getStack().add(sa);
             return true;
@@ -5268,6 +5267,23 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 if (tr == null) continue;
                 List<forge.game.GameObject> cands = withCopyOriginals(sa, opponentsFirst(targetCandidates(sa, tr)));
                 if (cands == null || cands.isEmpty()) continue; // no legal target -> let engine cancel/handle
+                // "Chosen at random" (TargetsAtRandom: Scab-Clan Giant's fight, Goblin Polka Band) is drawn, as the
+                // engine's human path draws it (TargetSelection.chooseTargets); the seat was asked to pick it.
+                if (tr.isRandomTarget()) {
+                    int top = Math.min(cands.size(), sa.getMaxTargets()), bot = sa.getMinTargets() > 0 ? sa.getMinTargets() : 1;
+                    int num = Math.min(cands.size(), tr.isRandomNumTargets() ? forge.util.Aggregates.randomInt(bot, top) : sa.getMinTargets());
+                    List<forge.game.GameObject> pool = new ArrayList<>(cands);
+                    sa.resetTargets();
+                    StringBuilder drawn = new StringBuilder();
+                    for (int i = 0; i < num; i++) {
+                        forge.game.GameObject one = forge.util.Aggregates.random(pool);
+                        pool.remove(one);
+                        sa.getTargets().add(one);
+                        drawn.append(drawn.length() == 0 ? "" : ", ").append(targetLabel(one));
+                    }
+                    auto("target(at random, as the card says)->" + drawn + srcOf(sa));
+                    continue;
+                }
                 // PROPOSE_ACTIONS: the target the accepted proposal named, checked with it (proposalTarget); still
                 // legal after X and costs, it is set without a list being shown.
                 if (proposed != null) {

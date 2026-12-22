@@ -452,8 +452,12 @@ public final class LlmSpikeGui {
      *  mostPayableCount), goes with the card to the stack, and is forgotten with a play not made. A count that
      *  lowers the cost puts the cast on the menu (offerCheck: a March with cards to exile) and is asked among the
      *  values that pay (payableCounts). An optional trigger's text has its modes written in.
+     *  122 (2026-12-22, effect casts and random targets): the costs of a spell the seat casts by an effect are
+     *  decided by the seat (PlayerControllerLLM.playStackSeat; Forge's AI picked the creature Village Rites
+     *  sacrificed), and a target "chosen at random" (TargetsAtRandom, ten cards) is drawn as the engine's human path
+     *  draws it, where the seat was asked to pick it.
      */
-    static final String HARNESS_EPOCH = "harness-epoch-121";
+    static final String HARNESS_EPOCH = "harness-epoch-122";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */
