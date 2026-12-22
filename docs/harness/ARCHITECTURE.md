@@ -2528,8 +2528,11 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   group of attempts in one JVM, `--jobs` groups at once), `demos.py` records solutions and starts a policy K
   decisions before their end, `train_pool.py` draws and seals training boards, `export.py` writes chat JSONL, and
   `eval_only.py` keeps panel seeds, held-out decks, heldout puzzles and four whole puzzle families out of the training
-  data (tests: `eval/tests/test_eval_only.py`). Stdlib only, loopback only, no model call. It changes nothing in
-  `forge-overlay/`. The trained model is benchmarked as `openrouter:local/<name>` (`cost_report.local_model_problem`).
+  data (tests: `eval/tests/test_eval_only.py`). Stdlib only, loopback only, no model call. Its one hook in
+  `forge-overlay/`: `OpenRouterBridge` numbers the seat's model requests on a loopback endpoint (header
+  `X-Harness-Ask`, kept by a request's retries; `askHeader` sends none to a provider), so the env's server tells a
+  retry from a new request with byte-identical messages (`eval/rl/README.md`, "A retried request").
+  The trained model is benchmarked as `openrouter:local/<name>` (`cost_report.local_model_problem`).
 - **The eval page (`demo_eval.py`, `/eval.html`)** shows an acceptance run's stages, PUZ from the recorded results
   via `puzzle_score.score`, a hard-suite check as a labelled pilot (`--hard-results`, never pooled), and the STR
   scores as not yet run with their cost.

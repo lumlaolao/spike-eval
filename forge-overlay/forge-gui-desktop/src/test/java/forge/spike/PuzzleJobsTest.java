@@ -58,6 +58,8 @@ public class PuzzleJobsTest {
             Map.entry("HttpDeadline.IDLE_MS", "from the JVM's environment, the same for all its jobs"),
             Map.entry("OpenRouterBridge.maxPriceEnv", "from the JVM's environment, the same for all its jobs"),
             Map.entry("OpenRouterBridge.quantizationsEnv", "from the JVM's environment, the same for all its jobs"),
+            Map.entry("OpenRouterBridge.ASK_ID", "per thread, and cleared when its request ends"),
+            Map.entry("OpenRouterBridge.ASK_SEQ", "only counts up: a request's number is compared, never read as a count"),
             Map.entry("PlayerControllerLLM.sharedRules", "the rules text, read once and never written"),
             Map.entry("PlayerControllerLLM.hookNames", "the engine's hook names, read once by reflection"),
             Map.entry("PlayerControllerLLM.SURFACES", "the coverage report of a test JVM (harness.surface.report)"),

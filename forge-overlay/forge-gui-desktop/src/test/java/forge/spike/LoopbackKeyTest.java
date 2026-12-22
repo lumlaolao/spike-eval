@@ -17,6 +17,20 @@ public class LoopbackKeyTest {
         Assert.assertNull(OpenRouterBridge.authorizationHeader("sk-fake", "http://[::1]:5555/v1"));
     }
 
+    /** An ask's number goes to a loopback endpoint only, and each new ask gets the next one: a local training
+     *  environment tells by it a retry from a new ask with the same messages; a provider is sent nothing new. */
+    @Test
+    public void theAsksNumberGoesToLoopbackOnly() {
+        Assert.assertEquals(OpenRouterBridge.askHeader(7L, "http://127.0.0.1:5555/v1"), "7");
+        Assert.assertEquals(OpenRouterBridge.askHeader(7L, "http://localhost:5555/v1"), "7");
+        Assert.assertNull(OpenRouterBridge.askHeader(7L, "https://openrouter.ai/api/v1"));
+        Assert.assertNull(OpenRouterBridge.askHeader(7L, null), "an unset base URL is the real API");
+        Assert.assertNull(OpenRouterBridge.askHeader(null, "http://127.0.0.1:5555/v1"), "no ask in progress");
+        long first = OpenRouterBridge.newAsk();
+        Assert.assertEquals(OpenRouterBridge.ASK_ID.get(), Long.valueOf(first));
+        Assert.assertEquals(OpenRouterBridge.newAsk(), first + 1);
+    }
+
     @Test
     public void keyIsSentToARealEndpointAndOnlyWhenPresent() {
         Assert.assertEquals(OpenRouterBridge.authorizationHeader("sk-fake", "https://openrouter.ai/api/v1"), "Bearer sk-fake");
