@@ -576,7 +576,14 @@ path offers them (`targetCandidates`); an ability is named "ability of <card>: <
 are asked as the engine's human path asks them (`announceX`, after `PlaySpellAbility.announceValuesLikeX`): each
 `Announce$` variable (a Shoal's X), then an X in any cost part (Toxic Deluge's life), mana X up to what the seat can
 pay, an `Announce$ X` that mana pays included (`mostPayableManaX`; Kozilek's Command was asked with no limit until
-harness-epoch-121, and a random seat's X of 1.8 billion ran the game out of memory). An X is offered only among the values at which the rest of its cost can be paid now (`payableXs`, every X up to
+harness-epoch-121, and a random seat's X of 1.8 billion ran the game out of memory). A count that is not X (how many
+times an additional cost is paid, how many cards a March exiles) is asked by what it counts (`countTitle`: the script's
+`AnnounceTitle`, or "how many times to pay" with the cost) and up to what can be paid (`mostPayableCount`); the count
+goes with the card to the stack, where its cost statics read it (Taste of Paradise gained life for payments never
+made), and a count that lowers the cost puts the cast on the menu when some count pays (`offerCheck`, up to
+`COUNT_SCAN`). The same announcements are asked for a cost paid while an ability resolves (`playNoStack`): the number
+of times "you may pay {2}{R} any number of times" is paid, which Forge's AI payment code used to set to the most the
+mana allowed, and the X of a trigger's "you may pay {X}", which stayed 0. An X is offered only among the values at which the rest of its cost can be paid now (`payableXs`, every X up to
 99 by the engine's own test, not up to the first gap): Sickening Shoal's "exile a black card with mana value X" is
 asked among the mana values in hand and named in the ask; the play is on the menu, tested or
 untested, only if some X pays (`someXPayable`; with X unset `CostExile.canPay` passes any card). The scan stops at
