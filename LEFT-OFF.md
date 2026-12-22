@@ -536,3 +536,13 @@ NEXT (in this order):
 - Measured (6 boards x 10, random policy, epoch 118): 29/60 solved from 2 decisions before the end, 27/60 from 4,
   5/60 from 8, 0/60 from the beginning.
 - No paid game played.
+
+## 2026-12-22 01:25 UTC: training work
+
+- Batch 10 landed: PR #513, main b473ee20 (epoch 119). Evidence in evidence/batch-10. The two sweep lines left (fz2
+  g-fz29, fz15 g-fz01) are fake-model loops batch 9 had too.
+- feat/train-ready (c75922a0, epoch 120, /home/user/wt-train) is next: TIER=full acceptance in the scratchpad's
+  tr/acc1, PR text prs/train-ready.md, review reviews/review-train-ready-6b6ff431.md. Land with `land.sh` here.
+- Then: re-record the drifting lines (PS_MKM4, PS_GRND, PS_WAR1), `verify --record` every suite at epoch 120, resume
+  the free baselines (scratchpad v2/run.sh, resumable), freeze the v2 suites.
+- Then the free sweeps on main from fz17. No paid runs.
