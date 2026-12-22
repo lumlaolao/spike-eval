@@ -30,7 +30,7 @@ Free, on loopback (no consent, no key):
 ```bash
 python3 eval/fake_decisions_server.py --policy random --seed 7 --log /tmp/jev-requests.jsonl   # prints LISTENING <port>
 OPENROUTER_BASE_URL=http://127.0.0.1:<port>/v1 python3 eval/puzzles/puzzle_solve.py \
-  --suite eval/suites/puzzles-forge-builtin-v1.json --split open --ids forge-PP20 --k 1 \
+  --suite eval/suites/puzzles-forge-builtin-v2.json --split open --ids forge-PP20 --k 1 \
   --model jev:fake/harness-model --budget-usd 0.01 --out /tmp/jev-puzzle -j 1
 ```
 

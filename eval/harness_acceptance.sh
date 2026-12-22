@@ -1553,11 +1553,11 @@ if has_stage scoring; then
     if [ -z "$PORT" ]; then fail scoring "fake model server did not start"; kill $FAKE_PID 2>/dev/null; else
       say "scoring: one open puzzle on the loopback model through puzzle_solve.py, scored as a pilot"
       ( cd "$REPO" && env -u OPENROUTER_ALLOW_EGRESS -u OPENROUTER_API_KEY OPENROUTER_BASE_URL="http://127.0.0.1:$PORT/v1" \
-          python3 eval/puzzles/puzzle_solve.py --suite eval/suites/puzzles-forge-builtin-v1.json --split open --ids forge-PP20 \
+          python3 eval/puzzles/puzzle_solve.py --suite eval/suites/puzzles-forge-builtin-v2.json --split open --ids forge-PP20 \
           --k 1 --model openrouter:fake/harness-model --budget-usd 0.01 --out "$dir/puzzle" --build "${ACC_BUILD:-$OUT}" --forge "$FORGE" -j 1 ) \
           >"$dir/puzzle_solve.log" 2>&1; PRC=$?
       kill $FAKE_PID 2>/dev/null; wait $FAKE_PID 2>/dev/null
-      ( cd "$REPO" && python3 eval/puzzles/puzzle_score.py --suite eval/suites/puzzles-forge-builtin-v1.json --split open --k 1 \
+      ( cd "$REPO" && python3 eval/puzzles/puzzle_score.py --suite eval/suites/puzzles-forge-builtin-v2.json --split open --k 1 \
           --ids forge-PP20 --json "$dir/puzzle_score.json" "$dir/puzzle" ) >"$dir/puzzle_score.log" 2>&1; SRC=$?
       say "scoring: one mirror panel cell (random pilot, one seed, both seats) through run_batch.py --panel"
       # From this build, as a paid game runs (run_batch.GameBuild): the launcher's JVM flags, the Forge checkout never
@@ -1627,7 +1627,7 @@ if has_stage jev; then
     if [ -z "$PORT" ]; then fail jev "fake decisions server did not start"; kill $FAKE_PID 2>/dev/null; else
       say "jev: one open puzzle and one short game with a jev: seat on the loopback Decisions server"
       ( cd "$REPO" && env -u OPENROUTER_ALLOW_EGRESS -u OPENROUTER_API_KEY OPENROUTER_BASE_URL="http://127.0.0.1:$PORT/v1" \
-          python3 eval/puzzles/puzzle_solve.py --suite eval/suites/puzzles-forge-builtin-v1.json --split open --ids forge-PP20 \
+          python3 eval/puzzles/puzzle_solve.py --suite eval/suites/puzzles-forge-builtin-v2.json --split open --ids forge-PP20 \
           --k 1 --model jev:fake/harness-model --budget-usd 0.01 --out "$dir/puzzle" --build "${ACC_BUILD:-$OUT}" --forge "$FORGE" -j 1 ) \
           >"$dir/puzzle_solve.log" 2>&1; PRC=$?
       NPUZ="$(wc -l < "$dir/requests.jsonl" | tr -d ' ')"

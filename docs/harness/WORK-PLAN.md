@@ -60,7 +60,9 @@ the new answer fields. The last paid games are the 41 Jev games of December (bra
    model resolve a five-point difference in win rate: say what difference a panel can resolve before quoting it.
 4. **A match score.** Best-of-three is exploratory: no panel has sideboards frozen, no baseline (Forge AI against
    itself in a match) is measured, and a match of three or four seats is refused.
-5. **What still restricts the seat:** spells that spend before paying (delve, convoke, improvise, assist) are left
+5. **What still restricts the seat:** a spell cast by an effect that announces no count pays its non-mana costs
+   through the engine's routine, where Forge's AI picks (`controller-ownership.tsv`, `playSaFromPlayEffect`); Goblin
+   Polka Band's targets "chosen at random" are asked of the seat; spells that spend before paying (delve, convoke, improvise, assist) are left
    off the untested list on purpose; where mana can come from somewhere the bound cannot count (a repeatable mana
    ability, one in hand, a trigger or replacement that adds mana) every card the test payment rejects is offered as
    untested; a mana ability whose product the harness cannot name cannot be picked with `pay_with`; a text-only
@@ -76,23 +78,19 @@ the new answer fields. The last paid games are the 41 Jev games of December (bra
    `runs/puzzles/frontier5`, on the machine that ran it, results on branch `results/frontier5-2026-10-26`,
    [PUZZLE-COMPARISON.md](PUZZLE-COMPARISON.md)); the
    generated suites have 6, 7 and 4 template families, too few for a tight family interval.
-   **The random baseline is stale and blind to one kind of answer** (found 2026-12-19 re-recording the built-in
-   lines): the random arm split combat damage evenly instead of drawing a split (it draws one since harness
-   epoch 120), so it could
-   never solve a puzzle whose answer is an uneven split (forge-PS_WAR1: 1/2/4), and the built-in suite's hashed
-   random rates were measured at an older harness (re-measured once at epoch 111, forge-PS_STX4 was solved 9 times
-   in 40, above the cut-off; AKH1 and GRND 0 in 40; no run kept, so not quotable: re-measure before quoting). What is left: re-measure every suite's free arms and freeze the suites as v2. That changes every random floor, so it is done
-   once, before the first PUZ score is quoted. Until then `puzzle_score.py` refuses it (audit 11, 2026-12-20): a
-   stored floor now carries the `harness_epoch` it was measured at (`puzzle_baselines.py run` stamps it), and a
-   margin over a floor with no epoch or another epoch than the attempts' is withheld (exit 1, the puzzles named,
-   the re-measure command printed; `--allow-stale-floors` prints it under a loud STALE FLOORS line). Every floor
-   stored before that day has no epoch, so every suite scores stale until re-measured.
+   **Floors are current since 2026-12-22**: every suite's free arms were played again at harness-epoch-121 and
+   the suites frozen as v2 with their lines replayed there (`docs/eval/PUZZLES.md`, "Suite versions"; v1 is kept
+   for the recorded runs). `puzzle_score.py` withholds a margin over a floor from another epoch than the attempts'
+   (audit 11), so **every change that moves `HARNESS_EPOCH` costs a new version of each suite**, about 100 minutes
+   of free machine time: batch seat fixes before a scored puzzle run, and freeze once.
 8. **Structure:** `LlmSpikeGui.java` is 15,000 lines, 11,000 of them one controller class. Moving whole classes out
    gains little; a useful split breaks the controller by concern (menu, payment, targeting, the repeat), which is a
    design decision. `ARCHITECTURE.md` is 215 KB and read by section.
-9. **Small and known:** `forge-builtin` has one stored line that fails replay (forge-PS_WAR1, see item 7); ten
-   others were re-recorded on 2026-12-19 as random-arm tapes, which drift again when the harness changes the order
-   of its asks. A line that survives needs the search replay to accept a puzzle with no `[acceptance]` section, or
+9. **Small and known:** `forge-builtin` v2 has three puzzles dropped for a line that no longer replays
+   (PS_GRND and PS_WAR1 by tape drift; PS_AFR3, whose old line the opponent's Revel in Silence now forbids and
+   for which no search has found another); ten others were re-recorded on 2026-12-19 as random-arm tapes, which
+   drift again when the harness changes the order of its asks. A line that survives needs the search replay to
+   accept a puzzle with no `[acceptance]` section, or
    a written line kept beside a Forge puzzle. The launcher's Forge-window route has not been tried on a machine
    with a display; it plays Commander under Commander rules since 2026-12-20 (unit-tested, not seen on a screen).
 

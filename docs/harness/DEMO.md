@@ -169,7 +169,7 @@ answered it and the reveal marks that step; otherwise the reveal shows the line 
 ```bash
 P=eval/puzzles/hard/gen/drain_3c09484e5e54.pzl       # an open-split generated hard puzzle (Luna missed it)
 DEMO_FEED=1 python3 eval/puzzles/puzzle_baselines.py line --pzl $P --out-dir runs/demo/puzzle-line          # free: no model
-DEMO_FEED=1 python3 eval/puzzles/puzzle_solve.py --suite eval/suites/puzzles-hard-gen-v1.json --split open \
+DEMO_FEED=1 python3 eval/puzzles/puzzle_solve.py --suite eval/suites/puzzles-hard-gen-v2.json --split open \
     --ids hard-drain-3c09484e5e54 --k 1 --model openrouter:openai/gpt-6-luna --budget-usd 0.05 \
     --out runs/demo/puzzle-luna                                                                    # paid: cents
 python3 eval/demo/demo_server.py --game runs/demo/puzzle-line --game runs/demo/puzzle-luna/hard-drain-3c09484e5e54
