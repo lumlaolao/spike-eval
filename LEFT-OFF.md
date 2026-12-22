@@ -666,3 +666,16 @@ NEXT (in this order):
   fix (each epoch bump needs suites v4: PUZZLES.md "Suite versions").
 - Open, small: no test reaches playStackSeat's rollback; CreatureType/Opponent announce branches untested;
   forge-PS_AFR3 has no line; fake_model_server.may_repeat matches card text ("may repeat this process").
+
+## 2026-12-22 18:26 UTC: end of the six-hour window
+- main = 463e259c (epoch 122, suites v3). Today's merges: #516 (training env: identical asks), #517 (effect casts,
+  random targets, announced choices, `legal` alone/repeat, suites v3).
+- Sweeps on main (build acr/accv3): fz17..fz21 random and first, 400 games: 0 defect lines except fz19 first, 2
+  lines = one decision the fake model lost on a free-text ask ("Name a planeswalker type", Deification, 97 legal,
+  none listed: the stand-in cannot name one). fz22 was running when the session ended; restart with
+  `FROM=22 TO=28 bash <scratchpad>/sweep-main/sweep.sh` (a block's two runs take about 17 min).
+- Seen, not a defect, worth a look when the menu is next touched: with a repeatable mana source in play (Lord of
+  the Forsaken's pay-life mana, spendable only on graveyard casts) every unpayable card is offered as untested,
+  even a {G} spell that mana can never pay (fz18: 15 and 51 failed untested tries in one deck). WORK-PLAN item 5
+  describes the rule; a colour- and restriction-aware bound would cut the tries. It changes the menu: epoch bump.
+- The container suspends when the session is idle: nothing runs between turns.
