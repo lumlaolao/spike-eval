@@ -1755,25 +1755,57 @@ public class GoldenChecksTest {
                 .anyMatch(sa -> sa.getHostCard() == snare), "Selective Snare was hidden: its targets wait for the type");
     }
 
+    /** The number goes with the card when an effect casts the spell (the engine routine moves the card itself), and
+     *  a cast that is not made forgets it: left on the card in hand, a cancelled Liquid Fire kept "chosen number: 3"
+     *  (review of d89f9b6f). */
+    @Test
+    public void aNumberACastAnnouncesGoesWithTheCardAndIsForgottenWithThePlay() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card fire = card("Liquid Fire", me, ZoneType.Hand);
+        for (int i = 0; i < 6; i++) card("Mountain", me, ZoneType.Battlefield);
+        Card giant = card("Hill Giant", rival, ZoneType.Battlefield);
+        Script model = new Script("CHOICE: 1").on("An effect lets you play this now", choice("Cast it"))
+                .on("Choose a number", q -> "CHOICE: " + opt(q, "4"))
+                .on("Choose the TARGET", choiceWith("Hill Giant"));
+        Assert.assertTrue(seat(g, model, model).playSaFromPlayEffect(spell(fire, me)), "cast by the effect");
+        resolveAll(g);
+        Assert.assertTrue(g.getCardState(giant).isInZone(ZoneType.Graveyard), "4 damage to Hill Giant");
+        Assert.assertEquals(rival.getLife(), 19, "5 minus 4 to its controller");
+
+        Game g2 = bareGame(PhaseType.MAIN1);
+        Card fire2 = card("Liquid Fire", g2.getPlayers().get(0), ZoneType.Hand);
+        SpellAbility sa = spell(fire2, g2.getPlayers().get(0));
+        fire2.setChosenNumber(3);
+        PlayerControllerLLM.forgetX(sa);
+        Assert.assertFalse(fire2.hasChosenNumber(), "the number outlived the play it was announced for");
+    }
+
     /** A target "chosen at random" is drawn, not picked: Scab-Clan Giant fights "target creature an opponent
      *  controls chosen at random", and the seat was asked which one (the engine's human path draws it:
      *  TargetSelection; ten cards say TargetsAtRandom). */
     @Test
     public void aTargetChosenAtRandomIsNotTheSeatsPick() {
-        Game g = bareGame(PhaseType.MAIN1);
-        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
-        card("Scab-Clan Giant", me, ZoneType.Hand);
-        for (int i = 0; i < 6; i++) card("Taiga", me, ZoneType.Battlefield);
-        card("Grizzly Bears", rival, ZoneType.Battlefield);
-        card("Grizzly Bears", rival, ZoneType.Battlefield);
-        card("Grizzly Bears", rival, ZoneType.Battlefield);
-        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Scab-Clan Giant"));
-        playAndResolve(seat(g, model, model), g, "Scab-Clan Giant, its fight at random");
-        for (String q : model.prompts)
-            Assert.assertFalse(q.substring(q.lastIndexOf("DECISION:")).contains("TARGET"), "the seat was asked to pick a random target: "
-                    + q.substring(q.lastIndexOf("DECISION:")));
-        Assert.assertEquals(rival.getCreaturesInPlay().size(), 2, "the Giant fought exactly one of the three");
+        Set<Integer> fought = new TreeSet<>();
+        for (int run = 0; run < 12; run++) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+            card("Scab-Clan Giant", me, ZoneType.Hand);
+            for (int i = 0; i < 6; i++) card("Taiga", me, ZoneType.Battlefield);
+            List<Card> bears = new ArrayList<>();
+            for (int i = 0; i < 3; i++) bears.add(card("Grizzly Bears", rival, ZoneType.Battlefield));
+            Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Scab-Clan Giant"));
+            playAndResolve(seat(g, model, model), g, "Scab-Clan Giant, its fight at random");
+            for (String q : model.prompts)
+                Assert.assertFalse(q.substring(q.lastIndexOf("DECISION:")).contains("TARGET"),
+                        "the seat was asked to pick a random target: " + q.substring(q.lastIndexOf("DECISION:")));
+            Assert.assertEquals(rival.getCreaturesInPlay().size(), 2, "the Giant fought exactly one of the three");
+            for (int i = 0; i < 3; i++) if (!g.getCardState(bears.get(i)).isInZone(ZoneType.Battlefield)) fought.add(i);
+        }
+        // Drawn, not the first legal one every time: twelve draws among three all landing on one is 3 * (1/3)^12.
+        Assert.assertTrue(fought.size() > 1, "twelve fights all took the same creature: " + fought);
     }
+
 
     /** A mana X with a non-mana part that pays only at some X: Osgir's "{X}, {T}, exile an artifact card with
      *  mana value X from your graveyard" is offered with only a 2-drop artifact there (it was tested at X=0 and

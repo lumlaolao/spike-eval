@@ -3760,6 +3760,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
             game.getStack().add(sa);
             return true;
         }
+        // A payment that fails is undone, as the menu path undoes it (the engine routine leaves the card in the
+        // stack zone with nothing on the stack): the seat's cost decision can fail where Forge AI's did not, on a
+        // lost answer with no legal default (review of d89f9b6f).
+        forge.game.GameActionUtil.rollbackAbility(sa, fromZone, zonePosition, pay, source);
         return false;
     }
 
@@ -5272,7 +5276,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 if (cands == null || cands.isEmpty()) continue; // no legal target -> let engine cancel/handle
                 // "Chosen at random" (TargetsAtRandom: Scab-Clan Giant's fight, Goblin Polka Band) is drawn, as the
                 // engine's human path draws it (TargetSelection.chooseTargets); the seat was asked to pick it.
-                if (tr.isRandomTarget()) {
+                if (tr.isRandomTarget() && copyCount(sa) <= 0) {   // a copy keeps its count: its new targets are asked
+                    proposed = null;
                     int top = Math.min(cands.size(), sa.getMaxTargets()), bot = sa.getMinTargets() > 0 ? sa.getMinTargets() : 1;
                     int num = Math.min(cands.size(), tr.isRandomNumTargets() ? forge.util.Aggregates.randomInt(bot, top) : sa.getMinTargets());
                     List<forge.game.GameObject> pool = new ArrayList<>(cands);
@@ -5972,6 +5977,15 @@ class PlayerControllerLLM extends PlayerControllerAi {
         for (String var : announcedCounts(sa)) {
             sa.removeSVar(var);
             if (host != null && host.hasSVar(var)) host.setSVar(var, "0");
+        }
+        // The type, number or opponent of announceType lives on the card: left there, a cancelled Liquid Fire kept
+        // "chosen number: 3" in hand, and Bargaining Table was priced at the last opponent named (review of d89f9b6f).
+        if (host == null || !sa.hasParam("AnnounceType")) return;
+        for (String v : sa.getParam("AnnounceType").split(",")) {
+            String var = v.trim();
+            if ("CreatureType".equals(var)) host.setChosenType("");
+            else if ("ChooseNumber".equals(var)) host.clearChosenNumber();
+            else if ("Opponent".equals(var)) host.setChosenPlayer(null);
         }
     }
 

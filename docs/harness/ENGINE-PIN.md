@@ -70,8 +70,10 @@ Evidence: acceptance preflight/classpath/compile/javatests/canary PASS at the ne
    hard-codes `AiCostDecision` there). If upstream changed that method, port the change. The same holds
    for `PlayerControllerLLM.playNoStack`, a copy of `ComputerUtil.playNoStack` (effects and triggers
    played without the stack), and for `playStackSeat`, a copy of `ComputerUtil.playStack` for a spell the
-   seat casts by an effect (the costs are decided with `LlmCostDecision`, and an announced count is copied to the
-   card on the stack). Two steps of the play routine differ on purpose, both the human path's
+   seat casts by an effect (payable by `legallyPayable`, not `ComputerUtilCost.canPayCost`; the costs decided with
+   `LlmCostDecision`; what the cast announced copied to the card on the stack; a failed payment rolled back). Two
+   steps of the human cast path are copied too: `announceType` (`PlaySpellAbility.announceType`) and the draw of a
+   target "chosen at random" in `ensureTargetsSetAsCast` (`TargetSelection.chooseTargets`). Two steps of the play routine differ on purpose, both the human path's
    (`PlaySpellAbility.playAbility`): the paying mana is cleared before the cost, and a play that does not
    happen is undone with `GameActionUtil.rollbackAbility` and the stack unfrozen, not the routine's recovery,
    which leaves a card cast from hand in the Stack zone (harness-epoch-70).
