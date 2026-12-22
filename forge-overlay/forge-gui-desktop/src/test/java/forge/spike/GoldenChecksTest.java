@@ -1722,6 +1722,39 @@ public class GoldenChecksTest {
         Assert.assertTrue(g.getCardState(bolt).isInZone(ZoneType.Stack), "Lightning Bolt is on the stack");
     }
 
+    /** What a cast announces besides X and counts is asked too (the engine's announceType: a number, a creature
+     *  type, an opponent; six cards). The seat's cast path skipped the step: Liquid Fire ("choose a number between 0
+     *  and 5": X damage to the creature, 5 minus X to its controller) was cast with no number, always 0 and 5. */
+    @Test
+    public void aNumberACastAnnouncesIsTheSeats() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Liquid Fire", me, ZoneType.Hand);
+        for (int i = 0; i < 6; i++) card("Mountain", me, ZoneType.Battlefield);
+        Card giant = card("Hill Giant", rival, ZoneType.Battlefield);
+        String[] ask = new String[1];
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Liquid Fire"))
+                .on("Choose a number", q -> { ask[0] = q; return "CHOICE: " + opt(q, "3"); })
+                .on("Choose the TARGET", choiceWith("Hill Giant"));
+        playAndResolve(seat(g, model, model), g, "Liquid Fire, the number 3");
+        Assert.assertNotNull(ask[0], "the seat was not asked the number");
+        Assert.assertEquals(optionsOf(ask[0]), Arrays.asList("0", "1", "2", "3", "4", "5"));
+        Assert.assertTrue(g.getCardState(giant).isInZone(ZoneType.Graveyard), "3 damage to Hill Giant");
+        Assert.assertEquals(rival.getLife(), 18, "5 minus 3 to its controller");
+
+        // A target that depends on the type the cast announces does not hide the cast: Selective Snare ("return X
+        // target creatures of the creature type of your choice") has no legal target before a type is chosen.
+        Game g2 = bareGame(PhaseType.MAIN1);
+        Player me2 = g2.getPlayers().get(0);
+        Card snare = card("Selective Snare", me2, ZoneType.Hand);
+        for (int i = 0; i < 3; i++) card("Island", me2, ZoneType.Battlefield);
+        card("Raging Goblin", g2.getPlayers().get(1), ZoneType.Battlefield);
+        card("Raging Goblin", g2.getPlayers().get(1), ZoneType.Battlefield);
+        seat(g2, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        Assert.assertTrue(PlayerControllerLLM.enumeratePlayOptions(me2, true).spells.stream()
+                .anyMatch(sa -> sa.getHostCard() == snare), "Selective Snare was hidden: its targets wait for the type");
+    }
+
     /** A target "chosen at random" is drawn, not picked: Scab-Clan Giant fights "target creature an opponent
      *  controls chosen at random", and the seat was asked which one (the engine's human path draws it:
      *  TargetSelection; ten cards say TargetsAtRandom). */

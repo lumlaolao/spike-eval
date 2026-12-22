@@ -3747,7 +3747,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         int zonePosition = fromZone == null ? 0 : fromZone.getCards().indexOf(source);
         if (sa.isSpell() && !source.isCopiedSpell()) {
             sa.setHostCard(game.getAction().moveToStack(source, sa));
-            for (String var : announcedCounts(sa)) sa.getHostCard().setSVar(var, sa.getSVar(var));
+            carryAnnounced(sa, source);
             sa = forge.game.GameActionUtil.addExtraKeywordCost(sa);
         }
         final CostPayment pay = new CostPayment(sa.getPayCosts(), sa);
@@ -5786,7 +5786,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             sa.setHostCard(game.getAction().moveToStack(source, sa));
             // The card on the stack is a new object: the counts announced before the move (announceX) go with it,
             // where a RaiseCost reads them. Without this Taste of Paradise gained its life for payments never made.
-            for (String var : announcedCounts(sa)) sa.getHostCard().setSVar(var, sa.getSVar(var));
+            carryAnnounced(sa, source);
         }
         if (!sa.isCopied()) { sa.resetPaidHash(); sa.setPaidLife(0); }
         sa = forge.game.GameActionUtil.addExtraKeywordCost(sa);
@@ -9270,6 +9270,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
     private void announceX(SpellAbility sa, boolean effect) {
         try {
             if (sa.isCopied() || sa.isWrapper() || sa.getPayCosts() == null) return;
+            announceType(sa);
             boolean needX = true;
             String announce = sa.getParam("Announce");
             if (announce != null) {
@@ -9339,6 +9340,44 @@ class PlayerControllerLLM extends PlayerControllerAi {
             }
             sa.setXManaCostPaid(announcedPayableX(sa, min, max, note));
         } catch (Exception e) { auto("announce-x(err:" + e.getClass().getSimpleName() + ")->as held" + srcOf(sa)); }
+    }
+
+    /** What a cast announces besides X and counts, the seat's choices, as the human cast path announces them
+     *  (PlaySpellAbility.announceType; RE-DIFF on every engine re-pin): a creature type, a number between the
+     *  script's bounds, an opponent. The AI cast path has no such step, so Liquid Fire ("choose a number between 0
+     *  and 5") was cast with none. The choice is kept on the card, and goes with it to the stack
+     *  ({@link #carryAnnounced}). */
+    private void announceType(SpellAbility sa) {
+        String announce = sa.getParam("AnnounceType");
+        Card host = sa.getHostCard();
+        if (announce == null || host == null) return;
+        for (String v : announce.split(",")) {
+            String var = v.trim();
+            if ("CreatureType".equals(var)) {
+                String type = chooseSomeType("Creature", sa, forge.card.CardType.getAllCreatureTypes());
+                if (type != null) host.setChosenType(type);
+            } else if ("ChooseNumber".equals(var)) {
+                int min = Integer.parseInt(sa.getParam("Min")), max = Integer.parseInt(sa.getParam("Max"));
+                host.setChosenNumber(chooseNumber(sa, "Choose a number for " + verbOf(sa) + " " + labelOf(sa), min, max));
+            } else if ("Opponent".equals(var)) {
+                Player opp = chooseSingleEntityForEffect(sa.getActivatingPlayer().getOpponents(), null, sa,
+                        "Choose an opponent for " + verbOf(sa) + " " + labelOf(sa), false, null, null);
+                if (opp != null) host.setChosenPlayer(opp);
+            }
+        }
+    }
+
+    /** What {@code sa} announced on {@code from}, its card before the cast moved it, set on the card it is now
+     *  (the stack's: a new object): each count ({@link #announcedCounts}), where a RaiseCost reads it, and the
+     *  type, number or opponent of {@link #announceType}. */
+    static void carryAnnounced(SpellAbility sa, Card from) {
+        Card now = sa.getHostCard();
+        if (now == null || now == from) return;
+        for (String var : announcedCounts(sa)) now.setSVar(var, sa.getSVar(var));
+        if (from == null || !sa.hasParam("AnnounceType")) return;
+        if (from.hasChosenType()) now.setChosenType(from.getChosenType());
+        if (from.hasChosenNumber()) now.setChosenNumber(from.getChosenNumber());
+        if (from.hasChosenPlayer()) now.setChosenPlayer(from.getChosenPlayer());
     }
 
     /** Whether mana pays an X in {@code sa}'s cost. */

@@ -456,7 +456,8 @@ public final class LlmSpikeGui {
      *  decided by the seat (PlayerControllerLLM.playStackSeat; Forge's AI picked the creature Village Rites
      *  sacrificed) and the cast is refused only when the rules refuse it (Forge AI's own test kept mana for Nether
      *  Void's tax), and a target "chosen at random" (TargetsAtRandom, ten cards) is drawn as the engine's human path
-     *  draws it, where the seat was asked to pick it.
+     *  draws it, where the seat was asked to pick it. A number, creature type or opponent a cast announces
+     *  (AnnounceType, six cards: Liquid Fire's "choose a number between 0 and 5") is asked; the step was missing.
      */
     static final String HARNESS_EPOCH = "harness-epoch-122";
 
