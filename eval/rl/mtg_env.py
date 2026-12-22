@@ -78,6 +78,13 @@ def parse_ask(messages):
         legal["options"] = [{"n": n, "text": texts.get(n, "")} for n in enum]
     if field == "options":
         legal["min"], legal["max"] = spec.get("minItems", 0), spec.get("maxItems", len(legal["options"]))
+        # Two things the bounds do not say (read as the fake server reads them): a cancel row is picked alone, never
+        # as one of the N ("none of them 4; or 4 alone"), and a pick that may name a row more than once.
+        cancel = fake_model_server.cancel_row(text)
+        if cancel is not None:
+            legal["alone"] = [cancel]
+        if fake_model_server.may_repeat(messages, spec):
+            legal["repeat"] = True
     elif field == "number":
         legal["min"], legal["max"] = spec.get("minimum", 0), spec.get("maximum")
     elif field == "amounts":

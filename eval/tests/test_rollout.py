@@ -63,6 +63,23 @@ class RolloutTest(Base):
         last = sft[0]["messages"][-1]
         self.assertEqual(json.loads(last["tool_calls"][0]["function"]["arguments"]), {"option": 2})
 
+    def test_the_builtin_policies_take_a_cancel_row_alone_and_repeat_only_where_allowed(self):
+        opts = [{"n": n, "text": t} for n, t in ((1, "Mountain"), (2, "Mountain"), (3, "Mountain"), (4, "CANCEL"))]
+        obs = {"legal": {"field": "options", "options": opts, "min": 2, "max": 2, "alone": [4]}}
+        seen = set()
+        for i in range(300):
+            pick = rollout.make_random_policy(i)(obs)["options"]
+            self.assertTrue(pick == [4] or (len(pick) == 2 and 4 not in pick), pick)
+            seen.add(tuple(pick))
+        self.assertIn((4,), seen, "the cancel row is a legal answer too")
+        self.assertEqual(len(seen), 4, "three pairs of Mountains and the cancel")
+        self.assertEqual(rollout.first_policy(obs), {"options": [1, 2]})
+        colours = {"legal": {"field": "options", "options": opts[:2], "min": 3, "max": 3, "repeat": True}}
+        for i in range(50):
+            pick = rollout.make_random_policy(i)(colours)["options"]
+            self.assertEqual((len(pick), set(pick) <= {1, 2}), (3, True), pick)
+        self.assertEqual(rollout.first_policy(colours), {"options": [1, 2, 1]})
+
     def test_random_policy_is_legal_and_replays(self):
         obs = {"legal": {"field": "options", "min": 1, "max": 2, "options": [{"n": n, "text": ""} for n in (1, 2, 3, 4)]}}
         a = [rollout.make_random_policy("s")(obs) for _ in range(1)]

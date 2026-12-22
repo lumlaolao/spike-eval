@@ -233,6 +233,19 @@ class ParseTest(unittest.TestCase):
         lg = self.ask("  1) a\n  2) b\n  3) c\ncall `answer` with `options`. `options`: the numbers you pick, between 1 and 2")
         self.assertEqual((lg["field"], lg["min"], lg["max"], len(lg["options"])), ("options", 1, 2, 3))
 
+    def test_a_cancel_row_is_named_as_picked_alone_and_a_repeatable_pick_as_such(self):
+        # runs of 2026-12-22: "SACRIFICE 2 of these ... or 4 alone, to cancel" read as any 2 of 4 rows, so a random
+        # policy picked a Mountain with the cancel row, was refused twice and lost the decision (episode invalid).
+        lg = self.ask("  1) Mountain\n  2) Mountain\n  3) Mountain\n  4) CANCEL this play\ncall `answer` with `options`. "
+                      "`options`: the numbers you pick, exactly 2, none of them 4; or 4 alone, to cancel the play.")
+        self.assertEqual((lg["min"], lg["max"], lg["alone"]), (2, 2, [4]))
+        plain = self.ask("  1) a\n  2) b\n  3) c\ncall `answer` with `options`. `options`: the numbers you pick, between 1 and 2")
+        self.assertNotIn("alone", plain)
+        self.assertNotIn("repeat", plain)
+        colours = self.ask("Pay 3 mana; the same color may repeat\n  1) red\n  2) green\ncall `answer` with `options`. "
+                           "`options`: the numbers you pick, exactly 3")
+        self.assertTrue(colours["repeat"])
+
     def test_number_and_none(self):
         lg = self.ask("call `answer` with `number`. `number`: an integer from 0 through 5")
         self.assertEqual((lg["field"], lg["min"], lg["max"]), ("number", 0, 5))

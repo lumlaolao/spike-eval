@@ -159,7 +159,8 @@ env.close()
 
 `obs = {"episode", "step", "messages", "legal", "schema", "tools", "kind"}`.
 `legal` is `{"field": "option", "options": [{"n": 1, "text": "PASS"}, ...]}`; `field` is one of `option`,
-`options` (with `min`, `max`), `number` (`min`, `max`), `amounts` (`count`, `total`), `keep`, `blocks`, `card`
+`options` (with `min`, `max`; `alone` lists a row that is picked by itself, never as one of the N: the cancel
+row of a cost or target ask; `repeat` is true when a row may be named more than once), `number` (`min`, `max`), `amounts` (`count`, `total`), `keep`, `blocks`, `card`
 (the last three have no closed list). `kind` is `"correction"` when the engine refused the previous answer and
 re-asks (the message list ends with the error). An action is the `answer` call's arguments (a dict), or an int
 (`option` / `number`), a list (`options` / `amounts`), a bool (`keep`). An illegal action is not filtered by the
