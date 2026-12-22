@@ -38,8 +38,9 @@ public class AskNumberSeatTest {
         server.createContext("/chat/completions", ex -> {
             ex.getRequestBody().readAllBytes();
             numbers.add(String.valueOf(ex.getRequestHeaders().getFirst("X-Harness-Ask")));
-            byte[] b = "{\"error\":{\"message\":\"down\",\"code\":503}}".getBytes(StandardCharsets.UTF_8);
-            ex.sendResponseHeaders(503, b.length);
+            // 400, not a 5xx: a 5xx waits the provider backoff (5 s, then 20 s) before each retry.
+            byte[] b = "{\"error\":{\"message\":\"down\",\"code\":400}}".getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(400, b.length);
             try (OutputStream os = ex.getResponseBody()) { os.write(b); }
         });
         server.start();

@@ -133,10 +133,11 @@ request that carries an `Authorization` header.
 
 A retried request is the same decision: it joins the parked ask, or is replied with the answer that ask got
 (`info["deduped"]`). The bridge numbers its requests on a loopback endpoint (`X-Harness-Ask`: one number a model
-request, kept by its retries), so two requests whose messages are byte-identical are two decisions: a solution that splices two
-Glacial Rays onto one spell asks the same target question twice with nothing changed between. A request with no
-number (a build from before 2026-12-22) that repeats the one just answered cannot be told from such a decision; it
-is replied with that answer, counted in `info["deduped_after_answer"]`, and the episode is `valid=False`.
+request, kept by its retries), so two requests whose messages are byte-identical are two decisions: a solution that
+splices two Glacial Rays onto one spell asks the same target question twice with nothing changed between. A request
+with no number (a build from before 2026-12-22) that repeats the one just answered cannot be told from such a
+decision; it is replied with that answer, counted in `info["deduped_after_answer"]`, and the episode is
+`valid=False`.
 
 ```python
 import sys; sys.path.insert(0, "eval/rl")
