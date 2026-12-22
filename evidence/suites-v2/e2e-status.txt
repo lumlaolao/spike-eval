@@ -1,0 +1,2 @@
+solve rc=0
+score rc=0

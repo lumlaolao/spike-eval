@@ -1,0 +1,17 @@
+PUZ  suite=hard-gen3 v2 (213ca07a31db)  split=heldout  solver=llm/openrouter:fake/harness-model  epoch=harness-epoch-121  puzzles=24  k=1  cap=30min
+  headline mean(pass@1 - random_rate)   0.000  95% CI [0.000, 0.000] (clustered [0.000, 0.000])   floors: random 0.000, PASS 0.000, first 0.000
+  pass@1                                0.000  95% CI [0.000, 0.000]   floors: random 0.000, PASS 0.000, first 0.000  (Wilson [0.000, 0.138])
+  pass^k                                0.000  95% CI [0.000, 0.000]   floors: random 0.000, PASS 0.000, first 0.000  (if independent 0.000)
+  pass@1 clustered 95% CI [0.000, 0.000]; smallest difference two runs of this size detect: not estimable (no spread)
+  family-clustered 95% CI (4 families of 24 puzzles, families resampled whole): headline [0.000, 0.000], pass@1 [0.000, 0.000], pass^k [0.000, 0.000], solved [0.000, 0.000]
+  warning: fewer than 10 families; an interval from so few clusters is itself rough
+    family                       puzzles  solved  pass@1
+    hard-equip                         5       0   0.000
+    hard-infect                        6       0   0.000
+    hard-landfall                      8       0   0.000
+    hard-tokens                        5       0   0.000
+  normalized (random=0, Forge AI=1)      -   (Forge AI rate 0.000)
+  solved all                            0/24  95% CI [0, 0] Wilson [0.000, 3.312]   expected floors: random 0.00, PASS 0.00, first 0.00
+  solved tier 3                         0/24  95% CI [0, 0] Wilson [0.000, 3.312]   expected floors: random 0.00, PASS 0.00, first 0.00
+  budget per attempt (median; total): model_calls 22.500; 5397, prompt_tokens 21992.500; 40957516, completion_tokens 180.000; 43176, model_ms 426.000; 46536, lookups 0.000; 0  (24 of 24 attempts recorded)
+  integrity (weight 0): 0 of 24 attempts capped, 0 decided by a deck-out
