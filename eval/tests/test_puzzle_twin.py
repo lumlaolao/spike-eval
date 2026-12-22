@@ -710,7 +710,7 @@ class TwinSuiteTest(unittest.TestCase):
             try:
                 with self.assertRaises(SystemExit) as cm:
                     pb.cmd_verify(argparse.Namespace(suite=str(sfile), build=None, forge=None, allow_stale_build=False,
-                                                     out_dir=str(Path(tmp) / "o"), jobs=1))
+                                                     out_dir=str(Path(tmp) / "o"), jobs=1, fresh_jvm=False))
             finally:
                 pb.Build, pb.verify_puzzle = real_build, real_verify
             self.assertIn("not installed", str(cm.exception))
