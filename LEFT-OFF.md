@@ -631,3 +631,13 @@ NEXT (in this order):
   acceptance into acr/acc122, then scratchpad v5/lane.sh (A: `1 grnd mkm4 hard-gen3`, B: `2 rest rules-sample
   hard-gen hard-gen2`), v5/chain.sh -> v3 suite files in wt-ec, docs v2->v3, test for v3, acceptance, PR, land.
   lane.sh runs from /home/user/wt-train: check it out at the measured commit first.
+
+## 2026-12-22 14:56 UTC: the rl fix is on main
+- PR #516 merged: main = c0ea6db1 (epoch 121, v2 floors stand). The whole pool replays on it: 988 of 988 valid and
+  solved, 32,197 SFT examples, 61 min at --jobs 3 (evidence/rl-identical-asks/). Acceptance 23/23 at 57f53298.
+- fix/effect-cast-costs (wt-ec) now holds main's tree plus the epoch-122 fixes: head ba6c62c7 (merge of the rl
+  branch). Reviews: reviews/review-effect-cast-costs-{d89f9b6f,622c1f65}.md (MEDIUM then LOW; fixed in 622c1f65,
+  ae47ebee). Acceptance running into acr/acc122; then wt-train checkout at that head, v5/lane.sh A `1 grnd mkm4
+  hard-gen3` and B `2 rest rules-sample hard-gen hard-gen2`, v5/chain.sh; then v5/switch_docs.py in wt-ec, remove
+  the v2 suite files and verified records, PUZZLES.md "Suite versions" for v3, PR text prs/effect-cast-v3.md.
+  Do NOT merge this branch without the v3 files: main must not sit at epoch 122 with floors at 121.
