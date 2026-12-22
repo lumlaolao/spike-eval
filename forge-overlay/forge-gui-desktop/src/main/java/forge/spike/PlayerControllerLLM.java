@@ -5743,33 +5743,30 @@ class PlayerControllerLLM extends PlayerControllerAi {
         sa.getPayingManaAbilities().clear();
         // The engine routine's own check, once the card is on the stack (ComputerUtil.handlePlayingSpellAbility):
         // a static that forbids the play stops it here even if a menu missed it (rules pilot RP_207).
-        if (!sa.checkRestrictions(ai)) {
-            p("[ROUTER] play: " + labelOf(sa) + " is forbidden by a static -> nothing was played");
-            failedPlay(chosenKey);
-            if (observer != null)   // the seat is told why the play vanished (critique A26)
-                cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and a continuous effect forbids it right now, so "
-                        + "nothing was played.";
-            playsNotMade++;
-            rollBack(sa, asChosen, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
-            return true;
-        }
-        if (sa.getApi() == ApiType.Charm && !modesChosen && !forge.game.ability.effects.CharmEffect.makeChoices(sa)) {
-            p("[ROUTER] play: " + labelOf(sa) + " has no mode chosen -> nothing was played");
-            playsNotMade++;
+        if (!sa.checkRestrictions(ai))
+            return refusedUnpaid(sa, asChosen, castFrom, hzPos, source, chosenKey,
+                    " is forbidden by a static -> nothing was played",
+                    ", and a continuous effect forbids it right now, so nothing was played.");   // critique A26
+        if (sa.getApi() == ApiType.Charm && !modesChosen && !forge.game.ability.effects.CharmEffect.makeChoices(sa))
             // Off the stack again, as the branches around it do (critique A26: the card stayed in the stack zone).
-            rollBack(sa, asChosen, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
-            if (observer != null) cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and no mode could be chosen for it, so nothing was played.";
-            return true;
-        }
-        if (!othersChooseTargets(sa)) {
-            p("[ROUTER] play: " + labelOf(sa) + " -> the player who chooses its target had none -> nothing was played");
-            failedPlay(chosenKey);
-            playsNotMade++;
-            rollBack(sa, asChosen, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
-            if (observer != null) cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + ", and the player who chooses its "
-                    + "target had no legal choice, so nothing was played.";
-            return true;
-        }
+            return refusedUnpaid(sa, asChosen, castFrom, hzPos, source, null,
+                    " has no mode chosen -> nothing was played",
+                    ", and no mode could be chosen for it, so nothing was played.");
+        if (!othersChooseTargets(sa))
+            return refusedUnpaid(sa, asChosen, castFrom, hzPos, source, chosenKey,
+                    " -> the player who chooses its target had none -> nothing was played",
+                    ", and the player who chooses its target had no legal choice, so nothing was played.");
+        // A backstop: every menu play passed this same check in carryOut before anything was paid. It fires only
+        // when the play changed since: a spliced copy re-targeted above (ensureTargetsSet's result is not read),
+        // a Charm whose modes are first chosen just above, or a minimum count read differently once the card is
+        // on the stack (moveToStack). Short of its minimum targets, the stack refuses the play (MagicStack.add), so
+        // it is undone here unpaid, as the human path's setupTargets fails before payCost. Paid first, the rollback
+        // refunds mana and {T} only (no CostPart.refund for a sacrifice, discard, exile or life): Bone Splinters
+        // left its creature sacrificed and its card in hand (LineFindingProbeTest).
+        if (!sa.isCopied() && unmetTargetPart(sa) != null)
+            return refusedUnpaid(sa, asChosen, castFrom, hzPos, source, chosenKey,
+                    " has no legal target -> the stack refuses it, nothing was paid",
+                    ", and it had no legal target, so nothing was paid and nothing was played.");   // critique A26
 
         final boolean refreeze = game.getStack().isFrozen();
         game.getStack().freezeStack(sa);
@@ -5895,6 +5892,20 @@ class PlayerControllerLLM extends PlayerControllerAi {
 
     /** {@link forge.game.GameActionUtil#rollbackAbility}, then the play (and the menu's object it came from) forgets
      *  its X ({@link #forgetX}). */
+    /** A play refused on the stack before any cost is paid: logged, counted, the seat told why it vanished
+     *  (critique A26), its modes dropped as the cancel path drops them, and the card put back. A null failKey
+     *  keeps the play offered in this window. */
+    private boolean refusedUnpaid(SpellAbility sa, SpellAbility asChosen, forge.game.zone.Zone castFrom, int hzPos,
+            Card source, String failKey, String why, String note) {
+        p("[ROUTER] play: " + labelOf(sa) + why);
+        if (failKey != null) failedPlay(failKey);
+        if (observer != null) cancelNote = "you chose " + verbOf(sa) + " " + labelOf(sa) + note;
+        playsNotMade++;
+        dropModes(sa);
+        rollBack(sa, asChosen, castFrom, hzPos, new CostPayment(sa.getPayCosts(), sa), source);
+        return true;
+    }
+
     private static void rollBack(SpellAbility sa, SpellAbility asChosen, forge.game.zone.Zone from, int pos,
             CostPayment pay, Card source) {
         forge.game.GameActionUtil.rollbackAbility(sa, from, pos, pay, source);
@@ -12094,10 +12105,11 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  "spells that target it cost 3 life more" read Agadeem's Awakening's (graveyard targets only) price as
      *  target-defined, and its "any number of targets" part then failed atLegalTargets: the {B}{B}{B} cast
      *  was dropped as unpayable by test (replay forge-PS_ZNR2). A target list that reads an X not announced yet
-     *  (cmcLEX, cmcEQX) keeps the static: at an exact X (Repeal) the Regent is a candidate at X = 6 only, not at
-     *  X unset or at the most X (review of e2c0c46e, item 3). Any other X a target may read is looked for at the
-     *  most X the announcement allows; X is restored, and a throw keeps the static. */
-    static final java.util.regex.Pattern TARGET_READS_X = java.util.regex.Pattern.compile("(?:EQ|NE|LT|LE|GT|GE)X\\b");
+     *  as exact or as a lower bound (cmcEQX, NE, GE, GT) keeps the static: at an exact X (Repeal) the Regent is a
+     *  candidate at X = 5 only, not at X unset or at the most X (review of e2c0c46e, item 3). "X or less" (cmcLEX,
+     *  LT) and any other X a target may read are looked for at the most X the announcement allows, which is exact
+     *  for them (review of c74e38d4); X is restored, and a throw keeps the static. */
+    static final java.util.regex.Pattern TARGET_READS_X = java.util.regex.Pattern.compile("(?:EQ|NE|GT|GE)X\\b");
     static boolean someTargetNamed(SpellAbility sa, forge.game.staticability.StaticAbility st) {
         Card stHost = st.getHostCard();
         String[] valid = st.getParam("ValidTarget").split(",");
@@ -12415,6 +12427,15 @@ class PlayerControllerLLM extends PlayerControllerAi {
         if (mayPlaySpendsAnyMana(sa) || sa.hasParam("TapCreaturesForMana") || sa.hasParam("ManaConversion")
                 || (sa.getGrantorStatic() != null && sa.getGrantorStatic().hasParam("ManaConversion"))
                 || (host != null && host.hasKeyword(forge.game.keyword.Keyword.CONVOKE))) return true;
+        // A converter (Urn of Godfire's "{2}: add one mana of any colour") can turn any mana, restricted mana
+        // included, into its colours as often as it is fed: no colour bound (the total still holds).
+        for (Card c : me.getCardsIn(ZoneType.Battlefield)) {
+            if (c == exclude) continue;
+            for (SpellAbility ma : c.getManaAbilities()) {
+                ma.setActivatingPlayer(me);
+                if (ma.canPlay() && convertsOnly(c, ma)) return true;
+            }
+        }
         List<int[]> units = manaUnits(me, exclude, sa);
         if (units == null) return true;
         byte[] conv = manaConversion(sa, me);
@@ -12532,8 +12553,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  colour, and per mana source on its battlefield the units one activation of its best playable mana ability
      *  makes (one with a mana cost counts though nothing pays it yet, its cost not taken off), each unit usable for
      *  any colour that any of the source's abilities names ({@code Produced$ R}, {@code Combo U R}; {@code Any} is
-     *  any of WUBRG). A source whose ability cannot be classified (a chosen colour, a reflected one: Command Tower,
-     *  Exotic Orchard, Reflecting Pool) counts any colour and {@link #GENEROUS} units. Null (no bound) where a
+     *  any of WUBRG; {@code Chosen} the card's chosen colours: Coldsteel Heart). A source whose ability cannot be
+     *  classified (no colour chosen, a reflected one: Command Tower, Exotic Orchard, Reflecting Pool) counts any
+     *  colour and {@link #GENEROUS} units. Null (no bound) where a
      *  replacement could change the mana made (a ProduceMana replacement on a card in a zone where the engine runs
      *  them, battlefield, graveyard, exile, command or stack: not a library or hand). A static that lets mana be
      *  spent as another colour is {@link #manaConversion}, per cast. {@code exclude} contributes nothing. Mana that
@@ -12553,7 +12575,10 @@ class PlayerControllerLLM extends PlayerControllerAi {
             for (SpellAbility ma : c.getManaAbilities()) {
                 ma.setActivatingPlayer(me);
                 // One paid with mana (a filter land) counts even when no mana is up for it yet: over, not under.
-                if (!ma.canPlay() && (ma.getPayCosts() == null || ma.getPayCosts().getCostMana() == null)) continue;
+                // Not when its other costs cannot be paid (a tapped Signet's {T}): sweep fz10 g-fz13 counted two
+                // tapped Orzhov Signets' {B} and offered Eternal Thirst {1}{B} with W, U and G floating.
+                if (!ma.canPlay() && (ma.getPayCosts() == null || ma.getPayCosts().getCostMana() == null
+                        || !forge.game.cost.CostPayment.canPayAdditionalCosts(ma.getPayCosts(), ma, false))) continue;
                 if (!mayPayFor(ma.getManaPart(), forSa)) continue;
                 int[] u = unitsOf(c, ma);
                 mask |= u[0];
@@ -12561,6 +12586,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
             }
             if (count > 0) out.add(new int[] {mask, count});
         }
+        List<int[]> extra = extraManaUnits(me);
+        if (extra == null) return null;
+        out.addAll(extra);
         return out;
     }
 
@@ -12583,12 +12611,17 @@ class PlayerControllerLLM extends PlayerControllerAi {
             if (part != ma && part.getManaPart() == null) continue;
             if (part.getApi() != forge.game.ability.ApiType.Mana || part.getManaPart() == null) return unknown;
             String made = part.getManaPart().getOrigProduced().trim();
+            // "Chosen" is the card's chosen colours, as the engine reads it (AbilityManaPart.getChosenColor):
+            // Coldsteel Heart set to black makes black only (sweep fz10 g-fz29 counted it for {R}). None chosen
+            // leaves no token: unknown, generous.
+            if (made.contains("Chosen")) made = made.replace("Chosen", part.getManaPart().getChosenColor(part)).trim();
             boolean combo = made.startsWith("Combo ");
-            if (combo) made = made.substring(6);
+            if (combo) made = made.substring(6).trim();
+            if (made.isEmpty()) return unknown;
             String[] toks = made.split("\\s+");
             for (String t : toks) {
                 if (t.equals("C")) mask |= C_BIT;
-                else if (t.equals("Any")) mask |= forge.card.MagicColor.ALL_COLORS;
+                else if (t.equals("Any") || t.equals("AnyDifferent")) mask |= forge.card.MagicColor.ALL_COLORS;
                 else {
                     byte col = t.length() == 1 ? forge.card.MagicColor.fromName(t.charAt(0)) : 0;
                     if (col == 0) return unknown;
@@ -12629,8 +12662,19 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return 0;
     }
 
-    /** What {@code getAvailableManaEstimate} counts for one source: its best playable mana ability. */
+    /** The mana a tap takes off the bound for {@code src} (its own tap, or one a "tap N" cost takes): never more
+     *  than either bound added for it, so the least of its net output ({@link #netManaOf}, what
+     *  {@link #netSourceBound} adds; none when unread, since that bound is then unlimited) and the engine
+     *  estimate's count ({@link #estimateManaOf}). Before, the estimate's count alone: it reads "Combo B R" as three
+     *  mana, so beside a Signet and pool mana Billiard Room's "{4}, {T}" took off 3 for 1 added (review of aa13ea93). */
     static int bestManaOf(Card src, Player me) {
+        int net = netManaOf(src, me);
+        return net >= GENEROUS ? 0 : Math.min(net, estimateManaOf(src, me));
+    }
+
+    /** What {@code getAvailableManaEstimate} counts for one source: its best playable mana ability, each word of
+     *  its Produced a mana (so "Combo B R" is three). */
+    static int estimateManaOf(Card src, Player me) {
         int best = 0;
         for (SpellAbility ma : src.getManaAbilities()) {
             ma.setActivatingPlayer(me);
@@ -12656,9 +12700,16 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  where that estimate can undercount: a mana ability usable more than once (no tap or untap, not paid by
      *  sacrificing or exiling its source: Ashnod's Altar), one on a card in hand (a Spirit Guide), or a pool that
      *  could feed a source with a mana cost the estimate drops when no free source is left, or a card that adds mana
-     *  beyond a source's own ability ({@link #extraManaOnTheTable}). */
+     *  beyond a source's own ability that {@link #extraManaUnits} cannot bound (what it can bound is added). A
+     *  converter ({@link #convertsOnly}) is left out: it adds nothing to the total. A trigger counts only when its
+     *  ability adds mana ({@link #addsMana}): C.A.M.P. and Manabarbs add none and keep the bound (they alone
+     *  made 181 of 195 failed untested tries in the keyword gauntlet); two Forests and Utopia Sprawl make three
+     *  (review of 2026-12-19, item 2). "Payable" means payable now, with mana abilities and the pool: only mana
+     *  abilities can be activated while a cost is paid. A play that first needs another play (Arbor Elf untapping
+     *  the Forest, a ritual) comes back on the next menu, once that play has resolved. */
     static int manaUpperBound(Player me) {
-        if (extraManaOnTheTable(me.getGame())) return Integer.MAX_VALUE;
+        List<int[]> extra = extraManaUnits(me);
+        if (extra == null) return Integer.MAX_VALUE;
         boolean costed = false;
         for (Card c : me.getCardsIn(java.util.Arrays.asList(ZoneType.Battlefield, ZoneType.Hand))) {
             for (SpellAbility ma : c.getManaAbilities()) {
@@ -12666,7 +12717,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 if (!ma.canPlay()) continue;
                 if (!c.isInZone(ZoneType.Battlefield)) return Integer.MAX_VALUE;
                 Cost pc = ma.getPayCosts();
-                if (pc == null) continue;
+                if (pc == null || convertsOnly(c, ma)) continue;
                 if (pc.getCostMana() != null) costed = true;
                 boolean once = pc.hasTapCost() || pc.hasSpecificCostType(forge.game.cost.CostUntap.class)
                         || pc.getCostParts().stream().anyMatch(cp -> cp.payCostFromSource()
@@ -12674,29 +12725,136 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 if (!once) return Integer.MAX_VALUE;
             }
         }
-        if (costed && me.getManaPool().totalMana() > 0) return Integer.MAX_VALUE;
-        return ComputerUtilMana.getAvailableManaEstimate(me, true);
+        // A source with a mana cost the pool could feed: every ability left is once-only, so the most the seat can
+        // hold is the pool plus each source once at its net output (made less its mana cost; a Signet +1, Guild
+        // Globe 0). Before, no bound: Guild Globe beside one floating {G} offered {1}{R} (sweep fz14 g-fz07).
+        int bound = costed && me.getManaPool().totalMana() > 0 ? netSourceBound(me)
+                : ComputerUtilMana.getAvailableManaEstimate(me, true);
+        if (bound == Integer.MAX_VALUE) return bound;
+        for (int[] u : extra) bound += u[1];
+        return bound;
     }
 
-    /** Whether a card on the battlefield or in a command zone adds mana the engine's estimate and {@link #manaUnits}
-     *  never count: a "whenever a land is tapped for mana" or "whenever you add mana" trigger (Utopia Sprawl, Wild
-     *  Growth, Mana Flare, Caged Sun) or a replacement of produced mana (Nyxbloom Ancient). Two Forests and Utopia
-     *  Sprawl make three mana where the estimate says two, so a payable cast was hidden (review of 2026-12-19,
-     *  item 2). Any controller's counts: Mana Flare and Heartbeat of Spring give every player mana. Such a trigger
-     *  counts only when its ability (or a sub-ability) adds mana ({@link #addsMana}): C.A.M.P., Manabarbs and ten
-     *  other TapsForMana cards add none, and C.A.M.P. alone made 181 of 195 failed untested tries in the keyword
-     *  gauntlet. An ability that cannot be read counts (giving up the bound only offers more). */
-    static boolean extraManaOnTheTable(forge.game.Game game) {
-        for (Card c : game.getCardsIn(java.util.EnumSet.of(ZoneType.Battlefield, ZoneType.Command))) {
+    /** The pool plus, per battlefield source, its best playable ability's output less its mana cost (none below
+     *  zero; a converter adds nothing); no bound when an output cannot be read ({@link #unitsOf}). */
+    static int netSourceBound(Player me) {
+        for (Card s : me.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES))   // a cheaper ability: unread
+            for (forge.game.staticability.StaticAbility st : s.getStaticAbilities())
+                if (st.checkMode(forge.game.staticability.StaticAbilityMode.ReduceCost)
+                        && (!st.hasParam("Type") || st.getParam("Type").contains("Ability"))) return Integer.MAX_VALUE;
+        int bound = me.getManaPool().totalMana();
+        for (Card c : me.getCardsIn(ZoneType.Battlefield)) {
+            int net = netManaOf(c, me);
+            if (net >= GENEROUS) return Integer.MAX_VALUE;
+            bound += net;
+        }
+        return bound;
+    }
+
+    /** One source's best playable ability's output ({@link #unitsOf}: "Combo B R" is one) less the least mana that
+     *  pays its cost, none below zero, a converter left out; {@code GENEROUS} when an output cannot be read. */
+    static int netManaOf(Card c, Player me) {
+        int best = 0;
+        for (SpellAbility ma : c.getManaAbilities()) {
+            ma.setActivatingPlayer(me);
+            if (!ma.canPlay() || convertsOnly(c, ma)) continue;
+            int made = unitsOf(c, ma)[1];
+            if (made >= GENEROUS) return GENEROUS;
+            best = Math.max(best, made - leastManaOf(ma.getPayCosts() == null ? null : ma.getPayCosts().getCostMana()));
+        }
+        return best;
+    }
+
+    /** The least mana that pays a mana ability's cost: its generic amount plus one per coloured symbol (a {2/W}
+     *  counts one), none for a Phyrexian symbol (life pays it) or an X. Zero when there is no mana cost. */
+    static int leastManaOf(forge.game.cost.CostPartMana cm) {
+        if (cm == null) return 0;
+        int least = cm.getMana().getGenericCost();
+        for (forge.card.mana.ManaCostShard sh : cm.getMana())
+            if (!sh.isPhyrexian() && !sh.isOfKind(forge.card.mana.ManaAtom.IS_X) && !sh.isGeneric()) least++;
+        return least;
+    }
+
+    /** Whether mana ability {@code ma} only converts mana: a fixed mana cost (no X, no Phyrexian symbol, a {2/W}
+     *  counted as one) of at least the fixed amount it makes, every part of it a Mana effect (no untap or other
+     *  rider). Each activation takes at least as much mana as it adds, so it never raises the total the seat can
+     *  make; it changes only colours ({@link #coloursWithin}). Not when a static reduces ability costs anywhere
+     *  (one could make the cost less than the output). Before, Urn of Godfire counted as unlimited mana: 143 of
+     *  215 failed untested tries in sweep fz9..fz17 (Chronostutter {5}{U} offered with no untapped land). */
+    static boolean convertsOnly(Card c, SpellAbility ma) {
+        Cost pc = ma.getPayCosts();
+        if (pc == null || pc.getCostMana() == null || pc.hasXInAnyCostPart()) return false;
+        for (SpellAbility a = ma.getSubAbility(); a != null; a = a.getSubAbility())
+            if (a.getApi() != forge.game.ability.ApiType.Mana) return false;
+        if (!ma.getAdditionalAbilities().isEmpty() || !ma.getAdditionalAbilityLists().isEmpty()) return false;
+        for (forge.card.mana.ManaCostShard sh : pc.getCostMana().getMana())
+            if (sh.isPhyrexian() || sh.isOfKind(forge.card.mana.ManaAtom.IS_X)) return false;
+        int least = leastManaOf(pc.getCostMana());
+        int made = unitsOf(c, ma)[1];
+        if (made >= GENEROUS || least < made) return false;
+        for (Card s : c.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES))
+            for (forge.game.staticability.StaticAbility st : s.getStaticAbilities())
+                if (st.checkMode(forge.game.staticability.StaticAbilityMode.ReduceCost)
+                        && (!st.hasParam("Type") || st.getParam("Type").contains("Ability"))) return false;
+        return true;
+    }
+
+    /** The mana units ({mask, count}, as {@link #manaUnits}) that triggers and replacements add for {@code me}
+     *  beyond its sources' own abilities, or null (no bound) when one can add an amount this cannot bound. Only an
+     *  Aura's "whenever enchanted land is tapped for mana, its controller adds ..." (Wolfwillow Haven, Wild Growth,
+     *  Utopia Sprawl) is bounded: it fires once per tap of that land, so it adds its fixed output only when the
+     *  land is the seat's and untapped, and nothing when it is tapped or another player's. Every other mana trigger
+     *  (Mana Flare, Heartbeat of Spring, Caged Sun) and every mana replacement (Nyxbloom Ancient) keeps no bound.
+     *  Before, any such trigger anywhere did: 28 of 215 failed untested tries in sweep fz9..fz17, the opponent's
+     *  Wolfwillow Haven among them. */
+    static List<int[]> extraManaUnits(Player me) {
+        List<int[]> out = new ArrayList<>();
+        for (Card c : me.getGame().getCardsIn(java.util.EnumSet.of(ZoneType.Battlefield, ZoneType.Command))) {
             for (forge.game.trigger.Trigger t : c.getTriggers()) {
                 forge.game.trigger.TriggerType m = t.getMode();
-                if ((m == forge.game.trigger.TriggerType.TapsForMana || m == forge.game.trigger.TriggerType.ManaAdded)
-                        && addsMana(t)) return true;
+                if ((m != forge.game.trigger.TriggerType.TapsForMana && m != forge.game.trigger.TriggerType.ManaAdded)
+                        || !addsMana(t)) continue;
+                int[] u = auraManaFor(c, t, me);
+                if (u == null) return null;
+                if (u[1] > 0) out.add(u);
             }
             for (forge.game.replacement.ReplacementEffect r : c.getReplacementEffects())
-                if (r.getMode() == forge.game.replacement.ReplacementType.ProduceMana) return true;
+                if (r.getMode() == forge.game.replacement.ReplacementType.ProduceMana) return null;
         }
-        return false;
+        return out;
+    }
+
+    /** The {mask, count} an enchanted-land mana trigger adds for {@code me} ({@link #extraManaUnits}); null when
+     *  it is not that shape or its output cannot be read (a colour it does not name counts as any). */
+    private static int[] auraManaFor(Card aura, forge.game.trigger.Trigger t, Player me) {
+        if (t.getMode() != forge.game.trigger.TriggerType.TapsForMana || !aura.isAura()
+                || !"Card.AttachedBy".equals(t.getParam("ValidCard"))) return null;
+        int mask = 0, count = 0;
+        try {
+            SpellAbility root = t.ensureAbility();
+            if (root == null) return null;
+            for (SpellAbility a = root; a != null; a = a.getSubAbility()) {
+                if (a.getApi() != forge.game.ability.ApiType.Mana || a.getManaPart() == null
+                        || !"TriggeredCardController".equals(a.getParam("Defined"))
+                        || !a.getAdditionalAbilities().isEmpty() || !a.getAdditionalAbilityLists().isEmpty()) return null;
+                String made = a.getManaPart().getOrigProduced().trim();
+                boolean combo = made.startsWith("Combo ");
+                String[] toks = (combo ? made.substring(6) : made).split("\\s+");
+                for (String tok : toks) {
+                    byte col = tok.length() == 1 ? forge.card.MagicColor.fromName(tok.charAt(0)) : 0;
+                    mask |= tok.equals("C") ? C_BIT : col != 0 ? col : ANY_UNIT;
+                }
+                int amount = forge.game.ability.AbilityUtils.calculateAmount(aura, a.getParamOrDefault("Amount", "1"), a);
+                if (amount <= 0 || amount >= GENEROUS) return null;
+                count += (combo ? 1 : toks.length) * amount;
+            }
+        } catch (RuntimeException e) {
+            Swallow.note("PlayerControllerLLM.auraManaFor#1", e);
+            return null;
+        }
+        Card land = aura.getAttachedTo();
+        if (land == null || land.getController() != me || land.isTapped()) return new int[] {0, 0};
+        return new int[] {mask, Math.min(count, GENEROUS)};
     }
 
     /** Whether a trigger's ability, or any ability it can reach, puts mana in a pool (Mana or ManaReflected: the
@@ -12709,7 +12867,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             SpellAbility root = t.ensureAbility();
             return root == null || reachesMana(root, new java.util.IdentityHashMap<>());
         } catch (RuntimeException e) {
-            Swallow.note("PlayerControllerLLM.extraManaOnTheTable#1", e);
+            Swallow.note("PlayerControllerLLM.addsMana#1", e);
             return true;
         }
     }

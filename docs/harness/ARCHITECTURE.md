@@ -129,6 +129,17 @@ issue, not harness").** Whether something is offered is the engine's legality, n
   untested list's bound (`withinManaBound`) prices the same least X (`anXPlayIsPricedAtTheLeastXThatHasATarget`). A
   play dropped, cancelled or rolled back before the stack forgets its announced X (`forgetX`), or the next menu read
   the stale X and hid the cast (`aDroppedCastForgetsItsXSoTheNextMenuStillOffersIt`; review of f48aa9c2).
+  A play that reaches `playChosenSpellAbility` short of its minimum targets is undone there before anything is
+  paid (the human path's `setupTargets` fails before `payCost`). The check is a backstop: every menu play passed
+  the same check in `carryOut`, so it fires only when the play changed since, a spliced copy re-targeted there
+  (`ensureTargetsSet`'s result is not read; `aSpliceWithNoLegalTargetIsUndoneBeforeAnythingIsPaid`), a Charm whose
+  modes are first chosen there, or a minimum read differently once the card is on the stack. Its four refusals
+  before payment (a forbidding static, no mode, no target chooser, short of targets) drop the Charm's modes as the
+  cancel path does (`refusedUnpaid`). Paid first, it cost more: the seat pays through `payComputerCosts`, which
+  records no paid part, so a rollback after payment refunds mana and its own {T} only, and a sacrifice, discard,
+  exile or life stayed paid (Bone Splinters: its creature sacrificed, the card back in hand;
+  `aPlayShortOfItsTargetsIsUndoneBeforeItsSacrificeIsPaid`). A target the cost itself removes is no refusal: the
+  spell is cast and does nothing (CR 608.2b; `aSpellWhoseTargetIsSacrificedAsItsCostIsCastAndDoesNothing`).
   The mode ask runs after X is announced, so it counts at that X (a mode is a child of the Charm, whose X
   `Count$xPaid` reads). After the targets are set and before any cost is paid, `carryOut` checks every part's
   target count (`unmetTargetPart`: only a minimum not met, counted with the card's cast spell set to the spell
@@ -405,12 +416,33 @@ On the model seat's menu
 and its mana cost (after the engine's reductions, counted at their most under pricing; X at the least) is within
 `manaUpperBound` (`ComputerUtilMana.getAvailableManaEstimate` plus the pool, unbounded where that estimate can
 undercount: a repeatable mana ability, a Spirit Guide in hand, a card that adds mana beyond a source's own ability
-such as Utopia Sprawl, Mana Flare, Caged Sun or Nyxbloom Ancient: `extraManaOnTheTable`; since harness-epoch-111 a
+such as Mana Flare, Caged Sun or Nyxbloom Ancient: `extraManaUnits`. Two kinds no longer lift it (sweep fz9..fz17:
+171 of 215 failed untested tries): a converter, a fixed mana cost at least its fixed output (Urn of Godfire's "{2}:
+add one mana of any colour", `convertsOnly`), adds nothing to the total and is left out, and while one is usable the
+colour check is skipped (it can make its colours from any mana, as often as fed); an Aura's "whenever enchanted land
+is tapped for mana, its controller adds ..." (Wolfwillow Haven, Utopia Sprawl) adds its fixed output once per such
+land that is the seat's and untapped, and nothing for a tapped or another player's land (`auraManaFor`); any
+other such trigger, a non-fixed output, or a cost reducer for abilities keeps no bound. A tapped Signet never lifted it
+(`canPlay` fails its {T}). Where a source with a mana cost sits beside floating mana, the bound is the pool plus each
+source once at its net output, made less the least mana its cost takes (`netSourceBound`: a Signet +1, Guild Globe 0;
+no bound when an output cannot be read or a static reduces ability costs). Before, any such pair was unlimited:
+Guild Globe beside one floating {G} offered {1}{R} (sweep fz14 g-fz07). What a tap takes off for a card (the
+play's own card, the permanents a "tap N" cost taps) never exceeds what the bound added for it: the least of its net
+output (`netManaOf`, "Combo B R" one mana) and the engine estimate's count (`bestManaOf`). Before, the estimate's
+count alone read "Combo B R" as three, so Billiard Room's "{4}, {T}" beside a Signet was dropped (review of
+aa13ea93). "Payable" for the bound means payable now, with mana abilities and the pool: only
+mana abilities can be activated while a cost is paid. A play that first needs another play (Arbor Elf untapping a
+Sprawl-enchanted Forest, a ritual) comes back on the next menu, each step being on the menu when it is legal
+(`anUntapperLineIsOfferedOneStepAtATime`). Since harness-epoch-111 a
 tapped-for-mana or mana-added trigger counts only if its ability, a sub-ability or an additional ability (a RepeatEach's, a Branch's) adds mana
 (`addsMana`: a Mana or ManaReflected effect; Sasaya's Essence adds it from a RepeatSubAbility), so C.A.M.P. or Manabarbs keeps the bound), and where that bound holds the mana units can be
 assigned to the symbols (harness-epoch-110, `coloursWithin`, `manaUnits`, `assignable`): each floating mana is one
 unit of its colour, and each source one activation of its best ability (Sol Ring two units), a unit usable for any
-colour its abilities name; mana with a spend restriction counts only where the engine's
+colour its abilities name (a "Chosen" colour read as the card's chosen colours, as the engine reads it: Coldsteel
+Heart set to black makes no red, sweep fz10 g-fz29); a source whose ability is paid with mana counts though no mana
+is up for it, but not when its other costs cannot be paid (`CostPayment.canPayAdditionalCosts`: a tapped Signet's
+{T}). Before, two tapped Orzhov Signets lent their {B} and Eternal Thirst {1}{B} was offered with W, U and G
+floating (sweep fz10 g-fz13, `aTappedSignetLendsNoColour`); mana with a spend restriction counts only where the engine's
 `meetsManaRestrictions` lets it pay for this cast (`mayPayFor`: Omen Hawker's mana, abilities only, is not
 counted for a spell; a check that throws counts it; a restriction that reads the cast, `wasCastFrom...`, `CastSa`,
 `isCastFaceDown`, is read with the card's current zone as its cast-from zone, `asCastFromHere`, in the bound and in
@@ -455,13 +487,15 @@ Giant Growth from the graveyard was dropped though aimed at the seat's creature 
 has or may choose is one its `ValidTarget` names (`someTargetNamed`, also at the most X an unannounced X allows):
 the rival's Terror of the Peaks made Agadeem's Awakening (graveyard targets only, any number of them) target-priced,
 and a part of more than one target is never castable at every legal target, so the {B}{B}{B} cast was dropped
-(replay forge-PS_ZNR2). A target list that reads an X not announced yet (`cmcLEX`, `cmcEQX`) keeps the static:
-Repeal reaches the rival's Icefall Regent at X = 6 only (`aTargetListReadingAnUnannouncedExactXKeepsTheStatic`).
+(replay forge-PS_ZNR2). A target list that reads an X not announced yet as exact or a lower bound (`cmcEQX`, `NE`,
+`GE`, `GT`) keeps the static: Repeal reaches the rival's Icefall Regent at X = 5 only
+(`aTargetListReadingAnUnannouncedExactXKeepsTheStatic`); "X or less" (`cmcLEX`, `LT`) is checked at the most X,
+which is exact for it: Agadeem's Awakening never reaches the Terror (`aTargetListReadingXOrLessIsCheckedAtTheMostX`).
 When cost statics are the only target-dependence and a part takes more than one target (or a second part targets),
 the price is tested at the dearest set (`atDearestTargets`): the engine applies each static once per spell, so that
 is the untargeted price with every kept raise and every "unless" static applied and no target-read reduction, priced
-with one object each raise names set on a part; it pays, the play is castable (Agadeem's Awakening beside the
-Terror: {B}{B}{B} and 3 life; `aMultiTargetSpellBesideTheRegentIsPricedAtItsDearestSet`). A seat without the
+with one object each raise names set on a part; it pays, the play is castable (Frost Breath beside the
+rival's Icefall Regent with five Islands; `aMultiTargetSpellBesideTheRegentIsPricedAtItsDearestSet`). A seat without the
 untested list (a zero-model arm, `observer == null || rnd != null`) is offered a target-dependent play, in its place
 in the candidate order as on main, when it pays at some legal target or set, and not when it pays at none
 (`enumeratePlayOptions`' `untestedList`; `theRandomArmIsOfferedACostXByTargetPayableAtSomeTarget`). A play of more

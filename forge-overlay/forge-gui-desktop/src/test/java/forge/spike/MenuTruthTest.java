@@ -1089,7 +1089,7 @@ public class MenuTruthTest {
         Card camp = card("C.A.M.P.", me, ZoneType.Battlefield);
         camp.attachToEntity(f, null);
         card("Manabarbs", me, ZoneType.Battlefield);
-        Assert.assertFalse(PlayerControllerLLM.extraManaOnTheTable(g), "a trigger that adds no mana lifted the bound");
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 2, "a trigger that adds no mana lifted the bound");
         Card c = card("Centaur Courser", me, ZoneType.Hand);
         PlayerControllerLLM.TEST_UNPAYABLE = sa -> sa.getHostCard() == c;
         try {
@@ -1101,7 +1101,7 @@ public class MenuTruthTest {
         Card sprawl = card("Utopia Sprawl", me, ZoneType.Battlefield);
         sprawl.setChosenColors(List.of("green"));
         sprawl.attachToEntity(f, null);
-        Assert.assertTrue(PlayerControllerLLM.extraManaOnTheTable(g), "Utopia Sprawl adds mana");
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 3, "Utopia Sprawl adds one mana");
     }
 
     /** Review of 2026-12-19: Sasaya's Essence adds its mana from a RepeatEach's RepeatSubAbility, not from the
@@ -2281,10 +2281,10 @@ public class MenuTruthTest {
             PlayerControllerLLM ctrl = seat(g, model);
             Assert.assertTrue(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Agadeem's Awakening"),
                     "unpayable by test with " + (3 + x) + " lands");
-            // X is not announced yet and the target list reads it (cmcLEX), so the Terror's static is kept; the
-            // part takes any number of targets, so it is priced at the dearest set: {B}{B}{B} and 3 life, payable.
-            Assert.assertFalse(PlayerControllerLLM.targetCostStatics(awakeningSpell(awakening)).isEmpty(),
-                    "the Terror's static dropped though the target list reads an unannounced X");
+            // The target list reads "X or less" (cmcLEX): at the most X no candidate is the Terror, so its static
+            // is dropped and the cast is priced untargeted: {B}{B}{B}.
+            Assert.assertTrue(PlayerControllerLLM.targetCostStatics(awakeningSpell(awakening)).isEmpty(),
+                    "the Terror's static kept for a cmcLEX list that never reaches it");
             Assert.assertTrue(named(armMenu(ctrl, me), "Agadeem's Awakening"), "not on the random arm's menu");
             GoldenChecksTest.playAndResolve(ctrl, g, "Agadeem's Awakening, X=" + x);
             Assert.assertFalse(awakening.isInZone(ZoneType.Hand), "not cast at X = " + x);
@@ -2377,7 +2377,7 @@ public class MenuTruthTest {
     }
 
     /** Review of e2c0c46e, item 3: Repeal ("target nonland permanent with mana value X", X announced in the cast)
-     *  beside the rival's Icefall Regent: no target is a candidate at X unset or at the most X, but at X = 6 the
+     *  beside the rival's Icefall Regent: no target is a candidate at X unset or at the most X, but at X = 5 the
      *  Regent is, and the raise applies. The static is kept: the play's price depends on its target. */
     @Test
     public void aTargetListReadingAnUnannouncedExactXKeepsTheStatic() {
@@ -2419,5 +2419,304 @@ public class MenuTruthTest {
             if (sa.getHostCard() == c && sa.isSpell()) return ctrl.labelOf(sa);
         Assert.fail("no spell for the exiled " + c.getName());
         return null;
+    }
+
+    // ---- The mana bound's "unlimited" cases (sweep fz9..fz17: 210 of 215 failed untested tries were unlimited) ----
+
+    private static boolean within(Player me, Card c) {
+        forge.game.spellability.SpellAbility sa = c.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        return PlayerControllerLLM.withinManaBound(sa, me);
+    }
+
+    private static void floating(Player me, Card src, byte... colours) {
+        for (byte b : colours) me.getManaPool().addMana(new forge.game.mana.Mana(b, src, null, me));
+    }
+
+    /** B3 (sweep fz10 g-fz13, Eternal Thirst {1}{B}; here Walking Corpse, the same cost and no target): W, U and
+     *  G floating and both Signets tapped. A tapped Signet makes no mana: the pool (no black) is all there is. */
+    @Test
+    public void aTappedSignetBesidePoolManaKeepsTheBound() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card a = card("Azorius Signet", me, ZoneType.Battlefield);
+        card("Simic Signet", me, ZoneType.Battlefield).setTapped(true);
+        a.setTapped(true);
+        floating(me, a, forge.card.MagicColor.WHITE, forge.card.MagicColor.BLUE, forge.card.MagicColor.GREEN);
+        Card thirst = card("Walking Corpse", me, ZoneType.Hand);
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 3, "the bound counts the pool only");
+        Assert.assertFalse(within(me, thirst), "a tapped Signet lifted the bound: {1}{B} offered with W, U, G");
+        a.setTapped(false);
+        // Untapped, the Azorius Signet nets one more mana (bound 4) but makes no {B}: still nothing pays {B}.
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 4, "pool 3 plus the Signet's net 1");
+        Assert.assertFalse(within(me, thirst), "no source of {B}: {1}{B} not payable");
+    }
+
+    /** Sweep fz14 g-fz07 T13: Guild Globe ({2}, {T}, sacrifice: two mana of different colours) untapped, {G}
+     *  floating, every land tapped. The Globe nets nothing and cannot be fed {2}: {1}{R} is not payable. */
+    @Test
+    public void aCostedSourceBesidePoolManaCountsItsNetOutput() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card globe = card("Guild Globe", me, ZoneType.Battlefield);
+        floating(me, globe, forge.card.MagicColor.GREEN);
+        Card strike = card("Lightning Strike", me, ZoneType.Hand);
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 1, "the pool 1 plus the Globe's net 0");
+        Assert.assertFalse(within(me, strike), "a fed-able Globe lifted the bound: {1}{R} offered with one {G}");
+    }
+
+    /** B3 as played (sweep fz10 g-fz13 T24 MAIN2, Eternal Thirst {1}{B} failed): both ORZHOV Signets tapped, W, U
+     *  and G floating. The total (3) holds; the colour check counted the tapped Signets' {B}. Escape: one untapped
+     *  Signet fed {W} from the pool makes {W}{B}, so the spell is offered and the engine pays it. */
+    @Test
+    public void aTappedSignetLendsNoColour() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card a = card("Orzhov Signet", me, ZoneType.Battlefield);
+        card("Orzhov Signet", me, ZoneType.Battlefield).setTapped(true);
+        a.setTapped(true);
+        floating(me, a, forge.card.MagicColor.WHITE, forge.card.MagicColor.BLUE, forge.card.MagicColor.GREEN);
+        Card thirst = card("Walking Corpse", me, ZoneType.Hand);
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 3, "the bound counts the pool only");
+        Assert.assertFalse(within(me, thirst), "a tapped Orzhov Signet lent {B}: {1}{B} offered with W, U, G");
+        a.setTapped(false);
+        Assert.assertTrue(within(me, thirst), "an untapped Orzhov Signet fed by the pool makes {B}");
+        forge.game.spellability.SpellAbility sa = thirst.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        Assert.assertTrue(forge.ai.ComputerUtilMana.canPayManaCost(sa, me, 0, false), "the engine pays it");
+    }
+
+    /** B1 (sweep fz10 g-fz04): Urn of Godfire's "{2}: add one mana of any colour" turns two mana into one, so it
+     *  adds nothing to the total: Chronostutter {5}{U} with no untapped land is not offered. */
+    @Test
+    public void aManaConverterDoesNotLiftTheTotal() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Urn of Godfire", me, ZoneType.Battlefield);
+        card("Island", me, ZoneType.Battlefield).setTapped(true);
+        card("Island", me, ZoneType.Battlefield).setTapped(true);
+        Card stutter = card("Chronostutter", me, ZoneType.Hand);
+        Assert.assertFalse(within(me, stutter), "a converter lifted the bound: {5}{U} offered with no mana");
+    }
+
+    /** B1's escape hatches: the Urn can turn Mountains into blue, any number of times, so Counterspell {U}{U} with
+     *  four Mountains is payable and offered (the colour check is widened by the converter); seven Mountains pay
+     *  Chronostutter through it; Vivi Ornitier's "{0}: add X mana" nets mana and keeps no bound. */
+    @Test
+    public void aManaConverterStillPaysColoursItCanMake() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Urn of Godfire", me, ZoneType.Battlefield);
+        for (int i = 0; i < 4; i++) card("Mountain", me, ZoneType.Battlefield);
+        Assert.assertTrue(within(me, card("Counterspell", me, ZoneType.Hand)), "UU through the Urn was dropped");
+        for (int i = 0; i < 3; i++) card("Mountain", me, ZoneType.Battlefield);
+        Assert.assertTrue(within(me, card("Chronostutter", me, ZoneType.Hand)), "{5}{U} through the Urn was dropped");
+        Game g2 = bareGame(PhaseType.MAIN1);
+        Player me2 = g2.getPlayers().get(0);
+        Card vivi = card("Vivi Ornitier", me2, ZoneType.Battlefield);
+        vivi.setSickness(false);
+        Assert.assertTrue(within(me2, card("Chronostutter", me2, ZoneType.Hand)), "a net-positive ability bound");
+    }
+
+    /** The converter guard: a static that reduces ability costs could make a converter's cost less than its output,
+     *  so beside one the Urn is not a converter and the bound stays unlimited: Power Artifact on the Urn ({2} less,
+     *  Type$ Ability) and Zirda, the Dawnwaker (no Type, abilities you activate). Chronostutter stays offered. */
+    @Test
+    public void aCostReducerKeepsAConverterUnbounded() {
+        for (String reducer : new String[] {"Power Artifact", "Zirda, the Dawnwaker"}) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0);
+            Card urn = card("Urn of Godfire", me, ZoneType.Battlefield);
+            Card r = card(reducer, me, ZoneType.Battlefield);
+            if (reducer.equals("Power Artifact")) r.attachToEntity(urn, null);
+            g.getAction().checkStaticAbilities();
+            Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), Integer.MAX_VALUE, "bounded beside " + reducer);
+            Assert.assertTrue(within(me, card("Chronostutter", me, ZoneType.Hand)), "dropped beside " + reducer);
+        }
+    }
+
+    /** Review of ee814323, item 1: an untapper is not a mana ability. Forest with Utopia Sprawl (green) and an
+     *  untapped Arbor Elf ("{T}: untap target Forest"): the bound says 2, and while a spell is paid for only mana
+     *  abilities can be activated, so Giant Spider {3}{G} is not castable. Each step of the legal line is on the
+     *  menu: tap the Forest by hand (2 float), untap it with the Elf, and the Spider is then on the menu and pays
+     *  with the pool and the Forest tapped again. */
+    @Test
+    public void anUntapperLineIsOfferedOneStepAtATime() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card forest = card("Forest", me, ZoneType.Battlefield);
+        Card sprawl = card("Utopia Sprawl", me, ZoneType.Battlefield);
+        sprawl.setChosenColors(List.of("green"));
+        sprawl.attachToEntity(forest, null);
+        card("Arbor Elf", me, ZoneType.Battlefield);
+        Card spider = card("Giant Spider", me, ZoneType.Hand);
+        g.getTriggerHandler().resetActiveTriggers();   // card() adds by a raw zone add: register the Sprawl's trigger
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 2, "the bound");
+        Assert.assertFalse(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Giant Spider"),
+                "castable with mana abilities alone");
+        String[][] steps = {{"Forest", "Arbor Elf"}, {"Arbor Elf", null}, {"Giant Spider", null}};
+        int[] at = {0};
+        List<String> menus = new java.util.ArrayList<>();
+        GoldenChecksTest.Script model = new GoldenChecksTest.Script("CHOICE: 1").on("You have priority", p -> {
+            String d = decision(p);
+            menus.add(d);
+            String[] s = steps[at[0]++];
+            for (String l : d.split("\n")) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*(\\d+)\\) ").matcher(l);
+                if (m.find() && l.contains(s[0]) && (s[1] == null || !l.contains(s[1]))) return "CHOICE: " + m.group(1);
+            }
+            Assert.fail("no option with " + s[0] + ": " + d);
+            return null;
+        });
+        PlayerControllerLLM ctrl = seat(g, model);
+        GoldenChecksTest.playAndResolve(ctrl, g, "the Forest tapped by hand");
+        Assert.assertTrue(forest.isTapped(), "the Forest not tapped: " + menus.get(0));
+        Assert.assertEquals(me.getManaPool().totalMana(), 2, "Forest and Sprawl float");
+        Assert.assertFalse(menus.get(0).contains("Giant Spider") && !menus.get(0).contains(PlayerControllerLLM.UNTESTED_PAY_NOTE),
+                "the Spider tagged castable at the start: " + menus.get(0));
+        GoldenChecksTest.playAndResolve(ctrl, g, "the Elf's untap");
+        Assert.assertFalse(forest.isTapped(), "the Elf did not untap the Forest: " + menus.get(1));
+        Assert.assertTrue(named(modelMenu(ctrl, me), "Giant Spider"), "payable now, not offered: " + menus);
+        GoldenChecksTest.playAndResolve(ctrl, g, "Giant Spider");
+        Assert.assertTrue(GoldenChecksTest.has(me, ZoneType.Battlefield, "Giant Spider"), "not cast: " + spider.getZone());
+        Assert.assertTrue(forest.isTapped(), "the Forest not tapped again");
+        Assert.assertEquals(me.getManaPool().totalMana(), 0, "mana left over");
+    }
+
+    /** Review of c74e38d4: "X or less" (cmcLEX) is exact at the most X the announcement allows, so the static is
+     *  kept only when a target there is one it names. Agadeem's Awakening beside the rival's Terror of the Peaks,
+     *  the seat at 2 life: the Terror is never its target, so its 3-life raise does not apply and the cast is
+     *  castable for a model seat (with the static kept it was untested: {B}{B}{B} and 3 life, at 2 life). */
+    @Test
+    public void aTargetListReadingXOrLessIsCheckedAtTheMostX() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        for (int i = 0; i < 3; i++) card("Zagoth Triome", me, ZoneType.Battlefield);
+        card("Terror of the Peaks", rival, ZoneType.Battlefield);
+        Card awakening = card("Agadeem's Awakening", me, ZoneType.Hand);
+        card("Grizzly Bears", me, ZoneType.Graveyard);
+        me.setLife(2, null);
+        seat(g, new GoldenChecksTest.Script("CHOICE: 1"));
+        Assert.assertTrue(PlayerControllerLLM.targetCostStatics(awakeningSpell(awakening)).isEmpty(),
+                "the Terror's static kept for a cmcLEX list that never reaches it");
+        Assert.assertTrue(named(PlayerControllerLLM.enumeratePlayOptions(me, true, true).spells, "Agadeem's Awakening"),
+                "not castable for a model seat at 2 life");
+    }
+
+    /** B2 (sweep fz14 g-fz14, Witch's Vanity {1}{B}; here Walking Corpse, the same cost) with no mana. The opponent's Wolfwillow Haven gives mana to
+     *  the enchanted land's controller only, and the seat's own Haven on a tapped Forest cannot fire: neither lifts
+     *  the seat's bound. */
+    @Test
+    public void anAuraManaTriggerThatCannotFireForTheSeatKeepsTheBound() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), opp = g.getPlayers().get(1);
+        Card theirs = card("Forest", opp, ZoneType.Battlefield);
+        card("Wolfwillow Haven", opp, ZoneType.Battlefield).attachToEntity(theirs, null);
+        card("Swamp", me, ZoneType.Battlefield).setTapped(true);
+        Card vanity = card("Walking Corpse", me, ZoneType.Hand);
+        Assert.assertFalse(within(me, vanity), "the opponent's Wolfwillow Haven lifted the seat's bound");
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 0, "no mana: the bound is none");
+        Card mine = card("Forest", me, ZoneType.Battlefield);
+        mine.setTapped(true);
+        card("Wolfwillow Haven", me, ZoneType.Battlefield).attachToEntity(mine, null);
+        Assert.assertFalse(within(me, vanity), "a Haven on a tapped Forest lifted the bound");
+    }
+
+    /** B2's escape hatches: the seat's own Haven on an untapped Forest adds one (Forest and Swamp make three: Centaur
+     *  Courser offered, and not without the Haven); Mana Flare gives every player mana and keeps no bound. */
+    @Test
+    public void anAuraManaTriggerThatCanFireCountsItsMana() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card f = card("Forest", me, ZoneType.Battlefield);
+        card("Swamp", me, ZoneType.Battlefield);
+        Card courser = card("Centaur Courser", me, ZoneType.Hand);
+        Assert.assertFalse(within(me, courser), "three mana from two lands");
+        card("Wolfwillow Haven", me, ZoneType.Battlefield).attachToEntity(f, null);
+        Assert.assertTrue(within(me, courser), "Forest, Haven and Swamp make {2}{G}: the cast was dropped");
+        Game g2 = bareGame(PhaseType.MAIN1);
+        Player me2 = g2.getPlayers().get(0);
+        card("Mana Flare", g2.getPlayers().get(1), ZoneType.Battlefield);
+        Assert.assertTrue(within(me2, card("Centaur Courser", me2, ZoneType.Hand)), "Mana Flare must keep no bound");
+    }
+
+    /** Colour (sweep fz10 g-fz29, Infernal Captor {3}{R}; here Hill Giant, the same cost): Coldsteel Heart set to
+     *  black makes black only, as the engine reads its "Chosen" (AbilityManaPart.getChosenColor), so with three
+     *  Swamps there is no red: not offered. Set to red, it pays the {R}: offered. */
+    @Test
+    public void aChosenColourSourceMakesItsChosenColourOnly() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card heart = card("Coldsteel Heart", me, ZoneType.Battlefield);
+        heart.setChosenColors(List.of("black"));
+        for (int i = 0; i < 3; i++) card("Swamp", me, ZoneType.Battlefield);
+        Card giant = card("Hill Giant", me, ZoneType.Hand);
+        Assert.assertFalse(within(me, giant), "a Heart set to black counted for {R}");
+        heart.setChosenColors(List.of("red"));
+        Assert.assertTrue(within(me, giant), "a Heart set to red did not pay {R}");
+    }
+
+    /** The ability of {@code c} whose API is {@code api}, with {@code me} as its activator. */
+    private static forge.game.spellability.SpellAbility abilityOf(Card c, Player me, String api) {
+        for (forge.game.spellability.SpellAbility sa : c.getSpellAbilities())
+            if (sa.getApi() != null && sa.getApi().name().equals(api)) { sa.setActivatingPlayer(me); return sa; }
+        throw new AssertionError(c.getName() + " has no " + api + " ability");
+    }
+
+    /** Review of aa13ea93, item 1: {C} floating, an untapped Orzhov Signet, two Plains and Billiard Room ("Combo B
+     *  R"). Its "{4}, {T}: Investigate" is payable ({C} into the Signet, the two Plains): the bound added the Room
+     *  as one mana but took three off for its own tap (the word Combo counted), leaving 2 < 4. */
+    @Test
+    public void aComboLandTapsOffWhatItAddedNotThree() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card signet = card("Orzhov Signet", me, ZoneType.Battlefield);
+        Card plains = card("Plains", me, ZoneType.Battlefield);
+        card("Plains", me, ZoneType.Battlefield);
+        Card room = card("Billiard Room", me, ZoneType.Battlefield);
+        room.setTapped(false);
+        floating(me, signet, forge.card.MagicColor.COLORLESS);
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 5, "pool 1, Signet net 1, Plains 2, Room 1");
+        Assert.assertEquals(PlayerControllerLLM.bestManaOf(room, me), 1, "a Combo land makes one mana");
+        Assert.assertEquals(PlayerControllerLLM.bestManaOf(plains, me), 1, "a plain land makes one mana");
+        Assert.assertTrue(PlayerControllerLLM.withinManaBound(abilityOf(room, me, "Investigate"), me),
+                "{4}, {T}: Investigate dropped: the Room's own tap took off more than it added");
+    }
+
+    /** Review of aa13ea93, item 1: Warlord's Elite ({2}{W}, tap two untapped artifacts, creatures and/or lands)
+     *  with {W}{W}{W} floating and two Combo duals the only tap candidates: tapping them costs two mana, not six.
+     *  With an untapped Signet (the net-output bound: pool 3, Signet 1, duals 1 each), the cast stays offered. */
+    @Test
+    public void tappingComboLandsForACostTakesOffOneEach() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Billiard Room", me, ZoneType.Battlefield).setTapped(false);
+        card("Bloodfell Caves", me, ZoneType.Battlefield).setTapped(false);
+        Card elite = card("Warlord's Elite", me, ZoneType.Hand);
+        Card src = card("Plains", me, ZoneType.Graveyard);
+        floating(me, src, forge.card.MagicColor.WHITE, forge.card.MagicColor.WHITE, forge.card.MagicColor.WHITE);
+        forge.game.spellability.SpellAbility sa = elite.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        Assert.assertEquals(PlayerControllerLLM.leastManaTappedByTapPart(sa.getPayCosts(), sa, me, null), 2,
+                "two Combo duals tapped for the cost");
+        Assert.assertTrue(within(me, elite), "Warlord's Elite dropped with {W}{W}{W} and two duals to tap");
+        card("Orzhov Signet", me, ZoneType.Battlefield);
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), 6, "pool 3, Signet net 1, two duals 1 each");
+        Assert.assertEquals(PlayerControllerLLM.leastManaTappedByTapPart(sa.getPayCosts(), sa, me, null), 2,
+                "the two least: a dual and the Signet, one each");
+        Assert.assertTrue(within(me, elite), "Warlord's Elite dropped: the Combo duals' taps over-subtracted");
+    }
+
+    /** Review of aa13ea93, item 2: a static that makes abilities cheaper (Training Grounds) beside an untapped
+     *  Signet and pool mana: the net output is unread (the Signet could cost less), so there is no bound. */
+    @Test
+    public void anAbilityCostReducerLiftsTheNetSourceBound() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card signet = card("Orzhov Signet", me, ZoneType.Battlefield);
+        card("Training Grounds", me, ZoneType.Battlefield);
+        floating(me, signet, forge.card.MagicColor.WHITE);
+        Assert.assertEquals(PlayerControllerLLM.manaUpperBound(me), Integer.MAX_VALUE,
+                "a ReduceCost for abilities kept the net-output bound");
     }
 }

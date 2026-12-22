@@ -281,7 +281,7 @@ public class KeywordSurfaceSweepTest {
         PlayerControllerLLM ctrl = seat(g, new Recorder(PLAY), new Recorder(PLAY));
         int notMade = ctrl.playsNotMade();
         String out = logOf(() -> ctrl.playChosenSpellAbility(cast));
-        Assert.assertTrue(out.contains("the stack refused it"), out);
+        Assert.assertTrue(out.contains("the stack refuses it, nothing was paid"), out);
         Assert.assertTrue(playVerdict(ctrl, notMade, out).contains("not played"), "the stack's refusal passed the verdict");
     }
 
