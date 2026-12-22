@@ -3720,31 +3720,34 @@ class PlayerControllerLLM extends PlayerControllerAi {
             return false;
         }
         ensureTargetsSet(tgtSA);
-        // playStack tests the cost with Forge AI's check (ComputerUtilCost.canPayCost), which obeys the AI-only payment
-        // hint: hidden, as for every check a harness seat asks (pr-review of #277: an effect-cast Gitaxian Probe).
+        // The payment test runs as every check a harness seat asks (seatCheck: the AI-only payment hint hidden;
+        // pr-review of #277: an effect-cast Gitaxian Probe).
         final SpellAbility cast = tgtSA;
-        boolean played = seatCheck(cast, () -> announcedCounts(cast).isEmpty()
-                ? forge.ai.ComputerUtil.playStack(cast, getPlayer(), getGame()) : playStackWithCounts(cast));
+        boolean played = seatCheck(cast, () -> playStackSeat(cast));
         if (played) { playSeen(tgtSA, from); playMade(); } else { playsNotMade++; forgetX(tgtSA); }
         return played;
     }
 
-    /** {@code ComputerUtil.playStack} for a spell that announced a count: the same steps, and the count goes to the
-     *  card on the stack between the move and the payment, where its RaiseCost reads it (as
-     *  {@link #playChosenSpellAbility} does; the engine routine moves the card itself, so Taste of Paradise cast by
-     *  an effect at two extra payments would gain their life and pay nothing; review of 0caaf698), and the costs are
-     *  decided by the seat ({@link LlmCostDecision}) where the engine routine asks Forge's AI. RE-DIFF against
-     *  {@code ComputerUtil.playStack} on every engine re-pin (ENGINE-PIN.md). */
-    private boolean playStackWithCounts(SpellAbility sa) {
+    /** {@code ComputerUtil.playStack} for a spell the seat casts by an effect: the same steps, with three differences.
+     *  Whether it can be paid is the rules' test ({@link #legallyPayable}), not Forge AI's.
+     *  The costs are decided by the seat ({@link LlmCostDecision}, as {@link #playNoStack} pays) where the engine
+     *  routine hard-codes Forge's AI: Village Rites cast by an effect sacrificed the creature the AI chose. And a count
+     *  the spell announced goes to the card on the stack between the move and the payment, where its RaiseCost reads
+     *  it (as {@link #playChosenSpellAbility} does: Taste of Paradise at two extra payments gained their life and
+     *  paid nothing; review of 0caaf698). RE-DIFF against {@code ComputerUtil.playStack} on every engine re-pin
+     *  (ENGINE-PIN.md). */
+    private boolean playStackSeat(SpellAbility sa) {
         final Player ai = getPlayer();
         final Game game = getGame();
-        if (!forge.ai.ComputerUtilCost.canPayCost(sa, ai, false)) return false;
+        // The rules' test, not Forge AI's (ComputerUtilCost.canPayCost keeps mana for a tax it expects and refuses a
+        // ward it would not pay: under Nether Void a Lightning Bolt with one Mountain was refused).
+        if (!legallyPayable(sa, ai, false)) return false;
         final Card source = sa.getHostCard();
         forge.game.zone.Zone fromZone = game.getZoneOf(source);
         int zonePosition = fromZone == null ? 0 : fromZone.getCards().indexOf(source);
         if (sa.isSpell() && !source.isCopiedSpell()) {
             sa.setHostCard(game.getAction().moveToStack(source, sa));
-            for (String var : announcedCounts(sa)) sa.getHostCard().setSVar(var, sa.getSVar(var));
+            carryAnnounced(sa, source);
             sa = forge.game.GameActionUtil.addExtraKeywordCost(sa);
         }
         final CostPayment pay = new CostPayment(sa.getPayCosts(), sa);
@@ -3752,12 +3755,17 @@ class PlayerControllerLLM extends PlayerControllerAi {
             forge.game.GameActionUtil.rollbackAbility(sa, fromZone, zonePosition, pay, source);
             return false;
         }
-        // Which cards or creatures pay for the count is the seat's too (LlmCostDecision, as playNoStack pays): with
-        // the count on the card the engine's AiCostDecision would pick a March's exiled cards (review of 0e505ae0).
+        // No cancel is offered: the effect's cast is under way and there is no menu to go back to.
         if (pay.payComputerCosts(new LlmCostDecision(ai, sa, false))) {
             game.getStack().add(sa);
             return true;
         }
+        // A payment that fails is undone, as the menu path undoes it (the engine routine leaves the card in the
+        // stack zone with nothing on the stack): the seat's cost decision can fail where Forge AI's did not, on a
+        // lost answer with no legal default (review of d89f9b6f). The rollback also clears the waiting triggers and
+        // unfreezes the stack, as it does on the engine's human path: an effect that casts two spells loses the
+        // first's waiting cast triggers if the second fails to pay.
+        forge.game.GameActionUtil.rollbackAbility(sa, fromZone, zonePosition, pay, source);
         return false;
     }
 
@@ -5268,6 +5276,24 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 if (tr == null) continue;
                 List<forge.game.GameObject> cands = withCopyOriginals(sa, opponentsFirst(targetCandidates(sa, tr)));
                 if (cands == null || cands.isEmpty()) continue; // no legal target -> let engine cancel/handle
+                // "Chosen at random" (TargetsAtRandom: Scab-Clan Giant's fight, Goblin Polka Band) is drawn, as the
+                // engine's human path draws it (TargetSelection.chooseTargets); the seat was asked to pick it.
+                if (tr.isRandomTarget() && copyCount(sa) <= 0) {   // a copy keeps its count: its new targets are asked
+                    proposed = null;
+                    int top = Math.min(cands.size(), sa.getMaxTargets()), bot = sa.getMinTargets() > 0 ? sa.getMinTargets() : 1;
+                    int num = Math.min(cands.size(), tr.isRandomNumTargets() ? forge.util.Aggregates.randomInt(bot, top) : sa.getMinTargets());
+                    List<forge.game.GameObject> pool = new ArrayList<>(cands);
+                    sa.resetTargets();
+                    StringBuilder drawn = new StringBuilder();
+                    for (int i = 0; i < num; i++) {
+                        forge.game.GameObject one = forge.util.Aggregates.random(pool);
+                        pool.remove(one);
+                        sa.getTargets().add(one);
+                        drawn.append(drawn.length() == 0 ? "" : ", ").append(targetLabel(one));
+                    }
+                    auto("target(drawn)->" + drawn + srcOf(sa));   // "at random", as the card says
+                    continue;
+                }
                 // PROPOSE_ACTIONS: the target the accepted proposal named, checked with it (proposalTarget); still
                 // legal after X and costs, it is set without a list being shown.
                 if (proposed != null) {
@@ -5767,7 +5793,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             sa.setHostCard(game.getAction().moveToStack(source, sa));
             // The card on the stack is a new object: the counts announced before the move (announceX) go with it,
             // where a RaiseCost reads them. Without this Taste of Paradise gained its life for payments never made.
-            for (String var : announcedCounts(sa)) sa.getHostCard().setSVar(var, sa.getSVar(var));
+            carryAnnounced(sa, source);
         }
         if (!sa.isCopied()) { sa.resetPaidHash(); sa.setPaidLife(0); }
         sa = forge.game.GameActionUtil.addExtraKeywordCost(sa);
@@ -5953,6 +5979,15 @@ class PlayerControllerLLM extends PlayerControllerAi {
         for (String var : announcedCounts(sa)) {
             sa.removeSVar(var);
             if (host != null && host.hasSVar(var)) host.setSVar(var, "0");
+        }
+        // The type, number or opponent of announceType lives on the card: left there, a cancelled Liquid Fire kept
+        // "chosen number: 3" in hand, and Bargaining Table was priced at the last opponent named (review of d89f9b6f).
+        if (host == null || !sa.hasParam("AnnounceType")) return;
+        for (String v : sa.getParam("AnnounceType").split(",")) {
+            String var = v.trim();
+            if ("CreatureType".equals(var)) host.setChosenType("");
+            else if ("ChooseNumber".equals(var)) host.clearChosenNumber();
+            else if ("Opponent".equals(var)) host.setChosenPlayer(null);
         }
     }
 
@@ -9251,6 +9286,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
     private void announceX(SpellAbility sa, boolean effect) {
         try {
             if (sa.isCopied() || sa.isWrapper() || sa.getPayCosts() == null) return;
+            announceType(sa);
             boolean needX = true;
             String announce = sa.getParam("Announce");
             if (announce != null) {
@@ -9320,6 +9356,44 @@ class PlayerControllerLLM extends PlayerControllerAi {
             }
             sa.setXManaCostPaid(announcedPayableX(sa, min, max, note));
         } catch (Exception e) { auto("announce-x(err:" + e.getClass().getSimpleName() + ")->as held" + srcOf(sa)); }
+    }
+
+    /** What a cast announces besides X and counts, the seat's choices, as the human cast path announces them
+     *  (PlaySpellAbility.announceType; RE-DIFF on every engine re-pin): a creature type, a number between the
+     *  script's bounds, an opponent. The AI cast path has no such step, so Liquid Fire ("choose a number between 0
+     *  and 5") was cast with none. The choice is kept on the card, and goes with it to the stack
+     *  ({@link #carryAnnounced}). */
+    private void announceType(SpellAbility sa) {
+        String announce = sa.getParam("AnnounceType");
+        Card host = sa.getHostCard();
+        if (announce == null || host == null) return;
+        for (String v : announce.split(",")) {
+            String var = v.trim();
+            if ("CreatureType".equals(var)) {
+                String type = chooseSomeType("Creature", sa, forge.card.CardType.getAllCreatureTypes());
+                if (type != null) host.setChosenType(type);
+            } else if ("ChooseNumber".equals(var)) {
+                int min = Integer.parseInt(sa.getParam("Min")), max = Integer.parseInt(sa.getParam("Max"));
+                host.setChosenNumber(chooseNumber(sa, "Choose a number for " + verbOf(sa) + " " + labelOf(sa), min, max));
+            } else if ("Opponent".equals(var)) {
+                Player opp = chooseSingleEntityForEffect(sa.getActivatingPlayer().getOpponents(), null, sa,
+                        "Choose an opponent for " + verbOf(sa) + " " + labelOf(sa), false, null, null);
+                if (opp != null) host.setChosenPlayer(opp);
+            }
+        }
+    }
+
+    /** What {@code sa} announced on {@code from}, its card before the cast moved it, set on the card it is now
+     *  (the stack's: a new object): each count ({@link #announcedCounts}), where a RaiseCost reads it, and the
+     *  type, number or opponent of {@link #announceType}. */
+    static void carryAnnounced(SpellAbility sa, Card from) {
+        Card now = sa.getHostCard();
+        if (now == null || now == from) return;
+        for (String var : announcedCounts(sa)) now.setSVar(var, sa.getSVar(var));
+        if (from == null || !sa.hasParam("AnnounceType")) return;
+        if (from.hasChosenType()) now.setChosenType(from.getChosenType());
+        if (from.hasChosenNumber()) now.setChosenNumber(from.getChosenNumber());
+        if (from.hasChosenPlayer()) now.setChosenPlayer(from.getChosenPlayer());
     }
 
     /** Whether mana pays an X in {@code sa}'s cost. */

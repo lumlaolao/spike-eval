@@ -419,22 +419,31 @@ class ResumeTest(unittest.TestCase):
 
 
 class CommittedSuiteVersionsTest(unittest.TestCase):
-    """The second version of each committed suite (2026-12-22: every free arm measured again at one harness epoch).
-    A v2 file holds its v1's boards on the same splits, so the training guard (eval/rl/eval_only.py) is unchanged;
-    its floors carry one epoch, and every active line replayed at that epoch, so puzzle_score.py can score it there."""
+    """The current version of each committed suite (v2 on 2026-12-22, when every free arm was first measured again
+    at one harness epoch; the next version each time the epoch moves). It holds its v1's boards on the same splits,
+    so the training guard (eval/rl/eval_only.py) is unchanged; its floors carry one epoch, and every active line
+    replayed at that epoch, so puzzle_score.py can score it there. Only v1 (the recorded runs were scored against
+    it) and the current version are kept."""
 
     SUITES = evalpath.EVAL / "suites"
 
     def pairs(self):
         ones = sorted(self.SUITES.glob("puzzles-*-v1.json"))
         self.assertEqual(len(ones), 5)
-        return [(f, f.with_name(f.name.replace("-v1.json", "-v2.json"))) for f in ones]
+        out = []
+        for f in ones:
+            stem = f.name[:-len("-v1.json")]
+            later = sorted(int(g.name[len(stem) + 2:-len(".json")]) for g in self.SUITES.glob(stem + "-v*.json")
+                           if g != f)
+            self.assertEqual(len(later), 1, "%s: one current version beside v1, found %s" % (stem, later))
+            out.append((f, f.with_name("%s-v%d.json" % (stem, later[0])), str(later[0])))
+        self.assertEqual(len({v for _, _, v in out}), 1, "the suites are not all at one version: %s" % out)
+        return out
 
-    def test_each_suite_has_a_frozen_second_version_of_the_same_boards(self):
-        for one, two in self.pairs():
-            self.assertTrue(two.is_file(), two.name)
+    def test_each_suite_has_a_frozen_current_version_of_the_same_boards(self):
+        for one, two, version in self.pairs():
             a, b = pf.load_suite(one), pf.load_suite(two)
-            self.assertEqual((b["suite"], b["version"], b["frozen"]), (a["suite"], "2", True), two.name)
+            self.assertEqual((b["suite"], b["version"], b["frozen"]), (a["suite"], version, True), two.name)
             self.assertEqual(b["suite_sha256"], pf.suite_hash(b), two.name)
             self.assertEqual(pf.validate_suite(b, check_files=False), [], two.name)
             key = lambda m: sorted((r["id"], r["pzl_sha256"], r["split"]) for r in m["puzzles"])
@@ -442,7 +451,7 @@ class CommittedSuiteVersionsTest(unittest.TestCase):
             self.assertNotIn("candidate", {r["status"] for r in b["puzzles"]}, two.name)
 
     def test_the_floors_carry_one_epoch_and_every_active_line_replayed_at_it(self):
-        for _, two in self.pairs():
+        for _, two, _ in self.pairs():
             m = pf.load_suite(two)
             epochs = {base.get("harness_epoch") for r in m["puzzles"] for base in r["baselines"].values()}
             self.assertEqual(len(epochs), 1, "%s: floors measured at %s" % (two.name, sorted(epochs, key=str)))

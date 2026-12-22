@@ -60,9 +60,7 @@ the new answer fields. The last paid games are the 41 Jev games of December (bra
    model resolve a five-point difference in win rate: say what difference a panel can resolve before quoting it.
 4. **A match score.** Best-of-three is exploratory: no panel has sideboards frozen, no baseline (Forge AI against
    itself in a match) is measured, and a match of three or four seats is refused.
-5. **What still restricts the seat:** a spell cast by an effect that announces no count pays its non-mana costs
-   through the engine's routine, where Forge's AI picks (`controller-ownership.tsv`, `playSaFromPlayEffect`); Goblin
-   Polka Band's targets "chosen at random" are asked of the seat; spells that spend before paying (delve, convoke, improvise, assist) are left
+5. **What still restricts the seat:** spells that spend before paying (delve, convoke, improvise, assist) are left
    off the untested list on purpose; where mana can come from somewhere the bound cannot count (a repeatable mana
    ability, one in hand, a trigger or replacement that adds mana) every card the test payment rejects is offered as
    untested; a mana ability whose product the harness cannot name cannot be picked with `pay_with`; a text-only
@@ -78,8 +76,9 @@ the new answer fields. The last paid games are the 41 Jev games of December (bra
    `runs/puzzles/frontier5`, on the machine that ran it, results on branch `results/frontier5-2026-10-26`,
    [PUZZLE-COMPARISON.md](PUZZLE-COMPARISON.md)); the
    generated suites have 6, 7 and 4 template families, too few for a tight family interval.
-   **Floors are current since 2026-12-22**: every suite's free arms were played again at harness-epoch-121 and
-   the suites frozen as v2 with their lines replayed there (`docs/eval/PUZZLES.md`, "Suite versions"; v1 is kept
+   **Floors are current since 2026-12-22**: every suite's free arms were played again (at harness-epoch-121 as
+   v2, then at harness-epoch-122 as v3, identical in every status and floor) and the suites frozen with their
+   lines replayed there (`docs/eval/PUZZLES.md`, "Suite versions"; v1 is kept
    for the recorded runs). `puzzle_score.py` withholds a margin over a floor from another epoch than the attempts'
    (audit 11), so **every change that moves `HARNESS_EPOCH` costs a new version of each suite**, about 100 minutes
    of free machine time: batch seat fixes before a scored puzzle run, and freeze once.

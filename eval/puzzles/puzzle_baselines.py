@@ -980,9 +980,26 @@ def cmd_verify(a):
 
 def retire_unverified(rec):
     """An active record whose line replayed to the end and failed (or that has none) as dropped: puzzle_score.py
-    refuses a whole split over one such puzzle, since a failure there may be the harness's. It stays in the suite, so
-    the training guard (eval/rl/eval_only.py) still holds its board out."""
-    if rec.get("status") != "active" or (rec.get("verification") or {}).get("status") == "verified":
+    refuses a whole split over one such puzzle, since a failure there may be the harness's. It stays in the suite,
+    so the training guard (eval/rl/eval_only.py) still holds its board out. A candidate is dropped too when its line
+    was replayed and failed or it already carries `no_verified_line`: a puzzle retired in one version is read as a
+    candidate by the next `run`, and `freeze` leaves candidates out. A candidate never measured, or left by a
+    runner error, stays one; one whose line replays again is given the status its floors decide."""
+    ver = rec.get("verification") or {}
+    if ver.get("status") == "verified":
+        # A runner error left the floors of the version the record was read from: they are not this run's.
+        if rec.get("status") != "candidate" or "runner_error" in (rec.get("flags") or []):
+            return rec
+        # A candidate whose line replays (a puzzle retired in the last version whose line plays again): its status
+        # is read from its floors as `run` reads it, so it is active or dropped and `freeze` keeps it. One with
+        # floors missing stays a candidate.
+        back = dict(rec, tier=tier_for((rec.get("baselines") or {}).get("ai", {}).get("rate"),
+                                       (rec.get("reference_line") or {}).get("solver_actions")))
+        back["status"], back["flags"] = decide_status(back)
+        return rec if back["status"] == "candidate" else back
+    retired = rec.get("status") == "candidate" and (ver.get("status") == "failed"
+                                                    or "no_verified_line" in (rec.get("flags") or []))
+    if rec.get("status") != "active" and not retired:
         return rec
     return dict(rec, status="dropped", tier=None, flags=sorted(set(rec.get("flags") or []) | {"no_verified_line"}))
 

@@ -95,7 +95,7 @@ epoch is named the same way, the cross-k floor rates (`floors from k alone`) pri
 unless the flag lets them through; a paired run's floors count only where they enter a number (a cross-k pairing
 with no `--against`), so a same-k pairing withholds nothing and exits 0. The twin line's floors (`--twin-results`)
 follow the same rule over the original and twin runs. The v1 suites' floors
-were stored before that day and carry no epoch; the v2 suites' floors were all measured at harness-epoch-121
+were stored before that day and carry no epoch; the current suites' floors were all measured at one epoch
 ("Suite versions", below).
 Random must solve it at most 20% of the time; anything easier measures luck and is dropped.
 
@@ -131,12 +131,14 @@ python3 eval/puzzles/puzzle_format.py check eval/suites/puzzles-forge-builtin-v1
 - A frozen suite carries `suite_sha256`, computed over everything that defines a score: ids, file
   hashes, goals, splits, statuses, tiers, the random rate and the engine commit. Editing a frozen
   suite breaks the hash, and every tool then refuses it.
-- `puzzle_baselines.py verify --suite S` replays every stored line. Run it after an engine bump: a
-  puzzle whose line no longer reaches the goal is retired. `--write FILE` writes the manifest with that done: an
-  active puzzle whose line replayed to the end and failed, or that has none, is `dropped` with the flag
-  `no_verified_line`. It stays in the suite unscored, so the training guard still holds its board out. A replay the
-  wall-clock cap stopped decides nothing: that record is written as it was read, named, and the command exits 1. A
-  frozen suite is never written over.
+- `puzzle_baselines.py verify --suite S` replays every stored line. Run it after an engine bump: a puzzle whose line
+  no longer reaches the goal is retired. `--write FILE` writes the manifest with that done: an active puzzle whose
+  line replayed to the end and failed, or that has none, is `dropped` with the flag `no_verified_line`; so is a
+  candidate whose line failed or that carries the flag already (a puzzle retired in the last version is a candidate
+  to the next `run`; one never measured stays a candidate, and so does one whose `run` failed). A candidate whose
+  line replays again is active or dropped as its floors decide. It stays in the suite unscored, so the training
+  guard still holds its board out. A replay the wall-clock cap stopped decides nothing: that record is written as it
+  was read, named, and the command exits 1. A frozen suite is never written over.
 - `puzzle_format.py freeze MANIFEST --version N --out FILE` stamps a new version of a suite.
 - **A score needs its lines replayed on its own epoch (E28).** A line is played through the seat's menus, so a menu or
   payment change at a later harness epoch can hide one step, and the puzzle is then a certain failure scored as the
@@ -148,35 +150,38 @@ python3 eval/puzzles/puzzle_format.py check eval/suites/puzzles-forge-builtin-v1
 
 ### Suite versions
 
-Each suite is in `eval/suites/` twice. **Score on v2.** v1 is kept because the recorded runs were scored against it
-(`eval/puzzles/rules-pilot/benchmark-v1/`, the demo page); its floors carry no epoch, so the scorer quotes no margin
-over them.
+Each suite is in `eval/suites/` twice: v1 and the current version. **Score on the current one, v3.** v1 is kept
+because the recorded runs were scored against it (`eval/puzzles/rules-pilot/benchmark-v1/`, the demo page); its
+floors carry no epoch, so the scorer quotes no margin over them.
 
-v2 (frozen 2026-12-22) holds the same boards on the same splits (`CommittedSuiteVersionsTest`), with every free arm
-played again at harness-epoch-121 on one build (overlay 25c44608673a) and every stored line replayed there
-(`verified/<suite>-v2.json`, 0 failed):
+The current version holds v1's boards on the same splits (`CommittedSuiteVersionsTest`), with every free arm
+played again at one harness epoch on one build and every stored line replayed there (`verified/<suite>-vN.json`, 0
+failed). It was first made on 2026-12-22 as v2 at harness-epoch-121 (PR #515) and made again the same day as v3 at
+harness-epoch-122 (overlay 4258c88782df), when the seat's interface moved; v2 was removed, no run having been
+recorded on it. From v2 to v3 no status and no floor changed, on any of the 490 records.
 
 | Suite | Records | Active (open / held out) | Random rollouts a puzzle | What changed from v1 |
 |---|---|---|---|---|
-| `puzzles-forge-builtin-v2.json` | 34 | 23 (19 / 4) | 40 | 26 were active. PS_STX4 dropped (random solved 9 of 40). PS_GRND and PS_WAR1 dropped, `no_verified_line`: their tapes drift. PS_AFR3, dropped in v1 at random 15 of 40, is solved 0 of 40 now that the opponent's precast Revel in Silence is honoured; its line (cast Pharika's Libation) no longer plays, 1,540 random playouts and a 3,000-rollout search found no other, so it stays dropped |
-| `puzzles-rules-sample-v2.json` | 36 | 29 (29 / 0) | 50 | no status changed |
-| `puzzles-hard-gen-v2.json` | 116 | 116 (84 / 32) | 40 | none: every free arm 0 on every board |
-| `puzzles-hard-gen2-v2.json` | 236 | 236 (156 / 80) | 40 | none: every free arm 0 on every board |
-| `puzzles-hard-gen3-v2.json` | 68 | 68 (44 / 24) | 40 | none: every free arm 0 on every board |
+| `puzzles-forge-builtin-v3.json` | 34 | 23 (19 / 4) | 40 | 26 were active. PS_STX4 dropped (random solved 9 of 40). PS_GRND and PS_WAR1 dropped, `no_verified_line`: their tapes drift. PS_AFR3, dropped in v1 at random 15 of 40, is solved 0 of 40 now that the opponent's precast Revel in Silence is honoured; its line (cast Pharika's Libation) no longer plays, 1,540 random playouts and a 3,000-rollout search found no other, so it stays dropped |
+| `puzzles-rules-sample-v3.json` | 36 | 29 (29 / 0) | 50 | no status changed |
+| `puzzles-hard-gen-v3.json` | 116 | 116 (84 / 32) | 40 | none: every free arm 0 on every board |
+| `puzzles-hard-gen2-v3.json` | 236 | 236 (156 / 80) | 40 | none: every free arm 0 on every board |
+| `puzzles-hard-gen3-v3.json` | 68 | 68 (44 / 24) | 40 | none: every free arm 0 on every board |
 
-The floors are good for attempts played at harness-epoch-121. **A change that moves `HARNESS_EPOCH` makes them stale
+The floors are good for attempts played at harness-epoch-122. **A change that moves `HARNESS_EPOCH` makes them stale
 again** (the scorer withholds the margin and prints the command). Making the next version of a suite, about 100
 minutes of free machine time for all five on four cores (the two slow built-in puzzles, PS_GRND and PS_MKM4, take
 about 37 minutes each on their own):
 
 ```bash
 B=<a build of this checkout>; S=eval/suites/puzzles-hard-gen3
-python3 eval/puzzles/puzzle_baselines.py --build $B run --suite $S-v2.json --rollouts 40 -j 2 --baselines-only \
-  --resume --arms random,pass,first,floor,ai,greedy --out-dir runs/puzzles/v3/out --write runs/puzzles/v3/measured.json
-python3 eval/puzzles/puzzle_baselines.py --build $B verify --suite runs/puzzles/v3/measured.json \
-  --write runs/puzzles/v3/verified.json      # replays every line; retires a puzzle whose line fails
-python3 eval/puzzles/puzzle_format.py freeze runs/puzzles/v3/verified.json --version 3 --out $S-v3.json
-python3 eval/puzzles/puzzle_baselines.py --build $B verify --suite $S-v3.json --record
+python3 eval/puzzles/puzzle_baselines.py --build $B run --suite $S-v3.json --rollouts 40 -j 2 --baselines-only \
+  --resume --arms random,pass,first,floor,ai,greedy --out-dir runs/puzzles/v4/out --write runs/puzzles/v4/measured.json
+python3 eval/puzzles/puzzle_baselines.py --build $B verify --suite runs/puzzles/v4/measured.json \
+  --write runs/puzzles/v4/verified.json      # replays every line; retires a puzzle whose line fails
+python3 eval/puzzles/puzzle_format.py freeze runs/puzzles/v4/verified.json --version 4 --out $S-v4.json
+python3 eval/puzzles/puzzle_baselines.py --build $B verify --suite $S-v4.json --record
+git rm $S-v3.json eval/suites/verified/puzzles-hard-gen3-v3.json   # only v1 and the current version are kept
 ```
 
 `greedy` is an arm of the generated suites only; the rules sample takes `--rollouts 50`.
@@ -374,7 +379,7 @@ python3 eval/puzzles/puzzle_format.py freeze runs/puzzles/rules-measured.json --
 ```
 
 The full rules suite is not frozen yet. The frozen one is a 36-puzzle sample,
-`eval/suites/puzzles-rules-sample-v2.json` (29 active, all on the open split; v1 is the same boards; how it was built:
+`eval/suites/puzzles-rules-sample-v3.json` (29 active, all on the open split; v1 is the same boards; how it was built:
 `eval/puzzles/rules-pilot/benchmark-v1/REPORT.md`).
 
 A rules puzzle is solved when its acceptance state holds, so the arms and the scorer need nothing new. Its reference
@@ -465,9 +470,9 @@ python3 scripts/puzzle-gate/gen_suite.py --name hard-gen3 --gate $G/gen3-gate-A 
 ## Running a model
 
 ```bash
-python3 eval/puzzles/puzzle_solve.py --suite eval/suites/puzzles-forge-builtin-v2.json --split open \
+python3 eval/puzzles/puzzle_solve.py --suite eval/suites/puzzles-forge-builtin-v3.json --split open \
     --model openrouter:openai/gpt-6-luna --k 4 --budget-usd 1.00 --out runs/puzzles/luna-open
-python3 eval/puzzles/puzzle_score.py --suite eval/suites/puzzles-forge-builtin-v2.json --split open runs/puzzles/luna-open
+python3 eval/puzzles/puzzle_score.py --suite eval/suites/puzzles-forge-builtin-v3.json --split open runs/puzzles/luna-open
 ```
 
 - Each attempt is a fresh game on seeds 1..k: the same seeds for every solver, so attempts differ only

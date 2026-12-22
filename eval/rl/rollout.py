@@ -44,13 +44,17 @@ def first_policy(obs):
     if field == "option":
         return {"option": min(opts)} if opts else {"option": 1}
     if field == "options":
-        k = min(max(lg.get("min", 0), 1), lg.get("max", len(opts)), len(opts))
-        return {"options": sorted(opts)[:k]}
+        rows = sorted(n for n in opts if n not in (lg.get("alone") or []))   # a cancel row is not one of the N
+        want = max(lg.get("min", 0), 1)
+        if lg.get("repeat") and rows:   # exactly N picks over fewer rows: the rows are cycled
+            return {"options": [rows[i % len(rows)] for i in range(min(want, lg.get("max", want)))]}
+        return {"options": rows[:min(want, lg.get("max", len(rows)), len(rows))]}
     return _fallback(lg, rng=None)
 
 
 def make_random_policy(seed=0):
-    """A uniformly random legal answer; its stream is keyed on `seed`, so an episode replays."""
+    """A random legal answer (uniform over an `option` list; for `options`, a random count of random rows, or a row
+    that goes alone with chance 1 in rows + 1); its stream is keyed on `seed`, so an episode replays."""
     rng = random.Random(seed)
 
     def policy(obs):
@@ -60,8 +64,16 @@ def make_random_policy(seed=0):
         if field == "option":
             return {"option": rng.choice(opts) if opts else 1}
         if field == "options":
-            lo, hi = lg.get("min", 0), min(lg.get("max", len(opts)), len(opts))
-            return {"options": sorted(rng.sample(opts, rng.randint(min(lo, hi), hi)))}
+            alone = [n for n in opts if n in (lg.get("alone") or [])]
+            rows = [n for n in opts if n not in alone]
+            # A row picked alone (the cancel row) is one more answer beside the picks among the others.
+            if alone and rng.random() < 1.0 / (len(rows) + 1):
+                return {"options": [rng.choice(alone)]}
+            if lg.get("repeat") and rows:
+                lo, hi = lg.get("min", 0), lg.get("max", len(rows))
+                return {"options": sorted(rng.choices(rows, k=rng.randint(min(lo, hi), hi)))}
+            lo, hi = lg.get("min", 0), min(lg.get("max", len(rows)), len(rows))
+            return {"options": sorted(rng.sample(rows, rng.randint(min(lo, hi), hi)))}
         return _fallback(lg, rng)
     return policy
 

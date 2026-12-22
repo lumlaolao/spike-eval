@@ -145,3 +145,11 @@ The final run of each PR is in that PR's `## Evidence`. Runs recorded here befor
   lacked its new `--write`; javatests 1837/1837, canaries floor A/108/1828 and random A/55/365, commander seed 5
   B/51 and C/37. Fixed in the test (479142cf). Earlier the same day on 9dfe54eb (the announced X alone) and on
   17271126: full tier PASS, 1821 and 1827 Java, 2002 and 2004 Python, the same pins.
+- 2026-12-22, fix/effect-cast-costs (harness-epoch-122: effect casts, targets chosen at random, announced
+  choices), on ba6c62c7: full tier FAIL, 22 of 23 stages: pytests 2008 run, 1 failure, `test_match_review` did not
+  know the automatic row of a target drawn at random; javatests 1849/1849, canaries floor A/108/1828 and random
+  A/55/365, commander seed 5 B/51 and C/37. The row is spelled `target(drawn)` and classed (15fe7686: full tier
+  PASS, the same counts and pins; the build the v3 floors were measured on).
+- 2026-12-22, fix/rl-identical-asks (no stamp moves), on a149e52f: full tier FAIL, javatests 1838/1839:
+  `PuzzleJobsTest.everyMutableStaticIsPutBackOrNamedWithWhyItMayStay` did not name the bridge's two new statics.
+  Named in 9b6ab125 (full tier PASS, 1839 Java, 2008 Python).

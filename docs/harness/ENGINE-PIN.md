@@ -65,16 +65,20 @@ Evidence: acceptance preflight/classpath/compile/javatests/canary PASS at the ne
    ownership ledger to be the one that breaks; regenerate it and the inventory **deliberately** if the
    engine added or removed hooks (keep the files sorted; update `ControllerOwnershipTest`'s count and
    the counts in `OWNERSHIP.md`).
-4b. **Re-diff the copied play routine.** `PlayerControllerLLM.playChosenSpellAbility` repeats the
-   steps of `ComputerUtil.handlePlayingSpellAbility` so it can pay with `LlmCostDecision` (the engine
+4b. **Re-diff the copied play routine.** `PlayerControllerLLM.playChosenSpellAbility` repeats the steps
+   of `ComputerUtil.handlePlayingSpellAbility` so it can pay with `LlmCostDecision` (the engine
    hard-codes `AiCostDecision` there). If upstream changed that method, port the change. The same holds
    for `PlayerControllerLLM.playNoStack`, a copy of `ComputerUtil.playNoStack` (effects and triggers
-   played without the stack), and for `playStackWithCounts`, a copy of `ComputerUtil.playStack` used when a
-   spell cast by an effect announced a count (the count is copied to the card on the stack, and the costs are
-   decided with `LlmCostDecision`). Two steps of the play routine differ on purpose, both the human path's
-   (`PlaySpellAbility.playAbility`): the paying mana is cleared before the cost, and a play that does not
-   happen is undone with `GameActionUtil.rollbackAbility` and the stack unfrozen, not the routine's recovery,
-   which leaves a card cast from hand in the Stack zone (harness-epoch-70).
+   played without the stack), and for `playStackSeat`, a copy of `ComputerUtil.playStack` for a spell
+   the seat casts by an effect (payable by `legallyPayable`, not `ComputerUtilCost.canPayCost`; the
+   costs decided with `LlmCostDecision`; what the cast announced copied to the card on the stack; a
+   failed payment rolled back). Two steps of the human cast path are copied too: `announceType`
+   (`PlaySpellAbility.announceType`) and the draw of a target "chosen at random" in
+   `ensureTargetsSetAsCast` (`TargetSelection.chooseTargets`). Two steps of the play routine differ on
+   purpose, both the human path's (`PlaySpellAbility.playAbility`): the paying mana is cleared before
+   the cost, and a play that does not happen is undone with `GameActionUtil.rollbackAbility` and the
+   stack unfrozen, not the routine's recovery, which leaves a card cast from hand in the Stack zone
+   (harness-epoch-70).
    **Re-diff the engine patches** (`engine-patches/`, `docs/harness/ENGINE-PATCHES.md`). Before
    `FORGE_COMMIT` moves, write the old pin's patched files aside:
    `python3 eval/engine_patches.py apply --out /tmp/patched-old`. With `FORGE_COMMIT` on the new commit,

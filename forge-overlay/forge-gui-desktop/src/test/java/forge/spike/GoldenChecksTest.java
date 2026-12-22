@@ -1617,8 +1617,7 @@ public class GoldenChecksTest {
         card("Hill Giant", rival, ZoneType.Battlefield);
         String[] ask = new String[1];
         Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Goblin Polka Band"))
-                .on("creatures to target", q -> { ask[0] = q; return "CHOICE: " + opt(q, "2"); })
-                .on("Choose TARGETS", q -> "PICKS: 1,2");
+                .on("creatures to target", q -> { ask[0] = q; return "CHOICE: " + opt(q, "2"); });
         PlayerControllerLLM ctrl = seat(g, model, model);
         List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
         Assert.assertNotNull(r, "Goblin Polka Band's ability was offered");
@@ -1629,8 +1628,12 @@ public class GoldenChecksTest {
                 "the menu's ability kept the count of its last activation");
         Assert.assertEquals(forge.game.ability.AbilityUtils.calculateAmount(band, "TgtNum", g.getStack().peekAbility()), 2,
                 "the copy on the stack keeps the count it was activated with");
+        // Its targets are "chosen at random": two of the three creatures are drawn, the seat is not asked which.
+        Assert.assertEquals(g.getStack().peekAbility().getTargets().size(), 2, "two targets drawn");
+        for (String q : model.prompts)
+            Assert.assertFalse(q.substring(q.lastIndexOf("DECISION:")).contains("TARGETS"), "the seat was asked to pick random targets");
         resolveAll(g);
-        Assert.assertEquals(rival.getCreaturesInPlay().stream().filter(Card::isTapped).count(), 2L, "both targets tapped");
+        Assert.assertTrue(rival.getCreaturesInPlay().stream().filter(Card::isTapped).count() >= 1L, "a drawn target was not tapped");
     }
 
     /** A spell cast by an effect pays for the count it announces: the engine routine moves the card to the stack
@@ -1675,6 +1678,132 @@ public class GoldenChecksTest {
                 "the two cards the seat named were not exiled");
         Assert.assertTrue(g.getCardState(knight).isInZone(ZoneType.Hand), "White Knight was exiled though not named");
         Assert.assertTrue(g.getCardState(giant).isInZone(ZoneType.Exile), "Hill Giant (mana value 4) was not exiled");
+    }
+
+    /** What a spell cast by an effect costs besides mana is the seat's to pick, whether or not it announces a
+     *  count: Village Rites cast that way sacrificed the creature Forge's AI chose (the engine routine pays with its
+     *  AiCostDecision; left open by the review of 0bc7585b). */
+    @Test
+    public void theCostsOfASpellCastByAnEffectAreTheSeats() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card rites = card("Village Rites", me, ZoneType.Hand);
+        Card bears = card("Grizzly Bears", me, ZoneType.Battlefield), giant = card("Hill Giant", me, ZoneType.Battlefield);
+        card("Swamp", me, ZoneType.Battlefield);
+        for (int i = 0; i < 3; i++) card("Island", me, ZoneType.Library);
+        String[] ask = new String[1];
+        Script model = new Script("CHOICE: 1").on("SACRIFICE", q -> { ask[0] = q; return picks("Hill Giant").apply(q); });
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        Assert.assertTrue(ctrl.playSaFromPlayEffect(spell(rites, me)), "cast by the effect");
+        resolveAll(g);
+        Assert.assertNotNull(ask[0], "the seat was not asked which creature to sacrifice");
+        Assert.assertTrue(g.getCardState(giant).isInZone(ZoneType.Graveyard), "the creature the seat named was not sacrificed");
+        Assert.assertTrue(g.getCardState(bears).isInZone(ZoneType.Battlefield), "Grizzly Bears was sacrificed though not named");
+        Assert.assertEquals(me.getCardsIn(ZoneType.Hand).size(), 2, "two cards drawn");
+    }
+
+    /** A spell the seat chose to cast by an effect is cast when the rules allow it. The engine routine first asked
+     *  Forge AI's own test (ComputerUtilCost.canPayCost), which keeps mana back for a tax it expects: under Nether
+     *  Void ("counter it unless that player pays {3}") a Lightning Bolt with one Mountain was refused, though casting
+     *  it and not paying the {3} is legal. */
+    @Test
+    public void aSpellCastByAnEffectIsNotRefusedByForgeAisTaste() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Nether Void", rival, ZoneType.Battlefield);
+        g.getAction().checkStaticAbilities();
+        Card bolt = card("Lightning Bolt", me, ZoneType.Hand);
+        Card mountain = card("Mountain", me, ZoneType.Battlefield);
+        Script model = new Script("CHOICE: 1").on("An effect lets you play this now", choice("Cast it"))
+                .on("Choose the TARGET", choiceWith("opponent (Rival)"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        Assert.assertTrue(ctrl.playSaFromPlayEffect(spell(bolt, me)), "the cast the seat chose was refused");
+        Assert.assertTrue(mountain.isTapped(), "the Mountain paid for it");
+        Assert.assertTrue(g.getCardState(bolt).isInZone(ZoneType.Stack), "Lightning Bolt is on the stack");
+    }
+
+    /** What a cast announces besides X and counts is asked too (the engine's announceType: a number, a creature
+     *  type, an opponent; six cards). The seat's cast path skipped the step: Liquid Fire ("choose a number between 0
+     *  and 5": X damage to the creature, 5 minus X to its controller) was cast with no number, always 0 and 5. */
+    @Test
+    public void aNumberACastAnnouncesIsTheSeats() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Liquid Fire", me, ZoneType.Hand);
+        for (int i = 0; i < 6; i++) card("Mountain", me, ZoneType.Battlefield);
+        Card giant = card("Hill Giant", rival, ZoneType.Battlefield);
+        String[] ask = new String[1];
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Liquid Fire"))
+                .on("Choose a number", q -> { ask[0] = q; return "CHOICE: " + opt(q, "3"); })
+                .on("Choose the TARGET", choiceWith("Hill Giant"));
+        playAndResolve(seat(g, model, model), g, "Liquid Fire, the number 3");
+        Assert.assertNotNull(ask[0], "the seat was not asked the number");
+        Assert.assertEquals(optionsOf(ask[0]), Arrays.asList("0", "1", "2", "3", "4", "5"));
+        Assert.assertTrue(g.getCardState(giant).isInZone(ZoneType.Graveyard), "3 damage to Hill Giant");
+        Assert.assertEquals(rival.getLife(), 18, "5 minus 3 to its controller");
+
+        // A target that depends on the type the cast announces does not hide the cast: Selective Snare ("return X
+        // target creatures of the creature type of your choice") has no legal target before a type is chosen.
+        Game g2 = bareGame(PhaseType.MAIN1);
+        Player me2 = g2.getPlayers().get(0);
+        Card snare = card("Selective Snare", me2, ZoneType.Hand);
+        for (int i = 0; i < 3; i++) card("Island", me2, ZoneType.Battlefield);
+        card("Raging Goblin", g2.getPlayers().get(1), ZoneType.Battlefield);
+        card("Raging Goblin", g2.getPlayers().get(1), ZoneType.Battlefield);
+        seat(g2, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        Assert.assertTrue(PlayerControllerLLM.enumeratePlayOptions(me2, true).spells.stream()
+                .anyMatch(sa -> sa.getHostCard() == snare), "Selective Snare was hidden: its targets wait for the type");
+    }
+
+    /** The number goes with the card when an effect casts the spell (the engine routine moves the card itself), and
+     *  a cast that is not made forgets it: left on the card in hand, a cancelled Liquid Fire kept "chosen number: 3"
+     *  (review of d89f9b6f). */
+    @Test
+    public void aNumberACastAnnouncesGoesWithTheCardAndIsForgottenWithThePlay() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card fire = card("Liquid Fire", me, ZoneType.Hand);
+        for (int i = 0; i < 6; i++) card("Mountain", me, ZoneType.Battlefield);
+        Card giant = card("Hill Giant", rival, ZoneType.Battlefield);
+        Script model = new Script("CHOICE: 1").on("An effect lets you play this now", choice("Cast it"))
+                .on("Choose a number", q -> "CHOICE: " + opt(q, "4"))
+                .on("Choose the TARGET", choiceWith("Hill Giant"));
+        Assert.assertTrue(seat(g, model, model).playSaFromPlayEffect(spell(fire, me)), "cast by the effect");
+        resolveAll(g);
+        Assert.assertTrue(g.getCardState(giant).isInZone(ZoneType.Graveyard), "4 damage to Hill Giant");
+        Assert.assertEquals(rival.getLife(), 19, "5 minus 4 to its controller");
+
+        Game g2 = bareGame(PhaseType.MAIN1);
+        Card fire2 = card("Liquid Fire", g2.getPlayers().get(0), ZoneType.Hand);
+        SpellAbility sa = spell(fire2, g2.getPlayers().get(0));
+        fire2.setChosenNumber(3);
+        PlayerControllerLLM.forgetX(sa);
+        Assert.assertFalse(fire2.hasChosenNumber(), "the number outlived the play it was announced for");
+    }
+
+    /** A target "chosen at random" is drawn, not picked: Scab-Clan Giant fights "target creature an opponent
+     *  controls chosen at random", and the seat was asked which one (the engine's human path draws it:
+     *  TargetSelection; ten cards say TargetsAtRandom). */
+    @Test
+    public void aTargetChosenAtRandomIsNotTheSeatsPick() {
+        Set<Integer> fought = new TreeSet<>();
+        for (int run = 0; run < 12; run++) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+            card("Scab-Clan Giant", me, ZoneType.Hand);
+            for (int i = 0; i < 6; i++) card("Taiga", me, ZoneType.Battlefield);
+            List<Card> bears = new ArrayList<>();
+            for (int i = 0; i < 3; i++) bears.add(card("Grizzly Bears", rival, ZoneType.Battlefield));
+            Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Scab-Clan Giant"));
+            playAndResolve(seat(g, model, model), g, "Scab-Clan Giant, its fight at random");
+            for (String q : model.prompts)
+                Assert.assertFalse(q.substring(q.lastIndexOf("DECISION:")).contains("TARGET"),
+                        "the seat was asked to pick a random target: " + q.substring(q.lastIndexOf("DECISION:")));
+            Assert.assertEquals(rival.getCreaturesInPlay().size(), 2, "the Giant fought exactly one of the three");
+            for (int i = 0; i < 3; i++) if (!g.getCardState(bears.get(i)).isInZone(ZoneType.Battlefield)) fought.add(i);
+        }
+        // Drawn, not the first legal one every time: twelve draws among three all landing on one is 3 * (1/3)^12.
+        Assert.assertTrue(fought.size() > 1, "twelve fights all took the same creature: " + fought);
     }
 
     /** A mana X with a non-mana part that pays only at some X: Osgir's "{X}, {T}, exile an artifact card with

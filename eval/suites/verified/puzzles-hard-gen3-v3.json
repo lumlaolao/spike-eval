@@ -4,10 +4,10 @@
    "date": "2026-12-22",
    "engine_sha": "34a8662b7966a6ee757411feae2ae8ff38cce436",
    "failed": [],
-   "harness_epoch": "harness-epoch-121",
-   "overlay_sha": "25c44608673a",
+   "harness_epoch": "harness-epoch-122",
+   "overlay_sha": "4258c88782df",
    "replayed": 68,
-   "suite_sha256": "213ca07a31db98f2cb7aba18f1a79e471143533fac7ee6718d8f16dd64e64577",
+   "suite_sha256": "246f7c3d78596a13e4f310fe3662605f90b15b8440702081ad0f2e42fef65fe5",
    "unverified": []
   }
  ],
