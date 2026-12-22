@@ -10007,6 +10007,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
         }
         java.util.function.BooleanSupplier was = ASK_STOP.get();
         ASK_STOP.set(() -> askStop() != null);
+        OpenRouterBridge.newAsk();   // one number an ask: its retries and its lookup rounds carry it (askHeader)
         try {
             return askModelUnstopped(b, prompt, call);
         } finally {
