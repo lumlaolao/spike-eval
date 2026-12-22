@@ -677,6 +677,7 @@ def main(argv=None):
     fz = sub.add_parser("freeze", help="keep the active and dropped puzzles, stamp suite_sha256")
     fz.add_argument("manifest")
     fz.add_argument("--out", required=True)
+    fz.add_argument("--version", default=None, help="the frozen suite's version (default: the manifest's)")
     a = ap.parse_args(argv)
     if a.cmd == "split":
         for i in a.ids:
@@ -694,7 +695,8 @@ def main(argv=None):
         return 0
     if a.cmd == "freeze":
         m = load_suite(a.manifest)
-        m = freeze(dict(m, puzzles=[r for r in m["puzzles"] if r.get("status") in ("active", "dropped")]))
+        m = freeze(dict(m, version=a.version or m.get("version"),
+                        puzzles=[r for r in m["puzzles"] if r.get("status") in ("active", "dropped")]))
         problems = validate_suite(m)
         if problems:
             for x in problems:

@@ -443,8 +443,17 @@ public final class LlmSpikeGui {
      *  spell, a damage shield) uniformly among the legal splits, no longer evenly (PuzzleArms.split), and the script
      *  arm replays those draws; a tape recorded before drifts or runs out at its first split with a choice. The
      *  model's asks are unchanged.
+     *  121 (2026-12-22, an announced mana X): an {@code Announce$ X} that mana pays (Kozilek's Command, Profane
+     *  Command, Confront the Past, Doomsday Confluence) is asked up to what the mana pays, as every other mana X is;
+     *  it was asked from 0 through 2147483647 (PlayerControllerLLM.mostPayableManaX). What a cost paid while an
+     *  ability resolves announces is the seat's too (playNoStack): how many times "you may pay {2}{R} any number of
+     *  times" is paid (Forge's AI payment code paid the most the mana allowed) and the X of "you may pay {X}" (it
+     *  stayed 0). A count that is not X is asked by what it counts and up to what can be paid (countTitle,
+     *  mostPayableCount), goes with the card to the stack, and is forgotten with a play not made. A count that
+     *  lowers the cost puts the cast on the menu (offerCheck: a March with cards to exile) and is asked among the
+     *  values that pay (payableCounts). An optional trigger's text has its modes written in.
      */
-    static final String HARNESS_EPOCH = "harness-epoch-120";
+    static final String HARNESS_EPOCH = "harness-epoch-121";
 
     /** Games a runner stopped at its wall-clock cap (LlmSpikeHeadless, LlmSpikePuzzle: one JVM may play many), held
      *  weakly. Marked before the runner sets the game over, so a seat can name the cap on its rows. */

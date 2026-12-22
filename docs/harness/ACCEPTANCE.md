@@ -140,3 +140,8 @@ The final run of each PR is in that PR's `## Evidence`. Runs recorded here befor
   tree on 5a318282: full tier FAIL, javatests 1418/1419: `theLegacyFaithfulStateAndGuideKeepTheirBytes` pinned
   v4-faithful's context_sha 865535b6645d, now 9124f2054104 (the observation version is in the profile's
   preimage). Re-pinned with a dated note; canaries floor A/108/1828 and random A/55/365 unchanged.
+- 2026-12-22, data/puzzle-suites-v2 (harness-epoch-121: what a cost announces is the seat's), on 0bc7585b: full
+  tier FAIL, 22 of 23 stages: pytests 2004 run, 1 error, `test_puzzle_twin` built `verify`'s arguments by hand and
+  lacked its new `--write`; javatests 1837/1837, canaries floor A/108/1828 and random A/55/365, commander seed 5
+  B/51 and C/37. Fixed in the test (479142cf). Earlier the same day on 9dfe54eb (the announced X alone) and on
+  17271126: full tier PASS, 1821 and 1827 Java, 2002 and 2004 Python, the same pins.

@@ -1423,6 +1423,260 @@ public class GoldenChecksTest {
                 .noneMatch(sa -> sa.getHostCard() == shoal3), "offered untested with no black card to exile");
     }
 
+    /** An {@code Announce$ X} that mana pays is asked up to what the mana pays, as every other mana X is: Kozilek's
+     *  Command ({X}{C}{C}) was asked with no limit, so a random seat announced X=1864453463 and the payment ran the
+     *  game out of memory (PS_ACR1, seed 37). Five Wastes pay X up to 3. */
+    @Test
+    public void anAnnouncedXThatManaPaysStopsAtWhatTheManaPays() {
+        for (String name : new String[] {"Kozilek's Command", "Profane Command"}) {
+            Game g = bareGame(PhaseType.MAIN1);
+            Player me = g.getPlayers().get(0);
+            card(name, me, ZoneType.Hand);
+            for (int i = 0; i < 5; i++) card(name.startsWith("K") ? "Wastes" : "Swamp", me, ZoneType.Battlefield);
+            card("Hill Giant", g.getPlayers().get(1), ZoneType.Battlefield);
+            String[] xAsk = new String[1];
+            Script model = new Script("CHOICE: 1").on("You have priority", choiceWith(name))
+                    .on("Choose X", q -> { xAsk[0] = q; return "CHOICE: " + opt(q, "3"); });
+            playAndResolve(seat(g, model, model), g, name + ", X=3");
+            Assert.assertNotNull(xAsk[0], "X was asked for " + name);
+            String d = xAsk[0].substring(xAsk[0].lastIndexOf("DECISION:"));
+            Assert.assertTrue(d.contains("up to 3)"), "the ask does not say the most that can be paid: " + d);
+            Assert.assertEquals(d.split("(?m)^\\s*\\d+\\) ").length - 1, 4, "not exactly X = 0 to 3: " + d);
+        }
+    }
+
+    /** The untapped lands {@code me} controls. */
+    static int untappedLands(Player me) {
+        int n = 0;
+        for (Card c : me.getCardsIn(ZoneType.Battlefield)) if (c.isLand() && !c.isTapped()) n++;
+        return n;
+    }
+
+    /** The numbered options of the last DECISION of {@code prompt}. */
+    static List<String> optionsOf(String prompt) {
+        List<String> out = new ArrayList<>();
+        Matcher m = Pattern.compile("(?m)^\\s*\\d+\\) (.*)$").matcher(prompt.substring(prompt.lastIndexOf("DECISION:")));
+        while (m.find()) out.add(m.group(1).trim());
+        return out;
+    }
+
+    /** "You may pay {2}{R} any number of times" (the Adversary cycle, Tranquil Frillback) is paid as many times as
+     *  the seat says. The seat answered only yes or no, and Forge's AI payment code then paid the most the mana
+     *  allowed: every land for Bloodthirsty Adversary, and five times {G} for Tranquil Frillback's "up to three
+     *  times" (probe, 2026-12-22). */
+    @Test
+    public void aRepeatableTriggerCostIsPaidAsManyTimesAsTheSeatSays() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card adversary = card("Bloodthirsty Adversary", me, ZoneType.Hand);
+        for (int i = 0; i < 8; i++) card("Mountain", me, ZoneType.Battlefield);
+        String[] ask = new String[1];
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Bloodthirsty Adversary"))
+                .on("OPTIONAL TRIGGER", choice("YES"))
+                .on("how many times", q -> { ask[0] = q; return "CHOICE: " + opt(q, "1"); });
+        playAndResolve(seat(g, model, model), g, "Bloodthirsty Adversary, its cost paid once");
+        Assert.assertNotNull(ask[0], "the seat was not asked how many times to pay");
+        Assert.assertEquals(optionsOf(ask[0]), Arrays.asList("0", "1", "2"), "six Mountains pay {2}{R} up to twice");
+        Assert.assertTrue(ask[0].substring(ask[0].lastIndexOf("DECISION:")).contains("{2}{R}"), "the ask names the cost: " + ask[0]);
+        Assert.assertEquals(adversary.getGame().getCardState(adversary).getCounters(forge.game.card.CounterEnumType.P1P1), 1, "one counter");
+        Assert.assertEquals(untappedLands(me), 3, "two Mountains cast it and three paid once");
+
+        Game g2 = bareGame(PhaseType.MAIN1);
+        Player me2 = g2.getPlayers().get(0);
+        card("Tranquil Frillback", me2, ZoneType.Hand);
+        for (int i = 0; i < 8; i++) card("Forest", me2, ZoneType.Battlefield);
+        String[] ask2 = new String[1];
+        Script model2 = new Script("CHOICE: 1").on("You have priority", choiceWith("Tranquil Frillback"))
+                .on("OPTIONAL TRIGGER", choice("YES"))
+                .on("how many times", q -> { ask2[0] = q; return "CHOICE: " + opt(q, "2"); })
+                .on("MODAL ABILITY", q -> "PICKS: " + opt(q, "You gain 4 life"));
+        playAndResolve(seat(g2, model2, model2), g2, "Tranquil Frillback, its cost paid twice");
+        Assert.assertNotNull(ask2[0], "the seat was not asked how many times to pay");
+        Assert.assertEquals(optionsOf(ask2[0]), Arrays.asList("0", "1", "2", "3"), "up to three times, as the card says");
+        Assert.assertEquals(untappedLands(me2), 3, "three Forests cast it and two paid twice");
+        Assert.assertEquals(me2.getLife(), 24, "one mode chosen: gain 4 life");
+        String trigger = model2.prompts.stream().filter(q -> q.contains("OPTIONAL TRIGGER")).findFirst().orElse("");
+        Assert.assertTrue(trigger.contains("OPTIONAL TRIGGER: \"When Tranquil Frillback enters") && trigger.contains("You gain 4 life"),
+                "the trigger's own text names the card and its modes: " + trigger.substring(Math.max(0, trigger.lastIndexOf("DECISION:"))));
+    }
+
+    /** "You may pay {X}" in a trigger's cost is the seat's X. It was never asked: X stayed 0, so Wildborn Preserver
+     *  got no counters and Halo Forager found no target, whatever mana was open (probe, 2026-12-22). */
+    @Test
+    public void anXInATriggersCostIsTheSeats() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card preserver = card("Wildborn Preserver", me, ZoneType.Battlefield);
+        card("Grizzly Bears", me, ZoneType.Hand);
+        for (int i = 0; i < 8; i++) card("Forest", me, ZoneType.Battlefield);
+        String[] ask = new String[1];
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Grizzly Bears"))
+                .on("OPTIONAL TRIGGER", choice("YES"))
+                .on("Choose X", q -> { ask[0] = q; return "CHOICE: " + opt(q, "3"); });
+        playAndResolve(seat(g, model, model), g, "Grizzly Bears, then Wildborn Preserver's X");
+        Assert.assertNotNull(ask[0], "the seat was not asked X");
+        Assert.assertEquals(optionsOf(ask[0]), Arrays.asList("0", "1", "2", "3", "4", "5", "6"), "six Forests are left for X");
+        Assert.assertEquals(preserver.getCounters(forge.game.card.CounterEnumType.P1P1), 3, "X = 3 counters");
+        Assert.assertEquals(untappedLands(me), 3);
+    }
+
+    /** A count a cast announces that is not X (how many times an additional cost is paid, how many cards a March
+     *  exiles) is asked by what it counts and up to what can be paid. The ask named the script's variable ("Choose
+     *  PseudoKicker", "Choose Exiled") and said every integer through 2147483647 was legal (probe, 2026-12-22). */
+    @Test
+    public void aCountACastAnnouncesIsNamedAndStopsAtWhatCanBePaid() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        card("Taste of Paradise", me, ZoneType.Hand);
+        for (int i = 0; i < 8; i++) card("Forest", me, ZoneType.Battlefield);
+        String[] ask = new String[1];
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Taste of Paradise"))
+                .on("how many times", q -> { ask[0] = q; return "CHOICE: " + opt(q, "2"); });
+        playAndResolve(seat(g, model, model), g, "Taste of Paradise, its additional cost paid twice");
+        Assert.assertNotNull(ask[0], "the seat was not asked how many times to pay");
+        String d = ask[0].substring(ask[0].lastIndexOf("DECISION:"));
+        Assert.assertFalse(d.contains("PseudoKicker") || d.contains("2147483647"), "the script's variable or no limit: " + d);
+        Assert.assertTrue(d.contains("{1}{G}"), "the ask names the cost: " + d);
+        Assert.assertEquals(optionsOf(ask[0]), Arrays.asList("0", "1", "2"), "four Forests are left: {1}{G} twice");
+        Assert.assertEquals(me.getLife(), 29, "3 life and 3 more for each of two payments");
+        Assert.assertEquals(untappedLands(me), 0);
+
+        Game g2 = bareGame(PhaseType.MAIN1);
+        Player me2 = g2.getPlayers().get(0);
+        card("March of Otherworldly Light", me2, ZoneType.Hand);
+        card("Savannah Lions", me2, ZoneType.Hand);
+        card("Savannah Lions", me2, ZoneType.Hand);
+        card("Lightning Bolt", me2, ZoneType.Hand);
+        card("Plains", me2, ZoneType.Battlefield);
+        Card giant = card("Hill Giant", g2.getPlayers().get(1), ZoneType.Battlefield);
+        String[] ask2 = new String[1];
+        Script model2 = new Script("CHOICE: 1").on("You have priority", choiceWith("March of Otherworldly Light"))
+                .on("white cards to exile", q -> { ask2[0] = q; return "CHOICE: " + opt(q, "2"); })
+                .on("Choose X", q -> "CHOICE: " + opt(q, "4"))
+                .on("Choose the TARGET", choiceWith("Hill Giant"));
+        playAndResolve(seat(g2, model2, model2), g2, "March of Otherworldly Light, two cards exiled, X=4");
+        Assert.assertNotNull(ask2[0], "the seat was not asked how many white cards to exile");
+        Assert.assertEquals(optionsOf(ask2[0]), Arrays.asList("0", "1", "2"), "two white cards in hand besides the March");
+        Assert.assertTrue(giant.getGame().getCardState(giant).isInZone(ZoneType.Exile), "Hill Giant (mana value 4) was not exiled");
+    }
+
+    /** A count that lowers the cost is asked among the values that pay, which may start above none: Explosive
+     *  Singularity ({8}{R}{R}, {1} less for each creature tapped) with five Mountains and eight creatures pays from
+     *  five creatures up. The menu offered it and the ask then forced none, so the cast always failed (review of
+     *  17271126). */
+    @Test
+    public void aCountThatLowersTheCostIsAskedAmongTheValuesThatPay() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Explosive Singularity", me, ZoneType.Hand);
+        for (int i = 0; i < 5; i++) card("Mountain", me, ZoneType.Battlefield);
+        for (int i = 0; i < 8; i++) card("Grizzly Bears", me, ZoneType.Battlefield);
+        String[] ask = new String[1];
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Explosive Singularity"))
+                .on("creatures to tap", q -> { ask[0] = q; return "CHOICE: " + opt(q, "6"); })
+                .on("Choose the TARGET", choiceWith("opponent (Rival)"))
+                .on("COST:", q -> "PICKS: 1,2,3,4,5,6");
+        playAndResolve(seat(g, model, model), g, "Explosive Singularity, six creatures tapped");
+        Assert.assertNotNull(ask[0], "the seat was not asked how many creatures to tap");
+        Assert.assertEquals(optionsOf(ask[0]), Arrays.asList("5", "6", "7", "8"), "five lands pay it from five creatures tapped");
+        Assert.assertEquals(rival.getLife(), 10, "10 damage");
+        Assert.assertEquals(untappedLands(me), 1, "{8}{R}{R} less six is four Mountains");
+        Assert.assertEquals(me.getCreaturesInPlay().stream().filter(Card::isTapped).count(), 6L);
+    }
+
+    /** A play that is cancelled forgets the count announced for it, and an activated ability forgets its own once
+     *  its copy is on the stack. Left behind, Taste of Paradise announced at two extra payments read {1}{G} twice
+     *  more on the next menu and was hidden with four Forests (review of 17271126). */
+    @Test
+    public void aCountAnnouncedForAPlayNotMadeIsForgotten() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card taste = card("Taste of Paradise", me, ZoneType.Hand);
+        for (int i = 0; i < 4; i++) card("Forest", me, ZoneType.Battlefield);
+        seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        SpellAbility sa = taste.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        Assert.assertTrue(PlayerControllerLLM.offerable(sa, me, false), "castable with four Forests");
+        PlayerControllerLLM.setCount(sa, "PseudoKicker", 2);
+        Assert.assertFalse(PlayerControllerLLM.offerable(sa, me, false), "two payments more are priced while announced");
+        PlayerControllerLLM.forgetX(sa);
+        Assert.assertTrue(PlayerControllerLLM.offerable(sa, me, false), "the count outlived the play it was announced for");
+        Assert.assertEquals(forge.game.ability.AbilityUtils.calculateAmount(taste, "PseudoKicker", sa), 0);
+    }
+
+    /** An activated ability forgets the count announced for it once the stack holds its copy: Goblin Polka Band's
+     *  "pay {R} for each target" stayed at the last number of targets and priced the next menu (review of 0caaf698). */
+    @Test
+    public void anActivatedAbilityForgetsItsCountOnceItsCopyIsOnTheStack() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card band = card("Goblin Polka Band", me, ZoneType.Battlefield);
+        band.setSickness(false);
+        for (int i = 0; i < 6; i++) card("Mountain", me, ZoneType.Battlefield);
+        card("Hill Giant", rival, ZoneType.Battlefield);
+        card("Hill Giant", rival, ZoneType.Battlefield);
+        String[] ask = new String[1];
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Goblin Polka Band"))
+                .on("creatures to target", q -> { ask[0] = q; return "CHOICE: " + opt(q, "2"); })
+                .on("Choose TARGETS", q -> "PICKS: 1,2");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "Goblin Polka Band's ability was offered");
+        SpellAbility menu = r.get(0);
+        playMade(ctrl, menu, "Goblin Polka Band, two targets");
+        Assert.assertNotNull(ask[0], "the seat was not asked how many creatures to target");
+        Assert.assertEquals(forge.game.ability.AbilityUtils.calculateAmount(band, "TgtNum", menu), 0,
+                "the menu's ability kept the count of its last activation");
+        Assert.assertEquals(forge.game.ability.AbilityUtils.calculateAmount(band, "TgtNum", g.getStack().peekAbility()), 2,
+                "the copy on the stack keeps the count it was activated with");
+        resolveAll(g);
+        Assert.assertEquals(rival.getCreaturesInPlay().stream().filter(Card::isTapped).count(), 2L, "both targets tapped");
+    }
+
+    /** A spell cast by an effect pays for the count it announces: the engine routine moves the card to the stack
+     *  itself, and the count stayed behind on the old card, so Taste of Paradise gained 3 life for each extra payment
+     *  and paid for none (review of 0caaf698). */
+    @Test
+    public void aSpellCastByAnEffectPaysForTheCountItAnnounces() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card taste = card("Taste of Paradise", me, ZoneType.Hand);
+        for (int i = 0; i < 8; i++) card("Forest", me, ZoneType.Battlefield);
+        Script model = new Script("CHOICE: 1").on("how many times", q -> "CHOICE: " + opt(q, "2"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        Assert.assertTrue(ctrl.playSaFromPlayEffect(spell(taste, me)), "cast by the effect");
+        resolveAll(g);
+        Assert.assertEquals(me.getLife(), 29, "3 life and 3 more for each of two payments");
+        Assert.assertEquals(untappedLands(me), 0, "{3}{G} and {1}{G} twice: all eight Forests");
+    }
+
+    /** Which cards pay for the count of a spell cast by an effect is the seat's: March of Otherworldly Light cast
+     *  that way with two cards to exile asks which two of three white cards (Forge's AI picked them; review of
+     *  0e505ae0). */
+    @Test
+    public void theCardsThatPayForACountOfASpellCastByAnEffectAreTheSeats() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card march = card("March of Otherworldly Light", me, ZoneType.Hand);
+        Card lions = card("Savannah Lions", me, ZoneType.Hand), knight = card("White Knight", me, ZoneType.Hand),
+                hawk = card("Suntail Hawk", me, ZoneType.Hand);
+        card("Plains", me, ZoneType.Battlefield);
+        Card giant = card("Hill Giant", g.getPlayers().get(1), ZoneType.Battlefield);
+        String[] ask = new String[1];
+        Script model = new Script("CHOICE: 1").on("white cards to exile", q -> "CHOICE: " + opt(q, "2"))
+                .on("Choose X", q -> "CHOICE: " + opt(q, "4"))
+                .on("Choose the TARGET", choiceWith("Hill Giant"))
+                .on("COST:", q -> { ask[0] = q; return picks("Savannah Lions", "Suntail Hawk").apply(q); });
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        Assert.assertTrue(ctrl.playSaFromPlayEffect(spell(march, me)), "cast by the effect");
+        resolveAll(g);
+        Assert.assertNotNull(ask[0], "the seat was not asked which cards to exile");
+        Assert.assertTrue(g.getCardState(lions).isInZone(ZoneType.Exile) && g.getCardState(hawk).isInZone(ZoneType.Exile),
+                "the two cards the seat named were not exiled");
+        Assert.assertTrue(g.getCardState(knight).isInZone(ZoneType.Hand), "White Knight was exiled though not named");
+        Assert.assertTrue(g.getCardState(giant).isInZone(ZoneType.Exile), "Hill Giant (mana value 4) was not exiled");
+    }
+
     /** A mana X with a non-mana part that pays only at some X: Osgir's "{X}, {T}, exile an artifact card with
      *  mana value X from your graveyard" is offered with only a 2-drop artifact there (it was tested at X=0 and
      *  hidden), and with mana values 0 and 2 there the ask offers exactly 0 and 2. */

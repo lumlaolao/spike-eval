@@ -1,7 +1,11 @@
 """puzzle_format.py: the puzzle.v1 record's measured difficulty and v2 tier (BENCHMARK-V2.md section 4), and its
 baseline arms."""
+import json
 import sys
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # eval/
@@ -203,6 +207,20 @@ class TwinRecordTest(unittest.TestCase):
         cards = {"Zorbin Kel": "d" * 64}
         moved = dict(frozen, puzzles=[dict(t, twin_cards=cards, twin_set_sha256=pf.twin_set_sha(cards))])
         self.assertNotEqual(pf.suite_hash(moved), frozen["suite_sha256"], "a changed script moves the suite hash")
+
+    def test_freeze_stamps_the_version_it_is_given(self):
+        base = {"schema": pf.SUITE_SCHEMA, "suite": "s", "version": "1", "engine_sha": "e", "puzzles": []}
+        with tempfile.TemporaryDirectory() as d:
+            src, out = Path(d) / "a.json", Path(d) / "b.json"
+            src.write_text(json.dumps(base))
+            with mock.patch("builtins.print"):
+                self.assertEqual(pf.main(["freeze", str(src), "--version", "2", "--out", str(out)]), 0)
+                two = json.loads(out.read_text())
+                self.assertEqual(pf.main(["freeze", str(src), "--out", str(out)]), 0)
+            one = json.loads(out.read_text())
+        self.assertEqual((two["version"], one["version"]), ("2", "1"))
+        self.assertEqual(two["suite_sha256"], pf.suite_hash(two))
+        self.assertNotEqual(two["suite_sha256"], one["suite_sha256"])
 
     def test_a_suite_without_twins_keeps_its_hash(self):
         # the committed frozen suites were hashed before twin fields: they must still verify

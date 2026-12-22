@@ -418,5 +418,44 @@ class ResumeTest(unittest.TestCase):
         self.assertEqual(pb.expand_seeds("1..3,7"), [1, 2, 3, 7])
 
 
+class CommittedSuiteVersionsTest(unittest.TestCase):
+    """The second version of each committed suite (2026-12-22: every free arm measured again at one harness epoch).
+    A v2 file holds its v1's boards on the same splits, so the training guard (eval/rl/eval_only.py) is unchanged;
+    its floors carry one epoch, and every active line replayed at that epoch, so puzzle_score.py can score it there."""
+
+    SUITES = evalpath.EVAL / "suites"
+
+    def pairs(self):
+        ones = sorted(self.SUITES.glob("puzzles-*-v1.json"))
+        self.assertEqual(len(ones), 5)
+        return [(f, f.with_name(f.name.replace("-v1.json", "-v2.json"))) for f in ones]
+
+    def test_each_suite_has_a_frozen_second_version_of_the_same_boards(self):
+        for one, two in self.pairs():
+            self.assertTrue(two.is_file(), two.name)
+            a, b = pf.load_suite(one), pf.load_suite(two)
+            self.assertEqual((b["suite"], b["version"], b["frozen"]), (a["suite"], "2", True), two.name)
+            self.assertEqual(b["suite_sha256"], pf.suite_hash(b), two.name)
+            self.assertEqual(pf.validate_suite(b, check_files=False), [], two.name)
+            key = lambda m: sorted((r["id"], r["pzl_sha256"], r["split"]) for r in m["puzzles"])
+            self.assertEqual(key(a), key(b), "%s: a board added, lost or moved to the other split" % two.name)
+            self.assertNotIn("candidate", {r["status"] for r in b["puzzles"]}, two.name)
+
+    def test_the_floors_carry_one_epoch_and_every_active_line_replayed_at_it(self):
+        for _, two in self.pairs():
+            m = pf.load_suite(two)
+            epochs = {base.get("harness_epoch") for r in m["puzzles"] for base in r["baselines"].values()}
+            self.assertEqual(len(epochs), 1, "%s: floors measured at %s" % (two.name, sorted(epochs, key=str)))
+            epoch = epochs.pop()
+            self.assertRegex(str(epoch), r"^harness-epoch-\d+$", two.name)
+            rec = pf.line_verification(two, m, epoch)
+            self.assertIsNotNone(rec, "%s: no verify --record at %s" % (two.name, epoch))
+            self.assertEqual((rec["failed"], rec["unverified"]), ([], []), two.name)
+            for r in m["puzzles"]:
+                if r["status"] == "active":
+                    self.assertEqual(r["verification"]["status"], "verified", r["id"])
+                    self.assertLessEqual(r["baselines"]["random"]["rate"], pf.RANDOM_DROP_THRESHOLD, r["id"])
+
+
 if __name__ == "__main__":
     unittest.main()

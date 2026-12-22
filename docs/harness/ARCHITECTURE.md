@@ -575,7 +575,17 @@ zone ("counter target spell", Stifle), its choices are the spells and abilities 
 path offers them (`targetCandidates`); an ability is named "ability of <card>: <what it does>". Values a cast announces
 are asked as the engine's human path asks them (`announceX`, after `PlaySpellAbility.announceValuesLikeX`): each
 `Announce$` variable (a Shoal's X), then an X in any cost part (Toxic Deluge's life), mana X up to what the seat can
-pay. An X is offered only among the values at which the rest of its cost can be paid now (`payableXs`, every X up to
+pay, an `Announce$ X` that mana pays included (`mostPayableManaX`; Kozilek's Command was asked with no limit until
+harness-epoch-121, and a random seat's X of 1.8 billion ran the game out of memory). A count that is not X (how many
+times an additional cost is paid, how many cards a March exiles) is asked by what it counts (`countTitle`: the script's
+`AnnounceTitle`, or "how many times to pay" with the cost) and up to what can be paid (`mostPayableCount`); the count
+goes with the card to the stack, where its cost statics read it (Taste of Paradise gained life for payments never
+made). A count that lowers the cost (`lowersOwnCost`: a March's exiled cards, Explosive Singularity's tapped
+creatures) puts the cast on the menu when some count pays (`offerCheck`, up to `COUNT_SCAN`) and is asked among
+exactly the values that pay (`payableCounts`), which may start above none. A play that is not made forgets its counts
+with its X (`forgetX`), and an activated ability forgets them once its copy is on the stack (`forgetCounts`). The same announcements are asked for a cost paid while an ability resolves (`playNoStack`): the number
+of times "you may pay {2}{R} any number of times" is paid, which Forge's AI payment code used to set to the most the
+mana allowed, and the X of a trigger's "you may pay {X}", which stayed 0. An X is offered only among the values at which the rest of its cost can be paid now (`payableXs`, every X up to
 99 by the engine's own test, not up to the first gap): Sickening Shoal's "exile a black card with mana value X" is
 asked among the mana values in hand and named in the ask; the play is on the menu, tested or
 untested, only if some X pays (`someXPayable`; with X unset `CostExile.canPay` passes any card). The scan stops at
@@ -2378,14 +2388,14 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
     no held-out score, so each look at the seeds is on record. The private mined puzzle split that is to replace it
     (`docs/eval/BENCHMARK-V1.md`, owner decision 2026-10-18) is not built.
   - **PUZ:** the puzzle suite (`docs/eval/PUZZLES.md`), where Forge enforces the goal and a solve is judged
-    by the engine. Its hard suite (`eval/suites/puzzles-hard-gen-v1.json`) is generated (`eval/puzzles/puzzle_gen.py`): each
+    by the engine. Its hard suite (`eval/suites/puzzles-hard-gen-v2.json`) is generated (`eval/puzzles/puzzle_gen.py`): each
     board's own written line is its reference line (`arm: written`), replayed against Forge's AI, and a board is
     active only when every floor failed it. *Why:* the proven rules puzzles are mostly one or two actions; a
     generated board is 10 to 15 steps with the opponent at exactly what its line deals, and is fresh, so it
     cannot be memorised.
-    A second suite (`eval/suites/puzzles-hard-gen2-v1.json`) adds a trap to each board: a natural plain plan,
+    A second suite (`eval/suites/puzzles-hard-gen2-v2.json`) adds a trap to each board: a natural plain plan,
     searched to its own best, falls 1 to 3 short of the searched maximum. A third
-    (`eval/suites/puzzles-hard-gen3-v1.json`, 68 boards) adds Goblin token engines, land sequencing
+    (`eval/suites/puzzles-hard-gen3-v2.json`, 68 boards) adds Goblin token engines, land sequencing
     (landfall), Equipment and infect at the same bar.
     Each game runs under a wall-clock cap (`puzzle_solve.py --game-cap-minutes`, 30 by default, recorded per
     puzzle as `record.game_cap_ms`); a capped game is unsolved. The cap is a condition: a resume may raise it and
