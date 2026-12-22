@@ -191,14 +191,6 @@ def shuffled(questions, seed):
     return out
 
 
-def is_loopback(url):
-    from urllib.parse import urlparse
-    try:
-        return (urlparse(url).hostname or "") in ("localhost", "127.0.0.1", "::1")
-    except ValueError:
-        return False
-
-
 def endpoint(base):
     """DecisionsBridge.endpoint: the base with its /v1 replaced by /alpha/decisions."""
     b = (base or "https://openrouter.ai/api/v1").strip().rstrip("/")
@@ -209,7 +201,7 @@ def endpoint(base):
 
 def egress_refusal(url, environ):
     """Why a send to url is refused, or None: a real endpoint needs the owner's consent and a key."""
-    if is_loopback(url):
+    if cost_report.is_loopback(url):
         return None
     if environ.get("OPENROUTER_ALLOW_EGRESS") != "1":
         return ("OPENROUTER_ALLOW_EGRESS=1 is not set: --send to %s sends each recorded position to openrouter.ai, "
@@ -221,7 +213,7 @@ def egress_refusal(url, environ):
 
 def post(url, body, key, timeout):
     headers = {"Content-Type": "application/json"}
-    if key and not is_loopback(url):
+    if key and not cost_report.is_loopback(url):
         headers["Authorization"] = "Bearer " + key
     req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -322,7 +314,7 @@ def run_set(a, environ=None):
         raise SystemExit(why)
     if a.budget_usd is None:
         raise SystemExit("--send needs --budget-usd")
-    if not is_loopback(url) and usd > a.budget_usd:
+    if not cost_report.is_loopback(url) and usd > a.budget_usd:
         raise SystemExit("the estimate $%.4f is over --budget-usd %.4f: raise it or pass --limit" % (usd, a.budget_usd))
     key = environ.get("OPENROUTER_API_KEY")
     model = cost_report.model_id(a.model)
@@ -331,7 +323,7 @@ def run_set(a, environ=None):
     log = open(a.answers, "w", encoding="utf-8") if a.answers else None
     for ri, r in enumerate(rows):
         for qi, q in enumerate(r.get("requests") or []):
-            if spent >= a.budget_usd and not is_loopback(url):
+            if spent >= a.budget_usd and not cost_report.is_loopback(url):
                 print("[jev-probe] budget $%.4f spent: stopped after %d requests" % (a.budget_usd, sent))
                 break
             body = {"model": model, "state": q["state"], "questions": shuffled(q["questions"], a.shuffle)}

@@ -28,6 +28,7 @@ RP = str(ROOT / "eval/puzzles/rules-pilot/RP_017.pzl")
 import fake_model_server  # noqa: E402
 import mtg_env  # noqa: E402
 import unittest  # noqa: E402
+from unittest import mock  # noqa: E402
 
 
 class RolloutTest(Base):
@@ -243,6 +244,14 @@ class RunEpisodeTest(Base):
         self.assertIsNotNone(seen["proc"].poll())
         self.assertIsNone(env.proc)
 
+    def test_two_runs_on_one_puzzle_are_two_groups(self):
+        eps = [{"type": "episode", "episode_id": "%s#%d" % (r, i), "run_id": r, "group": "g", "reward": w, "steps": []}
+               for r, wins in (("demo", [1.0]), ("policy", [0.0, 0.0])) for i, w in enumerate(wins)]
+        with mock.patch.object(rollout, "trainable", return_value=True):
+            got = rollout.grpo_groups(eps)
+        self.assertEqual({g: [e["advantage"] for e in es] for g, es in got.items()},
+                         {"demo:g": [0.0], "policy:g": [0.0, 0.0]})
+
     def test_group_episode_ids_carry_the_run_id(self):
         env = self.env(STUB_N=1)
         with open(Path(self.root) / "r.jsonl", "w") as out:
@@ -286,7 +295,8 @@ class MainTest(Base):
         eps = rollout.load_episodes(path)
         self.assertEqual([e["n_steps"] for e in eps], [2, 2])
         self.assertEqual(len({e["run_id"] for e in eps}), 1)
-        self.assertEqual(len(out.strip().splitlines()), 2)
+        lines = out.strip().splitlines()
+        self.assertEqual((len(lines), lines[-1][:19]), (3, "2 episodes, 2 valid"))
 
     def test_main_refuses_a_non_empty_out_unless_append(self):
         self.patched()

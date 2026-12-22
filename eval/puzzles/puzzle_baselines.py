@@ -20,7 +20,7 @@ Every arm here is free: no model is called and nothing leaves the machine.
 
 `run` measures every arm, takes the shortest solving random rollout as the reference line when the
 puzzle has none (searching further seeds with --search N if the baseline rollouts found none),
-replays that line in a fresh JVM, and sets tier and status. A puzzle random solves more than 20% of
+replays that line in a run of its own, and sets tier and status. A puzzle random solves more than 20% of
 the time is dropped. `verify` replays every stored line and exits 1 if an active puzzle's line no
 longer reaches the goal (an engine bump retires such a puzzle). With --record it writes the run (harness epoch,
 suite version, failures) to verified/<suite>.json beside the suite: puzzle_score.py scores a run only at an epoch whose
@@ -64,6 +64,7 @@ import evalpath  # noqa: E402,F401  (every eval script folder on sys.path)
 import benchmark_version  # noqa: E402
 import run_batch  # noqa: E402
 import puzzle_format as pf  # noqa: E402
+import puzzle_sessions  # noqa: E402
 import puzzle_twin  # noqa: E402  (a twin record's scripts must be the ones installed)
 
 REPO = pf.REPO
@@ -109,10 +110,17 @@ def recorded_overlay_sha(build_dir):
 class Build:
     """An isolated compiled build: classes dir + classpath file + the Forge checkout to run from."""
 
-    def __init__(self, build_dir=None, forge=None, java=None, allow_stale=False):
+    # A run whose environment names one of these is a JVM's only run of its kind (a step search, a probe): it gets a JVM
+    # of its own, since no other run could share its session.
+    ONE_RUN = ("REPLAY_HANDOVER", "PZL_PROBE", "JEV_PROBE_OUT")
+    sessions = None
+
+    def __init__(self, build_dir=None, forge=None, java=None, allow_stale=False, sessions=True):
         """Only a build compiled from this checkout's overlay runs: --build DIR is refused when its recorded hash is
         missing or another, unless allow_stale (--allow-stale-build, recorded in provenance()); with no DIR, the
-        newest matching build under ACCEPTANCE_ROOT, by when it was compiled."""
+        newest matching build under ACCEPTANCE_ROOT, by when it was compiled. `sessions`: zero-model runs share JVMs
+        (puzzle_sessions.Pool); False starts one JVM per run (--fresh-jvm)."""
+        self.sessions = puzzle_sessions.Pool() if sessions else None
         self.checkout_sha = checkout_overlay_sha()
         # Absolute: the JVM runs from the Forge checkout, where a relative classes path would miss and
         # the stale classes installed there would load in its place.
@@ -143,8 +151,11 @@ class Build:
         return {"build_dir": str(self.dir), "build_overlay_sha": self.overlay_sha,
                 "checkout_overlay_sha": self.checkout_sha, "stale_build_allowed": self.stale}
 
-    def argfile(self, workdir):
-        args = []
+    def argfile(self, workdir, quick=False):
+        """`quick`: for a JVM that plays seconds, not minutes: startup is most of its time, and the first compiler and
+        the serial collector halve it (a one-line puzzle on a loaded 4-core box, 2026-12-21: 12 s against 21, CPU 11 s
+        against 26). It changes no decision."""
+        args = ["-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC"] if quick else []
         for o in ADD_OPENS:
             args += ["--add-opens", o + "=ALL-UNNAMED"]
         args += ["-Xmx2048m", "-Dio.netty.tryReflectionSetAccessible=true", "-Dfile.encoding=UTF-8",
@@ -156,7 +167,8 @@ class Build:
         return path
 
     def run(self, env_extra, out_dir, timeout_s=3600, keep_model_env=False):
-        """One JVM running LlmSpikeHeadless with env_extra; returns its exit code. Logs in out_dir.
+        """One run of LlmSpikeHeadless with env_extra; returns its exit code. Logs in out_dir. In a JVM that other
+        runs share (puzzle_sessions) or, for a run with a model and with sessions off, in its own.
         Zero-model unless keep_model_env (puzzle_solve.py, which passes the model and key in env_extra)."""
         out_dir = Path(out_dir).resolve()  # the JVM runs from the Forge checkout
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -164,7 +176,7 @@ class Build:
         # Every condition run_batch.py pins, the shadow labeller and a CLI seat's deadline: a shell value never
         # reaches a puzzle game unrecorded; puzzle_solve.py sets the ones a puzzle uses (its condition(),
         # --call-timeout-minutes) through env_extra below.
-        for name in run_batch.PINNED_ENV_KEYS + ("CLAUDE_DEADLINE_MS",):
+        for name in run_batch.PINNED_ENV_KEYS + ("CLAUDE_DEADLINE_MS", "PUZZLE_JOBS"):
             env.pop(name, None)
         env["EVAL_OUT"] = str(out_dir)
         if not keep_model_env:
@@ -176,10 +188,14 @@ class Build:
         env.update({k: str(v) for k, v in env_extra.items()})
         (out_dir / "build.json").write_text(json.dumps(self.provenance()) + "\n")
         argfile = self.argfile(out_dir)
+        cwd = str(self.forge / "forge-gui-desktop")
         with open(out_dir / "jvm.log", "w") as log:
+            if self.sessions and not keep_model_env and not any(env.get(k) for k in self.ONE_RUN):
+                argv = [self.java, *argfile.read_text().splitlines(), *puzzle_sessions.SESSION_FLAGS,
+                        "forge.spike.LlmSpikeHeadless"]
+                return self.sessions.run(argv, cwd, env, out_dir / "jvm.log", timeout_s)
             try:
-                return subprocess.call([self.java, "@%s" % argfile, "forge.spike.LlmSpikeHeadless"],
-                                       cwd=str(self.forge / "forge-gui-desktop"), env=env,
+                return subprocess.call([self.java, "@%s" % argfile, "forge.spike.LlmSpikeHeadless"], cwd=cwd, env=env,
                                        stdout=log, stderr=subprocess.STDOUT, timeout=timeout_s)
             except subprocess.TimeoutExpired:
                 return -9
@@ -263,8 +279,9 @@ def run_arm(build, pzl_path, arm, seeds, out_dir, extra_env=None):
     if lost:
         raise RuntimeError("%s arm on %s: %d result row(s) did not reach the disk (full disk?); see %s/jvm.log"
                            % (arm, pzl_path, len(lost), out_dir))
-    if rc != 0 and not rows:
-        raise RuntimeError("%s arm on %s: JVM exit %s and no rows (see %s/jvm.log)" % (arm, pzl_path, rc, out_dir))
+    if rc != 0 and len(rows) < len(expand_seeds(str(seeds))):   # a JVM that died on the way: its rows are no arm
+        raise RuntimeError("%s arm on %s: JVM exit %s and only %d of its rows (see %s/jvm.log)"
+                           % (arm, pzl_path, rc, len(rows), out_dir))
     return rows
 
 
@@ -570,7 +587,7 @@ def cmd_prove(a):
     out_root = Path(a.out_dir or REPO / "runs/puzzles" / ("%s-proofs" % manifest["suite"]))
     todo = [r for r in manifest["puzzles"] if ids is None or r["id"] in ids]
     refuse_unproven(todo, "played")
-    build = Build(a.build, a.forge, allow_stale=a.allow_stale_build)
+    build = Build(a.build, a.forge, allow_stale=a.allow_stale_build, sessions=not a.fresh_jvm)
     puzzle_twin.refuse_uninstalled(todo, getattr(build, "forge", None))
     manifest = dict(manifest, frozen=False, suite_sha256=None)
     target = Path(a.write or a.suite)
@@ -767,7 +784,7 @@ def minimality(build, pzl, script, out, seed):
 
 
 def cmd_line(a):
-    build = Build(a.build, a.forge, allow_stale=a.allow_stale_build)
+    build = Build(a.build, a.forge, allow_stale=a.allow_stale_build, sessions=not a.fresh_jvm)
     pzl = Path(a.pzl).resolve()
     out = Path(a.out_dir or REPO / "runs/puzzles/lines" / pzl.stem)
     seeds = sorted(expand_seeds(a.seeds))
@@ -849,7 +866,7 @@ def cmd_probe(a):
     pzl = Path(a.pzl).resolve()
     require_acceptance_section(pzl)
     out = Path(a.out_dir or REPO / "runs/puzzles/probes" / pzl.stem)
-    build = Build(a.build, a.forge, allow_stale=a.allow_stale_build)
+    build = Build(a.build, a.forge, allow_stale=a.allow_stale_build, sessions=not a.fresh_jvm)
     puzzle_twin.refuse_uninstalled(puzzle_twin.board_records(pzl), getattr(build, "forge", None))
     rows = run_arm(build, pzl, "search", str(a.seed), out, probe_env(line, a.completion_seed, a.opponent))
     verdict = probe_verdict(rows[-1] if rows else None)
@@ -866,7 +883,7 @@ def cmd_run(a):
     arms = [x for x in a.arms.split(",") if x]
     todo = [r for r in manifest["puzzles"] if ids is None or r["id"] in ids]
     refuse_unproven(todo, "played")
-    build = Build(a.build, a.forge, allow_stale=a.allow_stale_build)
+    build = Build(a.build, a.forge, allow_stale=a.allow_stale_build, sessions=not a.fresh_jvm)
     puzzle_twin.refuse_uninstalled(todo, getattr(build, "forge", None))
 
     def work(rec):
@@ -920,7 +937,7 @@ def cmd_retier(a):
 
 
 def cmd_verify(a):
-    build = Build(a.build, a.forge, allow_stale=a.allow_stale_build)
+    build = Build(a.build, a.forge, allow_stale=a.allow_stale_build, sessions=not a.fresh_jvm)
     manifest = pf.load_suite(a.suite)
     out_root = Path(a.out_dir or REPO / "runs/puzzles" / ("%s-verify" % manifest["suite"]))
     todo = [r for r in manifest["puzzles"] if pf.has_line(r.get("reference_line"))]
@@ -967,6 +984,8 @@ def main(argv=None):
                     help="dir with classes/ and classpath.txt (default: the newest acceptance build of this checkout)")
     ap.add_argument("--allow-stale-build", action="store_true",
                     help="run --build although it was not compiled from this checkout's overlay (recorded in build.json)")
+    ap.add_argument("--fresh-jvm", action="store_true",
+                    help="one JVM per run, not sessions that share the loaded card database (puzzle_sessions.py)")
     ap.add_argument("--forge", default=None, help="Forge checkout (default $FORGE_HOME or ~/code/forge)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")

@@ -566,7 +566,7 @@ not pretend otherwise.
 | 501–525 | frozen legacy anchor block (v0/teacher/ceiling baselines) | burned for holdout; keep for tracking continuity |
 | 1000–8999 | development / exploratory / SPRT lanes | open |
 | 20000–29999 | puzzle-suite mining generations (§3.2) | reserved, never for SFT |
-| 30000–30099 | **certification holdout** (STR + PUZ held-out runs) | reserved; opened at release time, then retired and replaced |
+| 30000–30099 | **certification holdout** (STR + PUZ held-out runs; the STR-HELDOUT panel plays 30000–30049) | reserved; opened at release time, then retired and replaced |
 | d1-selfplay seed range | SFT corpus | burned everywhere |
 
 Enforcement (implemented with this lock): `eval/seed_policy.py` is the single
@@ -576,7 +576,10 @@ eval-only bank of `eval/seed_registry.json` (the STR-AI panels' 7800-7999) —
 override only via `--allow-reserved-seeds`, which prints a loud banner and is
 recorded in the dataset provenance. `run_batch.py` prints a prominent
 eval-reserved warning when requested seeds intersect a reserved block (games
-there are fine — feeding them to SFT is not). `mine_puzzles.py` tags candidate
+there are fine — feeding them to SFT is not). A panels file that plays a reserved
+seed is refused, except the STR-HELDOUT panel (`eval/suites/panels-heldout-v1.json`)
+under `--open-heldout`, whose openings are logged in
+`eval/suites/heldout-openings.jsonl` ([SCORING.md](SCORING.md)). `mine_puzzles.py` tags candidate
 seeds with their block. Tests: `eval/tests/test_seed_policy.py`.
 
 ---

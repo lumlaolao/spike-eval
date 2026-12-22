@@ -2211,17 +2211,12 @@ class PlayerControllerLLM extends PlayerControllerAi {
     /** Even split of `total` over `n`, remainder to the front: the deterministic legal fallback
      *  for a divided spell when the model's allocation does not parse. It never picks a target,
      *  only how to divide an amount the engine already fixed. */
-    private static List<Integer> evenSplit(int total, int n) {
-        List<Integer> out = new ArrayList<>();
-        int base = n > 0 ? total / n : 0, rem = n > 0 ? total % n : 0;
-        for (int i = 0; i < n; i++) out.add(base + (i < rem ? 1 : 0));
-        return out;
-    }
+    private static List<Integer> evenSplit(int total, int n) { return PuzzleArms.evenSplit(total, n); }
 
     /** The divided-allocation ask: `n` numbers, in target order, summing to `total`. Null when the
      *  reply does not give exactly `n`, so the caller can split evenly (legal). */
     private List<Integer> decideAllocation(LLMBridge b, String question, List<String> labels, int total) {
-        return decideAllocation(b, question, labels, total, null);
+        return decideAllocation(b, question, labels, total, null, null);
     }
 
     /** Each target of a divided spell or ability gets at least one (CR 601.2d); the split [2 0] was accepted, so
@@ -2230,16 +2225,17 @@ class PlayerControllerLLM extends PlayerControllerAi {
             a.stream().anyMatch(v -> v < 1) ? "each chosen target must get at least 1 (CR 601.2d)." : null;
 
     /** {@code rule}: the reason an allocation is not legal, or null (a trampler's lethal-first rule); an answer it
-     *  refuses is corrected in the conversation, or asked again with the reason. */
+     *  refuses is corrected in the conversation, or asked again with the reason. {@code lethal}: the trampler's rule as
+     *  amounts, one per label but the last, for an arm to draw within it; null for any other ask. */
     private List<Integer> decideAllocation(LLMBridge b, String question, List<String> labels, int total,
-                                           java.util.function.Function<List<Integer>, String> rule) {
+                                           java.util.function.Function<List<Integer>, String> rule, List<Integer> lethal) {
         clearLast();
         int n = labels.size();
+        int least = rule == EACH_TARGET_AT_LEAST_ONE ? 1 : 0;
         if (rnd instanceof PuzzleArms.Search) {
             // The prover branches over the splits: each amount but the last drawn from what is left.
             List<Integer> out = new ArrayList<>();
             int left = total;
-            int least = rule == EACH_TARGET_AT_LEAST_ONE ? 1 : 0;
             for (int i = 0; i < n - 1; i++) {
                 int most = left - least * (n - 1 - i);   // leave the targets after this one their minimum
                 int v = least + rnd.nextInt(Math.max(0, most - least) + 1);
@@ -2248,7 +2244,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             out.add(left);
             return rule == null || rule.apply(out) == null ? out : null;
         }
-        if (rnd != null) return evenSplit(total, n);   // RANDOM arm: the same deterministic legal split
+        if (rnd != null) return PuzzleArms.split(rnd, total, n, least, lethal);   // random: a uniform legal split
         String base = buildDecideManyPrompt(snapshot(), question
                 + " (reply ALLOC: " + n + " numbers that sum to " + total + ")", labels, 1, Math.max(1, total),
                 observer != null, observer != null ? "Reason briefly, then end with EXACTLY: ALLOC: <" + n
@@ -2785,6 +2781,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  a display hint, not paying a card: no model ask, and no fallback row — the human controller
      *  takes the first legal option without prompting here (full control off), so the seat does too. */
     private static volatile boolean PRICING_FOR_SNAPSHOT = false;
+    /** Not pricing, as in a new JVM (PuzzleJobs.fresh): a game stopped mid-pricing may have left it set. */
+    static void resetForNextJob() { PRICING_FOR_SNAPSHOT = false; }
     private static String handList(Player pl, Iterable<Card> cards) {
         int[] tally = untappedManaTally(pl);
         StringBuilder b = new StringBuilder(); int i = 0;
@@ -5095,7 +5093,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 for (int i : tp) tl.add(labels.get(i));
                 List<Integer> alloc = decideAllocation(bridgeFor("targets"), "Split " + divideTotal
                         + " for " + labelOf(sa) + " among the chosen targets, in order, at least 1 each.", tl,
-                        divideTotal, EACH_TARGET_AT_LEAST_ONE);
+                        divideTotal, EACH_TARGET_AT_LEAST_ONE, null);
                 if (alloc == null || alloc.size() != tp.size()
                         || alloc.stream().mapToInt(Integer::intValue).sum() != divideTotal) {
                     // A play not yet made is not made on a lost split, as on lost targets (audit 7, item 2).
@@ -5315,7 +5313,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                     for (forge.game.GameObject ge : sa.getTargets()) tl.add(targetLabel(ge));
                     List<Integer> alloc = decideAllocation(bridgeFor("target"), "Split " + dt + " for "
                             + labelOf(sa) + " among the chosen targets, in order, at least 1 each.", tl, dt,
-                            EACH_TARGET_AT_LEAST_ONE);
+                            EACH_TARGET_AT_LEAST_ONE, null);
                     if (alloc == null || alloc.size() != tl.size()
                             || alloc.stream().mapToInt(Integer::intValue).sum() != dt) {
                         // A play not yet made is not made on a lost split, as on lost targets (audit 7, item 2).
@@ -9009,7 +9007,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 + ". Divide it as you choose among the blockers" + (trample ? " and, with trample, " + (observer != null ? defRole : "the defending player") : "")
                 + ". Give an amount for each, in the order listed, summing to " + damageDealt + ".";
         boolean noModel = rnd == null && !smartOk() && !fastOk();   // no budget left: not asked (critique A29)
-        List<Integer> a = noModel ? null : decideAllocation(fastOk() ? fast : smart, q, labels, damageDealt, rule);
+        List<Integer> a = noModel ? null : decideAllocation(fastOk() ? fast : smart, q, labels, damageDealt, rule,
+                trample ? lethal : null);
         boolean used = a != null && a.size() == labels.size() && a.stream().mapToInt(Integer::intValue).sum() == damageDealt
                 && rule.apply(a) == null;
         Map<Card, Integer> r = new java.util.HashMap<>();
@@ -9051,7 +9050,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 + " you choose among the defending player and any number of creatures they control: any amounts, no lethal"
                 + " damage needed first. Give an amount for each, in the order listed, summing to " + damageDealt + ".";
         boolean noModel = rnd == null && !smartOk() && !fastOk();
-        List<Integer> a = noModel ? null : decideAllocation(fastOk() ? fast : smart, q, labels, damageDealt, x -> null);
+        List<Integer> a = noModel ? null : decideAllocation(fastOk() ? fast : smart, q, labels, damageDealt, x -> null, null);
         boolean used = a != null && a.size() == labels.size() && a.stream().mapToInt(Integer::intValue).sum() == damageDealt;
         Map<Card, Integer> r = new java.util.HashMap<>();
         if (used) {

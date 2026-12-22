@@ -110,6 +110,110 @@ class Base(unittest.TestCase):
                 return steps, reward, info
 
 
+# A JVM playing PZL_SEEDS=a..b: each attempt asks STUB_N questions, the same ones, and writes its row as it ends.
+MANY = STUB[:STUB.index("answers = []")] + r"""
+a, _, b = os.environ["PZL_SEEDS"].partition("..")
+for seed in range(int(a), int(b or a) + 1):
+    got = [ask(i) for i in range(1, n + 1)] if str(seed) != os.environ.get("STUB_SILENT_SEED") else []
+    if str(seed) == os.environ.get("STUB_LOST_SEED"):
+        open(os.path.join(out, "game-%d-9.jsonl" % seed), "w").write(json.dumps({"t": "decision", "answer_via": "lost"}) + "\n")
+    row = {"status": "solved" if all(g.get("option") == 2 for g in got) else "failed", "seed": seed}
+    with open(os.path.join(out, "puzzle-results.jsonl"), "a") as f:
+        f.write(json.dumps(row) + "\n")
+open(os.path.join(out, "done"), "w").close()
+"""
+
+
+class AttemptsTest(Base):
+    def many(self, attempts, **stub):
+        self.starts = []
+
+        def launch(env, out_dir):
+            self.starts.append(env["PZL_SEEDS"])
+            return subprocess.Popen([sys.executable, "-c", MANY], start_new_session=True,
+                                    env=dict(env, **{k: str(v) for k, v in stub.items()}))
+        e = mtg_env.MtgEnv(launcher=launch, out_root=self.root, step_timeout_s=20, first_timeout_s=20, attempts=attempts)
+        self.no_guard()
+        self.addCleanup(e.close)
+        return e
+
+    def test_the_attempts_of_a_group_share_one_process_and_keep_their_own_verdicts(self):
+        env = self.many(3)
+        got = [self.play(env, a, puzzle="p.pzl", seed=s) for s, a in ((1, 2), (2, 1), (3, 2))]
+        self.assertEqual(self.starts, ["1..3"])
+        self.assertEqual([(steps, r) for steps, r, _ in got], [(3, 1.0), (3, 0.0), (3, 1.0)])
+        self.assertEqual([(i["seed"], i["valid"], i["decisions"], i["requests"], i["jvm_rc"]) for _, _, i in got],
+                         [(1, True, 3, 3, None), (2, True, 3, 3, None), (3, True, 3, 3, 0)])
+
+    def test_an_identical_question_of_the_next_attempt_is_a_new_decision(self):
+        """One question an attempt: the next attempt's only request is byte for byte the one just answered."""
+        env = self.many(2, STUB_N=1)
+        self.assertEqual(self.play(env, 2, puzzle="p.pzl", seed=1)[1], 1.0)
+        _, reward, info = self.play(env, 1, puzzle="p.pzl", seed=2)
+        self.assertEqual((reward, info["deduped_after_answer"], info["valid"]), (0.0, 0, True))
+
+    def test_another_puzzle_or_seed_starts_a_new_process(self):
+        env = self.many(2)
+        self.play(env, 2, puzzle="p.pzl", seed=1)
+        self.play(env, 2, puzzle="q.pzl", seed=2)
+        self.play(env, 2, puzzle="q.pzl", seed=7)
+        self.assertEqual(self.starts, ["1..2", "2..3", "7..8"])
+
+    def test_a_lost_decision_marks_its_own_attempt_only(self):
+        env = self.many(2, STUB_LOST_SEED=2)
+        self.assertTrue(self.play(env, 2, puzzle="p.pzl", seed=1)[2]["valid"])
+        self.assertFalse(self.play(env, 2, puzzle="p.pzl", seed=2)[2]["valid"])
+
+    def test_an_attempt_that_asks_nothing_does_not_lend_its_verdict_to_the_next(self):
+        env = self.many(3, STUB_SILENT_SEED=2)
+        self.play(env, 2, puzzle="p.pzl", seed=1)
+        got = self.play(env, 2, puzzle="p.pzl", seed=3)
+        self.assertEqual(self.starts, ["1..3", "3..5"])
+        self.assertEqual((got[0], got[2]["decisions"], got[2]["attempt"]), (3, 3, 0))
+        with self.assertRaises(mtg_env.EnvError):
+            env.reset(puzzle="q.pzl", seed=2)
+
+    def test_a_refused_start_leaves_no_process(self):
+        env = self.many(2)
+        self.play(env, 2, puzzle="p.pzl", seed=1)
+        proc = env.proc
+        with mock.patch.object(eval_only, "reasons", return_value=["held out"]):
+            with self.assertRaises(mtg_env.EnvError):
+                env.reset(puzzle="p.pzl", seed=2)
+        self.assertIsNotNone(proc.poll())
+
+
+class PrefixTest(Base):
+    BOLT = {"args": {"option": 2}, "field": "option", "picked": ["Cast Bolt"]}
+
+    def test_the_policy_starts_after_the_prefix_and_the_steps_are_not_its_own(self):
+        env = self.env(STUB_N=5)
+        obs = env.reset(puzzle="p.pzl", seed=1, prefix=[self.BOLT] * 3)
+        self.assertEqual(obs["step"], 1)
+        self.assertIn("Decision 4", obs["messages"][-1]["content"])
+        obs, _, done, info = env.step(2)
+        self.assertEqual((obs["step"], done, info["step"]), (2, False, 2))
+        _, reward, done, info = env.step(2)
+        self.assertEqual((reward, done, info["prefix_steps"], info["decisions"]), (1.0, True, 3, 5))
+
+    def test_a_prefix_that_does_not_fit_the_question_is_refused(self):
+        for bad, why in ((dict(self.BOLT, picked=["Cast Shock"]), "picked"), (dict(self.BOLT, field="number"), "asks"),
+                         (dict(self.BOLT, picked=["PASS"], args={"option": 1}), None)):
+            env = self.env(STUB_N=2)
+            if why is None:
+                self.assertEqual(env.reset(puzzle="p.pzl", seed=1, prefix=[bad])["step"], 1)
+                continue
+            with self.assertRaisesRegex(mtg_env.EnvError, why):
+                env.reset(puzzle="p.pzl", seed=1, prefix=[bad])
+            self.assertIsNone(env.proc)
+
+    def test_a_prefix_as_long_as_the_game_or_one_the_engine_refuses_is_refused(self):
+        with self.assertRaisesRegex(mtg_env.EnvError, "the game ended"):
+            self.env(STUB_N=2).reset(puzzle="p.pzl", seed=1, prefix=[self.BOLT] * 2)
+        with self.assertRaisesRegex(mtg_env.EnvError, "refused"):
+            self.env(STUB_N=3, STUB_ERR_AT="2").reset(puzzle="p.pzl", seed=1, prefix=[self.BOLT])
+
+
 class ParseTest(unittest.TestCase):
     def ask(self, text):
         return mtg_env.parse_ask([{"role": "user", "content": text}])
@@ -154,6 +258,7 @@ class EnvTest(Base):
         self.assertEqual([o["n"] for o in obs["legal"]["options"]], [1, 2, 3])
         self.assertEqual(obs["messages"][1]["role"], "user")
         self.assertEqual(obs["schema"], {"type": "object"})
+        self.assertEqual([t["function"]["name"] for t in obs["tools"]], ["answer"])
         env.step({"option": 1})
 
     def test_retried_request_is_one_decision(self):
@@ -343,9 +448,14 @@ class ConstantsTest(unittest.TestCase):
                                                          rules_tool=False, model="openrouter:rl/policy"))
         self.assertEqual(mtg_env.DECISION_ONLY, cond)
 
-    def test_add_opens_is_the_puzzle_runners_list(self):
-        import puzzle_baselines
-        self.assertIs(mtg_env.ADD_OPENS, puzzle_baselines.ADD_OPENS)
+    def test_the_launcher_runs_the_puzzle_runners_build(self):
+        """Build finds the compiled overlay (acceptance compiles into its own OUT since 2026-12-18; the launcher
+        looked in the Forge checkout, where there is none) and refuses one of other sources."""
+        with mock.patch.object(mtg_env.puzzle_baselines, "Build", side_effect=SystemExit("no compiled overlay")) as b:
+            launcher = mtg_env.JvmLauncher("/some/out", "/some/forge", allow_stale=True)
+            with self.assertRaisesRegex(mtg_env.EnvError, "no compiled overlay"):
+                launcher({}, "/tmp")
+            b.assert_called_once_with("/some/out", "/some/forge", None, True)
 
 
 class VerdictTest(Base):

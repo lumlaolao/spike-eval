@@ -195,6 +195,11 @@ class PlanTest(unittest.TestCase):
         again = self.plan(format="constructed", players=2, seats=[seat("human"), seat("llm", model="openrouter:acme/m1")])
         self.assertNotIn("OPENROUTER_ALLOW_EGRESS", again["env"], "the tick is never remembered")
 
+    def test_a_model_served_on_this_machine_needs_its_address_and_no_consent(self):
+        p = self.plan(format="constructed", players=2, seats=[seat("human"), seat("llm", model="openrouter:local/mine")])
+        self.assertTrue(any("OPENROUTER_BASE_URL" in x for x in p["problems"]), p["problems"])
+        self.assertFalse(any("consent" in x for x in p["problems"]), p["problems"])
+
     def test_claude_cli_needs_its_own_tick(self):
         p = self.plan(format="constructed", players=2, seats=[seat("ai"), seat("llm", model="claude-cli:opus")])
         self.assertTrue(any("CLAUDE_CLI_SEAT" in x for x in p["problems"]), p["problems"])

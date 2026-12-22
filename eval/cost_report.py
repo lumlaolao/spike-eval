@@ -32,6 +32,7 @@ import json
 import os
 import re
 import sys
+import urllib.parse
 
 from jsonl_rows import read_rows
 from pathlib import Path
@@ -278,8 +279,42 @@ def usd_of(p, pin, pout, cached=0, written=0):
     return sum(usd_parts(p, pin, pout, cached, written).values())
 
 
+# A model the operator serves on this machine (`openrouter:local/<name>` with OPENROUTER_BASE_URL on loopback): it
+# bills nobody, so it needs no price row. No provider on openrouter.ai uses this name, and the launchers refuse such a
+# spec without a loopback endpoint (local_model_problem), so a typo cannot reach a paid one.
+LOCAL_VENDOR = "local/"
+LOCAL_PRICE = {"prompt": 0.0, "completion": 0.0, "input_cache_read": 0.0, "source": "served on this machine: no bill"}
+
+
+def is_local(spec):
+    return (model_id(spec) or "").startswith(LOCAL_VENDOR)
+
+
+def is_loopback(url):
+    """True when url names this machine (LlmSpikeGui.LLMBridgeFactory.isLoopbackEndpoint)."""
+    try:
+        return (urllib.parse.urlparse(url or "").hostname or "") in ("localhost", "127.0.0.1", "::1")
+    except ValueError:
+        return False
+
+
+def local_model_problem(specs, base_url):
+    """Why a run naming these specs may not start, or None: a local/ model needs a loopback OPENROUTER_BASE_URL, and
+    one endpoint serves every API seat, so a provider's model cannot share the run with it."""
+    api = sorted({s for s in specs if model_id(s)})
+    if not any(is_local(s) for s in api):
+        return None
+    if not is_loopback(base_url):
+        return ("a local/ model is served on this machine: set OPENROUTER_BASE_URL to its loopback address "
+                "(http://127.0.0.1:<port>/v1; reach a remote GPU through an ssh tunnel)")
+    if not all(is_local(s) or model_id(s).startswith("fake/") for s in api):
+        return "one endpoint serves every seat: a local/ model cannot play in one run with %s" % ", ".join(
+            s for s in api if not is_local(s))
+    return None
+
+
 def price_of(prices, spec):
-    return prices.get(model_id(spec) or "")
+    return LOCAL_PRICE if is_local(spec) else prices.get(model_id(spec) or "")
 
 
 def identities_of(g, seat):

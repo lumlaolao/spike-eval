@@ -368,7 +368,11 @@ def plan(choices, repo, forge_home, env):
                         % " and ".join(humans))
     models = [s for s in seats if s["kind"] == "llm" and s["model"].startswith(MODEL_PREFIXES)]
     out_env = {}
-    remote = [s["seat"] for s in models if s["model"].startswith(OPENROUTER_PREFIXES)]
+    served = cost_report.local_model_problem([s["model"] for s in models], env.get("OPENROUTER_BASE_URL", ""))
+    if served:
+        problems.append(served[0].upper() + served[1:] + ".")
+    remote = [s["seat"] for s in models if s["model"].startswith(OPENROUTER_PREFIXES)
+              and not cost_report.is_local(s["model"])]
     if remote:
         if _ticked(choices, "consent_openrouter"):
             out_env["OPENROUTER_ALLOW_EGRESS"] = "1"

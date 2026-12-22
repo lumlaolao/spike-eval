@@ -14,7 +14,14 @@ import seed_policy
 import seed_registry
 
 SUITES = evalpath.EVAL / "suites"
-GUARD_VERSION = 2   # 2: content-hashed decks, every suite file, readers re-judge
+POOLS = Path(__file__).resolve().parent / "pools"
+# 2: content-hashed decks, every suite file, readers re-judge; 3: training pools, test families; 4: no generated suite
+# board trains
+GUARD_VERSION = 4
+# Generated puzzle families no model may train on, whatever a suite record's split says: the third hard suite's.
+# A held-out board of a trained family shares its cards and its trick with the training boards, so only these show
+# whether a trained model plays a kind of puzzle it has not seen.
+TEST_FAMILIES = ("equip", "infect", "landfall", "tokens")
 NO_DECK = "game episode has no deck: the launcher's default decks cannot be judged"
 
 
@@ -78,6 +85,29 @@ def puzzle_splits(suites_dir=None, repo=None):
     return _SPLITS[key][0]
 
 
+_LISTED = {}   # the files' stats -> ({sha: families}, pool shas)
+
+
+def listed(suites_dir=None):
+    """({pzl_sha256: {family, ...}} over every suite and pool record, the pzl_sha256 of every training pool board)."""
+    suites, pools = sorted(Path(suites_dir or SUITES).glob("*.json")), sorted(POOLS.glob("*.json"))
+    key = tuple(_stat_key(f) for f in suites + pools)
+    if key not in _LISTED:
+        families, pool = {}, set()
+        for f in suites + pools:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            for r in (data.get("puzzles") or []) if isinstance(data, dict) else []:
+                if not isinstance(r, dict) or not r.get("pzl_sha256"):
+                    continue
+                family = r.get("family") or (r.get("source") or {}).get("family")
+                families.setdefault(r["pzl_sha256"], set()).add(family)
+                if f in pools and r.get("split") == "train":
+                    pool.add(r["pzl_sha256"])
+        _LISTED.clear()
+        _LISTED[key] = (families, pool)
+    return _LISTED[key]
+
+
 def unverifiable(digest, suites_dir=None, repo=None):
     """Why the twin board with this sha256 could not be verified against its original (it reads held out), or None
     for a board that is no twin or that verified."""
@@ -127,14 +157,23 @@ def _puzzle_reasons(name, digest, suites_dir):
     if digest is None:
         return ["puzzle %s unreadable: its split cannot be judged" % name]
     splits = puzzle_splits(suites_dir).get(digest)
+    families, pool = listed(suites_dir)
+    held = sorted(families.get(digest, set()) & set(TEST_FAMILIES))
+    if held:
+        return ["puzzle %s is of the test family %s (eval_only.TEST_FAMILIES)" % (name, held[0])]
     if not splits:
-        return ["puzzle %s is not listed in any suite (matched by content): its split is unknown" % name]
+        return [] if digest in pool else [
+            "puzzle %s is not listed in any suite or training pool (matched by content): its split is unknown" % name]
     if "heldout" in splits:
         why = unverifiable(digest, suites_dir)
         return ["heldout puzzle %s (%s)" % (name, "unverifiable twin, read as held out: " + why if why
                                             else "a suite record with these bytes says heldout")]
-    return [] if splits == {"open"} else ["puzzle %s is not open in every suite record (splits %s)" % (
-        name, sorted(map(str, splits)))]
+    if splits != {"open"}:
+        return ["puzzle %s is not open in every suite record (splits %s)" % (name, sorted(map(str, splits)))]
+    if families.get(digest, set()) - {None}:   # 106 of the 240 were under 2 cards from a held-out one (2026-12-21)
+        return ["puzzle %s is a generated suite board, some of which are near-copies of held-out ones: a training pool's "
+                "boards train instead (train_pool.py)" % name]
+    return []
 
 
 def _deck_reasons(name, digest):

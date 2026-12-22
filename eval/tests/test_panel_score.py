@@ -16,6 +16,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # eval/
 import evalpath  # noqa: E402,F401  (every eval script folder on sys.path)
@@ -32,6 +33,8 @@ DOC = json.loads(PANELS.read_text())
 ENGINE = (evalpath.REPO / "FORGE_COMMIT").read_text().strip()
 PILOT = "openrouter:deepseek/deepseek-v4.1-flash"
 SEEDS = [7800, 7801, 7802, 7803]
+HELDOUT = EVAL / "suites" / "panels-heldout-v1.json"
+HELDOUT_SEEDS = [30000, 30001, 30002, 30003]
 
 
 def write_block(d, deck_sha, results, controller_a="llm", smart_a=PILOT, controller_b="ai", **kw):
@@ -62,10 +65,10 @@ def write_block(d, deck_sha, results, controller_a="llm", smart_a=PILOT, control
             f.write_text(json.dumps(g) + "\n" + dec)
 
 
-def results(wins, n_seeds=4):
+def results(wins, n_seeds=4, seeds=SEEDS):
     """Identity A wins the first `wins` of 2*n_seeds games."""
     out, k = {}, 0
-    for s in SEEDS[:n_seeds]:
+    for s in seeds[:n_seeds]:
         pair = []
         for _ in (0, 1):
             pair.append("A" if k < wins else "B")
@@ -74,20 +77,21 @@ def results(wins, n_seeds=4):
     return out
 
 
-def panel_run(root, name, wins_by_cell=None, default_wins=4, control_wins=4, sanity=None, skip=()):
-    panel, pool, _ = ps.load_panel(PANELS, name)
+def panel_run(root, name, wins_by_cell=None, default_wins=4, control_wins=4, sanity=None, skip=(),
+              panels=PANELS, seeds=SEEDS):
+    panel, pool, _ = ps.load_panel(panels, name)
     for c in panel["cells"]:
         if c["id"] in skip:
             continue
         dsha = ps.cell_deck_sha(c, pool)
-        write_block(Path(root) / c["id"], dsha, results((wins_by_cell or {}).get(c["id"], default_wins)))
+        write_block(Path(root) / c["id"], dsha, results((wins_by_cell or {}).get(c["id"], default_wins), seeds=seeds))
         if panel.get("control"):
-            write_block(Path(str(Path(root) / c["id"]) + ps.CONTROL_SUFFIX), dsha, results(control_wins),
+            write_block(Path(str(Path(root) / c["id"]) + ps.CONTROL_SUFFIX), dsha, results(control_wins, seeds=seeds),
                         controller_a="ai")
         for arm, w in (sanity or {}).items():
             ov = sanity_arms.arm_overrides(arm)
             write_block(sanity_arms.arm_dir(Path(root) / c["id"], arm), dsha,
-                        w(c["id"]) if callable(w) else results(w),
+                        w(c["id"]) if callable(w) else results(w, seeds=seeds),
                         controller_a=ov["controller_a"], smart_a=ov["smart_a"])
     return panel, pool
 
@@ -621,6 +625,108 @@ class TestMirrorPanel(unittest.TestCase):
         write_block(self.root / "burn", DOC["deck_pool"][1]["sha12"], {s: ("crash", "crash") for s in SEEDS})
         r = self.score()
         self.assertEqual((r["missing"], r["status"]), (["burn"], "INCOMPLETE"))
+
+
+class TestHeldoutPanel(unittest.TestCase):
+    """STR-HELDOUT: eval/suites/panels-heldout-v1.json, on the certification-holdout seeds."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name) / "run"
+        self.log = Path(self.tmp.name) / "openings.jsonl"
+        self.log.write_text("")
+        patch = mock.patch.object(ps, "OPENINGS_LOG", self.log)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def opened(self, *pilots_and_dirs):
+        self.log.write_text("".join(json.dumps({"pilot": p, "out": d}) + "\n" for p, d in pilots_and_dirs))
+
+    def play(self, **kw):
+        panel_run(self.root, "mirror", panels=HELDOUT, seeds=HELDOUT_SEEDS, sanity=ZERO_ARMS, **kw)
+
+    def report(self):
+        """(exit code, printed report) of the command."""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = ps.main([str(self.root), "--panel", "mirror", "--panel-file", str(HELDOUT), "--resamples", "50"])
+        return rc, out.getvalue()
+
+    def test_the_file_is_the_mirror_panel_on_the_certification_seeds_and_nothing_else_differs(self):
+        doc = json.loads(HELDOUT.read_text())
+        for key in ("deck_pool", "pilot_condition", "anchors"):
+            self.assertEqual(doc[key], DOC[key], key)
+        self.assertEqual(list(doc["panels"]), ["mirror"])
+        mirror, v1 = doc["panels"]["mirror"], DOC["panels"]["mirror"]
+        self.assertEqual({k: v for k, v in mirror.items() if k not in ("seeds", "note")},
+                         {k: v for k, v in v1.items() if k not in ("seeds", "note")})
+        self.assertEqual(ps.parse_seed_spec(mirror["seeds"]), list(range(30000, 30050)))
+        self.assertEqual(ps.parse_seed_spec(doc["seed_policy"]["control_seeds"]), list(range(30000, 30100)))
+        self.assertEqual({seed_policy.reserved_block(s) for s in range(30000, 30100)}, {doc["seed_policy"]["bank"]})
+        self.assertEqual(seed_registry.cited_seed_violations(seed_registry.load_registry(), range(30000, 30050)), [])
+
+    def test_the_held_out_decks_and_the_rest_are_pooled_apart_each_with_its_interval(self):
+        self.opened(("llm:" + PILOT, "runs/x"))
+        self.play(wins_by_cell={"painter": 8, "sneak-and-show": 6}, default_wins=2)
+        r = ps.score_panel(self.root, "mirror", HELDOUT, resamples=200)
+        self.assertEqual(r["status"], "VALID", r["problems"] + r["incomplete"])
+        held, rest = r["heldout"]["held_out_decks"], r["heldout"]["other_decks"]
+        self.assertEqual((held["cells"], held["n_cells"], held["score"]), (["painter", "sneak-and-show"], 2, 0.875))
+        self.assertEqual((len(rest["cells"]), rest["n_cells"], rest["score"]), (14, 14, 0.25))
+        self.assertAlmostEqual(r["pooled"]["score"], (2 * 0.875 + 14 * 0.25) / 16)
+        for part in (held, rest):
+            self.assertTrue(part["ci95"][0] < part["score"] < part["ci95"][1], part)
+        # Two cells say less than fourteen.
+        self.assertGreater(held["ci95"][1] - held["ci95"][0], rest["ci95"][1] - rest["ci95"][0])
+        _, text = self.report()
+        self.assertIn("held-out decks", text)
+        self.assertIn("87.5%", text)
+
+    def test_which_decks_are_held_out_is_read_from_the_registry_at_score_time(self):
+        self.play()
+        registry = Path(self.tmp.name) / "holdouts.json"
+        registry.write_text(json.dumps({"decks": {"burn": {"status": "held-out"}, "painter": {"status": "in-corpus"}}}))
+        with mock.patch.object(ps, "HOLDOUTS_FILE", registry):
+            r = ps.score_panel(self.root, "mirror", HELDOUT, resamples=20)
+            self.assertEqual(r["heldout"]["held_out_decks"]["cells"], ["burn"])
+            for text in ("{nope", json.dumps({"decks": {}})):     # no declared holdout: refused, not an empty split
+                registry.write_text(text)
+                with self.assertRaises(ps.PanelError):
+                    ps.score_panel(self.root, "mirror", HELDOUT, resamples=20)
+
+    def test_the_report_counts_this_pilots_openings_and_the_verdict_says_a_second_one(self):
+        self.play()
+        me, other = "llm:" + PILOT, "llm:openrouter:other/model"
+        self.opened((me, "runs/x"), (other, "runs/y"))
+        rc, text = self.report()
+        self.assertEqual(rc, 0, text)
+        self.assertIn("openings logged for this pilot: 1", text)
+        verdict = [l for l in text.splitlines() if l.startswith("verdict: ")][0]
+        self.assertTrue(verdict.startswith("verdict: VALID (") and "opening" not in verdict, verdict)
+        self.opened((me, "runs/x"), (other, "runs/y"), (me, "runs/z"))
+        rc, text = self.report()
+        verdict = [l for l in text.splitlines() if l.startswith("verdict: ")][0]
+        self.assertEqual(rc, 0)
+        self.assertIn("this pilot opened these seeds 2 times, in 2 run directories", verdict)
+
+    def test_games_no_opening_is_logged_for_are_said_in_the_verdict(self):
+        self.play()
+        _, text = self.report()
+        self.assertIn("NO OPENING LOGGED", [l for l in text.splitlines() if l.startswith("verdict: ")][0])
+        self.log.unlink()                                      # a tracked file: its absence is no "0 openings"
+        with self.assertRaises(ps.PanelError):
+            ps.score_panel(self.root, "mirror", HELDOUT, resamples=20)
+
+    def test_a_panels_v1_report_has_no_held_out_part(self):
+        panel_run(self.root, "mirror", sanity=ZERO_ARMS)
+        self.log.unlink()                                      # and never reads the log
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            ps.main([str(self.root), "--panel", "mirror", "--resamples", "20"])
+        self.assertNotIn("opening", out.getvalue().lower())
+        self.assertNotIn("held", out.getvalue().lower())
+        self.assertNotIn("heldout", ps.score_panel(self.root, "mirror", PANELS, resamples=20))
 
 
 class TestRecordedPanelSmoke(unittest.TestCase):

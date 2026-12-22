@@ -8,7 +8,9 @@ owner decides something. Keep it short: an agent reads it before choosing work.
 ## The goal (owner, 2026-12-17)
 
 A benchmark in which the model plays the whole game with no restriction, that keeps separating models as they get
-stronger, and that is cheap and fast to run. Not a stronger student: the training track was removed on 2026-12-17.
+stronger, and that is cheap and fast to run. **And, since 2026-12-21 (owner): the environment to train our own model
+on, measured by this benchmark.** The old student-training track stays removed (2026-12-17); training now goes through
+`eval/rl/` (its README is the start-to-finish guide), on boards no suite holds.
 
 ## Where things stand
 
@@ -38,6 +40,10 @@ The landings so far:
   requirements before the first answer; the panel interval clusters on seeds and a puzzle margin is withheld over
   stale floors; the review sheet shows lost and taken decisions it used to file as "other". Harness epoch 116.
   The audits and reviews are on the `notes/session` branch (`reviews/`).
+
+- **2026-12-21:** the RL environment trains: many attempts a JVM, a curriculum from recorded solutions, a sealed
+  training pool, chat-format exports, and a model served on this machine benchmarked for $0. The third hard suite's
+  four families are test-only. What it has not had is a real model: no training run has been done.
 
 **No headline score has been played yet** on any frozen panel at a current epoch, and no paid game has used any of
 the new answer fields. The last paid games are the 41 Jev games of December (branch `results/jev-2026-12`).
@@ -71,11 +77,11 @@ the new answer fields. The last paid games are the 41 Jev games of December (bra
    [PUZZLE-COMPARISON.md](PUZZLE-COMPARISON.md)); the
    generated suites have 6, 7 and 4 template families, too few for a tight family interval.
    **The random baseline is stale and blind to one kind of answer** (found 2026-12-19 re-recording the built-in
-   lines): the random arm splits combat damage evenly instead of drawing a split (`decideAllocation`), so it can
+   lines): the random arm split combat damage evenly instead of drawing a split (it draws one since harness
+   epoch 120), so it could
    never solve a puzzle whose answer is an uneven split (forge-PS_WAR1: 1/2/4), and the built-in suite's hashed
    random rates were measured at an older harness (re-measured once at epoch 111, forge-PS_STX4 was solved 9 times
-   in 40, above the cut-off; AKH1 and GRND 0 in 40; no run kept, so not quotable: re-measure before quoting). Fix both together: draw the split, re-pin the random canary,
-   re-measure every suite's free arms and freeze the suites as v2. That changes every random floor, so it is done
+   in 40, above the cut-off; AKH1 and GRND 0 in 40; no run kept, so not quotable: re-measure before quoting). What is left: re-measure every suite's free arms and freeze the suites as v2. That changes every random floor, so it is done
    once, before the first PUZ score is quoted. Until then `puzzle_score.py` refuses it (audit 11, 2026-12-20): a
    stored floor now carries the `harness_epoch` it was measured at (`puzzle_baselines.py run` stamps it), and a
    margin over a floor with no epoch or another epoch than the attempts' is withheld (exit 1, the puzzles named,
@@ -93,7 +99,8 @@ the new answer fields. The last paid games are the 41 Jev games of December (bra
 ## Waiting on the owner
 
 - The text-grammar lane: drop it, or keep its four acceptance stages in the full tier only (the state now).
-- The RL and harness-building environments (312 tests): delete, or keep in the slow group (the state now).
+- The harness-building environment (`harness_env*.py`): delete, or keep in the slow group (the state now). The RL
+  environment stays (2026-12-21).
 - How a game lost to a model's context limit is scored. Until decided it is not scored and can be replayed, like a
   bridge-down game, under its own reason.
 - Which panel score is the headline when games hit the cap: the decisive score drops them, the strict score counts

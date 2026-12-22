@@ -5,9 +5,9 @@
 Three headline scores, each with its confidence interval and the trivial baseline it beats (a score without its floor
 is not a score; `.claude/rules/eval.md`, "the 88% lesson"):
 1. **STR-AI**: win rate against Forge's AI on the frozen panels (`eval/suites/panels-v1.json`, `eval/panel_score.py`).
-2. **STR-HELDOUT**: the same on seeds blocked from every training corpus (`eval/seed_policy.py`). Not built: no
-   held-out panel, launcher or scorer exists yet; `seed_policy.py` only reserves the seeds (ARCHITECTURE.md: it is to
-   become the private mined puzzle split).
+2. **STR-HELDOUT**: the mirror panel on seeds blocked from every training corpus (`eval/seed_policy.py`),
+   `eval/suites/panels-heldout-v1.json`. Built: the panel, its gated launch and its score ("The held-out panel",
+   below). **No held-out panel has been played**, so there is no score.
 3. **PUZ**: the puzzle suite (`docs/eval/PUZZLES.md`, `eval/puzzles/puzzle_score.py`).
 
 
@@ -18,7 +18,7 @@ standard library, and every piece has a `test_<name>.py`.
 
 | Piece | File | Answers |
 |---|---|---|
-| Panels | `suites/panels-v1.json` | which matchups, which seeds, which anchors |
+| Panels | `suites/panels-v1.json`, `suites/panels-heldout-v1.json` | which matchups, which seeds, which anchors |
 | Launch | `run_batch.py --panel`, `--sanity-arms` | playing a panel and its free arms under one budget |
 | STR-AI score | `panel_score.py` | per-cell win rates, the equal-weight pool, the cross margin, STR_norm |
 | Sanity arms | `sanity_arms.py`, `aggregate.py --sanity-arms` | can a seat that does not play score? |
@@ -45,6 +45,33 @@ published order); `panel_score.py` scores any other subset `NOT A PREFIX`.
 
 The `anchors` block fixes the scale: Forge AI = 1500 Elo, the rating prior N(1500, 400²), the
 first-player prior N(0, 1) in logits, WR_AImirror = 0.5, and the random arm's 5-point no-skill band.
+
+## The held-out panel (`suites/panels-heldout-v1.json`, STR-HELDOUT)
+
+The mirror panel again (the same 16 decks, pins, `pilot_condition` and anchors), on seeds `30000..30049` of the
+`certification-holdout` block ([EVAL-DESIGN.md](EVAL-DESIGN.md) section 6.5). It is the final exam of a trained
+model: each opening spends the seeds, because a model picked or tuned on what it did there is no longer held out.
+
+```bash
+python3 eval/run_batch.py --panel mirror --panel-file eval/suites/panels-heldout-v1.json --open-heldout \
+    --sanity-arms --budget-usd X --memory-tools --lookahead --controller-a llm --smart-a <spec> --fast-a <spec> \
+    --out runs/heldout-<pilot>
+python3 eval/panel_score.py runs/heldout-<pilot> --panel mirror --panel-file eval/suites/panels-heldout-v1.json
+```
+
+- **The gate.** Without `--open-heldout` the launch is refused, a sanity-arm pilot's (`--controller-a random`) too. No
+  other panels file may play a reserved seed, flag or not: the file must be byte-identical to the tracked one. A plain
+  block (`--seeds 30000 ...`) is not gated: it runs with the reserved-seed warning, as before, and is not logged.
+- **The log.** A launch adds one line (date, pilot, git head, seeds, out directory) to
+  `eval/suites/heldout-openings.jsonl` when its first game starts, one line for all its cells and arms; commit it. A
+  launch that starts no game logs nothing. The launch prints the earlier openings of this pilot and of others.
+- **The report** is the panel's, plus the pool over the cells whose deck `eval/holdouts.json` declares held-out (now
+  Painter and Sneak and Show; read when scoring) and the pool over the other 14, each with its interval, and this
+  pilot's logged openings. The verdict line says when there are several, or none. Resuming a stopped run in the same
+  directory is an opening too; the number of run directories tells it from a second try. The held-out pool is two
+  cells, so its interval is wide. The pilot is the model spec: two checkpoints served under one spec count as one.
+- **Training side.** `eval/rl/eval_only.py` refuses every seed of the block (`eval/tests/test_eval_only.py`), and the
+  report's benchmark version differs from panels-v1's, so the two never pool.
 
 ## Launching (`run_batch.py`)
 

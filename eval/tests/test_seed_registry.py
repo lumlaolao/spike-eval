@@ -206,7 +206,7 @@ class TestSuiteReconciliation(unittest.TestCase):
 
     def test_the_frozen_panels_file_draws_only_on_eval_only_seeds(self):
         reg = sr.load_registry()
-        out = [x for x in sr.check_suites(reg) if x[0] == "panels-v1.json"]
+        out = [x for x in sr.check_suites(reg) if x[0] in ("panels-v1.json", "panels-heldout-v1.json")]
         self.assertEqual(out, [])
 
     def test_missing_suites_dir_is_not_an_error(self):

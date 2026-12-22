@@ -42,6 +42,16 @@ class SeedTest(unittest.TestCase):
         why = eval_only.reasons(seeds=[7800])
         self.assertTrue(why and "eval-only" in why[0], why)
 
+    def test_every_seed_of_the_held_out_panel_is_refused(self):
+        # STR-HELDOUT (eval/suites/panels-heldout-v1.json): the certification-holdout block, on a deck that may train.
+        doc = json.loads((ROOT / "eval/suites/panels-heldout-v1.json").read_text())
+        lo, hi = map(int, doc["panels"]["mirror"]["seeds"].split(".."))
+        self.assertEqual((lo, hi), (30000, 30049))
+        self.assertEqual(eval_only.reasons(seeds=[1000], deck=str(BURN), game=True), [])
+        for seed in range(lo, hi + 1):
+            why = eval_only.reasons(seeds=[seed], deck=str(BURN), game=True)
+            self.assertTrue(any("certification-holdout" in w for w in why), (seed, why))
+
     def test_the_attempt_seed_of_a_puzzle_is_checked(self):
         self.assertEqual(eval_only.reasons(puzzle=OPEN, seeds=[1, 2, 3]), [])
         self.assertTrue(any("frozen-legacy" in w for w in eval_only.reasons(puzzle=OPEN, seeds=[500, 501])))
@@ -427,6 +437,11 @@ class FailClosedReaderTest(unittest.TestCase):
     def test_an_unmarked_panel_seed_episode_trains_nothing(self):
         self.assertEqual(self.counts(self.write(seed=7800)), (0, 0))
 
+    def test_a_recorded_held_out_panel_episode_trains_nothing(self):
+        game = dict(deck=str(BURN), deck_sha256=eval_only.deck_sha(BURN))
+        self.assertEqual(self.counts(self.write(seed=1000, **game)), (1, 1))     # only the seed differs
+        self.assertEqual(self.counts(self.write(seed=30000, **game)), (0, 0))
+
     def test_an_unmarked_held_out_deck_episode_trains_nothing(self):
         sha = eval_only.deck_sha(ROOT / "eval/decks/painter.txt")
         self.assertEqual(self.counts(self.write(seed=3, deck="/tmp/mine.txt", deck_sha256=sha)), (0, 0))
@@ -601,6 +616,23 @@ class MutationPinsTest(unittest.TestCase):
         # `return (path, None, None)` -> `None`: the cache key for an unreadable deck must still carry its path
         gone = Path(tempfile.gettempdir()) / "eval-only-no-such-file.txt"
         self.assertEqual(eval_only._stat_key(gone), (str(gone), None, None))
+
+
+class TestFamiliesTest(unittest.TestCase):
+    """The third hard suite's families are the benchmark's unseen kind of puzzle: none of its boards trains."""
+
+    def test_no_generated_suite_board_trains_and_a_rules_board_does(self):
+        suite = json.loads((eval_only.SUITES / "puzzles-hard-gen3-v1.json").read_text())
+        rec = next(r for r in suite["puzzles"] if r["split"] == "open")
+        self.assertIn("test family " + rec["source"]["family"], eval_only.reasons(puzzle=ROOT / rec["pzl"], seeds=[1])[0])
+        suite = json.loads((eval_only.SUITES / "puzzles-hard-gen2-v1.json").read_text())
+        rec = next(r for r in suite["puzzles"] if r["split"] == "open")
+        self.assertIn("generated suite board", eval_only.reasons(puzzle=ROOT / rec["pzl"], seeds=[1])[0])
+        self.assertEqual(eval_only.reasons(puzzle=OPEN, seeds=[1]), [])
+
+    def test_the_test_families_are_the_third_suites(self):
+        suite = json.loads((eval_only.SUITES / "puzzles-hard-gen3-v1.json").read_text())
+        self.assertEqual({r["source"]["family"] for r in suite["puzzles"]}, set(eval_only.TEST_FAMILIES))
 
 
 if __name__ == "__main__":

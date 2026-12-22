@@ -92,15 +92,6 @@ def load_secrets():
             os.environ.setdefault(k.strip(), v.strip())
 
 
-def is_loopback(url):
-    """True when url names this machine (LlmSpikeGui.LLMBridgeFactory.isLoopback)."""
-    from urllib.parse import urlparse
-    try:
-        return (urlparse(url).hostname or "") in ("localhost", "127.0.0.1", "::1")
-    except ValueError:
-        return False
-
-
 def spent(out_root, bound=False):
     """What the run's directories cost at the list price; `bound`: at each model's dearest endpoint, as the budget
     is checked."""
@@ -407,9 +398,12 @@ def main(argv=None):
     if problems or not manifest.get("frozen"):
         raise SystemExit("suite does not validate or is not frozen: %s" % "; ".join(problems[:5]))
     load_secrets()
+    problem = cost_report.local_model_problem([a.model], os.environ.get("OPENROUTER_BASE_URL", ""))
+    if problem:
+        raise SystemExit(problem)
     # A loopback endpoint (the acceptance fake model) sends nothing off the machine, as the JVM's own check says.
     if (a.model.startswith(cost_report.API_PREFIXES) and os.environ.get("OPENROUTER_ALLOW_EGRESS") != "1"
-            and not is_loopback(os.environ.get("OPENROUTER_BASE_URL", ""))):
+            and not cost_report.is_loopback(os.environ.get("OPENROUTER_BASE_URL", ""))):
         raise SystemExit("OPENROUTER_ALLOW_EGRESS=1 is not set: an openrouter: or jev: model sends each position to "
                          "openrouter.ai, and that needs the owner's opt-in (secrets.env)")
     max_price = None

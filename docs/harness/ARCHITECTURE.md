@@ -2045,10 +2045,10 @@ site's decision type is cleared even when its ask returns early.
 | Arm | What it does |
 |---|---|
 | `floor` | always passes |
-| `random` | uniform over the same legal menus |
+| `random` | uniform over the same legal menus, and since harness-epoch-120 over the legal splits of a divided total: combat damage, a divided spell, a damage shield (`PuzzleArms.split`; the total exact, each target its minimum, a trampler's lethal first, one legal split no draw) |
 | `ai` | Forge's AI, the opponent and a baseline: `new LobbyPlayerAi(name, null)` (`LlmSpikeGui.seatFor`; the puzzle runner's opponent goes through `LlmSpikePuzzle.opponentSeat`), whose empty profile name makes `AiProfileUtil.getAIProp` return the compiled default of every `AiProps` key, which is none of Forge's four shipped profiles. That is the opponent of every recorded STR-AI score and stays the default: a named profile (`AI_PROFILE_A` / `AI_PROFILE_B`) is exploratory only, refused for a panel or a cited run (`run_batch.ai_profile_refusal`) and failed by `panel_score.py`, and the puzzle runner strips it, so PUZ meets the default. It moves no version stamp or `HARNESS_EPOCH`. Settings, refusals and stamp: [SETTINGS.md](SETTINGS.md). Unmeasured: how far the profiles move a win rate (`eval/research/2026-11-06-ai-profile-spread.md`) |
 | `human` | a person, on Forge's own human controller and match screen (`play-vs-llm.sh`). Only the GUI match seats one (`LlmSpikeGui.buildPlayers(true)`); `buildPlayers()` (the headless and fork runners) and `seatFor` (the puzzle runner's seats) refuse it, and `run_batch.py`'s `--controller-a/b` does not offer it, so no person's game reaches a score. One seat at most. With a person seated, Forge's "AI can't play these cards well" list is not shown (`guiRules`): no Forge AI plays the model's seat. The model's seat is unchanged |
-| `pass`, `first`, `script` | puzzle arms |
+| `pass`, `first`, `script` | puzzle arms. `script` replays a random-arm tape, its splits included: a tape recorded before harness-epoch-120 has no entry for a split and is flagged there (drift, or exhausted at its end), so a line that meets a split with a choice is re-recorded. `pass` and `first` split evenly and draw nothing |
 | `greedy:` (a model spec, `CONTROLLER_A=llm`, `LOOKAHEAD=1`) | the one-move-deep floor (`GreedyBridge`): on an empty stack, previews each cast and non-mana activation with the seat's `simulate` and takes the largest drop in the opponent's life, else passes (a preview also resolves what is already on the stack, so with something there, or without the faithful STACK line, it passes); attacks with everything; a target ask takes what the chosen play's preview assumed (the opponent's copy of a name first, each used once across a chain's asks), else ranks the opponent's side first and the seat's own last, below declining an "up to" ask, never CANCEL; any other ask the do-nothing answer; plays no land. Its stored rate carries its env and harness epoch |
 | `script:<file>` (a model spec, `CONTROLLER_A=llm`) | a written solution line played by the model seat (`ScriptBridge`): each line names the option the seat is shown, the bridge answers `answer` with it, and a line no option fits is a drift, never a guess. What kind of question it is (the play menu and its PASS option, a decline, the mana-sources ask, an attack, the answer field, the ranges, the block lists, the turn and step) is read from the `AnswerTool.Spec` the seat hands every bridge (`what`, `turn`, `phase`, `pass`, `decline`; K14), not from the prompt's wording, so a reworded ask moves no line; only the option labels are matched as shown. `GreedyBridge` reads the same Spec |
 | `replay:<game.jsonl or attempt dir>` (a model spec, `CONTROLLER_A=llm`) | a recorded attempt played again by the model seat (`ReplayBridge`, step regret step 1): each `context_call` row of the seat is one model turn, served back with its calls exactly as recorded (`answer` with every side field, `set_plan`), so skips, side effects and RNG draws are the recorded game's. Each ask must be the recorded one (answer field, option labels in order, the `N = ...` lists such as blockers and attackers, the answer range with both ends ("exactly N" or "between N and M" picks, "an integer from N through M", "N numbers ... summing to S"), the DECISION line, turn and step, message count, no new refusal), each decision row must equal the recorded row (type, n_options, choice, options; checked through the fork hook by the puzzle runner, which refuses a replay with the game log off since no row is written then), and, when the attempt's `puzzle-results.jsonl` row is beside its game log, the game must end with its status and `log_sha256`. The first difference is a drift: the runner ends the game at once, on the game thread, and the row's `status` is `drift`. A replay row (`replay_version`) is never scored: `puzzle_score.py` refuses it as no attempt. Prompt wording that differs on the same question is counted (`replay_prompt_diffs`), not a drift. A dir is read for the seed played (`game-<seed>-*.jsonl`). Only the puzzle runner checks rows and outcomes and ends the game at a drift; elsewhere (`LlmSpikeHeadless` matches) a replay seat only logs `[REPLAY] DRIFT` and answers the do-nothing option from then on. Run: `PUZZLE=<attempt dir>/<id>.pzl CONTROLLER_A=llm CONTROLLER_B=ai SMART_MODEL_A=replay:<attempt dir> FAST_MODEL_A=replay:<attempt dir> PZL_SEEDS=<the recorded seeds> EVAL_OUT=<out> TRANSCRIPTS=1`, with the recording manifest's `condition.env`. Measured (PR #365): the 14 finished claude-cli attempts of the thinking-vs-sampling study (`runs/tvs/{A-low-k1,B-max-k1,C-low-k3}`, epoch 80, storm and splice boards) replay on epoch 82 to the recorded status, `log_sha256` and engine log; those recordings hold only `play` and `target` model decisions (plus harness-auto rows), so lookups, `yield`, `keep_untapped`, blocks and multi-picks are carried by the same path but not yet shown to replay |
@@ -2233,8 +2233,8 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
     (`held (may be live): N: <seed/swap ...>; rerun when those games have ended`) and exits 1. The next resume
     decides it as any other: a finished game is skipped, an unfinished quiet one is set aside and played again. The
     newer of the log and the game file decides; a file dated in the future is left out;
-  - a model spec with no row in `eval/pricing/prices.json` is refused in every mode (a self-hosted model needs a row
-    priced at $0);
+  - a model spec with no row in `eval/pricing/prices.json` is refused in every mode; a model served on this machine
+    is `openrouter:local/<name>`: free, no row, and refused unless `OPENROUTER_BASE_URL` is loopback;
   - it plays a crashed game once more and sets the failed attempt aside (`--retries`);
   - it enforces the budget;
   - settings no flag sets that change what a seat is given (`AMBIENT_CONDITION_KEYS`: model config, loop guards,
@@ -2373,8 +2373,10 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
     (`docs/eval/SCORING.md` has the rule); otherwise `INCOMPLETE` or `NO RANDOM BASELINE`. *Why:* the pool weighs
     cells equally, so cells a budget stopped at different lengths are not the seed-paired panel, and a score
     without its floor is not a score.
-  - **STR-HELDOUT:** the same on a held-out seed band; to become the private mined puzzle split
-    (`docs/eval/BENCHMARK-V1.md`, owner decision 2026-10-18).
+  - **STR-HELDOUT:** the mirror panel on a held-out seed band (`eval/suites/panels-heldout-v1.json`), opened only by
+    `run_batch.py --open-heldout`, which logs every opening; not yet played. *Why:* a score a model was tuned on is
+    no held-out score, so each look at the seeds is on record. The private mined puzzle split that is to replace it
+    (`docs/eval/BENCHMARK-V1.md`, owner decision 2026-10-18) is not built.
   - **PUZ:** the puzzle suite (`docs/eval/PUZZLES.md`), where Forge enforces the goal and a solve is judged
     by the engine. Its hard suite (`eval/suites/puzzles-hard-gen-v1.json`) is generated (`eval/puzzles/puzzle_gen.py`): each
     board's own written line is its reference line (`arm: written`), replayed against Forge's AI, and a board is
@@ -2512,9 +2514,12 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
   overlay classes) and scores 1 or 0. Status: dev-grade, not yet isolation-grade: a same-user grader cannot resist
   code it runs (`eval/research/2026-11-07-harness-env-tasks.md`).
 - **The RL play environment (`eval/rl/`, `eval/rl/README.md`)** exposes a Forge puzzle or game as `reset` / `step` for
-  fine-tuning (`MtgEnv`), with the engine's own verdict as the reward; `rollout.py` writes trajectories, and
-  `eval_only.py` keeps panel seeds, held-out decks and heldout puzzles out of the training data (tests:
-  `eval/tests/test_eval_only.py`). Stdlib only, loopback only, no model call. It changes nothing in `forge-overlay/`.
+  fine-tuning (`MtgEnv`), with the engine's own verdict as the reward; `rollout.py` writes trajectories (a puzzle's
+  group of attempts in one JVM, `--jobs` groups at once), `demos.py` records solutions and starts a policy K
+  decisions before their end, `train_pool.py` draws and seals training boards, `export.py` writes chat JSONL, and
+  `eval_only.py` keeps panel seeds, held-out decks, heldout puzzles and four whole puzzle families out of the training
+  data (tests: `eval/tests/test_eval_only.py`). Stdlib only, loopback only, no model call. It changes nothing in
+  `forge-overlay/`. The trained model is benchmarked as `openrouter:local/<name>` (`cost_report.local_model_problem`).
 - **The eval page (`demo_eval.py`, `/eval.html`)** shows an acceptance run's stages, PUZ from the recorded results
   via `puzzle_score.score`, a hard-suite check as a labelled pilot (`--hard-results`, never pooled), and the STR
   scores as not yet run with their cost.
@@ -2524,7 +2529,8 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
 1. **`eval/harness_acceptance.sh`:**
    - an isolated compile, which records the overlay hash it compiled in `overlay-sha.txt`; the puzzle launchers
      (`puzzle_baselines.Build`) run only a build whose hash is the checkout's, unless `--allow-stale-build`, which
-     the run's provenance records (`docs/eval/PUZZLES.md`);
+     the run's provenance records (`docs/eval/PUZZLES.md`). Zero-model puzzle runs share JVMs (`PUZZLE_JOBS=1`,
+     `PuzzleJobs.java`): each run is played as a JVM of its own would play it (its section "Many runs in one JVM");
    - every Java and Python test, with a declared-vs-run count; no Java test may skip, and Python skips may not
      exceed the pinned `pytests.skipped_max` (the optional live-model class); the Python files run in shards side
      by side, each file in exactly one; each suite's temp directory is the run's own, and a file the tests leave in

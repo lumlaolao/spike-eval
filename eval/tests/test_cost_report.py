@@ -26,6 +26,29 @@ def write(d, name, rows):
             f.write(json.dumps(r) + "\n")
 
 
+class LocalModelTest(unittest.TestCase):
+    """A model the operator serves (openrouter:local/<name>) bills nobody and plays only against a loopback endpoint."""
+
+    LOCAL = "openrouter:local/mine"
+
+    def test_it_is_priced_at_nothing_without_a_row(self):
+        self.assertEqual(cr.usd_of(cr.price_of({}, self.LOCAL), 10 ** 6, 10 ** 6, 5), 0)
+        self.assertIsNone(cr.price_of({}, "openrouter:acme/mine"))
+        with tempfile.TemporaryDirectory() as d:
+            write(d, "game-1.jsonl", [{"t": "context_call", "tier": "smart", "prompt_tokens": 9, "completion_tokens": 9},
+                                      {"t": "game", "smart_a": self.LOCAL, "fast_a": self.LOCAL}])
+            r = cr.report_dir(d, {})
+        self.assertEqual((r["usd"], list(r["unpriced"]), sorted(r["models"])), (0, [], ["local/mine"]))
+
+    def test_it_is_refused_off_this_machine_and_beside_a_providers_model(self):
+        here = "http://127.0.0.1:8000/v1"
+        self.assertIsNone(cr.local_model_problem([self.LOCAL, None, "floor"], here))
+        self.assertIsNone(cr.local_model_problem([OR], ""))
+        for url in ("", None, "https://openrouter.ai/api/v1", "http://127.0.0.1.evil.com/v1"):
+            self.assertIn("OPENROUTER_BASE_URL", cr.local_model_problem([self.LOCAL], url))
+        self.assertIn(OR, cr.local_model_problem([self.LOCAL, OR], here))
+
+
 class CostReportTest(unittest.TestCase):
     def test_context_calls_are_priced_and_decision_rows_are_not_added_on_top(self):
         with tempfile.TemporaryDirectory() as d:

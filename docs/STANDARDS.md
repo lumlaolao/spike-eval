@@ -265,7 +265,8 @@ most log questions).
   with a block of about six games per arm, read it, and only then buy the next block; say what a
   block will cost before starting it (`cost_report.py --plan N`). Prefer the measurement that costs
   nothing (a loopback game, the unit tests) or cents (the tool-use suite) when it answers the
-  question. A model with no entry in `eval/pricing/prices.json` is not run.
+  question. A model with no entry in `eval/pricing/prices.json` is not run (one you
+  serve yourself, under the vendor name `local/`, needs none).
 - Real paid runs use only the model the owner has authorised, named once in `CLAUDE.md` ("Owner
   rules"), always with `EVAL_OUT` set. Never set `OPENROUTER_ALLOW_EGRESS` on the owner's behalf.
 - A finding is a harness defect unless the prompt shows the model had what it needed

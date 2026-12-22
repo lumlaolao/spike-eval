@@ -12,7 +12,8 @@ An episode's step lines come first, then its episode line, so a reader can strea
 `grpo_groups` and `sft_examples` read the file back. Reward, validity and the training rules: eval/rl/README.md.
 
 A policy is any callable obs -> action (an int is {option}, a list is {options}, a dict is the answer's arguments);
-`random` and `first` are built in; `module:function` loads one. Zero model calls. This script does not take the
+`random`, `first` and `demo` (a puzzle's recorded solution, demos.py) are built in; `module:function` loads one,
+called from --jobs threads at once (`endpoint_policy:policy` asks a model server on this machine). This script does not take the
 shared JVM lock: wrap the command in it when other agents share the machine.
 """
 import argparse
@@ -21,11 +22,14 @@ import json
 import random
 import statistics
 import sys
+import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # eval/, for evalpath, which adds eval/rl
 import evalpath  # noqa: E402,F401
+import demos  # noqa: E402
 import eval_only  # noqa: E402
 import mtg_env  # noqa: E402
 
@@ -96,15 +100,22 @@ class StampMismatch(RuntimeError):
     """An episode ran on another build or interface than the ones already in the file."""
 
 
+def build_stamps(stamps):
+    """The stamps that say which build and interface an episode ran on: all but the puzzle's own hash, which
+    differs from puzzle to puzzle (with it, a file refused its second puzzle)."""
+    return {k: v for k, v in (stamps or {}).items() if k != "pzl_sha256"}
+
+
 def run_episode(env, policy, group, episode_id, out, reset_kwargs, max_steps=400, run_id=None, pin=None):
     """Play one episode and write its step lines and then its episode line to `out`, all at once when it ends (a
     crash leaves no half episode). A step line says whether the engine took the answer (`accepted`: False when
     the next observation is a correction). The env is closed, and its JVM with it, if the policy raises.
     `pin` ({} to start) holds the build stamps of the episodes already in the file: an episode with other stamps
     raises StampMismatch before anything is written."""
-    lines = []
+    lines, tools = [], None
     try:
         obs = env.reset(**reset_kwargs)
+        tools = obs.get("tools")   # one list for the whole episode: kept on its record
         steps, reward, done, info = 0, 0.0, False, {}
         while not done:
             action = policy(obs)
@@ -112,6 +123,8 @@ def run_episode(env, policy, group, episode_id, out, reset_kwargs, max_steps=400
             line = {"type": "step", "episode_id": episode_id, "group": group, "step": obs["step"],
                     "kind": obs["kind"], "messages": obs["messages"], "legal": obs["legal"],
                     "action": action if not isinstance(action, tuple) else list(action), "args": args}
+            if obs.get("tools") != tools:
+                line["tools"] = obs.get("tools")
             steps += 1
             if steps >= max_steps:   # a runaway episode is cut and never trained on
                 lines.append(dict(line, accepted=True))
@@ -124,11 +137,13 @@ def run_episode(env, policy, group, episode_id, out, reset_kwargs, max_steps=400
         env.close()
         raise
     stamps = info.get("stamps") or {}
-    if pin is not None and stamps:
-        if pin.setdefault("stamps", stamps) != stamps:
-            raise StampMismatch("episode %s ran on %s, the file's episodes on %s" % (episode_id, stamps, pin["stamps"]))
+    built = build_stamps(stamps)
+    if pin is not None and built:
+        if pin.setdefault("stamps", built) != built:
+            raise StampMismatch("episode %s ran on %s, the file's episodes on %s" % (episode_id, built, pin["stamps"]))
     rec = {"type": "episode", "episode_id": episode_id, "run_id": run_id, "group": group, "reward": reward,
-           "valid": bool(info.get("valid", False)), "n_steps": steps, "stamps": stamps, "info": info}
+           "valid": bool(info.get("valid", False)), "n_steps": steps, "stamps": stamps, "info": info,
+           "tools": tools}
     rec["guard"] = eval_only.GUARD_VERSION
     if env.eval_only:   # from the env, not info: a cut episode has no result info (close() leaves it)
         rec["eval_only"] = list(env.eval_only)
@@ -138,21 +153,66 @@ def run_episode(env, policy, group, episode_id, out, reset_kwargs, max_steps=400
     if "deck" in rec:
         rec["deck_sha256"] = eval_only.deck_sha(rec["deck"])
     rec["puzzle_id"] = Path(reset_kwargs["puzzle"]).stem if "puzzle" in reset_kwargs else None
+    if reset_kwargs.get("prefix"):   # the decisions a demo played before the policy's first
+        rec["prefix_steps"] = len(reset_kwargs["prefix"])
     out.write("".join(json.dumps(l, sort_keys=True) + "\n" for l in lines + [rec]))
     out.flush()
     return rec
 
 
-def run_group(env, policy_spec, group, resets, out, policy_seed=0, max_steps=400, run_id=None, pin=None):
+def run_group(env, policy_spec, group, resets, out, policy_seed=0, max_steps=400, run_id=None, pin=None, demo=None):
     """One group: len(resets) episodes of one puzzle (attempt seeds) or of different games (game seeds). Returns
     the records. `run_id` (a uuid per invocation of this script) is in every episode id, so a crashed run's orphan
     step lines cannot be taken for the steps of a later episode with the same group and index."""
     run_id = run_id or uuid.uuid4().hex[:8]
     recs = []
     for i, kw in enumerate(resets):
-        policy = load_policy(policy_spec, seed="%s/%s/%s" % (policy_seed, group, i))
+        if policy_spec == "demo":
+            policy = demos.policy(demo["steps"][len(kw.get("prefix") or ()):])
+        else:
+            policy = load_policy(policy_spec, seed="%s/%s/%s" % (policy_seed, group, i))
         recs.append(run_episode(env, policy, group, "%s:%s#%d" % (run_id, group, i), out, kw, max_steps, run_id, pin))
     return recs
+
+
+class _Out:
+    """The trajectory file as several threads write it: run_episode writes an episode in one call, so a lock on the
+    call keeps episodes whole."""
+
+    def __init__(self, f):
+        self.f, self.lock = f, threading.Lock()
+
+    def write(self, text):
+        with self.lock:
+            self.f.write(text)
+            self.f.flush()
+
+    def flush(self):
+        pass
+
+
+def run_groups(make_env, policy_spec, groups, out, jobs=1, **kw):
+    """Play `groups` ([(group, resets, demo)]) on `jobs` environments at once, one JVM each; the records in group
+    order. The first error stops the groups not yet started, closes every environment, and is raised."""
+    local, envs, stop, out = threading.local(), [], threading.Event(), _Out(out)
+
+    def one(g):
+        if stop.is_set():
+            return []
+        if not hasattr(local, "env"):
+            local.env = make_env()
+            envs.append(local.env)
+        try:
+            return run_group(local.env, policy_spec, g[0], g[1], out, demo=g[2], **kw)
+        except BaseException:
+            stop.set()
+            raise
+    try:
+        with ThreadPoolExecutor(max(1, jobs)) as ex:
+            return [r for recs in ex.map(one, groups) for r in recs]
+    finally:
+        for e in envs:
+            e.close()
 
 
 # ------------------------------------------------------------------ readers for training
@@ -202,12 +262,14 @@ def grpo_groups(episodes, normalize=True):
     """{group: [{"episode_id", "reward", "advantage", "steps"}]} for trainable episodes. The advantage is the
     group-relative one, (r - mean) / (std + 1e-6) (or r - mean when normalize is False). A group whose rewards
     are all equal, including one with a single valid episode left after the others were dropped, has advantage 0
-    everywhere, i.e. no gradient (the usual all-fail group of a hard puzzle). `steps` holds only the decisions the
+    everywhere, i.e. no gradient (the usual all-fail group of a hard puzzle). A group is one run's: two runs may have
+    played another policy (the demos, an older checkpoint), which is no baseline for this one. `steps` holds only the decisions the
     engine took: a refused answer is not a step to reinforce or to penalize."""
     groups = {}
     for e in episodes:
         if trainable(e):
-            groups.setdefault(e["group"], []).append(e)
+            key = "%s:%s" % (e["run_id"], e["group"]) if e.get("run_id") else e["group"]
+            groups.setdefault(key, []).append(e)
     out = {}
     for g, eps in groups.items():
         rs = [e["reward"] for e in eps]
@@ -221,7 +283,8 @@ def grpo_groups(episodes, normalize=True):
 
 def sft_examples(episodes):
     """Rejection sampling: one chat example per accepted decision of every trainable, solved episode: the messages
-    the policy saw, and the `answer` call it made as the assistant turn. A step the engine refused is not an
+    and the tools the policy saw (a chat template writes both into the prompt, so they are the benchmark's own), and
+    the `answer` call it made as the assistant turn. A step the engine refused is not an
     example (its answer was wrong, whatever the episode's reward)."""
     ex = []
     for e in episodes:
@@ -233,7 +296,8 @@ def sft_examples(episodes):
             call = {"id": "call_answer_%d" % s["step"], "type": "function",
                     "function": {"name": "answer", "arguments": json.dumps(s["args"])}}
             ex.append({"episode_id": e["episode_id"], "step": s["step"],
-                       "messages": s["messages"] + [{"role": "assistant", "content": None, "tool_calls": [call]}]})
+                       "messages": s["messages"] + [{"role": "assistant", "content": None, "tool_calls": [call]}],
+                       "tools": s.get("tools") or e.get("tools") or []})
     return ex
 
 
@@ -241,11 +305,16 @@ def sft_examples(episodes):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--puzzle", action="append", default=[], help="a .pzl file (repeatable)")
+    ap.add_argument("--puzzle", action="append", default=[], help="a .pzl file or a directory of them (repeatable)")
+    ap.add_argument("--limit", type=int, help="play only the first N puzzles")
+    ap.add_argument("--demos", help="demo file (demos.py): needed by --policy demo and --from-end")
+    ap.add_argument("--from-end", type=int, help="start each puzzle this many decisions before the end of its demo "
+                                                 "(a demo no longer than this starts at its first decision)")
+    ap.add_argument("--jobs", type=int, default=1, help="JVMs at once (about 1 GB each)")
     ap.add_argument("--game-seed", action="append", type=int, default=[], help="a game seed (repeatable)")
     ap.add_argument("--deck", help="deck file for --game-seed")
     ap.add_argument("--group-size", type=int, default=1, help="episodes per puzzle (seeds 1..G) / per game seed")
-    ap.add_argument("--policy", default="random", help="random | first | module:function")
+    ap.add_argument("--policy", default="random", help="random | first | demo | module:function")
     ap.add_argument("--policy-seed", default="0")
     ap.add_argument("--max-steps", type=int, default=400)
     ap.add_argument("--out", required=True, help="trajectory JSONL (refused when it has content, unless --append)")
@@ -254,18 +323,34 @@ def main(argv=None):
                     help="play heldout puzzles / reserved seeds anyway, for a floor measurement: the episodes are "
                          "marked eval_only and the readers never train on them")
     ap.add_argument("--keep-out", action="store_true", help="keep the JVM scratch directories")
-    ap.add_argument("--forge", help="Forge checkout (default $FORGE_HOME or /root/forge)")
+    ap.add_argument("--build", help="a compiled build (default: the newest acceptance build of this checkout)")
+    ap.add_argument("--forge", help="Forge checkout (default $FORGE_HOME)")
+    ap.add_argument("--allow-stale-build", action="store_true")
     a = ap.parse_args(argv)
+    a.puzzle = [str(p) for p in demos.puzzle_files(a.puzzle)][:a.limit]
     if not a.puzzle and not a.game_seed:
         ap.error("give --puzzle or --game-seed")
     attempts = range(1, a.group_size + 1)
-    resets = [("puzzle", Path(p).stem, [{"puzzle": p, "seed": s} for s in attempts]) for p in a.puzzle]
-    resets += [("game", "game-%d" % s, [{"seed": s + i, "deck": a.deck} for i in range(a.group_size)])
+    if (a.policy == "demo" or a.from_end is not None) and not a.demos:
+        ap.error("--policy demo and --from-end need --demos")
+    if a.from_end is not None and a.from_end < 1:
+        ap.error("--from-end is at least 1: the policy needs a decision to make")
+    by_sha = demos.load(a.demos) if a.demos else {}
+    resets = []
+    for p in a.puzzle:
+        demo, name, start = by_sha.get(eval_only.puzzle_sha(p)), Path(p).stem, {}
+        if a.demos and demo is None:
+            ap.error("%s has no demo in %s" % (p, a.demos))
+        if a.from_end is not None:
+            start = {"prefix": demo["steps"][:max(0, len(demo["steps"]) - a.from_end)]}
+            name += "@-%d" % a.from_end   # another start is another problem: its rewards are another group's
+        resets.append((name, [dict(start, puzzle=p, seed=s) for s in attempts], demo))
+    resets += [("game-%d" % s, [{"seed": s + i, "deck": a.deck} for i in range(a.group_size)], None)
                for s in a.game_seed]
     dup = eval_only.duplicate_groups(a.puzzle, a.game_seed, a.group_size)
     if dup:
         ap.error("a group would be played twice: %s" % "; ".join(dup))
-    why = sorted({w for _, _, rs in resets for kw in rs for w in eval_only.reasons(
+    why = sorted({w for _, rs, _ in resets for kw in rs for w in eval_only.reasons(
         puzzle=kw.get("puzzle"), seeds=[kw["seed"]], deck=kw.get("deck"), game=kw.get("puzzle") is None)})
     if why and not a.allow_eval_only:
         ap.error("eval-only data, never training data (eval/rl/README.md, \"Eval-only data\"): %s; "
@@ -279,7 +364,7 @@ def main(argv=None):
         if pre_guard and not old:
             ap.error("%s holds only episodes written before the guard (%d): the readers drop them, so appending "
                      "pins no stamps; start a new file" % (a.out, pre_guard))
-        known = {json.dumps(e.get("stamps"), sort_keys=True): e["stamps"] for e in old if e.get("stamps")}
+        known = {json.dumps(b, sort_keys=True): b for b in (build_stamps(e.get("stamps")) for e in old) if b}
         if len(known) > 1:
             ap.error("%s already mixes builds or interfaces (%d stamp sets): it cannot take more" % (a.out, len(known)))
         if known:
@@ -289,23 +374,27 @@ def main(argv=None):
             glue = f.read(1) != b"\n"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     run_id = uuid.uuid4().hex[:8]
-    env = mtg_env.MtgEnv(launcher=mtg_env.JvmLauncher(forge_home=a.forge), keep_out=a.keep_out,
-                         allow_eval_only=a.allow_eval_only)
-    recs = []
+    launcher = mtg_env.JvmLauncher(a.build, a.forge, allow_stale=a.allow_stale_build)
+
+    def make_env():
+        return mtg_env.MtgEnv(launcher=launcher, keep_out=a.keep_out, allow_eval_only=a.allow_eval_only,
+                              attempts=a.group_size if a.puzzle else 1)
     try:
         with open(out_path, "a", encoding="utf-8") as out:
             if glue:
                 out.write("\n")
-            for _, group, rs in resets:
-                recs += run_group(env, a.policy, group, rs, out, a.policy_seed, a.max_steps, run_id, pin)
+                out.flush()
+            recs = run_groups(make_env, a.policy, resets, out, a.jobs, policy_seed=a.policy_seed,
+                              max_steps=a.max_steps, run_id=run_id, pin=pin)
     except StampMismatch as e:
         print("refusing to mix builds in one file: %s" % e, file=sys.stderr)
         return 2
-    finally:
-        env.close()
     for r in recs:
         print("%s reward=%s valid=%s steps=%d status=%s" % (r["episode_id"], r["reward"], r["valid"], r["n_steps"],
                                                            r["info"].get("status", r["info"].get("winner"))))
+    ok = [r for r in recs if r["valid"]]
+    print("%d episodes, %d valid, %d solved or won (%s)" % (
+        len(recs), len(ok), sum(r["reward"] > 0 for r in ok), a.policy))
     return 0
 
 
