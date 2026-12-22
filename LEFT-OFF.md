@@ -573,3 +573,24 @@ NEXT (in this order):
   1,540 random playouts found none: dropped, no_verified_line. GRND and WAR1 dropped the same way.
 - Left after the freeze: point README, rl/README, PUZZLES.md, WORK-PLAN items 7 and 9, acceptance's scoring stage
   at v2; tests; full acceptance (no JVM running); PR; merge. Then free sweeps from block fz17.
+
+## 2026-12-22 05:55 UTC: seat fixes reviewed clean; final floors running
+- Branch data/puzzle-suites-v2 (worktree /home/user/wt-v2), head 5 commits of seat fixes ending 0bc7585b plus a
+  test-only commit. Harness epoch 121. Fixed (each with a red-then-green test in GoldenChecksTest):
+  announced mana X unlimited (PS_ACR1 out of memory); "pay any number of times" count taken by Forge's AI code;
+  "you may pay {X}" in a trigger cost never asked; non-X counts asked by script variable with no limit; count lost
+  on the move to the stack (Taste of Paradise free life); March cycle hidden when only castable by exiling; a
+  cost-lowering count asked among the values that pay; counts forgotten after cancel/activation; effect-cast spells
+  carry the count and the seat picks the cards; optional trigger text placeholders.
+- Reviews (same reviewer, four passes): reviews/review-suites-v2-{17271126,0caaf698,0e505ae0,0bc7585b}.md:
+  HIGH, MEDIUM, MEDIUM, CLEAN.
+- Acceptance full tier on 0bc7585b (scratchpad acr/acc5): 22 PASS, 1 FAIL = one Python test's hand-built
+  arguments (fixed in the next commit); Java 1837/1837, pins unchanged. Final head needs its own run.
+- Floors: scratchpad v4/ (lane.sh, build_v2.sh, chain.sh), build acr/acc5 (overlay 25c44608673a), from
+  /home/user/wt-train detached at 0bc7585b. Started 05:52 UTC, about 100 minutes, then chain.sh freezes v2 into
+  wt-v2/eval/suites and records the replays. Do not edit forge-overlay in wt-v2 before that (the build must match).
+- Uncommitted in wt-v2 on purpose until the v2 files exist: v1->v2 paths in README, rl/README, PUZZLES, DEMO, JEV,
+  acceptance's scoring stage, puzzle_solve/twin docstrings; CommittedSuiteVersionsTest in test_puzzle_suite.py.
+- Known gaps left (not in this PR): an effect cast that announces no count still pays non-mana costs through
+  ComputerUtil.playStack with AiCostDecision (ownership row says so); Goblin Polka Band's "at random" targets are
+  asked of the seat; forge-PS_AFR3 has no line (1,540 random playouts found none).
