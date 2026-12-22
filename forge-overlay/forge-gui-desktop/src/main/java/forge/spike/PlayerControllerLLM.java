@@ -5734,9 +5734,7 @@ class PlayerControllerLLM extends PlayerControllerAi {
             sa.setHostCard(game.getAction().moveToStack(source, sa));
             // The card on the stack is a new object: the counts announced before the move (announceX) go with it,
             // where a RaiseCost reads them. Without this Taste of Paradise gained its life for payments never made.
-            if (sa.hasParam("Announce"))
-                for (String v : sa.getParam("Announce").split(","))
-                    if (!"X".equalsIgnoreCase(v.trim())) sa.getHostCard().setSVar(v.trim(), sa.getSVar(v.trim()));
+            for (String var : announcedCounts(sa)) sa.getHostCard().setSVar(var, sa.getSVar(var));
         }
         if (!sa.isCopied()) { sa.resetPaidHash(); sa.setPaidLife(0); }
         sa = forge.game.GameActionUtil.addExtraKeywordCost(sa);
@@ -5813,6 +5811,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 rollBack(sa, asChosen, castFrom, hzPos, pay, source);
                 return true;
             }
+            // The stack plays a copy of an activated ability (MagicStack.add, which also clears the original's X):
+            // the original forgets its counts, or the next menu prices them (Goblin Polka Band).
+            if (sa.isActivatedAbility()) { forgetCounts(sa); forgetCounts(asChosen); }
             playSeen(sa, hz);
             // A mana ability floats mana and changes nothing the guard counts: cancel, float, cancel stays bounded.
             if (!sa.isManaAbility()) playMade();
@@ -5891,6 +5892,44 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  The menu's object is the one announced on, so it is cleared down its chain. */
     static void forgetX(SpellAbility sa) {
         for (SpellAbility s = sa; s != null; s = s.getSubAbility()) s.setXManaCostPaid(null);
+        forgetCounts(sa);
+    }
+
+    /** The counts a play announces other than X ({@code Announce$ NumTimes}, a March's {@code Exiled}). */
+    static List<String> announcedCounts(SpellAbility sa) {
+        List<String> out = new ArrayList<>();
+        if (sa != null && sa.hasParam("Announce"))
+            for (String v : sa.getParam("Announce").split(","))
+                if (!v.trim().isEmpty() && !"X".equalsIgnoreCase(v.trim())) out.add(v.trim());
+        return out;
+    }
+
+    /** {@code var} read as {@code k} on the ability and on its card, where the engine's costs read it (a RaiseCost's
+     *  {@code Amount$}, {@code Mana<2 R\NumTimes>}). */
+    static void setCount(SpellAbility sa, String var, int k) {
+        sa.setSVar(var, Integer.toString(k));
+        if (sa.getHostCard() != null) sa.getHostCard().setSVar(var, Integer.toString(k));
+    }
+
+    /** A play that did not happen, or an activated ability whose copy is on the stack, forgets the counts announced
+     *  for it: the ability's own value goes and the card's reads none. A count left behind priced the next menu
+     *  (Taste of Paradise announced at 2 and cancelled read two payments more and was hidden; review of 17271126). */
+    static void forgetCounts(SpellAbility sa) {
+        if (sa == null) return;
+        Card host = sa.getHostCard();
+        for (String var : announcedCounts(sa)) {
+            sa.removeSVar(var);
+            if (host != null && host.hasSVar(var)) host.setSVar(var, "0");
+        }
+    }
+
+    /** Whether {@code sa}'s card lowers its own cost by a static (a March's "{2} less for each card exiled this
+     *  way"): a count it announces may then pay only from some number up. */
+    static boolean lowersOwnCost(SpellAbility sa) {
+        if (sa == null || sa.getHostCard() == null) return false;
+        for (forge.game.staticability.StaticAbility st : sa.getHostCard().getStaticAbilities())
+            if ("ReduceCost".equals(st.getParam("Mode"))) return true;
+        return false;
     }
 
     /** {@link forge.game.GameActionUtil#rollbackAbility}, then the play (and the menu's object it came from) forgets
@@ -6635,16 +6674,13 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // What the cost announces is the seat's, as in a cast: "you may pay {2}{R} any number of times" was paid as
         // often as the mana allowed by Forge's AI payment code (ComputerUtilMana.calculateManaCost, which also paid
         // Tranquil Frillback's "up to three times" five times), and "you may pay {X}" at X=0 (probe, 2026-12-22).
-        List<String> counts = new ArrayList<>();
-        if (who == getPlayer() && sa.getPayCosts() != null && !sa.isCopied() && !sa.isWrapper()) {
-            announceX(sa, effect);
-            if (sa.hasParam("Announce"))
-                for (String v : sa.getParam("Announce").split(",")) if (!"X".equalsIgnoreCase(v.trim())) counts.add(v.trim());
-        }
+        boolean announces = who == getPlayer() && sa.getPayCosts() != null && !sa.isCopied() && !sa.isWrapper();
+        if (announces) announceX(sa, effect);
         try { return playNoStackAnnounced(who, sa, effect); }
-        // The count stays on the card, as the engine's human path leaves it; the ability's own copy would outlive
-        // this payment and decide the next one, whoever controls the card then.
-        finally { for (String v : counts) sa.removeSVar(v); }
+        // The ability's own count is what the payment and the effect read (it comes before the card's, which Forge's
+        // payment code overwrites for NumTimes with the most payable); left there it would outlive this payment and
+        // decide the next one, whoever controls the card then.
+        finally { if (announces) forgetCounts(sa); }
     }
 
     private boolean playNoStackAnnounced(Player who, SpellAbility sa, boolean effect) {
@@ -9188,30 +9224,41 @@ class PlayerControllerLLM extends PlayerControllerAi {
                 for (String v : announce.split(",")) {
                     String var = v.trim();
                     org.apache.commons.lang3.Range<Integer> range = forge.game.ability.AbilityUtils.getAnnouncementBounds(sa, var);
-                    if ("X".equalsIgnoreCase(var) && paysManaX(sa)) {
-                        // The engine's bounds do not ask what the mana pays: Kozilek's Command was asked with no limit
-                        // and announced at X=1864453463, whose cost ran the game out of memory (PS_ACR1, seed 37).
-                        int most = mostPayableManaX(sa, range.getMinimum(), effect);
-                        int top = Math.min(most, range.getMaximum());
-                        sa.setXManaCostPaid(announcedPayableX(sa, range.getMinimum(), top,
-                                top < most ? " (up to " + top + ")" : " (you can pay for X up to " + most + ")"));
-                        needX = false;
-                        continue;
-                    }
+                    int lo = range.getMinimum(), hi = range.getMaximum();
                     if ("X".equalsIgnoreCase(var)) {
                         needX = false;
-                        sa.setXManaCostPaid(announcedPayableX(sa, range.getMinimum(), range.getMaximum(),
-                                range.getMaximum() < 99 ? " (up to " + range.getMaximum() + ")" : ""));
+                        String note = hi < 99 ? " (up to " + hi + ")" : "";
+                        if (paysManaX(sa)) {
+                            // The engine's bounds do not ask what the mana pays: Kozilek's Command was asked with no
+                            // limit and announced at X=1864453463, whose cost ran the game out of memory (PS_ACR1).
+                            int most = mostPayableManaX(sa, lo, effect);
+                            if (most <= hi) note = " (you can pay for X up to " + most + ")";
+                            hi = Math.min(most, hi);
+                        }
+                        sa.setXManaCostPaid(announcedPayableX(sa, lo, hi, note));
                         continue;
                     }
                     // A count that is not X (how many times a cost is paid, how many cards a March exiles): asked by
-                    // what it counts and up to what can be paid. It was asked as the script's variable ("Choose
+                    // what it counts and among what can be paid. It was asked as the script's variable ("Choose
                     // PseudoKicker") with every integer through 2147483647 legal (probe, 2026-12-22).
-                    int most = mostPayableCount(sa, var, range.getMinimum(), range.getMaximum(), effect);
-                    int value = announced(sa, var, countTitle(sa, var), range.getMinimum(), most,
-                            most < range.getMaximum() ? " (" + most + " at most can be paid now)" : " (up to " + most + ")");
-                    sa.setSVar(var, Integer.toString(value));
-                    sa.getHostCard().setSVar(var, Integer.toString(value));
+                    int value;
+                    if (lowersOwnCost(sa)) {
+                        // Each more makes the mana cheaper, so the least that pays may not be none: Explosive
+                        // Singularity with five lands pays from five creatures tapped (review of 17271126).
+                        List<Integer> ok = payableCounts(sa, var, lo, hi, effect);
+                        StringBuilder vals = new StringBuilder();
+                        for (int v2 : ok) vals.append(vals.length() == 0 ? "" : ", ").append(v2);
+                        value = ok.isEmpty() ? lo : ok.size() == 1 ? ok.get(0)
+                                : chooseNumber(sa, "Choose " + countTitle(sa, var) + " for " + verbOf(sa) + " " + labelOf(sa)
+                                        + " (its cost can be paid now with " + vals + ")", ok, null);
+                        if (ok.size() < 2) auto("announce-" + var.toLowerCase() + (ok.isEmpty() ? "(none payable)->" : "(forced)->") + value + srcOf(sa));
+                        p("[ROUTER] " + var + " = " + value + " for " + labelOf(sa));
+                    } else {
+                        int most = mostPayableCount(sa, var, lo, hi, effect);
+                        value = announced(sa, var, countTitle(sa, var), lo, most,
+                                most < hi ? " (" + most + " at most can be paid now)" : " (up to " + most + ")");
+                    }
+                    setCount(sa, var, value);
                 }
             }
             if (!needX || !sa.getPayCosts().hasXInAnyCostPart()) return;
@@ -9265,10 +9312,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  doubles and halves as {@link #mostPayableManaX} does. The variable is left at {@code min}, on the ability and
      *  its card, where the engine's costs read it (a RaiseCost's {@code Amount$}, {@code Mana<2 R\NumTimes>}). */
     private int mostPayableCount(SpellAbility sa, String var, int min, int max, boolean effect) {
-        Card host = sa.getHostCard();
         java.util.function.IntPredicate pays = k -> {
-            sa.setSVar(var, Integer.toString(k));
-            host.setSVar(var, Integer.toString(k));
+            setCount(sa, var, k);
             boolean was = PRICING_FOR_SNAPSHOT;
             PRICING_FOR_SNAPSHOT = true;
             try {
@@ -9284,11 +9329,27 @@ class PlayerControllerLLM extends PlayerControllerAi {
             while (most + step <= max && most < 1_000_000 && pays.test((int) (most + step))) { most += step; step *= 2; }
             for (step /= 2; step >= 1; step /= 2)
                 if (most + step <= max && pays.test((int) (most + step))) most += step;
-        } finally {
-            sa.setSVar(var, Integer.toString(min));
-            host.setSVar(var, Integer.toString(min));
-        }
+        } finally { setCount(sa, var, min); }
         return most;
+    }
+
+    /** The values of {@code var} from {@code min} (at most {@link #COUNT_SCAN} of them) at which the seat can pay
+     *  {@code sa}'s whole cost, for a count that lowers the cost ({@link #lowersOwnCost}): every value is tested, up
+     *  to the first the card's own added cost cannot pay (the cards or creatures ran out). Left at {@code min}. */
+    private List<Integer> payableCounts(SpellAbility sa, String var, int min, int max, boolean effect) {
+        List<Integer> ok = new ArrayList<>();
+        boolean was = PRICING_FOR_SNAPSHOT;
+        PRICING_FOR_SNAPSHOT = true;
+        try {
+            for (long k = min; k <= Math.min((long) max, (long) min + COUNT_SCAN); k++) {
+                setCount(sa, var, (int) k);
+                if (!forge.game.cost.CostPayment.canPayAdditionalCosts(
+                        forge.game.cost.CostAdjustment.adjust(sa.getPayCosts(), sa, effect), sa, effect, getPlayer())) break;
+                if (seatCanPay(sa, getPlayer(), 0, effect)) ok.add((int) k);
+            }
+        } catch (RuntimeException e) { Swallow.note("LlmSpikeGui.payableCounts#1", e); }
+        finally { PRICING_FOR_SNAPSHOT = was; setCount(sa, var, min); }
+        return ok;
     }
 
     /** What an announced count that is not X counts, for the ask: the script's own title ("how many green cards to
@@ -11949,25 +12010,19 @@ class PlayerControllerLLM extends PlayerControllerAi {
      *  ({@link #atLegalTargets}). */
     static int offerCheck(SpellAbility sa, Player me, boolean alt, boolean someOffered) {
         int r = offerCheckAsAnnounced(sa, me, alt, someOffered);
-        if (r != UNPAYABLE_BY_TEST || !sa.hasParam("Announce") || sa.getHostCard() == null) return r;
+        if (r != UNPAYABLE_BY_TEST || !lowersOwnCost(sa)) return r;
         // A count the cast announces that lowers its own cost (a March's exiled cards, {2} less each; Explosive
         // Singularity's tapped creatures): priced at none, March of Otherworldly Light with one Plains and two white
         // cards to exile was never on the menu (probe, 2026-12-22). Offered when some count pays.
         Card host = sa.getHostCard();
-        boolean reduces = false;
-        for (forge.game.staticability.StaticAbility st : host.getStaticAbilities())
-            reduces |= "ReduceCost".equals(st.getParam("Mode"));
-        if (!reduces) return r;
-        for (String v : sa.getParam("Announce").split(",")) {
-            String var = v.trim(), held = host.getSVar(var);
-            if ("X".equalsIgnoreCase(var)) continue;
+        for (String var : announcedCounts(sa)) {
+            String held = host.getSVar(var);
             boolean was = PRICING_FOR_SNAPSHOT;
             PRICING_FOR_SNAPSHOT = true;
             try {
                 int top = Math.min(COUNT_SCAN, forge.game.ability.AbilityUtils.getAnnouncementBounds(sa, var).getMaximum());
                 for (int k = 1; k <= top; k++) {
-                    sa.setSVar(var, Integer.toString(k));
-                    host.setSVar(var, Integer.toString(k));
+                    setCount(sa, var, k);
                     if (!forge.game.cost.CostPayment.canPayAdditionalCosts(
                             forge.game.cost.CostAdjustment.adjust(sa.getPayCosts(), sa, false), sa, false, me)) break;
                     if (offerCheckAsAnnounced(sa, me, alt, someOffered) == OFFER) return OFFER;
@@ -11982,7 +12037,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return r;
     }
 
-    /** How far {@link #offerCheck} tries a count that lowers the cost: more cards or creatures than this is rare. */
+    /** How far a count that lowers the cost is tried ({@link #offerCheck}, {@link #payableCounts}): more cards or
+     *  creatures than this is rare. */
     static final int COUNT_SCAN = 12;
 
     /** {@link #offerCheck} with every count the cast announces as it stands now (none, before the cast). */

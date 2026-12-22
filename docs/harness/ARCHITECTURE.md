@@ -580,8 +580,10 @@ harness-epoch-121, and a random seat's X of 1.8 billion ran the game out of memo
 times an additional cost is paid, how many cards a March exiles) is asked by what it counts (`countTitle`: the script's
 `AnnounceTitle`, or "how many times to pay" with the cost) and up to what can be paid (`mostPayableCount`); the count
 goes with the card to the stack, where its cost statics read it (Taste of Paradise gained life for payments never
-made), and a count that lowers the cost puts the cast on the menu when some count pays (`offerCheck`, up to
-`COUNT_SCAN`). The same announcements are asked for a cost paid while an ability resolves (`playNoStack`): the number
+made). A count that lowers the cost (`lowersOwnCost`: a March's exiled cards, Explosive Singularity's tapped
+creatures) puts the cast on the menu when some count pays (`offerCheck`, up to `COUNT_SCAN`) and is asked among
+exactly the values that pay (`payableCounts`), which may start above none. A play that is not made forgets its counts
+with its X (`forgetX`), and an activated ability forgets them once its copy is on the stack (`forgetCounts`). The same announcements are asked for a cost paid while an ability resolves (`playNoStack`): the number
 of times "you may pay {2}{R} any number of times" is paid, which Forge's AI payment code used to set to the most the
 mana allowed, and the X of a trigger's "you may pay {X}", which stayed 0. An X is offered only among the values at which the rest of its cost can be paid now (`payableXs`, every X up to
 99 by the engine's own test, not up to the first gap): Sickening Shoal's "exile a black card with mana value X" is

@@ -542,6 +542,9 @@ def verify_puzzle(build, rec, out_root):
            "harness_epoch": row.get("harness_epoch") if row else None}
     if problems:
         ver["problems"] = problems
+    # No row, or a replay the wall-clock cap stopped: nothing was learned about the line (a busy machine can do it).
+    if row is None or row.get("status") == "invalid":
+        ver["inconclusive"] = True
     # A search re-proof may prove the puzzle on another line (check_search_replay); say which one (#269). Only when it
     # verifies: a drift row keeps the line the search found but did not replay to the same solve, so it proved nothing.
     if not problems and check is check_search_replay and row.get("line") and row["line"] != line.get("line"):
@@ -937,8 +940,10 @@ def cmd_retier(a):
 
 
 def cmd_verify(a):
-    build = Build(a.build, a.forge, allow_stale=a.allow_stale_build, sessions=not a.fresh_jvm)
     manifest = pf.load_suite(a.suite)
+    if a.write and Path(a.write).is_file() and pf.load_suite(a.write).get("frozen"):
+        raise SystemExit("verify --write: %s is a frozen suite; write to a new manifest and freeze that" % a.write)
+    build = Build(a.build, a.forge, allow_stale=a.allow_stale_build, sessions=not a.fresh_jvm)
     out_root = Path(a.out_dir or REPO / "runs/puzzles" / ("%s-verify" % manifest["suite"]))
     todo = [r for r in manifest["puzzles"] if pf.has_line(r.get("reference_line"))]
     puzzle_twin.refuse_uninstalled(todo, getattr(build, "forge", None))
@@ -958,19 +963,25 @@ def cmd_verify(a):
             pf.record_line_verification(a.suite, manifest, rec), manifest.get("suite"), rec["harness_epoch"],
             len(rec["failed"]), len(rec["unverified"])))
     if a.write:
-        by_id = {r["id"]: r for r in res}
+        # A replay that did not finish says nothing about its line: that record is written as it was read, and named.
+        unknown = {r["id"] for r in res if r["verification"].get("inconclusive")}
+        by_id = {r["id"]: r for r in res if r["id"] not in unknown}
         puzzles = [retire_unverified(by_id.get(r["id"], r)) for r in manifest["puzzles"]]
         Path(a.write).write_text(json.dumps(dict(manifest, puzzles=puzzles, frozen=False, suite_sha256=None),
                                             indent=2) + "\n", encoding="utf-8")
         gone = [r["id"] for r, old in zip(puzzles, manifest["puzzles"]) if r.get("status") != old.get("status")]
         print("wrote %s: %d retired%s" % (a.write, len(gone), (": " + ", ".join(gone)) if gone else ""))
+        if unknown:
+            print("NOT DECIDED, the replay did not finish (run verify again on an idle machine): %s"
+                  % ", ".join(sorted(unknown)))
+            return 1
     return 1 if bad else 0
 
 
 def retire_unverified(rec):
-    """An active record whose line did not replay (or that has none) as dropped: puzzle_score.py refuses a whole split
-    over one such puzzle, since a failure there may be the harness's. It stays in the suite, so the training guard
-    (eval/rl/eval_only.py) still holds its board out."""
+    """An active record whose line replayed to the end and failed (or that has none) as dropped: puzzle_score.py
+    refuses a whole split over one such puzzle, since a failure there may be the harness's. It stays in the suite, so
+    the training guard (eval/rl/eval_only.py) still holds its board out."""
     if rec.get("status") != "active" or (rec.get("verification") or {}).get("status") == "verified":
         return rec
     return dict(rec, status="dropped", tier=None, flags=sorted(set(rec.get("flags") or []) | {"no_verified_line"}))

@@ -1560,6 +1560,50 @@ public class GoldenChecksTest {
         Assert.assertTrue(giant.getGame().getCardState(giant).isInZone(ZoneType.Exile), "Hill Giant (mana value 4) was not exiled");
     }
 
+    /** A count that lowers the cost is asked among the values that pay, which may start above none: Explosive
+     *  Singularity ({8}{R}{R}, {1} less for each creature tapped) with five Mountains and eight creatures pays from
+     *  five creatures up. The menu offered it and the ask then forced none, so the cast always failed (review of
+     *  17271126). */
+    @Test
+    public void aCountThatLowersTheCostIsAskedAmongTheValuesThatPay() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Explosive Singularity", me, ZoneType.Hand);
+        for (int i = 0; i < 5; i++) card("Mountain", me, ZoneType.Battlefield);
+        for (int i = 0; i < 8; i++) card("Grizzly Bears", me, ZoneType.Battlefield);
+        String[] ask = new String[1];
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Explosive Singularity"))
+                .on("creatures to tap", q -> { ask[0] = q; return "CHOICE: " + opt(q, "6"); })
+                .on("Choose the TARGET", choiceWith("opponent (Rival)"))
+                .on("COST:", q -> "PICKS: 1,2,3,4,5,6");
+        playAndResolve(seat(g, model, model), g, "Explosive Singularity, six creatures tapped");
+        Assert.assertNotNull(ask[0], "the seat was not asked how many creatures to tap");
+        Assert.assertEquals(optionsOf(ask[0]), Arrays.asList("5", "6", "7", "8"), "five lands pay it from five creatures tapped");
+        Assert.assertEquals(rival.getLife(), 10, "10 damage");
+        Assert.assertEquals(untappedLands(me), 1, "{8}{R}{R} less six is four Mountains");
+        Assert.assertEquals(me.getCreaturesInPlay().stream().filter(Card::isTapped).count(), 6L);
+    }
+
+    /** A play that is cancelled forgets the count announced for it, and an activated ability forgets its own once
+     *  its copy is on the stack. Left behind, Taste of Paradise announced at two extra payments read {1}{G} twice
+     *  more on the next menu and was hidden with four Forests (review of 17271126). */
+    @Test
+    public void aCountAnnouncedForAPlayNotMadeIsForgotten() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card taste = card("Taste of Paradise", me, ZoneType.Hand);
+        for (int i = 0; i < 4; i++) card("Forest", me, ZoneType.Battlefield);
+        seat(g, new Script("CHOICE: 1"), new Script("CHOICE: 1"));
+        SpellAbility sa = taste.getFirstSpellAbility();
+        sa.setActivatingPlayer(me);
+        Assert.assertTrue(PlayerControllerLLM.offerable(sa, me, false), "castable with four Forests");
+        PlayerControllerLLM.setCount(sa, "PseudoKicker", 2);
+        Assert.assertFalse(PlayerControllerLLM.offerable(sa, me, false), "two payments more are priced while announced");
+        PlayerControllerLLM.forgetX(sa);
+        Assert.assertTrue(PlayerControllerLLM.offerable(sa, me, false), "the count outlived the play it was announced for");
+        Assert.assertEquals(forge.game.ability.AbilityUtils.calculateAmount(taste, "PseudoKicker", sa), 0);
+    }
+
     /** A mana X with a non-mana part that pays only at some X: Osgir's "{X}, {T}, exile an artifact card with
      *  mana value X from your graveyard" is offered with only a 2-drop artifact there (it was tested at X=0 and
      *  hidden), and with mana values 0 and 2 there the ask offers exactly 0 and 2. */

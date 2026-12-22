@@ -206,20 +206,27 @@ class VerifyRecordTest(unittest.TestCase):
             {"id": "good", "status": "active", "flags": [], "tier": 1, "reference_line": {"seed": 1, "tape": "x"}},
             {"id": "bad", "status": "active", "flags": [], "tier": 2, "reference_line": {"seed": 1, "tape": "x"}},
             {"id": "luck", "status": "dropped", "flags": ["random_above_threshold"], "reference_line": {"seed": 1, "tape": "x"}},
+            {"id": "capped", "status": "active", "flags": [], "tier": 3, "reference_line": {"seed": 1, "tape": "x"},
+             "verification": {"status": "verified", "date": "then"}},
             {"id": "none", "status": "active", "flags": []}]}
-        ver = lambda b, r, o: dict(r, verification={"status": "verified" if r["id"] == "good" else "failed",
-                                                    "harness_epoch": "harness-epoch-9"})
+        ver = lambda b, r, o: dict(r, verification=dict(
+            {"status": "verified" if r["id"] == "good" else "failed", "harness_epoch": "harness-epoch-9"},
+            **({"inconclusive": True} if r["id"] == "capped" else {})))
         with tempfile.TemporaryDirectory() as d:
             suite, out = Path(d) / "s.json", Path(d) / "t.json"
             suite.write_text(json.dumps(m))
             with mock.patch.object(pb, "Build"), mock.patch.object(pb, "verify_puzzle", side_effect=ver), \
-                    mock.patch.object(pb.puzzle_twin, "refuse_uninstalled"), mock.patch("builtins.print"):
+                    mock.patch.object(pb.puzzle_twin, "refuse_uninstalled"), mock.patch("builtins.print") as said:
                 self.assertEqual(pb.main(["verify", "--suite", str(suite), "--write", str(out), "--out-dir", d]), 1)
+                with self.assertRaises(SystemExit, msg="a frozen suite is never written over"):
+                    pb.main(["verify", "--suite", str(suite), "--write", str(suite), "--out-dir", d])
             self.assertEqual(json.loads(suite.read_text()), m, "the suite read is not changed")
             got = json.loads(out.read_text())
+            self.assertTrue(any("NOT DECIDED" in str(c) and "capped" in str(c) for c in said.call_args_list))
         self.assertEqual((got["frozen"], got["suite_sha256"]), (False, None))
         by = {r["id"]: r for r in got["puzzles"]}
-        self.assertEqual([r["id"] for r in got["puzzles"]], ["good", "bad", "luck", "none"])
+        self.assertEqual([r["id"] for r in got["puzzles"]], ["good", "bad", "luck", "capped", "none"])
+        self.assertEqual(by["capped"], m["puzzles"][3], "a replay the cap stopped decides nothing: written as read")
         self.assertEqual((by["good"]["status"], by["good"]["flags"], by["good"]["tier"]), ("active", [], 1))
         self.assertEqual((by["bad"]["status"], by["bad"]["flags"], by["bad"]["tier"]), ("dropped", ["no_verified_line"], None))
         self.assertEqual(by["luck"]["flags"], ["random_above_threshold"], "already dropped, for its own reason")
