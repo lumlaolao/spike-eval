@@ -546,3 +546,11 @@ NEXT (in this order):
 - Then: re-record the drifting lines (PS_MKM4, PS_GRND, PS_WAR1), `verify --record` every suite at epoch 120, resume
   the free baselines (scratchpad v2/run.sh, resumable), freeze the v2 suites.
 - Then the free sweeps on main from fz17. No paid runs.
+
+## 2026-12-22 02:00 UTC: the training work is on main
+
+- feat/train-ready landed: PR #514, main d7678f79 (epoch 120). Acceptance 23/23 at 0aa10901 (evidence/train-ready).
+- Commits are made as `Claude <noreply@anthropic.com>` since 2026-12-22 (the stop hook asks for it).
+- Running: the free baselines of all five suites at epoch 120, scratchpad v2/run.sh from /home/user/wt-train (do not
+  edit that worktree while it runs; it resumes if killed). PS_GRND alone takes about an hour.
+- Next: freeze the measured suites as v2 (WORK-PLAN item 7), one PR; then the free sweeps on main from fz17.
