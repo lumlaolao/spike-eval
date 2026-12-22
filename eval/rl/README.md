@@ -28,6 +28,11 @@ RL_BASE_URL=http://127.0.0.1:8000/v1 RL_MODEL=local/my-model python3 eval/rl/rol
 python3 eval/rl/export.py rl runs/rl/r1.jsonl --val 0.05 --out runs/rl/rl1.jsonl    # 7. RL data; train; go to 6
 ```
 
+Measured on the whole pool (988 boards, four cores, `--jobs 3`, 2026-12-22): step 2 takes half a minute, the
+solutions of step 3 five minutes, and their replay through the seat (`rollout.py --policy demo`) an hour: 988
+episodes, every one solved, 32,197 decisions. `sft.jsonl` is about 600 MB (30,727 examples, 1,470 held back for
+validation with `--val 0.05`): each example carries the whole prompt and the tool list.
+
 Then benchmark the checkpoint on puzzles it never saw:
 
 ```bash
