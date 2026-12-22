@@ -3762,7 +3762,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
         }
         // A payment that fails is undone, as the menu path undoes it (the engine routine leaves the card in the
         // stack zone with nothing on the stack): the seat's cost decision can fail where Forge AI's did not, on a
-        // lost answer with no legal default (review of d89f9b6f).
+        // lost answer with no legal default (review of d89f9b6f). The rollback also clears the waiting triggers and
+        // unfreezes the stack, as it does on the engine's human path: an effect that casts two spells loses the
+        // first's waiting cast triggers if the second fails to pay.
         forge.game.GameActionUtil.rollbackAbility(sa, fromZone, zonePosition, pay, source);
         return false;
     }

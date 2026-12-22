@@ -1806,7 +1806,6 @@ public class GoldenChecksTest {
         Assert.assertTrue(fought.size() > 1, "twelve fights all took the same creature: " + fought);
     }
 
-
     /** A mana X with a non-mana part that pays only at some X: Osgir's "{X}, {T}, exile an artifact card with
      *  mana value X from your graveyard" is offered with only a 2-drop artifact there (it was tested at X=0 and
      *  hidden), and with mana values 0 and 2 there the ask offers exactly 0 and 2. */
