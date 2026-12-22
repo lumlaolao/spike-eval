@@ -3720,15 +3720,16 @@ class PlayerControllerLLM extends PlayerControllerAi {
             return false;
         }
         ensureTargetsSet(tgtSA);
-        // The routine tests the cost with Forge AI's check (ComputerUtilCost.canPayCost), which obeys the AI-only
-        // payment hint: hidden, as for every check a harness seat asks (pr-review of #277: an effect-cast Gitaxian Probe).
+        // The payment test runs as every check a harness seat asks (seatCheck: the AI-only payment hint hidden;
+        // pr-review of #277: an effect-cast Gitaxian Probe).
         final SpellAbility cast = tgtSA;
         boolean played = seatCheck(cast, () -> playStackSeat(cast));
         if (played) { playSeen(tgtSA, from); playMade(); } else { playsNotMade++; forgetX(tgtSA); }
         return played;
     }
 
-    /** {@code ComputerUtil.playStack} for a spell the seat casts by an effect: the same steps, with two differences.
+    /** {@code ComputerUtil.playStack} for a spell the seat casts by an effect: the same steps, with three differences.
+     *  Whether it can be paid is the rules' test ({@link #legallyPayable}), not Forge AI's.
      *  The costs are decided by the seat ({@link LlmCostDecision}, as {@link #playNoStack} pays) where the engine
      *  routine hard-codes Forge's AI: Village Rites cast by an effect sacrificed the creature the AI chose. And a count
      *  the spell announced goes to the card on the stack between the move and the payment, where its RaiseCost reads
@@ -3738,7 +3739,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
     private boolean playStackSeat(SpellAbility sa) {
         final Player ai = getPlayer();
         final Game game = getGame();
-        if (!forge.ai.ComputerUtilCost.canPayCost(sa, ai, false)) return false;
+        // The rules' test, not Forge AI's (ComputerUtilCost.canPayCost keeps mana for a tax it expects and refuses a
+        // ward it would not pay: under Nether Void a Lightning Bolt with one Mountain was refused).
+        if (!legallyPayable(sa, ai, false)) return false;
         final Card source = sa.getHostCard();
         forge.game.zone.Zone fromZone = game.getZoneOf(source);
         int zonePosition = fromZone == null ? 0 : fromZone.getCards().indexOf(source);

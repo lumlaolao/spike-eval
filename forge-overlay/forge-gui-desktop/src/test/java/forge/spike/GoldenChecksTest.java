@@ -1702,6 +1702,26 @@ public class GoldenChecksTest {
         Assert.assertEquals(me.getCardsIn(ZoneType.Hand).size(), 2, "two cards drawn");
     }
 
+    /** A spell the seat chose to cast by an effect is cast when the rules allow it. The engine routine first asked
+     *  Forge AI's own test (ComputerUtilCost.canPayCost), which keeps mana back for a tax it expects: under Nether
+     *  Void ("counter it unless that player pays {3}") a Lightning Bolt with one Mountain was refused, though casting
+     *  it and not paying the {3} is legal. */
+    @Test
+    public void aSpellCastByAnEffectIsNotRefusedByForgeAisTaste() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        card("Nether Void", rival, ZoneType.Battlefield);
+        g.getAction().checkStaticAbilities();
+        Card bolt = card("Lightning Bolt", me, ZoneType.Hand);
+        Card mountain = card("Mountain", me, ZoneType.Battlefield);
+        Script model = new Script("CHOICE: 1").on("An effect lets you play this now", choice("Cast it"))
+                .on("Choose the TARGET", choiceWith("opponent (Rival)"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        Assert.assertTrue(ctrl.playSaFromPlayEffect(spell(bolt, me)), "the cast the seat chose was refused");
+        Assert.assertTrue(mountain.isTapped(), "the Mountain paid for it");
+        Assert.assertTrue(g.getCardState(bolt).isInZone(ZoneType.Stack), "Lightning Bolt is on the stack");
+    }
+
     /** A target "chosen at random" is drawn, not picked: Scab-Clan Giant fights "target creature an opponent
      *  controls chosen at random", and the seat was asked which one (the engine's human path draws it:
      *  TargetSelection; ten cards say TargetsAtRandom). */

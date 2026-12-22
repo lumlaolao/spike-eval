@@ -595,7 +595,9 @@ X against the bound (`firstPayableX`: Osgir with only a 2-drop artifact was drop
 random" (`TargetsAtRandom`: Scab-Clan Giant's fight, Goblin Polka Band) is drawn from the legal ones, as the engine's
 human path draws it (`TargetSelection.chooseTargets`), and logged as an automatic row; the seat is not asked. A spell
 the seat casts by an effect is paid by `playStackSeat`, a copy of `ComputerUtil.playStack` that decides every cost
-part with `LlmCostDecision` (the engine routine asked Forge's AI which creature Village Rites sacrifices). A cast at another
+part with `LlmCostDecision` (the engine routine asked Forge's AI which creature Village Rites sacrifices) and tests
+the payment with `legallyPayable`, not Forge AI's `canPayCost` (which refused a Lightning Bolt under Nether Void to
+keep mana for the tax). A cast at another
 cost than the card's basic spell (a pitch spell) is labelled with that cost. *Why:* the surface
 checks found Luna's Force of Will "countering" a Dark Ritual that then resolved (the target was the card, and Forge
 counters only targeted spell abilities), Disrupting Shoal's pitch failing at X = 0, and the pitch labelled with the
