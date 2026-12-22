@@ -679,3 +679,18 @@ NEXT (in this order):
   even a {G} spell that mana can never pay (fz18: 15 and 51 failed untested tries in one deck). WORK-PLAN item 5
   describes the rule; a colour- and restriction-aware bound would cut the tries. It changes the menu: epoch bump.
 - The container suspends when the session is idle: nothing runs between turns.
+
+## 2026-12-22 18:45 UTC: OPEN DEFECT found in the last sweep run (not fixed; the six-hour window had ended)
+- fz23 random, game g-fz13 (deck with Vexing Scuttler, an emerge card): `[HEADLESS] game thread threw:
+  java.lang.StackOverflowError`, exit 3, no finished game. Evidence: evidence/sweep-fz23/ (the trace and the deck).
+- Cause, read from the trace: while the seat is asked a real emerge sacrifice (choosePermanentsToSacrifice ->
+  decideCost -> decideMany -> snapshot), the snapshot prices the hand tags (SeatObservation.handList -> castTag ->
+  offerCheck -> seatCanPay -> CostAdjustment.adjustCostByEmerge), which calls choosePermanentsToSacrifice again;
+  `payingForReal` is still true from the outer payment, so the pricing call asks again and builds a snapshot
+  again, without end.
+- Fix to try: PlayerControllerLLM.choosePermanentsToSacrifice, emerge/offering branch, line 9622 on main
+  463e259c: `if (!payingForReal || askingConvoke) return new CardCollection(most);` should also return when
+  `PRICING_FOR_SNAPSHOT` is set (the rule "no model ask while pricing"). Test first: an emerge card being cast
+  with a second emerge card (or the same card priced as a hand tag) in hand, real seat: the cost ask must return.
+  No epoch bump expected (it only stops a crash), so the v3 floors stand; it still needs acceptance and review.
+- Probably older than today's changes (none of today's code is in the cycle), but not checked on an older build.

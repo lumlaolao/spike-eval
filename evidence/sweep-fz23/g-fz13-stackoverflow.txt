@@ -1,0 +1,106 @@
+[fz13] [ROUTER] play: activates Forest @24 [{T}: Add {G}.]
+[fz13] [TALLY] smart=48 fast=0 auto=1 ai=0 textParses=0 avgSmart=25ms
+[fz13] [ROUTER] play(main): 2 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 22 ms with 1 tool call(s)
+[fz13] [ROUTER] play: PASS
+[fz13] [TALLY] smart=49 fast=0 auto=1 ai=0 textParses=0 avgSmart=25ms
+[fz13] [ROUTER] play(main): 4 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 13 ms with 1 tool call(s)
+[fz13] [ROUTER] play: casts Timid Drake 3/3 @35 2{U} [Flying When another creature enters, return Timid Drake to its owner's hand.]
+[OPENROUTER fz13/smart] replied in 8 ms with 1 tool call(s)
+[HEADLESS] game thread threw: java.lang.StackOverflowError
+    at com.google.common.collect.AbstractMultimap$Values.iterator(AbstractMultimap.java:184)
+    at forge.game.keyword.KeywordCollection.applyReplacementEffect(KeywordCollection.java:209)
+    at forge.game.card.Card.updateReplacementEffects(Card.java:7142)
+    at forge.game.card.CardState.getReplacementEffects(CardState.java:749)
+    at forge.game.card.CardState.getReplacementEffects(CardState.java:737)
+    at forge.game.card.Card.getReplacementEffects(Card.java:7128)
+    at forge.game.replacement.ReplacementHandler.lambda$getReplacementList$0(ReplacementHandler.java:143)
+    at forge.util.Visitor.visitAll(Visitor.java:16)
+    at forge.game.Game.forEachCardInGame(Game.java:769)
+    at forge.game.replacement.ReplacementHandler.getReplacementList(ReplacementHandler.java:111)
+    at forge.game.replacement.ReplacementHandler.cantHappenCheck(ReplacementHandler.java:183)
+    at forge.game.card.Card.canTap(Card.java:4772)
+    at forge.game.card.Card.canTap(Card.java:4764)
+    at forge.game.cost.CostTap.canPay(CostTap.java:69)
+    at forge.game.cost.Cost.canPay(Cost.java:1093)
+    at forge.game.cost.CostPayment.canPayAdditionalCosts(CostPayment.java:104)
+    at forge.game.cost.CostPayment.canPayAdditionalCosts(CostPayment.java:96)
+    at forge.game.spellability.AbilityActivated.canPlay(AbilityActivated.java:103)
+    at forge.spike.PlayerControllerLLM.playable(PlayerControllerLLM.java:10925)
+    at forge.spike.PlayerControllerLLM.canActivateNow(PlayerControllerLLM.java:2670)
+    at forge.spike.PlayerControllerLLM.manaSources(PlayerControllerLLM.java:2681)
+    at forge.spike.PlayerControllerLLM.untappedManaTally(PlayerControllerLLM.java:2731)
+    at forge.spike.SeatObservation.handList(SeatObservation.java:2527)
+    at forge.spike.SeatObservation.renderState(SeatObservation.java:2108)
+    at forge.spike.SeatObservation.render(SeatObservation.java:2031)
+    at forge.spike.PlayerControllerLLM.renderSnapshotPriced(PlayerControllerLLM.java:2426)
+    at forge.spike.PlayerControllerLLM.renderSnapshot(PlayerControllerLLM.java:2406)
+    at forge.spike.PlayerControllerLLM.snapshot(PlayerControllerLLM.java:2398)
+    at forge.spike.PlayerControllerLLM.decideMany(PlayerControllerLLM.java:2075)
+    at forge.spike.PlayerControllerLLM.decideMany(PlayerControllerLLM.java:2035)
+    at forge.spike.PlayerControllerLLM.decideCost(PlayerControllerLLM.java:2044)
+    at forge.spike.PlayerControllerLLM.choosePermanentsToSacrifice(PlayerControllerLLM.java:9631)
+    at forge.game.cost.CostAdjustment.adjustCostByEmerge(CostAdjustment.java:411)
+    at forge.game.cost.CostAdjustment.adjust(CostAdjustment.java:248)
+    at forge.ai.ComputerUtilMana.calculateManaCost(ComputerUtilMana.java:1485)
+    at forge.ai.ComputerUtilMana.payManaCost(ComputerUtilMana.java:82)
+    at forge.ai.ComputerUtilMana.canPayManaCost(ComputerUtilMana.java:72)
+    at forge.spike.PlayerControllerLLM.lambda$seatCanPay$88(PlayerControllerLLM.java:11007)
+    at forge.spike.PlayerControllerLLM.asCast(PlayerControllerLLM.java:12320)
+    at forge.spike.PlayerControllerLLM.castFromHereIfRead(PlayerControllerLLM.java:11029)
+    at forge.spike.PlayerControllerLLM.lambda$seatCanPay$89(PlayerControllerLLM.java:11006)
+    at forge.spike.PlayerControllerLLM.keepingSacrificeMarks(PlayerControllerLLM.java:10991)
+    at forge.spike.PlayerControllerLLM.seatCheck(PlayerControllerLLM.java:10969)
+    at forge.spike.PlayerControllerLLM.seatCanPay(PlayerControllerLLM.java:11006)
+    at forge.spike.PlayerControllerLLM.seatCanPay(PlayerControllerLLM.java:11003)
+    at forge.spike.PlayerControllerLLM.offerCheckAsAnnounced(PlayerControllerLLM.java:12166)
+    at forge.spike.PlayerControllerLLM.offerCheck(PlayerControllerLLM.java:12121)
+    at forge.spike.PlayerControllerLLM.offerCheck(PlayerControllerLLM.java:12115)
+    at forge.spike.PlayerControllerLLM.castTag(PlayerControllerLLM.java:13257)
+    at forge.spike.SeatObservation.handList(SeatObservation.java:2536)
+    at forge.spike.SeatObservation.renderState(SeatObservation.java:2108)
+    at forge.spike.SeatObservation.render(SeatObservation.java:2031)
+    at forge.spike.PlayerControllerLLM.renderSnapshotPriced(PlayerControllerLLM.java:2426)
+    at forge.spike.PlayerControllerLLM.renderSnapshot(PlayerControllerLLM.java:2406)
+    at forge.spike.PlayerControllerLLM.snapshot(PlayerControllerLLM.java:2398)
+    at forge.spike.PlayerControllerLLM.decideMany(PlayerControllerLLM.java:2075)
+    at forge.spike.PlayerControllerLLM.decideMany(PlayerControllerLLM.java:2035)
+    at forge.spike.PlayerControllerLLM.decideCost(PlayerControllerLLM.java:2044)
+    at forge.spike.PlayerControllerLLM.choosePermanentsToSacrifice(PlayerControllerLLM.java:9631)
+    at forge.game.cost.CostAdjustment.adjustCostByEmerge(CostAdjustment.java:411)
+    at forge.game.cost.CostAdjustment.adjust(CostAdjustment.java:248)
+    at forge.ai.ComputerUtilMana.calculateManaCost(ComputerUtilMana.java:1485)
+    at forge.ai.ComputerUtilMana.payManaCost(ComputerUtilMana.java:82)
+    at forge.ai.ComputerUtilMana.canPayManaCost(ComputerUtilMana.java:72)
+    at forge.spike.PlayerControllerLLM.lambda$seatCanPay$88(PlayerControllerLLM.java:11007)
+    at forge.spike.PlayerControllerLLM.asCast(PlayerControllerLLM.java:12320)
+    at forge.spike.PlayerControllerLLM.castFromHereIfRead(PlayerControllerLLM.java:11029)
+    at forge.spike.PlayerControllerLLM.lambda$seatCanPay$89(PlayerControllerLLM.java:11006)
+    at forge.spike.PlayerControllerLLM.keepingSacrificeMarks(PlayerControllerLLM.java:10991)
+    at forge.spike.PlayerControllerLLM.seatCheck(PlayerControllerLLM.java:10969)
+    at forge.spike.PlayerControllerLLM.seatCanPay(PlayerControllerLLM.java:11006)
+    at forge.spike.PlayerControllerLLM.seatCanPay(PlayerControllerLLM.java:11003)
+    at forge.spike.PlayerControllerLLM.offerCheckAsAnnounced(PlayerControllerLLM.java:12166)
+    at forge.spike.PlayerControllerLLM.offerCheck(PlayerControllerLLM.java:12121)
+    at forge.spike.PlayerControllerLLM.offerCheck(PlayerControllerLLM.java:12115)
+    at forge.spike.PlayerControllerLLM.castTag(PlayerControllerLLM.java:13257)
+    at forge.spike.SeatObservation.handList(SeatObservation.java:2536)
+    at forge.spike.SeatObservation.renderState(SeatObservation.java:2108)
+    at forge.spike.SeatObservation.render(SeatObservation.java:2031)
+    at forge.spike.PlayerControllerLLM.renderSnapshotPriced(PlayerControllerLLM.java:2426)
+    ... 944 more frames
+========== GAME OVER ==========
+outcome: invalid after -1 turns (?) in 24s
+--- full game log ---
+  MULLIGAN: fz14-ai has kept a hand of 7 cards
+  MULLIGAN: fz13 has kept a hand of 7 cards
+  TURN: Turn 1 (fz14-ai)
+  PHASE: fz14-ai's Untap step
+  PHASE: fz14-ai's Upkeep step
+  PHASE: fz14-ai's Draw step
+  PHASE: fz14-ai's Main phase, precombat
+  LAND: fz14-ai played Swamp (81)
+  PHASE: fz14-ai's Beginning of Combat Step
+  PHASE: fz14-ai's Declare Attackers Step
+  PHASE: fz14-ai's Declare Blockers Step

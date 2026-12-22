@@ -1,0 +1,626 @@
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=42957 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+[HEADLESS] initializing Forge model (no GUI)...
+Language 'en-US' loaded successfully.
+(ThreadUtil first call): Running with priority 5
+Read cards: 34086 files in 2 ms (25 parts) using thread pool
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+The card A-Alrund's Epiphany was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Baba Lysaga, Night Witch was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Divide by Zero was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Esika's Chariot was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Faceless Haven was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Fires of Invention was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Goldspan Dragon was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Hullbreaker Horror was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Kumano Faces Kakkazan was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Luminarch Aspirant was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Monster Manual was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Omnath, Locus of Creation was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-The Meathook Massacre was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card A-Unholy Heat was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Blinding Radiance was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Goblin Bruiser was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Ogre Painbringer was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Titanic Pelagosaur was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+The card Treetop Recluse was not assigned to any set. Adding it to UNKNOWN set... to fix see res/editions/ folder. 
+Upcoming set Marvel: Darkhold Destiny (MDD) dated in the future. All `upcoming` cards will be added to this set with unknown rarity.
+Read cards: 857 files in 0 ms (8 parts) using thread pool
+[SEED] 7
+[EVAL] jsonl game-7-1797964665083.jsonl
+[DECK] loaded 'fz13': 60 main, 0 sideboard  (/tmp/claude-0/s/443346542116/scratchpad/sweep-main/decks-fz23/fz13.txt)
+[DECK] loaded 'fz14-ai': 60 main, 0 sideboard  (/tmp/claude-0/s/443346542116/scratchpad/sweep-main/decks-fz23/fz14.txt)
+[SEATS] A=fz13(llm,openrouter:fake/harness-model) B=fz14-ai(ai,-)
+[fz13] [OBSERVATION] observation-faithful-v56 (profile v4-faithful/5cbb8f095a07)
+[HEADLESS] game starting (cap=5min)
+[OPENROUTER fz13/smart] replied in 265 ms with 2 tool call(s)
+[fz13] [ROUTER] plan: GOAL: fake goal 1 NEXT: anything
+[fz13] [ROUTER] mulligan: 4/7 lands -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 24 ms with 2 tool call(s)
+[fz13] [ROUTER] plan(revised): GOAL: fake goal 2 NEXT: anything
+[fz13] [ROUTER] mulligan: KEEP
+[fz13] [TALLY] smart=2 fast=0 auto=0 ai=0 textParses=0 avgSmart=144ms
+[fz13] [ROUTER] play(main): 0 castable + 3 land -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 15 ms with 2 tool call(s)
+[fz13] [ROUTER] plan(revised): GOAL: fake goal 3 NEXT: anything
+[fz13] [ROUTER] play: PASS
+[fz13] [TALLY] smart=3 fast=0 auto=0 ai=0 textParses=0 avgSmart=101ms
+[fz13] [ROUTER] play(main): 0 castable + 3 land -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 13 ms with 1 tool call(s)
+[fz13] [ROUTER] play: land Island
+[fz13] [TALLY] smart=4 fast=0 auto=0 ai=0 textParses=0 avgSmart=79ms
+[fz13] [ROUTER] play(main): 1 castable + 4 land -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 22 ms with 1 tool call(s)
+[fz13] [ROUTER] play: land Mountain
+[fz13] [TALLY] smart=5 fast=0 auto=0 ai=0 textParses=0 avgSmart=67ms
+[fz13] [ROUTER] play(main): 2 castable + 3 land -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 20 ms with 1 tool call(s)
+[fz13] [ROUTER] play: activates Mountain @13 [{T}: Add {R}.]
+[fz13] [TALLY] smart=6 fast=0 auto=0 ai=0 textParses=0 avgSmart=59ms
+[fz13] [ROUTER] play(main): 1 castable + 3 land -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 14 ms with 1 tool call(s)
+[fz13] [ROUTER] play: land Plains
+[fz13] [TALLY] smart=7 fast=0 auto=0 ai=0 textParses=0 avgSmart=53ms
+[fz13] [ROUTER] play(main): 4 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 17 ms with 1 tool call(s)
+[fz13] [ROUTER] play: activates Plains @16 [{T}: Add {W}.]
+[fz13] [TALLY] smart=8 fast=0 auto=0 ai=0 textParses=0 avgSmart=48ms
+[fz13] [ROUTER] play(main): 3 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 19 ms with 1 tool call(s)
+[fz13] [ROUTER] play: casts Timid Drake 3/3 @3 2{U} [Flying When another creature enters, return Timid Drake to its owner's hand.]
+[OPENROUTER fz13/smart] replied in 8 ms with 1 tool call(s)
+Warning: default (ie. inherited from base class) implementation of chkAIDrawback is used by Saheeli's Artistry for forge.ai.ability.CopyPermanentAi. Consider declaring an overloaded method
+[fz13] [ROUTER] play(react): 4 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 20 ms with 1 tool call(s)
+[fz13] [ROUTER] target: Timid Drake 3/3 [untapped] [flying] @19 (was @17) [Battlefield, yours] <- Sea Legs @7 {U} [Sea Legs] (only legal)
+[fz13] [ROUTER] play: casts Sea Legs @7 {U} [Sea Legs]
+[OPENROUTER fz13/smart] replied in 17 ms with 1 tool call(s)
+[fz13] [ROUTER] mana: keep untapped 2 for CAST Sea Legs @21 {U} [Sea Legs]
+[fz13] [AUTO-LEGAL] entity(forced-only-legal) [Sea Legs]
+[fz13] [TALLY] smart=12 fast=0 auto=1 ai=0 textParses=0 avgSmart=37ms
+[fz13] [ROUTER] play(main): 2 castable + 2 land -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 16 ms with 1 tool call(s)
+[fz13] [ROUTER] play: land Forest
+[fz13] [TALLY] smart=13 fast=0 auto=1 ai=0 textParses=0 avgSmart=36ms
+[fz13] [ROUTER] play(main): 5 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 39 ms with 1 tool call(s)
+[fz13] [ROUTER] play: activates Forest @24 [{T}: Add {G}.]
+[fz13] [TALLY] smart=14 fast=0 auto=1 ai=0 textParses=0 avgSmart=36ms
+[fz13] [ROUTER] play(main): 4 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 19 ms with 1 tool call(s)
+[fz13] [ROUTER] play: casts F?li and K?li, Joyous 3/3 @1 2{R} [Haste {T}: Add {R}{R}. Spend this mana only to cast Dwarf, Equipment, and Saga spells.]
+[fz13] [TALLY] smart=15 fast=0 auto=1 ai=0 textParses=0 avgSmart=35ms
+[fz13] [ROUTER] play(main): 1 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 28 ms with 1 tool call(s)
+[fz13] [ROUTER] play: PASS
+[fz13] [TALLY] smart=16 fast=0 auto=1 ai=0 textParses=0 avgSmart=34ms
+[fz13] [ROUTER] play(main): 1 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 22 ms with 1 tool call(s)
+[fz13] [ROUTER] play: PASS
+[fz13] [ROUTER] play(react): 1 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 31 ms with 1 tool call(s)
+[fz13] [ROUTER] play: PASS
+[fz13] [ROUTER] attackers: 1 can attack -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 20 ms with 1 tool call(s)
+[fz13] [ROUTER] attackers: F?li and K?li, Joyous
+[fz13] [ROUTER] play(react): 5 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 38 ms with 1 tool call(s)
+[fz13] [ROUTER] play: activates Plains @16 [{T}: Add {W}.]
+[fz13] [ROUTER] play(react): 4 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 13 ms with 1 tool call(s)
+[fz13] [ROUTER] play: activates Mountain @13 [{T}: Add {R}.]
+[fz13] [ROUTER] play(react): 3 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 24 ms with 1 tool call(s)
+[fz13] [ROUTER] play: activates Island @10 [{T}: Add {U}.]
+[fz13] [ROUTER] play(react): 2 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 14 ms with 1 tool call(s)
+[fz13] [ROUTER] play: activates F?li and K?li, Joyous 3/3 @25 [{T}: Add {R}{R}. Spend this mana only to cast Dwarf, Equipment, and Saga spells.]
+[fz13] [TALLY] smart=23 fast=0 auto=1 ai=0 textParses=0 avgSmart=31ms
+[fz13] [ROUTER] play(main): 1 castable + 1 land -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 24 ms with 1 tool call(s)
+[fz13] [ROUTER] play: PASS
+[fz13] [TALLY] smart=24 fast=0 auto=1 ai=0 textParses=0 avgSmart=30ms
+[fz13] [ROUTER] play(main): 1 castable + 1 land -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 13 ms with 1 tool call(s)
+[fz13] [ROUTER] play: land Island
+[fz13] [ROUTER] play(react): 5 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 38 ms with 1 tool call(s)
+[fz13] [ROUTER] play: activates Forest @24 [{T}: Add {G}.]
+[fz13] [ROUTER] play(react): 4 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 10 ms with 1 tool call(s)
+[fz13] [ROUTER] play: PASS
+[fz13] [ROUTER] play(react): 4 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 21 ms with 1 tool call(s)
+[fz13] [ROUTER] play: activates F?li and K?li, Joyous 3/3 @25 [{T}: Add {R}{R}. Spend this mana only to cast Dwarf, Equipment, and Saga spells.]
+[fz13] [TALLY] smart=28 fast=0 auto=1 ai=0 textParses=0 avgSmart=29ms
+[fz13] [ROUTER] play(main): 6 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 19 ms with 1 tool call(s)
+[fz13] [ROUTER] play: casts Timid Drake 3/3 @27 2{U} [Flying When another creature enters, return Timid Drake to its owner's hand.]
+[OPENROUTER fz13/smart] replied in 14 ms with 1 tool call(s)
+[fz13] [ROUTER] play(react): 5 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 24 ms with 1 tool call(s)
+[fz13] [ROUTER] play: PASS
+[fz13] [ROUTER] play(react): 5 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 25 ms with 1 tool call(s)
+[fz13] [ROUTER] play: activates Forest @24 [{T}: Add {G}.]
+[fz13] [ROUTER] play(react): 4 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 26 ms with 1 tool call(s)
+[fz13] [ROUTER] play: activates F?li and K?li, Joyous 3/3 @25 [{T}: Add {R}{R}. Spend this mana only to cast Dwarf, Equipment, and Saga spells.]
+[fz13] [TALLY] smart=33 fast=0 auto=1 ai=0 textParses=0 avgSmart=28ms
+[fz13] [ROUTER] play(main): 7 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 19 ms with 1 tool call(s)
+[fz13] [ROUTER] play: casts Hunted Bonebrute 6/2 @23 ? cost: {3} [Menace When Hunted Bonebrute enters, target opponent creates two 1/1 white Dog creature tokens. When Hunted Bonebrute dies, each opponent loses 3 life. Disguise {1}{B}]
+[OPENROUTER fz13/smart] replied in 46 ms with 1 tool call(s)
+[fz13] [ROUTER] blockers: 1 atk / 1 blk -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 16 ms with 1 tool call(s)
+[fz13] [ROUTER] blockers: NONE
+[fz13] [ROUTER] play(react): 5 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 10 ms with 1 tool call(s)
+[fz13] [ROUTER] play: activates Island @10 [{T}: Add {U}.]
+[fz13] [ROUTER] play(react): 5 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 21 ms with 1 tool call(s)
+[fz13] [ROUTER] play: activates Island @30 [{T}: Add {U}.]
+[fz13] [ROUTER] play(react): 4 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 13 ms with 1 tool call(s)
+[fz13] [ROUTER] play: PASS
+[fz13] [ROUTER] play(react): 4 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 8 ms with 1 tool call(s)
+[fz13] [ROUTER] play: activates F?li and K?li, Joyous 3/3 @25 [{T}: Add {R}{R}. Spend this mana only to cast Dwarf, Equipment, and Saga spells.]
+[fz13] [ROUTER] attackers: 1 can attack -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 16 ms with 1 tool call(s)
+[fz13] [ROUTER] attackers: none
+[fz13] [ROUTER] blockers: 1 atk / 1 blk -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 43 ms with 1 tool call(s)
+[fz13] [ROUTER] blockers: assigned 1
+[fz13] [ROUTER] damage-assign: all 2 -> Zhur-Taa Goblin (forced)
+[fz13] [ROUTER] play(react): 5 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 28 ms with 1 tool call(s)
+[fz13] [ROUTER] play: PASS
+[fz13] [ROUTER] play(react): 5 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 23 ms with 1 tool call(s)
+[fz13] [ROUTER] play: PASS
+[fz13] [TALLY] smart=44 fast=0 auto=1 ai=0 textParses=0 avgSmart=26ms
+[fz13] [ROUTER] play(main): 10 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 24 ms with 1 tool call(s)
+[fz13] [ROUTER] play: casts Blinding Drone 1/3 @42 1{U} [Devoid (This card has no color.) {C}, {T}: Tap target creature. ({C} represents colorless mana.)]
+[OPENROUTER fz13/smart] replied in 21 ms with 1 tool call(s)
+[fz13] [ROUTER] mana: keep untapped 1 for CAST Blinding Drone 1/3 @46 1{U} [Devoid (This card has no color.) {C}, {T}: Tap target creature. ({C} represents colorless mana.)]
+[fz13] [TALLY] smart=46 fast=0 auto=1 ai=0 textParses=0 avgSmart=26ms
+[fz13] [ROUTER] play(main): 4 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 12 ms with 1 tool call(s)
+[fz13] [ROUTER] play: activates Plains @16 [{T}: Add {W}.]
+[fz13] [TALLY] smart=47 fast=0 auto=1 ai=0 textParses=0 avgSmart=26ms
+[fz13] [ROUTER] play(main): 3 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 12 ms with 1 tool call(s)
+[fz13] [ROUTER] play: activates Forest @24 [{T}: Add {G}.]
+[fz13] [TALLY] smart=48 fast=0 auto=1 ai=0 textParses=0 avgSmart=25ms
+[fz13] [ROUTER] play(main): 2 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 22 ms with 1 tool call(s)
+[fz13] [ROUTER] play: PASS
+[fz13] [TALLY] smart=49 fast=0 auto=1 ai=0 textParses=0 avgSmart=25ms
+[fz13] [ROUTER] play(main): 4 castable -> asking fake/harness-model...
+[OPENROUTER fz13/smart] replied in 13 ms with 1 tool call(s)
+[fz13] [ROUTER] play: casts Timid Drake 3/3 @35 2{U} [Flying When another creature enters, return Timid Drake to its owner's hand.]
+[OPENROUTER fz13/smart] replied in 8 ms with 1 tool call(s)
+[HEADLESS] game thread threw: java.lang.StackOverflowError
+    at com.google.common.collect.AbstractMultimap$Values.iterator(AbstractMultimap.java:184)
+    at forge.game.keyword.KeywordCollection.applyReplacementEffect(KeywordCollection.java:209)
+    at forge.game.card.Card.updateReplacementEffects(Card.java:7142)
+    at forge.game.card.CardState.getReplacementEffects(CardState.java:749)
+    at forge.game.card.CardState.getReplacementEffects(CardState.java:737)
+    at forge.game.card.Card.getReplacementEffects(Card.java:7128)
+    at forge.game.replacement.ReplacementHandler.lambda$getReplacementList$0(ReplacementHandler.java:143)
+    at forge.util.Visitor.visitAll(Visitor.java:16)
+    at forge.game.Game.forEachCardInGame(Game.java:769)
+    at forge.game.replacement.ReplacementHandler.getReplacementList(ReplacementHandler.java:111)
+    at forge.game.replacement.ReplacementHandler.cantHappenCheck(ReplacementHandler.java:183)
+    at forge.game.card.Card.canTap(Card.java:4772)
+    at forge.game.card.Card.canTap(Card.java:4764)
+    at forge.game.cost.CostTap.canPay(CostTap.java:69)
+    at forge.game.cost.Cost.canPay(Cost.java:1093)
+    at forge.game.cost.CostPayment.canPayAdditionalCosts(CostPayment.java:104)
+    at forge.game.cost.CostPayment.canPayAdditionalCosts(CostPayment.java:96)
+    at forge.game.spellability.AbilityActivated.canPlay(AbilityActivated.java:103)
+    at forge.spike.PlayerControllerLLM.playable(PlayerControllerLLM.java:10925)
+    at forge.spike.PlayerControllerLLM.canActivateNow(PlayerControllerLLM.java:2670)
+    at forge.spike.PlayerControllerLLM.manaSources(PlayerControllerLLM.java:2681)
+    at forge.spike.PlayerControllerLLM.untappedManaTally(PlayerControllerLLM.java:2731)
+    at forge.spike.SeatObservation.handList(SeatObservation.java:2527)
+    at forge.spike.SeatObservation.renderState(SeatObservation.java:2108)
+    at forge.spike.SeatObservation.render(SeatObservation.java:2031)
+    at forge.spike.PlayerControllerLLM.renderSnapshotPriced(PlayerControllerLLM.java:2426)
+    at forge.spike.PlayerControllerLLM.renderSnapshot(PlayerControllerLLM.java:2406)
+    at forge.spike.PlayerControllerLLM.snapshot(PlayerControllerLLM.java:2398)
+    at forge.spike.PlayerControllerLLM.decideMany(PlayerControllerLLM.java:2075)
+    at forge.spike.PlayerControllerLLM.decideMany(PlayerControllerLLM.java:2035)
+    at forge.spike.PlayerControllerLLM.decideCost(PlayerControllerLLM.java:2044)
+    at forge.spike.PlayerControllerLLM.choosePermanentsToSacrifice(PlayerControllerLLM.java:9631)
+    at forge.game.cost.CostAdjustment.adjustCostByEmerge(CostAdjustment.java:411)
+    at forge.game.cost.CostAdjustment.adjust(CostAdjustment.java:248)
+    at forge.ai.ComputerUtilMana.calculateManaCost(ComputerUtilMana.java:1485)
+    at forge.ai.ComputerUtilMana.payManaCost(ComputerUtilMana.java:82)
+    at forge.ai.ComputerUtilMana.canPayManaCost(ComputerUtilMana.java:72)
+    at forge.spike.PlayerControllerLLM.lambda$seatCanPay$88(PlayerControllerLLM.java:11007)
+    at forge.spike.PlayerControllerLLM.asCast(PlayerControllerLLM.java:12320)
+    at forge.spike.PlayerControllerLLM.castFromHereIfRead(PlayerControllerLLM.java:11029)
+    at forge.spike.PlayerControllerLLM.lambda$seatCanPay$89(PlayerControllerLLM.java:11006)
+    at forge.spike.PlayerControllerLLM.keepingSacrificeMarks(PlayerControllerLLM.java:10991)
+    at forge.spike.PlayerControllerLLM.seatCheck(PlayerControllerLLM.java:10969)
+    at forge.spike.PlayerControllerLLM.seatCanPay(PlayerControllerLLM.java:11006)
+    at forge.spike.PlayerControllerLLM.seatCanPay(PlayerControllerLLM.java:11003)
+    at forge.spike.PlayerControllerLLM.offerCheckAsAnnounced(PlayerControllerLLM.java:12166)
+    at forge.spike.PlayerControllerLLM.offerCheck(PlayerControllerLLM.java:12121)
+    at forge.spike.PlayerControllerLLM.offerCheck(PlayerControllerLLM.java:12115)
+    at forge.spike.PlayerControllerLLM.castTag(PlayerControllerLLM.java:13257)
+    at forge.spike.SeatObservation.handList(SeatObservation.java:2536)
+    at forge.spike.SeatObservation.renderState(SeatObservation.java:2108)
+    at forge.spike.SeatObservation.render(SeatObservation.java:2031)
+    at forge.spike.PlayerControllerLLM.renderSnapshotPriced(PlayerControllerLLM.java:2426)
+    at forge.spike.PlayerControllerLLM.renderSnapshot(PlayerControllerLLM.java:2406)
+    at forge.spike.PlayerControllerLLM.snapshot(PlayerControllerLLM.java:2398)
+    at forge.spike.PlayerControllerLLM.decideMany(PlayerControllerLLM.java:2075)
+    at forge.spike.PlayerControllerLLM.decideMany(PlayerControllerLLM.java:2035)
+    at forge.spike.PlayerControllerLLM.decideCost(PlayerControllerLLM.java:2044)
+    at forge.spike.PlayerControllerLLM.choosePermanentsToSacrifice(PlayerControllerLLM.java:9631)
+    at forge.game.cost.CostAdjustment.adjustCostByEmerge(CostAdjustment.java:411)
+    at forge.game.cost.CostAdjustment.adjust(CostAdjustment.java:248)
+    at forge.ai.ComputerUtilMana.calculateManaCost(ComputerUtilMana.java:1485)
+    at forge.ai.ComputerUtilMana.payManaCost(ComputerUtilMana.java:82)
+    at forge.ai.ComputerUtilMana.canPayManaCost(ComputerUtilMana.java:72)
+    at forge.spike.PlayerControllerLLM.lambda$seatCanPay$88(PlayerControllerLLM.java:11007)
+    at forge.spike.PlayerControllerLLM.asCast(PlayerControllerLLM.java:12320)
+    at forge.spike.PlayerControllerLLM.castFromHereIfRead(PlayerControllerLLM.java:11029)
+    at forge.spike.PlayerControllerLLM.lambda$seatCanPay$89(PlayerControllerLLM.java:11006)
+    at forge.spike.PlayerControllerLLM.keepingSacrificeMarks(PlayerControllerLLM.java:10991)
+    at forge.spike.PlayerControllerLLM.seatCheck(PlayerControllerLLM.java:10969)
+    at forge.spike.PlayerControllerLLM.seatCanPay(PlayerControllerLLM.java:11006)
+    at forge.spike.PlayerControllerLLM.seatCanPay(PlayerControllerLLM.java:11003)
+    at forge.spike.PlayerControllerLLM.offerCheckAsAnnounced(PlayerControllerLLM.java:12166)
+    at forge.spike.PlayerControllerLLM.offerCheck(PlayerControllerLLM.java:12121)
+    at forge.spike.PlayerControllerLLM.offerCheck(PlayerControllerLLM.java:12115)
+    at forge.spike.PlayerControllerLLM.castTag(PlayerControllerLLM.java:13257)
+    at forge.spike.SeatObservation.handList(SeatObservation.java:2536)
+    at forge.spike.SeatObservation.renderState(SeatObservation.java:2108)
+    at forge.spike.SeatObservation.render(SeatObservation.java:2031)
+    at forge.spike.PlayerControllerLLM.renderSnapshotPriced(PlayerControllerLLM.java:2426)
+    ... 944 more frames
+========== GAME OVER ==========
+outcome: invalid after -1 turns (?) in 24s
+--- full game log ---
+  MULLIGAN: fz14-ai has kept a hand of 7 cards
+  MULLIGAN: fz13 has kept a hand of 7 cards
+  TURN: Turn 1 (fz14-ai)
+  PHASE: fz14-ai's Untap step
+  PHASE: fz14-ai's Upkeep step
+  PHASE: fz14-ai's Draw step
+  PHASE: fz14-ai's Main phase, precombat
+  LAND: fz14-ai played Swamp (81)
+  PHASE: fz14-ai's Beginning of Combat Step
+  PHASE: fz14-ai's Declare Attackers Step
+  PHASE: fz14-ai's Declare Blockers Step
+  PHASE: fz14-ai's First Strike Damage Step
+  PHASE: fz14-ai's Combat Damage Step
+  PHASE: fz14-ai's End of Combat Step
+  PHASE: fz14-ai's Main phase, postcombat
+  PHASE: fz14-ai's End step
+  PHASE: fz14-ai's Cleanup step
+  TURN: Turn 2 (fz13)
+  PHASE: fz13's Untap step
+  PHASE: fz13's Upkeep step
+  PHASE: fz13's Draw step
+  PHASE: fz13's Main phase, precombat
+  PHASE: fz13's Beginning of Combat Step
+  PHASE: fz13's Declare Attackers Step
+  PHASE: fz13's Declare Blockers Step
+  PHASE: fz13's First Strike Damage Step
+  PHASE: fz13's Combat Damage Step
+  PHASE: fz13's End of Combat Step
+  PHASE: fz13's Main phase, postcombat
+  LAND: fz13 played Island (33)
+  PHASE: fz13's End step
+  PHASE: fz13's Cleanup step
+  TURN: Turn 3 (fz14-ai)
+  PHASE: fz14-ai's Untap step
+  PHASE: fz14-ai's Upkeep step
+  PHASE: fz14-ai's Draw step
+  PHASE: fz14-ai's Main phase, precombat
+  LAND: fz14-ai played Island (88)
+  PHASE: fz14-ai's Beginning of Combat Step
+  PHASE: fz14-ai's Declare Attackers Step
+  PHASE: fz14-ai's Declare Blockers Step
+  PHASE: fz14-ai's First Strike Damage Step
+  PHASE: fz14-ai's Combat Damage Step
+  PHASE: fz14-ai's End of Combat Step
+  PHASE: fz14-ai's Main phase, postcombat
+  PHASE: fz14-ai's End step
+  PHASE: fz14-ai's Cleanup step
+  TURN: Turn 4 (fz13)
+  PHASE: fz13's Untap step
+  PHASE: fz13's Upkeep step
+  PHASE: fz13's Draw step
+  PHASE: fz13's Main phase, precombat
+  LAND: fz13 played Mountain (12)
+  PHASE: fz13's Beginning of Combat Step
+  PHASE: fz13's Declare Attackers Step
+  PHASE: fz13's Declare Blockers Step
+  PHASE: fz13's First Strike Damage Step
+  PHASE: fz13's Combat Damage Step
+  PHASE: fz13's End of Combat Step
+  PHASE: fz13's Main phase, postcombat
+  PHASE: fz13's End step
+  PHASE: fz13's Cleanup step
+  TURN: Turn 5 (fz14-ai)
+  PHASE: fz14-ai's Untap step
+  PHASE: fz14-ai's Upkeep step
+  PHASE: fz14-ai's Draw step
+  PHASE: fz14-ai's Main phase, precombat
+  LAND: fz14-ai played Forest (94)
+  PHASE: fz14-ai's Beginning of Combat Step
+  PHASE: fz14-ai's Declare Attackers Step
+  PHASE: fz14-ai's Declare Blockers Step
+  PHASE: fz14-ai's First Strike Damage Step
+  PHASE: fz14-ai's Combat Damage Step
+  PHASE: fz14-ai's End of Combat Step
+  PHASE: fz14-ai's Main phase, postcombat
+  PHASE: fz14-ai's End step
+  PHASE: fz14-ai's Cleanup step
+  TURN: Turn 6 (fz13)
+  PHASE: fz13's Untap step
+  PHASE: fz13's Upkeep step
+  PHASE: fz13's Draw step
+  PHASE: fz13's Main phase, precombat
+  MANA: Mountain (12) - {T}: Add {R}.
+  LAND: fz13 played Plains (57)
+  MANA: Plains (57) - {T}: Add {W}.
+  MANA: Island (33) - {T}: Add {U}.
+  STACK_ADD: fz13 cast Timid Drake
+  STACK_RESOLVE: Timid Drake - Creature 3 / 3
+  PHASE: fz13's Beginning of Combat Step
+  PHASE: fz13's Declare Attackers Step
+  PHASE: fz13's Declare Blockers Step
+  PHASE: fz13's First Strike Damage Step
+  PHASE: fz13's Combat Damage Step
+  PHASE: fz13's End of Combat Step
+  PHASE: fz13's Main phase, postcombat
+  PHASE: fz13's End step
+  PHASE: fz13's Cleanup step
+  TURN: Turn 7 (fz14-ai)
+  PHASE: fz14-ai's Untap step
+  PHASE: fz14-ai's Upkeep step
+  PHASE: fz14-ai's Draw step
+  PHASE: fz14-ai's Main phase, precombat
+  LAND: fz14-ai played Swamp (79)
+  PHASE: fz14-ai's Beginning of Combat Step
+  PHASE: fz14-ai's Declare Attackers Step
+  PHASE: fz14-ai's Declare Blockers Step
+  PHASE: fz14-ai's First Strike Damage Step
+  PHASE: fz14-ai's Combat Damage Step
+  PHASE: fz14-ai's End of Combat Step
+  PHASE: fz14-ai's Main phase, postcombat
+  MANA: Island (88) - {T}: Add {U}.
+  MANA: Forest (94) - {T}: Add {G}.
+  STACK_ADD: fz14-ai cast Rimefire Torque
+  EFFECT_REPLACED: As this artifact enters, choose a creature type.
+  STACK_RESOLVE: Rimefire Torque
+  PHASE: fz14-ai's End step
+  PHASE: fz14-ai's Cleanup step
+  TURN: Turn 8 (fz13)
+  PHASE: fz13's Untap step
+  PHASE: fz13's Upkeep step
+  MANA: Island (33) - {T}: Add {U}.
+  STACK_ADD: fz13 cast Sea Legs targeting [Timid Drake (50)]
+  STACK_RESOLVE: Sea Legs (46) -  Attach to Timid Drake (50)
+  PHASE: fz13's Draw step
+  PHASE: fz13's Main phase, precombat
+  LAND: fz13 played Forest (35)
+  MANA: Forest (35) - {T}: Add {G}.
+  MANA: Mountain (12) - {T}: Add {R}.
+  MANA: Plains (57) - {T}: Add {W}.
+  STACK_ADD: fz13 cast F?li and K?li, Joyous
+  STACK_RESOLVE: F?li and K?li, Joyous - Creature 3 / 3
+  STACK_ADD: fz13 triggered Timid Drake
+  STACK_RESOLVE: When another creature enters, return Timid Drake to its owner's hand. [Zone Changer: F?li and K?li, Joyous (8)]
+  ZONE_CHANGE: Sea Legs (46) was put into Graveyard from Battlefield.
+  PHASE: fz13's Beginning of Combat Step
+  PHASE: fz13's Declare Attackers Step
+  COMBAT: fz13 assigned F?li and K?li, Joyous (8) to attack fz14-ai.
+  PHASE: fz13's Declare Blockers Step
+  COMBAT: fz14-ai didn't block F?li and K?li, Joyous (8).
+  PHASE: fz13's First Strike Damage Step
+  PHASE: fz13's Combat Damage Step
+  DAMAGE: F?li and K?li, Joyous (8) deals 3 combat damage to fz14-ai.
+  LIFE: Life: fz14-ai 20 > 17
+  PHASE: fz13's End of Combat Step
+  PHASE: fz13's Main phase, postcombat
+  PHASE: fz13's End step
+  PHASE: fz13's Cleanup step
+  TURN: Turn 9 (fz14-ai)
+  PHASE: fz14-ai's Untap step
+  PHASE: fz14-ai's Upkeep step
+  PHASE: fz14-ai's Draw step
+  PHASE: fz14-ai's Main phase, precombat
+  LAND: fz14-ai played Plains (117)
+  PHASE: fz14-ai's Beginning of Combat Step
+  PHASE: fz14-ai's Declare Attackers Step
+  PHASE: fz14-ai's Declare Blockers Step
+  PHASE: fz14-ai's First Strike Damage Step
+  PHASE: fz14-ai's Combat Damage Step
+  PHASE: fz14-ai's End of Combat Step
+  PHASE: fz14-ai's Main phase, postcombat
+  PHASE: fz14-ai's End step
+  PHASE: fz14-ai's Cleanup step
+  TURN: Turn 10 (fz13)
+  PHASE: fz13's Untap step
+  PHASE: fz13's Upkeep step
+  MANA: Plains (57) - {T}: Add {W}.
+  MANA: Mountain (12) - {T}: Add {R}.
+  MANA: Island (33) - {T}: Add {U}.
+  MANA: F?li and K?li, Joyous (8) - {T}: Add {R}{R}. Spend this mana only to cast Dwarf, Equipment, and Saga spells.
+  PHASE: fz13's Draw step
+  PHASE: fz13's Main phase, precombat
+  PHASE: fz13's Beginning of Combat Step
+  PHASE: fz13's Declare Attackers Step
+  PHASE: fz13's Declare Blockers Step
+  PHASE: fz13's First Strike Damage Step
+  PHASE: fz13's Combat Damage Step
+  PHASE: fz13's End of Combat Step
+  PHASE: fz13's Main phase, postcombat
+  LAND: fz13 played Island (31)
+  PHASE: fz13's End step
+  PHASE: fz13's Cleanup step
+  TURN: Turn 11 (fz14-ai)
+  PHASE: fz14-ai's Untap step
+  PHASE: fz14-ai's Upkeep step
+  PHASE: fz14-ai's Draw step
+  PHASE: fz14-ai's Main phase, precombat
+  LAND: fz14-ai played Forest (92)
+  PHASE: fz14-ai's Beginning of Combat Step
+  PHASE: fz14-ai's Declare Attackers Step
+  PHASE: fz14-ai's Declare Blockers Step
+  PHASE: fz14-ai's First Strike Damage Step
+  PHASE: fz14-ai's Combat Damage Step
+  PHASE: fz14-ai's End of Combat Step
+  PHASE: fz14-ai's Main phase, postcombat
+  PHASE: fz14-ai's End step
+  PHASE: fz14-ai's Cleanup step
+  TURN: Turn 12 (fz13)
+  PHASE: fz13's Untap step
+  PHASE: fz13's Upkeep step
+  MANA: Forest (35) - {T}: Add {G}.
+  PHASE: fz13's Draw step
+  MANA: F?li and K?li, Joyous (8) - {T}: Add {R}{R}. Spend this mana only to cast Dwarf, Equipment, and Saga spells.
+  PHASE: fz13's Main phase, precombat
+  MANA: Island (33) - {T}: Add {U}.
+  MANA: Mountain (12) - {T}: Add {R}.
+  MANA: Island (31) - {T}: Add {U}.
+  STACK_ADD: fz13 cast Timid Drake
+  STACK_RESOLVE: Timid Drake - Creature 3 / 3
+  PHASE: fz13's Beginning of Combat Step
+  PHASE: fz13's Declare Attackers Step
+  PHASE: fz13's Declare Blockers Step
+  PHASE: fz13's First Strike Damage Step
+  PHASE: fz13's Combat Damage Step
+  PHASE: fz13's End of Combat Step
+  PHASE: fz13's Main phase, postcombat
+  PHASE: fz13's End step
+  PHASE: fz13's Cleanup step
+  TURN: Turn 13 (fz14-ai)
+  PHASE: fz14-ai's Untap step
+  PHASE: fz14-ai's Upkeep step
+  PHASE: fz14-ai's Draw step
+  PHASE: fz14-ai's Main phase, precombat
+  LAND: fz14-ai played Mountain (72)
+  MANA: Mountain (72) - {T}: Add {R}.
+  MANA: Forest (94) - {T}: Add {G}.
+  STACK_ADD: fz14-ai cast Zhur-Taa Goblin
+  EFFECT_REPLACED: Riot
+  STACK_RESOLVE: Zhur-Taa Goblin - Creature 2 / 2
+  STACK_ADD: fz14-ai triggered Rimefire Torque
+  STACK_ADD: fz13 triggered Timid Drake
+  STACK_RESOLVE: When another creature enters, return Timid Drake to its owner's hand. [Zone Changer: Zhur-Taa Goblin (83)]
+  STACK_RESOLVE: Whenever a permanent you control of the chosen type enters, put a charge counter on this artifact. [Zone Changer: Zhur-Taa Goblin (83)]
+  PHASE: fz14-ai's Beginning of Combat Step
+  PHASE: fz14-ai's Declare Attackers Step
+  PHASE: fz14-ai's Declare Blockers Step
+  PHASE: fz14-ai's First Strike Damage Step
+  PHASE: fz14-ai's Combat Damage Step
+  PHASE: fz14-ai's End of Combat Step
+  PHASE: fz14-ai's Main phase, postcombat
+  PHASE: fz14-ai's End step
+  PHASE: fz14-ai's Cleanup step
+  TURN: Turn 14 (fz13)
+  PHASE: fz13's Untap step
+  PHASE: fz13's Upkeep step
+  PHASE: fz13's Draw step
+  MANA: Forest (35) - {T}: Add {G}.
+  MANA: F?li and K?li, Joyous (8) - {T}: Add {R}{R}. Spend this mana only to cast Dwarf, Equipment, and Saga spells.
+  PHASE: fz13's Main phase, precombat
+  MANA: Mountain (12) - {T}: Add {R}.
+  MANA: Island (33) - {T}: Add {U}.
+  MANA: Island (31) - {T}: Add {U}.
+  STACK_ADD: fz13 cast 
+  STACK_RESOLVE: Disguise - Creature 2/2
+  PHASE: fz13's Beginning of Combat Step
+  PHASE: fz13's Declare Attackers Step
+  PHASE: fz13's Declare Blockers Step
+  PHASE: fz13's First Strike Damage Step
+  PHASE: fz13's Combat Damage Step
+  PHASE: fz13's End of Combat Step
+  PHASE: fz13's Main phase, postcombat
+  PHASE: fz13's End step
+  PHASE: fz13's Cleanup step
+  TURN: Turn 15 (fz14-ai)
+  PHASE: fz14-ai's Untap step
+  PHASE: fz14-ai's Upkeep step
+  PHASE: fz14-ai's Draw step
+  PHASE: fz14-ai's Main phase, precombat
+  LAND: fz14-ai played Plains (120)
+  PHASE: fz14-ai's Beginning of Combat Step
+  PHASE: fz14-ai's Declare Attackers Step
+  COMBAT: fz14-ai assigned Zhur-Taa Goblin (83) to attack fz13.
+  PHASE: fz14-ai's Declare Blockers Step
+  COMBAT: fz13 didn't block Zhur-Taa Goblin (83).
+  PHASE: fz14-ai's First Strike Damage Step
+  PHASE: fz14-ai's Combat Damage Step
+  DAMAGE: Zhur-Taa Goblin (83) deals 3 combat damage to fz13.
+  LIFE: Life: fz13 20 > 17
+  PHASE: fz14-ai's End of Combat Step
+  PHASE: fz14-ai's Main phase, postcombat
+  MANA: Mountain (72) - {T}: Add {R}.
+  MANA: Forest (94) - {T}: Add {G}.
+  STACK_ADD: fz14-ai cast Goblin Kaboomist
+  STACK_RESOLVE: Goblin Kaboomist - Creature 1 / 2
+  STACK_ADD: fz14-ai triggered Rimefire Torque
+  STACK_RESOLVE: Whenever a permanent you control of the chosen type enters, put a charge counter on this artifact. [Zone Changer: Goblin Kaboomist (115)]
+  PHASE: fz14-ai's End step
+  PHASE: fz14-ai's Cleanup step
+  TURN: Turn 16 (fz13)
+  PHASE: fz13's Untap step
+  PHASE: fz13's Upkeep step
+  MANA: Island (33) - {T}: Add {U}.
+  MANA: Island (31) - {T}: Add {U}.
+  PHASE: fz13's Draw step
+  MANA: F?li and K?li, Joyous (8) - {T}: Add {R}{R}. Spend this mana only to cast Dwarf, Equipment, and Saga spells.
+  PHASE: fz13's Main phase, precombat
+  PHASE: fz13's Beginning of Combat Step
+  PHASE: fz13's Declare Attackers Step
+  PHASE: fz13's Declare Blockers Step
+  PHASE: fz13's First Strike Damage Step
+  PHASE: fz13's Combat Damage Step
+  PHASE: fz13's End of Combat Step
+  PHASE: fz13's Main phase, postcombat
+  PHASE: fz13's End step
+  PHASE: fz13's Cleanup step
+  TURN: Turn 17 (fz14-ai)
+  PHASE: fz14-ai's Untap step
+  PHASE: fz14-ai's Upkeep step
+  STACK_ADD: fz14-ai triggered Goblin Kaboomist
+  STACK_RESOLVE: At the beginning of your upkeep, create a colorless artifact token named Land Mine with "{R}, Sacrifice this artifact: This artifact deals 2 damage to target attacking creature without flying." Then flip a coin. If you lose the flip, Goblin Kaboomist deals 2 damage to itself. [Phase: fz14-ai]
+  PHASE: fz14-ai's Draw step
+  PHASE: fz14-ai's Main phase, precombat
+  PHASE: fz14-ai's Beginning of Combat Step
+  PHASE: fz14-ai's Declare Attackers Step
+  COMBAT: fz14-ai assigned Zhur-Taa Goblin (83) to attack fz13.
+  PHASE: fz14-ai's Declare Blockers Step
+  COMBAT: fz13 assigned Face-down card (H37) to block Zhur-Taa Goblin (83).
+  PHASE: fz14-ai's First Strike Damage Step
+  PHASE: fz14-ai's Combat Damage Step
+  DAMAGE: Zhur-Taa Goblin (83) deals 3 damage to Face-down card (H37).
+  DAMAGE: Face-down card (H37) deals 2 damage to Zhur-Taa Goblin (83).
+  ZONE_CHANGE: Face-down card (H37) was put into Graveyard from Battlefield.
+  PHASE: fz14-ai's End of Combat Step
+  PHASE: fz14-ai's Main phase, postcombat
+  PHASE: fz14-ai's End step
+  PHASE: fz14-ai's Cleanup step
+  TURN: Turn 18 (fz13)
+  PHASE: fz13's Untap step
+  PHASE: fz13's Upkeep step
+  PHASE: fz13's Draw step
+  PHASE: fz13's Main phase, precombat
+  MANA: Island (31) - {T}: Add {U}.
+  MANA: Mountain (12) - {T}: Add {R}.
+  STACK_ADD: fz13 cast Blinding Drone
+  MANA: Plains (57) - {T}: Add {W}.
+  MANA: Forest (35) - {T}: Add {G}.
+  STACK_RESOLVE: Blinding Drone - Creature 1 / 3
+===============================
