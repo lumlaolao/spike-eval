@@ -641,3 +641,17 @@ NEXT (in this order):
   hard-gen3` and B `2 rest rules-sample hard-gen hard-gen2`, v5/chain.sh; then v5/switch_docs.py in wt-ec, remove
   the v2 suite files and verified records, PUZZLES.md "Suite versions" for v3, PR text prs/effect-cast-v3.md.
   Do NOT merge this branch without the v3 files: main must not sit at epoch 122 with floors at 121.
+
+## 2026-12-22 15:25 UTC
+- v3 floors running since 15:13 from /home/user/wt-train at 15fe7686 (build acr/acc122, overlay 4258c88782df;
+  later commits on the branch are Python, tests and docs only). Lanes: scratchpad v5/ (status in v5/status,
+  v5/build.status); chain.sh then writes eval/suites/puzzles-*-v3.json and verified records into wt-ec.
+- wt-ec head 25fe5700: + runner_error candidates stay candidates; README timings; env `legal` names a cancel row
+  as picked alone (`alone`) and a repeatable pick (`repeat`), random/first policies follow (step 6 of the guide: 36
+  attempts, 3 invalid before, 0 after). Review third pass: reviews/review-effect-cast-costs-15fe7686.md (MEDIUM,
+  fixed in 46f91ba8); commits after 15fe7686 not re-read by the reviewer yet.
+- After the chain: in wt-ec run `python3 <scratchpad>/v5/switch_docs.py`, `git rm` the v2 suite files and
+  verified/*-v2.json, rewrite PUZZLES.md "Suite versions" for v3, WORK-PLAN item 7 (epoch 122, v3), run
+  test_puzzle_suite/test_doc_paths, full acceptance (no JVM running), fill prs/effect-cast-v3.md, land.
+- Checked on main today: guide steps 2-4 whole pool OK; step 6 OK; `openrouter:local/<name>` lane accepted with
+  a loopback stand-in server (no key, no egress opt-in).
