@@ -135,8 +135,8 @@ class _Server(ThreadingHTTPServer):
         self.last = None             # the answered _Pending (a retry after the answer gets it again)
         self.count = 0               # distinct decisions seen
         self.requests = 0            # every request, retries included
-        self.deduped = 0             # a retry of the unanswered ask (the same decision, as intended)
-        self.deduped_after_answer = 0   # a request identical to the answered one: see the handler
+        self.deduped = 0             # a retry: of the unanswered ask, or (numbered) of the one just answered
+        self.deduped_after_answer = 0   # an unnumbered request identical to the answered one: see the handler
         self.closing = False
 
     def new_episode(self):
@@ -163,8 +163,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(401, {"error": {"message": "loopback env refuses Authorization headers"}})
         try:
             body = json.loads(raw.decode("utf-8"))
-            # The bridge numbers its asks (OpenRouterBridge, X-Harness-Ask: one number an ask, kept by its retries):
-            # with the number, two asks whose messages are byte-identical are two decisions.
+            # The bridge numbers its requests (OpenRouterBridge, X-Harness-Ask: one number a model request, kept by
+            # its retries): with the number, two requests whose messages are byte-identical are two decisions.
             ask_id = self.headers.get("X-Harness-Ask")
             key = "%d:%s:%s" % (srv.attempt(), ask_id or "", messages_key(body.get("messages") or []))
         except (ValueError, UnicodeDecodeError) as e:

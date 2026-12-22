@@ -139,21 +139,21 @@ final class OpenRouterBridge implements ChatSessionBridge.MessagesBridge {
     // so a test thread reads what the calling thread wrote.
     private volatile int lastSendCount = 0;
 
-    /** The number of the seat's ask this thread is sending (PlayerControllerLLM.askModel sets it once an ask; its
-     *  retries keep it), or null outside an ask. */
+    /** The number of the model request this thread is sending (PlayerControllerLLM.askModel sets it once a request,
+     *  so each lookup round, reminder and correction has its own; the bridge retries of one request keep it), or
+     *  null outside askModel. */
     static final ThreadLocal<Long> ASK_ID = new ThreadLocal<>();
     private static final java.util.concurrent.atomic.AtomicLong ASK_SEQ = new java.util.concurrent.atomic.AtomicLong();
-    /** Starts a new ask on this thread and returns its number. */
+    /** Starts a new model request on this thread and returns its number. */
     static long newAsk() {
         long id = ASK_SEQ.incrementAndGet();
         ASK_ID.set(id);
         return id;
     }
 
-    /** The X-Harness-Ask header: the ask's number, for a loopback endpoint only (a provider is sent nothing new).
-     *  A local environment tells by it a retry of one ask from a new ask with byte-identical messages: a solution
-     *  that splices two Glacial Rays onto one spell asks the same target question twice with nothing changed
-     *  between, and eval/rl's server answered the second with the first's action (runs of 2026-12-22). */
+    /** The X-Harness-Ask header: the request's number, for a loopback endpoint only (a provider is sent nothing
+     *  new). A local environment tells by it a retry from a new request with byte-identical messages
+     *  (eval/rl/README.md, "A retried request"). */
     static String askHeader(Long askId, String endpoint) {
         return askId == null || !LLMBridgeFactory.isLoopbackEndpoint(endpoint) ? null : Long.toString(askId);
     }
