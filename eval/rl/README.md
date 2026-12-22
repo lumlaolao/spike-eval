@@ -38,9 +38,9 @@ Then benchmark the checkpoint on puzzles it never saw:
 
 ```bash
 OPENROUTER_BASE_URL=http://127.0.0.1:8000/v1 python3 eval/puzzles/puzzle_solve.py \
-    --suite eval/suites/puzzles-hard-gen3-v2.json --split heldout --model openrouter:local/my-model \
+    --suite eval/suites/puzzles-hard-gen3-v3.json --split heldout --model openrouter:local/my-model \
     --budget-usd 1 --max-tokens 2048 --build /tmp/build --out runs/puzzles/my-model
-python3 eval/puzzles/puzzle_score.py --suite eval/suites/puzzles-hard-gen3-v2.json --split heldout runs/puzzles/my-model
+python3 eval/puzzles/puzzle_score.py --suite eval/suites/puzzles-hard-gen3-v3.json --split heldout runs/puzzles/my-model
 ```
 
 - `openrouter:local/<name>` is the spec of a model you serve yourself: the lane speaks the OpenAI chat protocol, sends

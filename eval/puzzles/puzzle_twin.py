@@ -30,10 +30,10 @@ Forge script: `install` regenerates each twin from the checkout's original, as `
 engine, and refuses an original that changed. Twin boards are written under `runs/` only, since some sources are
 third-party works. Stdlib only.
 
-  python3 eval/puzzles/puzzle_twin.py make --suite eval/suites/puzzles-rules-sample-v2.json --ids rules-RP_017 \
+  python3 eval/puzzles/puzzle_twin.py make --suite eval/suites/puzzles-rules-sample-v3.json --ids rules-RP_017 \
       --seed 1 --out runs/twins/rules-v1 [--forge F]
   python3 eval/puzzles/puzzle_twin.py suite --manifest runs/twins/rules-v1/twin-manifest.json \
-      --suite eval/suites/puzzles-rules-sample-v2.json --out runs/twins/rules-v1/twin-suite.json
+      --suite eval/suites/puzzles-rules-sample-v3.json --out runs/twins/rules-v1/twin-suite.json
   python3 eval/puzzles/puzzle_twin.py install --manifest runs/twins/rules-v1/twin-manifest.json --forge F \
       [--keep|--replace]
 

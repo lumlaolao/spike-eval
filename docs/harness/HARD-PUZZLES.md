@@ -208,6 +208,6 @@ Suite targets for v2: at least 150 proven T3 puzzles, at least 50 of them ours, 
   best-minus-second-best gap with a 0.5 threshold, recursive on the solver's moves; counter-intuitiveness as the
   engine's critical depth).
 - Sokoban hardness by generated states: https://sol.sbc.org.br/index.php/sbgames/article/download/45410/45171/ [secondary].
-- Our own numbers: `eval/suites/puzzles-forge-builtin-v2.json` (23 active; v1 had 26, 1 to 8 actions),
+- Our own numbers: `eval/suites/puzzles-forge-builtin-v3.json` (23 active; v1 had 26, 1 to 8 actions),
   `runs/puzzles/prove-all-e64-b200.json` (4 proven of 25), `eval/puzzles/rules-pilot/manifest.jsonl` (526 converted,
   453 at two actions or fewer), `eval/puzzles/rules-pilot/REPORT.md` (harness bug 5, RP_192, RP_204).

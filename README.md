@@ -62,9 +62,9 @@ The puzzles are in `eval/puzzles/`, grouped into frozen suites in `eval/suites/`
 after `setup.sh` below (the run stops when the budget is spent, and it needs the same key and consent as a game):
 
 ```bash
-python3 eval/puzzles/puzzle_solve.py --suite eval/suites/puzzles-hard-gen2-v2.json --split open \
+python3 eval/puzzles/puzzle_solve.py --suite eval/suites/puzzles-hard-gen2-v3.json --split open \
   --model openrouter:openai/gpt-6-luna --memory-tools --budget-usd 1.00 --out runs/puzzles/luna-open
-python3 eval/puzzles/puzzle_score.py --suite eval/suites/puzzles-hard-gen2-v2.json --split open runs/puzzles/luna-open
+python3 eval/puzzles/puzzle_score.py --suite eval/suites/puzzles-hard-gen2-v3.json --split open runs/puzzles/luna-open
 ```
 
 The puzzle format and the scoring are in [docs/eval/PUZZLES.md](docs/eval/PUZZLES.md). The repository can also score

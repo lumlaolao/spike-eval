@@ -122,8 +122,8 @@ conditions, epochs or engine versions, because two settings under one name would
 The puzzles come in two kinds. The rules puzzles are 526 converted Forge puzzles, mostly one or two actions, each
 testing a rule; a scored sample is frozen as a suite. The hard puzzles (`HARD-PUZZLES.md`) are generated boards of 10
 to 15 actions, each with its own written solution line, kept only when every floor failed it, and fresh, so they
-cannot be memorised; three generated suites are frozen (`puzzles-hard-gen-v2`, `-gen2-v2` with a trap on each board,
-`-gen3-v2` with token engines, landfall, Equipment and infect; `docs/eval/PUZZLES.md`). A written line is played through the model seat by a script arm, so the engine checks every
+cannot be memorised; three generated suites are frozen (`puzzles-hard-gen-v3`, `-gen2-v3` with a trap on each board,
+`-gen3-v3` with token engines, landfall, Equipment and infect; `docs/eval/PUZZLES.md`). A written line is played through the model seat by a script arm, so the engine checks every
 step of the reference solution too.
 
 ## Numbers to quote, and their sources

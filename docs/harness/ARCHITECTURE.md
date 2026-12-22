@@ -2396,14 +2396,14 @@ precons in `res/quest/commanderprecons` by name). `PLAYERS=3` or `4` seats C and
     no held-out score, so each look at the seeds is on record. The private mined puzzle split that is to replace it
     (`docs/eval/BENCHMARK-V1.md`, owner decision 2026-10-18) is not built.
   - **PUZ:** the puzzle suite (`docs/eval/PUZZLES.md`), where Forge enforces the goal and a solve is judged
-    by the engine. Its hard suite (`eval/suites/puzzles-hard-gen-v2.json`) is generated (`eval/puzzles/puzzle_gen.py`): each
+    by the engine. Its hard suite (`eval/suites/puzzles-hard-gen-v3.json`) is generated (`eval/puzzles/puzzle_gen.py`): each
     board's own written line is its reference line (`arm: written`), replayed against Forge's AI, and a board is
     active only when every floor failed it. *Why:* the proven rules puzzles are mostly one or two actions; a
     generated board is 10 to 15 steps with the opponent at exactly what its line deals, and is fresh, so it
     cannot be memorised.
-    A second suite (`eval/suites/puzzles-hard-gen2-v2.json`) adds a trap to each board: a natural plain plan,
+    A second suite (`eval/suites/puzzles-hard-gen2-v3.json`) adds a trap to each board: a natural plain plan,
     searched to its own best, falls 1 to 3 short of the searched maximum. A third
-    (`eval/suites/puzzles-hard-gen3-v2.json`, 68 boards) adds Goblin token engines, land sequencing
+    (`eval/suites/puzzles-hard-gen3-v3.json`, 68 boards) adds Goblin token engines, land sequencing
     (landfall), Equipment and infect at the same bar.
     Each game runs under a wall-clock cap (`puzzle_solve.py --game-cap-minutes`, 30 by default, recorded per
     puzzle as `record.game_cap_ms`); a capped game is unsolved. The cap is a condition: a resume may raise it and
