@@ -40,15 +40,19 @@ sweep blocks fz9 to fz17 on main.
 
 ## Evidence
 
-- acceptance @ HEAD_SHA: OUT=evidence/batch-10 TIER=full 23/23 stages PASS, JAVA_N Java, PY_N Python
+- acceptance @ 9a74f4b6: OUT=evidence/batch-10 TIER=full 23/23 stages PASS, 1808 Java, 1929 Python
 - every pin unchanged: seed 42 floor A/108/1828, random A/55/365; commander seed 5 B/51 and C/37
 - each bound has a test seen red first from a real sweep position, and an escape test showing the play is still
   offered when it can be paid (MenuTruthTest); the reducer guard was seen red by breaking it
-- the keyword gauntlet, three arms of 29 games: KW_LINE
+- the keyword gauntlet, three arms of 29 games: 0 defect lines, 0 untested tries failed
 - the sweep, 7 blocks of 40 decks (fz1, fz2, fz9, fz10, fz12, fz14, fz15), random then first-option policy:
-  SWEEP_LINE
-- failed untested tries in those blocks, before and after: UNTESTED_LINE
-- puzzle lines replayed at epoch 119: REPLAY_LINE
+  560 games, 2 defect lines, both "no finished game" in games
+  batch 9 also did not finish: the first-option fake model repeats Kindle the Carnage and copies Chain of Smog
+  without end
+- failed untested tries in those blocks, before and after: 201 on batch 9 and 6 now in the six blocks both ran
+  (fz10 alone 180 and 1); fz14, which batch 9 did not run, has 6
+- puzzle lines replayed at epoch 119: rules-sample 36 and hard-gen 116, hard-gen2 236, hard-gen3 68 all replay; of
+  forge-builtin 2 do not (PS_GRND and PS_WAR1, re-recorded in the next landing)
 
 ## Provenance
 

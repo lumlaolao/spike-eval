@@ -1,0 +1,10 @@
+acc1 rc=0 837 s head=a7ed74b2 HARNESS ACCEPTANCE: PASS
+verify rules-sample: 36 line(s) replayed, 0 active puzzle(s) failed
+verify forge-builtin: 30 line(s) replayed, 2 active puzzle(s) failed
+verify hard-gen3: 68 line(s) replayed, 0 active puzzle(s) failed
+verify hard-gen: 116 line(s) replayed, 0 active puzzle(s) failed
+verify hard-gen2: 236 line(s) replayed, 0 active puzzle(s) failed
+rules-sample:harness-epoch-119:36: forge-builtin:harness-epoch-119:30:forge-PS_GRND,forge-PS_WAR1 hard-gen3:harness-epoch-119:68: hard-gen:harness-epoch-119:116: hard-gen2:harness-epoch-119:236:
+committed 9a74f4b6
+pushed rc=0
+final rc=1 987 s head=9a74f4b6 HARNESS ACCEPTANCE: FAIL
