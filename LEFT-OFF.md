@@ -672,8 +672,8 @@ NEXT (in this order):
   random targets, announced choices, `legal` alone/repeat, suites v3).
 - Sweeps on main (build acr/accv3): fz17..fz21 random and first, 400 games: 0 defect lines except fz19 first, 2
   lines = one decision the fake model lost on a free-text ask ("Name a planeswalker type", Deification, 97 legal,
-  none listed: the stand-in cannot name one). fz22 was running when the session ended; restart with
-  `FROM=22 TO=28 bash <scratchpad>/sweep-main/sweep.sh` (a block's two runs take about 17 min).
+  none listed: the stand-in cannot name one). fz22 finished after this note, also clean (480 games in all); go on
+  with `FROM=23 TO=28 bash <scratchpad>/sweep-main/sweep.sh` (a block's two runs take about 17 min).
 - Seen, not a defect, worth a look when the menu is next touched: with a repeatable mana source in play (Lord of
   the Forsaken's pay-life mana, spendable only on graveyard casts) every unpayable card is offered as untested,
   even a {G} spell that mana can never pay (fz18: 15 and 51 failed untested tries in one deck). WORK-PLAN item 5
