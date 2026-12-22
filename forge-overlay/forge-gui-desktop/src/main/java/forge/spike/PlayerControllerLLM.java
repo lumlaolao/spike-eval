@@ -3732,7 +3732,8 @@ class PlayerControllerLLM extends PlayerControllerAi {
     /** {@code ComputerUtil.playStack} for a spell that announced a count: the same steps, and the count goes to the
      *  card on the stack between the move and the payment, where its RaiseCost reads it (as
      *  {@link #playChosenSpellAbility} does; the engine routine moves the card itself, so Taste of Paradise cast by
-     *  an effect at two extra payments would gain their life and pay nothing; review of 0caaf698). RE-DIFF against
+     *  an effect at two extra payments would gain their life and pay nothing; review of 0caaf698), and the costs are
+     *  decided by the seat ({@link LlmCostDecision}) where the engine routine asks Forge's AI. RE-DIFF against
      *  {@code ComputerUtil.playStack} on every engine re-pin (ENGINE-PIN.md). */
     private boolean playStackWithCounts(SpellAbility sa) {
         final Player ai = getPlayer();
@@ -3751,7 +3752,9 @@ class PlayerControllerLLM extends PlayerControllerAi {
             forge.game.GameActionUtil.rollbackAbility(sa, fromZone, zonePosition, pay, source);
             return false;
         }
-        if (pay.payComputerCosts(new forge.ai.AiCostDecision(ai, sa, false))) {
+        // Which cards or creatures pay for the count is the seat's too (LlmCostDecision, as playNoStack pays): with
+        // the count on the card the engine's AiCostDecision would pick a March's exiled cards (review of 0e505ae0).
+        if (pay.payComputerCosts(new LlmCostDecision(ai, sa, false))) {
             game.getStack().add(sa);
             return true;
         }

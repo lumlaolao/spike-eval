@@ -1650,6 +1650,33 @@ public class GoldenChecksTest {
         Assert.assertEquals(untappedLands(me), 0, "{3}{G} and {1}{G} twice: all eight Forests");
     }
 
+    /** Which cards pay for the count of a spell cast by an effect is the seat's: March of Otherworldly Light cast
+     *  that way with two cards to exile asks which two of three white cards (Forge's AI picked them; review of
+     *  0e505ae0). */
+    @Test
+    public void theCardsThatPayForACountOfASpellCastByAnEffectAreTheSeats() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card march = card("March of Otherworldly Light", me, ZoneType.Hand);
+        Card lions = card("Savannah Lions", me, ZoneType.Hand), knight = card("White Knight", me, ZoneType.Hand),
+                hawk = card("Suntail Hawk", me, ZoneType.Hand);
+        card("Plains", me, ZoneType.Battlefield);
+        Card giant = card("Hill Giant", g.getPlayers().get(1), ZoneType.Battlefield);
+        String[] ask = new String[1];
+        Script model = new Script("CHOICE: 1").on("white cards to exile", q -> "CHOICE: " + opt(q, "2"))
+                .on("Choose X", q -> "CHOICE: " + opt(q, "4"))
+                .on("Choose the TARGET", choiceWith("Hill Giant"))
+                .on("COST:", q -> { ask[0] = q; return picks("Savannah Lions", "Suntail Hawk").apply(q); });
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        Assert.assertTrue(ctrl.playSaFromPlayEffect(spell(march, me)), "cast by the effect");
+        resolveAll(g);
+        Assert.assertNotNull(ask[0], "the seat was not asked which cards to exile");
+        Assert.assertTrue(g.getCardState(lions).isInZone(ZoneType.Exile) && g.getCardState(hawk).isInZone(ZoneType.Exile),
+                "the two cards the seat named were not exiled");
+        Assert.assertTrue(g.getCardState(knight).isInZone(ZoneType.Hand), "White Knight was exiled though not named");
+        Assert.assertTrue(g.getCardState(giant).isInZone(ZoneType.Exile), "Hill Giant (mana value 4) was not exiled");
+    }
+
     /** A mana X with a non-mana part that pays only at some X: Osgir's "{X}, {T}, exile an artifact card with
      *  mana value X from your graveyard" is offered with only a 2-drop artifact there (it was tested at X=0 and
      *  hidden), and with mana values 0 and 2 there the ask offers exactly 0 and 2. */
