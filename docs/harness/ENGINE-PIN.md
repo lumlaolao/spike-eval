@@ -69,7 +69,8 @@ Evidence: acceptance preflight/classpath/compile/javatests/canary PASS at the ne
    steps of `ComputerUtil.handlePlayingSpellAbility` so it can pay with `LlmCostDecision` (the engine
    hard-codes `AiCostDecision` there). If upstream changed that method, port the change. The same holds
    for `PlayerControllerLLM.playNoStack`, a copy of `ComputerUtil.playNoStack` (effects and triggers
-   played without the stack). Two steps of the play routine differ on purpose, both the human path's
+   played without the stack), and for `playStackWithCounts`, a copy of `ComputerUtil.playStack` used when a
+   spell cast by an effect announced a count (the count is copied to the card on the stack). Two steps of the play routine differ on purpose, both the human path's
    (`PlaySpellAbility.playAbility`): the paying mana is cleared before the cost, and a play that does not
    happen is undone with `GameActionUtil.rollbackAbility` and the stack unfrozen, not the routine's recovery,
    which leaves a card cast from hand in the Stack zone (harness-epoch-70).

@@ -965,8 +965,8 @@ def cmd_verify(a):
     if a.write:
         # A replay that did not finish says nothing about its line: that record is written as it was read, and named.
         unknown = {r["id"] for r in res if r["verification"].get("inconclusive")}
-        by_id = {r["id"]: r for r in res if r["id"] not in unknown}
-        puzzles = [retire_unverified(by_id.get(r["id"], r)) for r in manifest["puzzles"]]
+        by_id = {r["id"]: r for r in res}
+        puzzles = [r if r["id"] in unknown else retire_unverified(by_id.get(r["id"], r)) for r in manifest["puzzles"]]
         Path(a.write).write_text(json.dumps(dict(manifest, puzzles=puzzles, frozen=False, suite_sha256=None),
                                             indent=2) + "\n", encoding="utf-8")
         gone = [r["id"] for r, old in zip(puzzles, manifest["puzzles"]) if r.get("status") != old.get("status")]

@@ -1604,6 +1604,52 @@ public class GoldenChecksTest {
         Assert.assertEquals(forge.game.ability.AbilityUtils.calculateAmount(taste, "PseudoKicker", sa), 0);
     }
 
+    /** An activated ability forgets the count announced for it once the stack holds its copy: Goblin Polka Band's
+     *  "pay {R} for each target" stayed at the last number of targets and priced the next menu (review of 0caaf698). */
+    @Test
+    public void anActivatedAbilityForgetsItsCountOnceItsCopyIsOnTheStack() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+        Card band = card("Goblin Polka Band", me, ZoneType.Battlefield);
+        band.setSickness(false);
+        for (int i = 0; i < 6; i++) card("Mountain", me, ZoneType.Battlefield);
+        card("Hill Giant", rival, ZoneType.Battlefield);
+        card("Hill Giant", rival, ZoneType.Battlefield);
+        String[] ask = new String[1];
+        Script model = new Script("CHOICE: 1").on("You have priority", choiceWith("Goblin Polka Band"))
+                .on("creatures to target", q -> { ask[0] = q; return "CHOICE: " + opt(q, "2"); })
+                .on("Choose TARGETS", q -> "PICKS: 1,2");
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        List<SpellAbility> r = ctrl.chooseSpellAbilityToPlay();
+        Assert.assertNotNull(r, "Goblin Polka Band's ability was offered");
+        SpellAbility menu = r.get(0);
+        playMade(ctrl, menu, "Goblin Polka Band, two targets");
+        Assert.assertNotNull(ask[0], "the seat was not asked how many creatures to target");
+        Assert.assertEquals(forge.game.ability.AbilityUtils.calculateAmount(band, "TgtNum", menu), 0,
+                "the menu's ability kept the count of its last activation");
+        Assert.assertEquals(forge.game.ability.AbilityUtils.calculateAmount(band, "TgtNum", g.getStack().peekAbility()), 2,
+                "the copy on the stack keeps the count it was activated with");
+        resolveAll(g);
+        Assert.assertEquals(rival.getCreaturesInPlay().stream().filter(Card::isTapped).count(), 2L, "both targets tapped");
+    }
+
+    /** A spell cast by an effect pays for the count it announces: the engine routine moves the card to the stack
+     *  itself, and the count stayed behind on the old card, so Taste of Paradise gained 3 life for each extra payment
+     *  and paid for none (review of 0caaf698). */
+    @Test
+    public void aSpellCastByAnEffectPaysForTheCountItAnnounces() {
+        Game g = bareGame(PhaseType.MAIN1);
+        Player me = g.getPlayers().get(0);
+        Card taste = card("Taste of Paradise", me, ZoneType.Hand);
+        for (int i = 0; i < 8; i++) card("Forest", me, ZoneType.Battlefield);
+        Script model = new Script("CHOICE: 1").on("how many times", q -> "CHOICE: " + opt(q, "2"));
+        PlayerControllerLLM ctrl = seat(g, model, model);
+        Assert.assertTrue(ctrl.playSaFromPlayEffect(spell(taste, me)), "cast by the effect");
+        resolveAll(g);
+        Assert.assertEquals(me.getLife(), 29, "3 life and 3 more for each of two payments");
+        Assert.assertEquals(untappedLands(me), 0, "{3}{G} and {1}{G} twice: all eight Forests");
+    }
+
     /** A mana X with a non-mana part that pays only at some X: Osgir's "{X}, {T}, exile an artifact card with
      *  mana value X from your graveyard" is offered with only a 2-drop artifact there (it was tested at X=0 and
      *  hidden), and with mana values 0 and 2 there the ask offers exactly 0 and 2. */

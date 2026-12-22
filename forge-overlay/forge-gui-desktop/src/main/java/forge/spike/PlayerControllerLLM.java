@@ -3723,9 +3723,39 @@ class PlayerControllerLLM extends PlayerControllerAi {
         // playStack tests the cost with Forge AI's check (ComputerUtilCost.canPayCost), which obeys the AI-only payment
         // hint: hidden, as for every check a harness seat asks (pr-review of #277: an effect-cast Gitaxian Probe).
         final SpellAbility cast = tgtSA;
-        boolean played = seatCheck(cast, () -> forge.ai.ComputerUtil.playStack(cast, getPlayer(), getGame()));
-        if (played) { playSeen(tgtSA, from); playMade(); } else playsNotMade++;
+        boolean played = seatCheck(cast, () -> announcedCounts(cast).isEmpty()
+                ? forge.ai.ComputerUtil.playStack(cast, getPlayer(), getGame()) : playStackWithCounts(cast));
+        if (played) { playSeen(tgtSA, from); playMade(); } else { playsNotMade++; forgetX(tgtSA); }
         return played;
+    }
+
+    /** {@code ComputerUtil.playStack} for a spell that announced a count: the same steps, and the count goes to the
+     *  card on the stack between the move and the payment, where its RaiseCost reads it (as
+     *  {@link #playChosenSpellAbility} does; the engine routine moves the card itself, so Taste of Paradise cast by
+     *  an effect at two extra payments would gain their life and pay nothing; review of 0caaf698). RE-DIFF against
+     *  {@code ComputerUtil.playStack} on every engine re-pin (ENGINE-PIN.md). */
+    private boolean playStackWithCounts(SpellAbility sa) {
+        final Player ai = getPlayer();
+        final Game game = getGame();
+        if (!forge.ai.ComputerUtilCost.canPayCost(sa, ai, false)) return false;
+        final Card source = sa.getHostCard();
+        forge.game.zone.Zone fromZone = game.getZoneOf(source);
+        int zonePosition = fromZone == null ? 0 : fromZone.getCards().indexOf(source);
+        if (sa.isSpell() && !source.isCopiedSpell()) {
+            sa.setHostCard(game.getAction().moveToStack(source, sa));
+            for (String var : announcedCounts(sa)) sa.getHostCard().setSVar(var, sa.getSVar(var));
+            sa = forge.game.GameActionUtil.addExtraKeywordCost(sa);
+        }
+        final CostPayment pay = new CostPayment(sa.getPayCosts(), sa);
+        if (!sa.checkRestrictions(ai)) {
+            forge.game.GameActionUtil.rollbackAbility(sa, fromZone, zonePosition, pay, source);
+            return false;
+        }
+        if (pay.payComputerCosts(new forge.ai.AiCostDecision(ai, sa, false))) {
+            game.getStack().add(sa);
+            return true;
+        }
+        return false;
     }
 
     /** Whether a spell cast by an effect has the targets it needs, by the menu's test ({@link #targetsAvailable}:
@@ -9333,15 +9363,15 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return most;
     }
 
-    /** The values of {@code var} from {@code min} (at most {@link #COUNT_SCAN} of them) at which the seat can pay
-     *  {@code sa}'s whole cost, for a count that lowers the cost ({@link #lowersOwnCost}): every value is tested, up
-     *  to the first the card's own added cost cannot pay (the cards or creatures ran out). Left at {@code min}. */
+    /** The values of {@code var} from {@code min} at which the seat can pay {@code sa}'s whole cost, for a count
+     *  that lowers the cost ({@link #lowersOwnCost}): every value is tested, up to the first the card's own added
+     *  cost cannot pay (the cards or creatures ran out; {@link #COUNT_ASK_SCAN} at the most). Left at {@code min}. */
     private List<Integer> payableCounts(SpellAbility sa, String var, int min, int max, boolean effect) {
         List<Integer> ok = new ArrayList<>();
         boolean was = PRICING_FOR_SNAPSHOT;
         PRICING_FOR_SNAPSHOT = true;
         try {
-            for (long k = min; k <= Math.min((long) max, (long) min + COUNT_SCAN); k++) {
+            for (long k = min; k <= Math.min((long) max, (long) min + COUNT_ASK_SCAN); k++) {
                 setCount(sa, var, (int) k);
                 if (!forge.game.cost.CostPayment.canPayAdditionalCosts(
                         forge.game.cost.CostAdjustment.adjust(sa.getPayCosts(), sa, effect), sa, effect, getPlayer())) break;
@@ -12037,9 +12067,11 @@ class PlayerControllerLLM extends PlayerControllerAi {
         return r;
     }
 
-    /** How far a count that lowers the cost is tried ({@link #offerCheck}, {@link #payableCounts}): more cards or
-     *  creatures than this is rare. */
+    /** How far the menu tries a count that lowers the cost ({@link #offerCheck}): a cast that pays only with more
+     *  cards exiled or creatures tapped than this is rare. */
     static final int COUNT_SCAN = 12;
+    /** Where the ask for such a count stops if the cards or creatures have not run out before ({@link #payableCounts}). */
+    static final int COUNT_ASK_SCAN = 200;
 
     /** {@link #offerCheck} with every count the cast announces as it stands now (none, before the cast). */
     private static int offerCheckAsAnnounced(SpellAbility sa, Player me, boolean alt, boolean someOffered) {
